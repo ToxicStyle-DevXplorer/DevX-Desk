@@ -1,0 +1,7 @@
+{
+  "templates": [
+    { "type": "clock", "name": "Clock & Date", "file": "ClockTemplate.qml", "defaultW": 256, "defaultH": 128 },
+    { "type": "focus", "name": "Focus Timer", "file": "FocusTemplate.qml", "defaultW": 256, "defaultH": 128 },
+    { "type": "schedule", "name": "Study Schedule", "file": "ScheduleTemplate.qml", "defaultW": 288, "defaultH": 224 }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "bgBase": "#060608",
+  "bgCard": "#0E0E12",
+  "bgElevated": "#17171E",
+  "borderDefault": "#25252E",
+  "borderActive": "#424250",
+  "textPrimary": "#F3F3F6",
+  "textSecondary": "#8B8B98",
+  "accentPrimary": "#E11D48",
+  "matrixOff": "#1E1E26"
+}

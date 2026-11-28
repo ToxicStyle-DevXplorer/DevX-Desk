@@ -1,0 +1,6 @@
+{
+  "widgets": [
+    { "instanceId": "w_1", "type": "clock", "x": 32, "y": 64, "w": 256, "h": 128 },
+    { "instanceId": "w_2", "type": "focus", "x": 32, "y": 208, "w": 256, "h": 128 }
+  ]
+}
