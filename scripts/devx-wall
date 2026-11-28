@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+WALL="$1"
+[ -z "$WALL" ] && exit 1
+
+pgrep -x swww-daemon >/dev/null || swww-daemon &
+sleep 0.2
+swww img "$WALL" --transition-type grow --transition-pos 0.5,0.5 --transition-fps 60 --transition-duration 0.7
+matugen image "$WALL"

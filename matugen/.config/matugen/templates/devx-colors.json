@@ -1,0 +1,11 @@
+{
+  "bgBase": "{{colors.surface_container_lowest.default.hex}}",
+  "bgCard": "{{colors.surface_container_low.default.hex}}",
+  "bgElevated": "{{colors.surface_container.default.hex}}",
+  "borderDefault": "{{colors.outline_variant.default.hex}}",
+  "borderActive": "{{colors.outline.default.hex}}",
+  "textPrimary": "{{colors.on_surface.default.hex}}",
+  "textSecondary": "{{colors.on_surface_variant.default.hex}}",
+  "accentPrimary": "{{colors.primary.default.hex}}",
+  "matrixOff": "{{colors.surface_container_high.default.hex}}"
+}

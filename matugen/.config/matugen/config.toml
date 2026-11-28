@@ -1,0 +1,5 @@
+[config]
+
+[templates.devx]
+input_path = "~/.config/matugen/templates/devx-colors.json"
+output_path = "~/.config/quickshell/config/colors.json"
