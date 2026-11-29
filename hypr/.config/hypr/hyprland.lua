@@ -1,17 +1,8 @@
-local ok, colors = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
-if not ok then
-    colors = {
-        active_1 = "rgba(33ccffee)",
-        active_2 = "rgba(00ff99ee)",
-        inactive = "rgba(595959aa)",
-    }
-end
-
 local ok, theme = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
 if not ok then
     theme = {
-        active_border   = { colors = { colors.active_1, colors.active_2 }, angle = 45 },
-        inactive_border = colors.inactive,
+        active_border   = "rgba(e3b7f4ee)",
+        inactive_border = "rgba(4c444d88)",
     }
 end
 
@@ -69,8 +60,8 @@ hl.config({
         gaps_out    = 14,
         border_size = 2,
         col = {
-            active_border   = { colors = { colors.active_1, colors.active_2 }, angle = 45 },
-            inactive_border = colors.inactive,
+            active_border   = theme.active_border,
+            inactive_border = theme.inactive_border,
         },
         resize_on_border = false,
         allow_tearing    = false,
@@ -156,6 +147,7 @@ hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + R",      hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + W",      hl.dsp.exec_cmd("touch /tmp/devx-toggle-wall"))
 hl.bind(mainMod .. " + A",      hl.dsp.exec_cmd("touch /tmp/devx-toggle-cc"))
+hl.bind(mainMod .. " + Tab",    hl.dsp.exec_cmd("touch /tmp/devx-toggle-dash"))
 hl.bind(mainMod .. " + C",      hl.dsp.window.close())
 hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + P",      hl.dsp.window.pseudo())

@@ -107,6 +107,11 @@ Variants {
                             );
                         }
                     }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: SystemState.toggleDashboard()
+                    }
                 }
 
                 Item { Layout.fillWidth: true }
