@@ -1,89 +1,86 @@
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import "../theme"
 import "../services"
 
 PanelWindow {
-    id: osdWindow
+    id: hwOsdWindow
 
-    visible: SystemState.osdVisible
+    visible: SystemState.hwOsdVisible || pill.opacity > 0.01
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
     anchors {
-        bottom: true
+        top: true
     }
 
     margins {
-        bottom: 42
+        top: 12
     }
 
-    implicitWidth: 280
-    implicitHeight: 54
+    implicitWidth: 270
+    implicitHeight: 50
     color: "transparent"
 
     Rectangle {
-        anchors.fill: parent
-        radius: Theme.radiusOuter
+        id: pill
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: SystemState.hwOsdVisible ? 0 : -16
+        opacity: SystemState.hwOsdVisible ? 1.0 : 0.0
+        width: Math.max(190, Math.min(270, rowContent.implicitWidth + 28))
+        height: 44
+        radius: 22
         color: Theme.bgBase
         border.width: 1
-        border.color: Theme.borderActive
+        border.color: SystemState.hwOsdAlert ? "#ff5555" : Theme.accentPrimary
+        antialiasing: true
 
-        Column {
+        Behavior on y {
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        }
+        Behavior on opacity {
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
+
+        RowLayout {
+            id: rowContent
             anchors.centerIn: parent
-            width: parent.width - 32
-            spacing: 8
+            spacing: 10
 
-            // Верхняя строка: метка + процент
-            Row {
-                width: parent.width
-
-                Text {
-                    width: parent.width * 0.65
-                    text: {
-                        if (SystemState.osdType === "brightness") return "BRIGHTNESS";
-                        return SystemState.muted ? "AUDIO [MUTED]" : "VOLUME";
-                    }
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    font.bold: true
-                    color: Theme.textSecondary
-                }
+            Rectangle {
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                radius: 13
+                color: SystemState.hwOsdAlert ? "#ff5555" : Theme.accentPrimary
 
                 Text {
-                    width: parent.width * 0.35
-                    horizontalAlignment: Text.AlignRight
-                    text: {
-                        let val = SystemState.osdType === "brightness" ? SystemState.brightness : SystemState.volume;
-                        return val + "%";
-                    }
+                    anchors.centerIn: parent
+                    text: SystemState.hwOsdIcon
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: 13
                     font.bold: true
-                    color: Theme.textPrimary
+                    color: Theme.bgBase
                 }
             }
 
-            // Dot-Matrix шкала из 20 сегментов
-            Row {
-                spacing: 4
-                anchors.horizontalCenter: parent.horizontalCenter
+            Column {
+                spacing: 1
 
-                Repeater {
-                    model: 20
-                    delegate: Rectangle {
-                        property int val: SystemState.osdType === "brightness" ? SystemState.brightness : SystemState.volume
-                        property bool active: !SystemState.muted || SystemState.osdType === "brightness"
-                        property bool lit: active && ((index + 1) * 5 <= val)
+                Text {
+                    text: SystemState.hwOsdTitle
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.textPrimary
+                }
 
-                        width: 8
-                        height: 8
-                        radius: 4
-                        color: lit ? Theme.accentPrimary : Theme.matrixOff
-
-                        Behavior on color { ColorAnimation { duration: 80 } }
-                    }
+                Text {
+                    text: SystemState.hwOsdSub
+                    font.family: Theme.fontMono
+                    font.pixelSize: 8
+                    color: Theme.textSecondary
                 }
             }
         }

@@ -2,12 +2,31 @@
 WALL="$1"
 [ -z "$WALL" ] && exit 1
 
-mkdir -p ~/.config/kitty ~/.config/fuzzel
+mkdir -p ~/.config/kitty ~/.config/fuzzel ~/.cache
+echo "$WALL" > ~/.cache/devx-current-wall
 
-pkill -x swaybg 2>/dev/null
-swaybg -i "$WALL" -m fill >/dev/null 2>&1 &
+# 1. Меняем обои через swww (если есть) или через swaybg без чёрного экрана
+if command -v swww >/dev/null 2>&1; then
+    if ! pgrep -x swww-daemon >/dev/null; then
+        swww-daemon >/dev/null 2>&1 &
+        sleep 0.3
+    fi
+    swww img "$WALL" \
+        --transition-type grow \
+        --transition-pos center \
+        --transition-duration 0.7 \
+        --transition-fps 60
+elif command -v swaybg >/dev/null 2>&1; then
+    OLD_PIDS=$(pgrep -x swaybg)
+    swaybg -i "$WALL" -m fill >/dev/null 2>&1 &
+    sleep 0.25
+    [ -n "$OLD_PIDS" ] && kill $OLD_PIDS 2>/dev/null || true
+fi
 
-matugen image "$WALL" --source-color-index 0
+# 2. Генерируем цвета для Quickshell, Hyprland, GTK, btop, cava и терминала
+if command -v matugen >/dev/null 2>&1; then
+    matugen image "$WALL" --source-color-index 0
+fi
 
-pkill -USR1 -x kitty 2>/dev/null
-hyprctl reload >/dev/null 2>&1
+# 3. Перечитываем конфиг Hyprland, чтобы обновился контур активного окна
+hyprctl reload >/dev/null 2>&1 || true

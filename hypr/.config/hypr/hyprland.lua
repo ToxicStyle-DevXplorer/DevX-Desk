@@ -1,11 +1,11 @@
-local ok, theme = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
+local ok, colors = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
 if not ok then
-    theme = {
-        active_border   = "rgba(e3b7f4ee)",
-        inactive_border = "rgba(4c444d88)",
+    colors = {
+        active_1 = "rgba(e3b7f4ee)",
+        active_2 = "rgba(f5b8d0ee)",
+        inactive = "rgba(4c444d88)",
     }
 end
-
 ------------------
 ---- MONITORS ----
 ------------------
@@ -36,10 +36,9 @@ local editor      = "zeditor"
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function ()
-    local home = os.getenv("HOME")
-    hl.exec_cmd(home .. "/.local/bin/devx-wall " .. home .. "/Pictures/Wallpapers/purpleSolo.jpg")
-    hl.exec_cmd("quickshell")
-    hl.exec_cmd("systemctl --user start hyprpolkitagent")
+    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"/home/nurikdown/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/purpleSolo.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
+    hl.exec_cmd("systemctl --user start hyprpolkitagent",
+        "hypridle")
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
 end)
@@ -60,8 +59,8 @@ hl.config({
         gaps_out    = 14,
         border_size = 2,
         col = {
-            active_border   = theme.active_border,
-            inactive_border = theme.inactive_border,
+            active_border   = { colors = { colors.active_1, colors.active_2 }, angle = 45 },
+            inactive_border = colors.inactive,
         },
         resize_on_border = false,
         allow_tearing    = false,
@@ -116,6 +115,7 @@ hl.config({
 })
 
 -- Анимации
+hl.curve("jelly",        { type = "bezier", points = { {0.22, 1.24}, {0.36, 1.0} } })
 hl.curve("easeOutQuint", { type = "bezier", points = { {0.23, 1}, {0.32, 1} } })
 hl.curve("quick",        { type = "bezier", points = { {0.15, 0}, {0.1, 1}  } })
 hl.curve("easy",         { type = "spring", mass = 1, stiffness = 238.12, damping = 24.21 })
@@ -126,7 +126,7 @@ hl.animation({ leaf = "windows",    enabled = true, speed = 4.79, spring = "easy
 hl.animation({ leaf = "windowsIn",  enabled = true, speed = 4.1,  spring = "easy",   style = "popin 87%" })
 hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.49, bezier = "quick",  style = "popin 87%" })
 hl.animation({ leaf = "fade",       enabled = true, speed = 3.03, bezier = "quick" })
-hl.animation({ leaf = "workspaces", enabled = true, speed = 1.94, bezier = "quick",  style = "fade" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 4.0,  bezier = "jelly",  style = "slidevert" })
 
 hl.gesture({
     fingers   = 3,
@@ -145,14 +145,15 @@ hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",      hl.dsp.exec_cmd(editor))
 hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + R",      hl.dsp.exec_cmd(menu))
-hl.bind(mainMod .. " + W",      hl.dsp.exec_cmd("touch /tmp/devx-toggle-wall"))
-hl.bind(mainMod .. " + A",      hl.dsp.exec_cmd("touch /tmp/devx-toggle-cc"))
-hl.bind(mainMod .. " + Tab",    hl.dsp.exec_cmd("touch /tmp/devx-toggle-dash"))
+hl.bind(mainMod .. " + W",      hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))
+hl.bind(mainMod .. " + A",      hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))
+hl.bind(mainMod .. " + F",      hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))
+hl.bind(mainMod .. " + Tab",    hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
 hl.bind(mainMod .. " + C",      hl.dsp.window.close())
 hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + P",      hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J",      hl.dsp.layout("togglesplit"))
-hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch exit"))
+hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))
 
 -- Скриншоты (область по Super+Shift+S, весь экран по Print)
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("grim -g \"$(slurp)\" - | tee ~/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy"))
@@ -209,4 +210,32 @@ hl.window_rule({
         pin        = false,
     },
     no_focus = true,
+})
+
+hl.window_rule({
+    name  = "float-polkit-and-utils",
+    match = {
+        class = "^(hyprpolkitagent|org\\.kde\\.polkit-kde-authentication-agent-1|pavucontrol|org\\.pulseaudio\\.pavucontrol|blueman-manager|nm-connection-editor|xdg-desktop-portal-gtk)$",
+    },
+    float  = true,
+    center = true,
+})
+
+hl.window_rule({
+    name  = "float-file-dialogs",
+    match = {
+        title = "^(Open File|Select a File|Choose wallpaper|Open Folder|Save As|Library|File Upload)(.*)$",
+    },
+    float  = true,
+    center = true,
+})
+
+hl.window_rule({
+    name  = "picture-in-picture",
+    match = {
+        title = "^(Picture-in-Picture|Картинка в картинке)$",
+    },
+    float             = true,
+    pin               = true,
+    keep_aspect_ratio = true,
 })

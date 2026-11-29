@@ -26,8 +26,17 @@ PanelWindow {
     property var wallpapers: []
     property int currentIndex: 0
 
+    onCurrentIndexChanged: {
+        grid.positionViewAtIndex(currentIndex, GridView.Contain);
+    }
+
     onVisibleChanged: {
         if (visible) {
+            scanProc.command = [
+                "sh", "-c",
+                "find \"$1\" -maxdepth 2 -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) 2>/dev/null | sort",
+                "sh", SystemState.cfgWallpaperDir
+            ];
             scanProc.running = true;
             keyScope.forceActiveFocus();
         }
@@ -35,12 +44,12 @@ PanelWindow {
 
     Process {
         id: scanProc
-        command: ["sh", "-c", "find \"$HOME/Pictures/Wallpapers\" -maxdepth 2 -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) | sort"]
         stdout: StdioCollector {
             onStreamFinished: {
                 let list = text.trim().split("\n").filter(s => s.length > 0);
                 wallWindow.wallpapers = list;
                 if (wallWindow.currentIndex >= list.length) wallWindow.currentIndex = 0;
+                grid.positionViewAtIndex(wallWindow.currentIndex, GridView.Contain);
             }
         }
     }
@@ -50,6 +59,16 @@ PanelWindow {
         let script = Quickshell.env("HOME") + "/.local/bin/devx-wall";
         Quickshell.execDetached([script, path]);
         SystemState.wallpaperPickerOpen = false;
+    }
+
+    function applyRandomWallpaper() {
+        if (wallpapers.length === 0) return;
+        let idx = Math.floor(Math.random() * wallpapers.length);
+        if (wallpapers.length > 1 && idx === currentIndex) {
+            idx = (idx + 1) % wallpapers.length;
+        }
+        currentIndex = idx;
+        applyWallpaper(wallpapers[idx]);
     }
 
     MouseArea {
@@ -80,6 +99,12 @@ PanelWindow {
             Keys.onRightPressed: if (wallWindow.currentIndex < wallWindow.wallpapers.length - 1) wallWindow.currentIndex++
             Keys.onUpPressed: if (wallWindow.currentIndex >= 3) wallWindow.currentIndex -= 3
             Keys.onDownPressed: if (wallWindow.currentIndex + 3 < wallWindow.wallpapers.length) wallWindow.currentIndex += 3
+            Keys.onPressed: (event) => {
+                if (event.key === Qt.Key_R) {
+                    wallWindow.applyRandomWallpaper();
+                    event.accepted = true;
+                }
+            }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -88,6 +113,7 @@ PanelWindow {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    spacing: 10
 
                     Text {
                         text: "WALLPAPER SELECTOR // MATUGEN SYNC"
@@ -98,6 +124,33 @@ PanelWindow {
                     }
 
                     Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        height: 22
+                        width: rndTxt.implicitWidth + 14
+                        radius: 6
+                        color: rndMouse.containsMouse ? Theme.accentPrimary : Theme.bgCard
+                        border.width: 1
+                        border.color: Theme.accentPrimary
+
+                        Text {
+                            id: rndTxt
+                            anchors.centerIn: parent
+                            text: "󰒟 RANDOM [R]"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 9
+                            font.bold: true
+                            color: rndMouse.containsMouse ? Theme.bgBase : Theme.accentPrimary
+                        }
+
+                        MouseArea {
+                            id: rndMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: wallWindow.applyRandomWallpaper()
+                        }
+                    }
 
                     Text {
                         text: "[←↑↓→] NAVIGATE   [ENTER] APPLY   [ESC] CLOSE"

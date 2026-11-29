@@ -9,4 +9,6 @@ ShellRoot {
     Notifications {}
     WallpaperPicker {}
     ControlCenter {}
+    Dashboard {}
+    PowerMenu {}
 }

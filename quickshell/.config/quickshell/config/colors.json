@@ -1,11 +1,11 @@
 {
-  "bgBase": "#140c0c",
-  "bgCard": "#22191a",
-  "bgElevated": "#271d1e",
-  "borderDefault": "#524343",
-  "borderActive": "#9f8c8c",
-  "textPrimary": "#f0dede",
-  "textSecondary": "#d7c1c2",
-  "accentPrimary": "#ffb2b6",
-  "matrixOff": "#322828"
+  "bgBase": "#0c0e13",
+  "bgCard": "#191c20",
+  "bgElevated": "#1d2024",
+  "borderDefault": "#43474e",
+  "borderActive": "#8e9199",
+  "textPrimary": "#e1e2e9",
+  "textSecondary": "#c4c6cf",
+  "accentPrimary": "#a7c8ff",
+  "matrixOff": "#282a2f"
 }

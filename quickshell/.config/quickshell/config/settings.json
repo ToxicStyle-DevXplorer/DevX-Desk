@@ -1,0 +1,9 @@
+{
+  "city": "Tashkent",
+  "latitude": 41.2995,
+  "longitude": 69.2401,
+  "wallpaperDir": "/home/nurikdown/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers",
+  "timeFormat24h": true,
+  "autoPowerSaveOnBattery": true,
+  "nightLightTemp": 4200
+}

@@ -1,9 +1,7 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import Quickshell.Services.SystemTray
 import "../theme"
 import "../services"
 
@@ -15,246 +13,450 @@ Variants {
         required property var modelData
         screen: modelData
 
-        property bool isCompact: width < 1000
-
         anchors {
-            top: true
             left: true
-            right: true
+            top: true
+            bottom: true
         }
 
-        margins {
-            top: 10
-            left: 14
-            right: 14
-        }
-
-        implicitHeight: 38
+        implicitWidth: 48
+        exclusiveZone: SystemState.barVisible ? 25 : 0
         color: "transparent"
 
+        property bool appeared: false
+        Component.onCompleted: appearTimer.start()
+
+        Timer {
+            id: appearTimer
+            interval: 60
+            onTriggered: barWindow.appeared = true
+        }
+
+        readonly property bool shown: barWindow.appeared && SystemState.barVisible
+
+        property int _cachedWsId: 1
+        readonly property int rawWsId: (Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id > 0)
+                                       ? Hyprland.focusedWorkspace.id
+                                       : -1
+        onRawWsIdChanged: {
+            if (rawWsId > 0) _cachedWsId = rawWsId;
+        }
+        readonly property int activeWsId: rawWsId > 0 ? rawWsId : _cachedWsId
+
+        readonly property int maxVisibleWs: {
+            let maxId = 4;
+            if (Hyprland.workspaces && Hyprland.workspaces.values) {
+                const list = Hyprland.workspaces.values;
+                for (let i = 0; i < list.length; i++) {
+                    const ws = list[i];
+                    if (ws && ws.id > maxId && ws.id <= 9) {
+                        maxId = ws.id;
+                    }
+                }
+            }
+            return Math.min(9, Math.max(maxId, activeWsId));
+        }
+
+        function wsHasWindows(wsId) {
+            if (Hyprland.toplevels && Hyprland.toplevels.values) {
+                const wins = Hyprland.toplevels.values;
+                for (let i = 0; i < wins.length; i++) {
+                    const w = wins[i];
+                    if (w && w.workspace && w.workspace.id === wsId) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (Hyprland.workspaces && Hyprland.workspaces.values) {
+                const list = Hyprland.workspaces.values;
+                for (let i = 0; i < list.length; i++) {
+                    const ws = list[i];
+                    if (ws && ws.id === wsId && ws.toplevels && ws.toplevels.values) {
+                        return ws.toplevels.values.length > 0;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // =====================================================================
+        // 1. ВЕРХНЯЯ МИНИ-КАПСУЛА: ВОРКСПЕЙСЫ + ПЕРЕКЛЮЧЕНИЕ ОКОН
+        // =====================================================================
         Rectangle {
-            anchors.fill: parent
-            radius: Theme.radiusInner
+            id: topIsland
+            readonly property int slotStep: 17
+            readonly property int activeIndex: Math.max(0, Math.min(barWindow.maxVisibleWs - 1, barWindow.activeWsId - 1))
+
+            x: barWindow.shown ? 6 : -42
+            y: 10
+            width: 26
+            height: (barWindow.maxVisibleWs * slotStep) + 34
+            radius: 13
             color: Theme.bgBase
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: Theme.bgElevated
+            antialiasing: true
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 12
+            Behavior on x {
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
+            Behavior on height {
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
 
-                Row {
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 6
+            WheelHandler {
+                onWheel: (event) => {
+                    if (event.angleDelta.y > 0) {
+                        Hyprland.dispatch("workspace e-1");
+                    } else if (event.angleDelta.y < 0) {
+                        Hyprland.dispatch("workspace e+1");
+                    }
+                }
+            }
 
-                    Repeater {
-                        model: 9
-                        delegate: Rectangle {
-                            property int wsId: index + 1
-                            property var wsObj: Hyprland.workspaces.values.find(w => w.id === wsId)
-                            property bool isActive: Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id === wsId
-                            property bool isOccupied: wsObj !== undefined
+            Item {
+                id: wsTrack
+                anchors.top: parent.top
+                anchors.topMargin: 8
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 18
+                height: barWindow.maxVisibleWs * topIsland.slotStep
 
-                            width: isActive ? 26 : 18
-                            height: 18
-                            radius: 9
-                            color: isActive ? Theme.accentPrimary : (isOccupied ? Theme.bgElevated : Theme.matrixOff)
-                            border.width: isOccupied && !isActive ? 1 : 0
-                            border.color: Theme.borderActive
+                Rectangle {
+                    id: liquidPill
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: topIsland.activeIndex * topIsland.slotStep + 1
+                    width: 14
+                    height: 15
+                    radius: 7.5
+                    color: Theme.accentPrimary
+                    antialiasing: true
 
-                            Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                    Behavior on y {
+                        NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+                    }
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: wsId
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: isActive
-                                color: isActive ? Theme.bgBase : (isOccupied ? Theme.textPrimary : Theme.textSecondary)
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Hyprland.dispatch("workspace " + wsId)
-                            }
-                        }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰮯"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 8
+                        color: Theme.bgBase
                     }
                 }
 
-                Item { Layout.fillWidth: true }
+                Repeater {
+                    model: barWindow.maxVisibleWs
+
+                    delegate: Item {
+                        required property int index
+                        readonly property int wsId: index + 1
+                        readonly property bool isCurrent: barWindow.activeWsId === wsId
+                        readonly property bool occupied: barWindow.wsHasWindows(wsId)
+
+                        y: index * topIsland.slotStep
+                        width: 18
+                        height: topIsland.slotStep
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: occupied ? 4 : 3
+                            height: occupied ? 4 : 3
+                            radius: width / 2
+                            color: occupied ? Theme.textPrimary : Theme.textSecondary
+                            opacity: isCurrent ? 0.0 : (occupied ? 0.85 : 0.45)
+                            antialiasing: true
+
+                            Behavior on opacity {
+                                NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Hyprland.dispatch("workspace " + wsId)
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: winCycleBtn.top
+                anchors.bottomMargin: 4
+                width: 10
+                height: 1
+                color: Theme.bgElevated
+            }
+
+            Item {
+                id: winCycleBtn
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 5
+                width: 18
+                height: 16
 
                 Text {
-                    id: clockText
-                    Layout.alignment: Qt.AlignVCenter
+                    anchors.centerIn: parent
+                    text: "󰖯"
                     font.family: Theme.fontMono
-                    font.pixelSize: 12
-                    font.bold: true
+                    font.pixelSize: 10
                     color: Theme.textPrimary
+                    opacity: 0.75
+                }
 
-                    Timer {
-                        interval: 1000
-                        running: true
-                        repeat: true
-                        triggeredOnStart: true
-                        onTriggered: {
-                            clockText.text = Qt.formatDateTime(
-                                new Date(),
-                                barWindow.isCompact ? "dd.MM  HH:mm" : "ddd dd MMM  •  HH:mm"
-                            );
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: (mouse) => {
+                        if (mouse.button === Qt.RightButton) {
+                            Hyprland.dispatch("cyclenext prev");
+                        } else {
+                            Hyprland.dispatch("cyclenext");
                         }
                     }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: SystemState.toggleDashboard()
+                }
+            }
+        }
+
+        // =====================================================================
+        // 2. ИНДИКАТОР ЗАПИСИ ЭКРАНА НАД НИЖНЕЙ КАПСУЛОЙ
+        // =====================================================================
+        Rectangle {
+            id: recBadge
+            visible: SystemState.isRecording
+            x: (barWindow.shown || SystemState.isRecording) ? 6 : -44
+            anchors.bottom: bottomIsland.top
+            anchors.bottomMargin: 6
+            width: 28
+            height: 36
+            radius: 14
+            color: Theme.bgBase
+            border.width: 1
+            border.color: "#ff5555"
+            antialiasing: true
+
+            Column {
+                anchors.centerIn: parent
+                spacing: 2
+
+                Rectangle {
+                    id: recDot
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: "#ff5555"
+
+                    SequentialAnimation on opacity {
+                        running: SystemState.isRecording
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.25; duration: 650 }
+                        NumberAnimation { to: 1.0; duration: 650 }
                     }
                 }
 
-                Item { Layout.fillWidth: true }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "REC"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 7
+                    font.bold: true
+                    color: "#ff5555"
+                }
+            }
 
-                Row {
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 8
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: SystemState.toggleScreenRecord()
+            }
+        }
+
+        // =====================================================================
+        // 3. НИЖНЯЯ МИНИ-КАПСУЛА: СТАТУСЫ + БАТАРЕЯ + OSD
+        // =====================================================================
+        Rectangle {
+            id: bottomIsland
+            readonly property bool osdMode: SystemState.osdVisible
+            readonly property bool layoutOsd: osdMode && SystemState.osdType === "layout"
+
+            x: (barWindow.shown || osdMode) ? 6 : -44
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 10
+            width: 28
+            height: statusCol.implicitHeight + 20
+            radius: 14
+            color: Theme.bgBase
+            border.width: 1
+            border.color: (osdMode || SystemState.controlCenterOpen)
+                          ? Theme.accentPrimary
+                          : Theme.bgElevated
+            clip: true
+            antialiasing: true
+
+            Behavior on x {
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
+            Behavior on border.color {
+                ColorAnimation { duration: 160 }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                z: 10
+                cursorShape: Qt.PointingHandCursor
+                onClicked: SystemState.toggleControlCenter()
+            }
+
+            // --- СЛОЙ 1: OSD РАСКЛАДКИ (EN / RU) ---
+            Column {
+                id: layoutCol
+                anchors.centerIn: parent
+                spacing: 5
+                opacity: bottomIsland.layoutOsd ? 1.0 : 0.0
+                visible: opacity > 0.01
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 130 }
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "󰌌"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    color: Theme.accentPrimary
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: SystemState.layout
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.textPrimary
+                }
+            }
+
+            // --- СЛОЙ 2: OSD ГРОМКОСТИ И ЯРКОСТИ ---
+            Column {
+                id: osdCol
+                anchors.centerIn: parent
+                spacing: 5
+                opacity: (bottomIsland.osdMode && !bottomIsland.layoutOsd) ? 1.0 : 0.0
+                visible: opacity > 0.01
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 140 }
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: SystemState.osdType === "volume"
+                          ? (SystemState.muted || SystemState.volume === 0 ? "󰖁" : "󰕾")
+                          : "󰃠"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 11
+                    color: Theme.accentPrimary
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 4
+                    height: 36
+                    radius: 2
+                    color: Theme.bgElevated
 
                     Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 24
-                        height: 22
-                        radius: 6
-                        color: SystemState.wallpaperPickerOpen ? Theme.accentPrimary : Theme.bgCard
-                        border.width: 1
-                        border.color: Theme.borderDefault
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        radius: 2
+                        readonly property int pct: SystemState.osdType === "volume"
+                                                 ? (SystemState.muted ? 0 : SystemState.volume)
+                                                 : SystemState.brightness
+                        height: Math.max(4, parent.height * Math.min(100, Math.max(0, pct)) / 100)
+                        color: Theme.accentPrimary
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰸉"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 12
-                            color: SystemState.wallpaperPickerOpen ? Theme.bgBase : Theme.textPrimary
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemState.toggleWallpaperPicker()
+                        Behavior on height {
+                            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
                         }
                     }
+                }
 
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-                        visible: SystemTray.items.values.length > 0
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: SystemState.osdType === "volume"
+                          ? (SystemState.muted ? "MUTE" : SystemState.volume + "%")
+                          : (SystemState.brightness + "%")
+                    font.family: Theme.fontMono
+                    font.pixelSize: 7
+                    font.bold: true
+                    color: Theme.textPrimary
+                }
+            }
 
-                        Repeater {
-                            model: SystemTray.items
-                            delegate: Item {
-                                id: trayItem
-                                required property var modelData
-                                width: 18
-                                height: 18
+            // --- СЛОЙ 3: СТАТУСЫ + БАТАРЕЯ ---
+            Column {
+                id: statusCol
+                anchors.centerIn: parent
+                spacing: 7
+                opacity: bottomIsland.osdMode ? 0.0 : 1.0
+                visible: opacity > 0.01
 
-                                Image {
-                                    anchors.fill: parent
-                                    source: trayItem.modelData.icon
-                                    fillMode: Image.PreserveAspectFit
-                                    smooth: true
-                                }
+                Behavior on opacity {
+                    NumberAnimation { duration: 140 }
+                }
 
-                                MouseArea {
-                                    anchors.fill: parent
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: (mouse) => {
-                                        if (mouse.button === Qt.LeftButton) {
-                                            trayItem.modelData.activate();
-                                        } else if (trayItem.modelData.hasMenu) {
-                                            trayItem.modelData.display(barWindow, mouse.x, height + 6);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: SystemState.wifiEnabled ? "󰤨" : "󰤭"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    color: SystemState.wifiEnabled ? Theme.textPrimary : Theme.textSecondary
+                    opacity: SystemState.wifiEnabled ? 1.0 : 0.55
+                }
 
-                    Rectangle {
-                        width: 1
-                        height: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.borderDefault
-                        visible: SystemTray.items.values.length > 0
-                    }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: SystemState.btEnabled ? "󰂯" : "󰂲"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    color: SystemState.btEnabled ? Theme.textPrimary : Theme.textSecondary
+                    opacity: SystemState.btEnabled ? 1.0 : 0.55
+                }
 
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 32
-                        height: 22
-                        radius: 6
-                        color: SystemState.controlCenterOpen ? Theme.bgElevated : Theme.bgCard
-                        border.width: 1
-                        border.color: SystemState.controlCenterOpen ? Theme.accentPrimary : Theme.borderDefault
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: SystemState.powerProfile === "performance" ? "󱐋"
+                        : (SystemState.powerProfile === "power-saver" ? "󰌪" : "󰓅")
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    color: SystemState.powerProfile === "performance" ? Theme.accentPrimary : Theme.textPrimary
+                }
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: SystemState.layout
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            font.bold: true
-                            color: Theme.accentPrimary
-                        }
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: SystemState.hasBattery
+                    width: 10
+                    height: 1
+                    color: Theme.bgElevated
+                }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemState.toggleControlCenter()
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 22
-                        width: batRow.implicitWidth + 14
-                        radius: 6
-                        color: SystemState.controlCenterOpen ? Theme.bgElevated : Theme.bgCard
-                        border.width: 1
-                        border.color: SystemState.controlCenterOpen || SystemState.batteryStatus === "Charging"
-                                      ? Theme.accentPrimary : Theme.borderDefault
-
-                        Row {
-                            id: batRow
-                            anchors.centerIn: parent
-                            spacing: 5
-
-                            Text {
-                                text: SystemState.hasBattery
-                                      ? (SystemState.batteryStatus === "Charging" ? "⚡" : "BAT")
-                                      : "SYS"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: SystemState.batteryStatus === "Charging" ? Theme.accentPrimary : Theme.textSecondary
-                            }
-
-                            Text {
-                                visible: SystemState.hasBattery
-                                text: SystemState.batteryPercent + "%"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 11
-                                font.bold: true
-                                color: SystemState.batteryPercent <= 20 && SystemState.batteryStatus !== "Charging"
-                                       ? "#EF4444" : Theme.textPrimary
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemState.toggleControlCenter()
-                        }
-                    }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: SystemState.hasBattery
+                    text: SystemState.batteryStatus === "Charging" ? "󰂄" : "󰁹"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    color: (SystemState.batteryPercent <= 20 && SystemState.batteryStatus !== "Charging")
+                           ? "#ff5555"
+                           : Theme.accentPrimary
                 }
             }
         }

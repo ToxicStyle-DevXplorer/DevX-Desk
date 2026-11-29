@@ -17,8 +17,8 @@ PanelWindow {
     }
 
     margins {
-        top: 56
-        right: 14
+        top: 12
+        right: 12
     }
 
     implicitWidth: 340
@@ -33,6 +33,13 @@ PanelWindow {
         Repeater {
             model: NotifService.popups
             delegate: Rectangle {
+                id: toastCard
+                readonly property int nid: model.notifId
+                readonly property var parsedActions: {
+                    try { return JSON.parse(model.actionsJson || "[]"); }
+                    catch (e) { return []; }
+                }
+
                 width: notifCol.width
                 height: cardContent.implicitHeight + 24
                 radius: Theme.radiusInner
@@ -40,11 +47,16 @@ PanelWindow {
                 border.width: 1
                 border.color: model.urgency === 2 ? Theme.accentPrimary : Theme.borderActive
 
-                // Таймер автоскрытия через 5 секунд
                 Timer {
-                    interval: 5000
+                    interval: 5500
                     running: true
-                    onTriggered: NotifService.dismissById(model.notifId)
+                    onTriggered: NotifService.dismissById(toastCard.nid)
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: NotifService.dismissById(toastCard.nid)
                 }
 
                 Column {
@@ -102,12 +114,43 @@ PanelWindow {
                         maximumLineCount: 3
                         elide: Text.ElideRight
                     }
-                }
 
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: NotifService.dismissById(model.notifId)
+                    Flow {
+                        width: parent.width
+                        visible: toastCard.parsedActions.length > 0
+                        spacing: 6
+                        topPadding: 4
+
+                        Repeater {
+                            model: toastCard.parsedActions
+                            delegate: Rectangle {
+                                height: 22
+                                width: actTxt.implicitWidth + 14
+                                radius: 6
+                                color: actMouse.containsMouse ? Theme.accentPrimary : Theme.bgElevated
+                                border.width: 1
+                                border.color: actMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault
+
+                                Text {
+                                    id: actTxt
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                    color: actMouse.containsMouse ? Theme.bgBase : Theme.textPrimary
+                                }
+
+                                MouseArea {
+                                    id: actMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: NotifService.invokeAction(toastCard.nid, index)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

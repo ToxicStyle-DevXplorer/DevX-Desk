@@ -3,23 +3,68 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import Quickshell.Services.Mpris
 
 QtObject {
     id: root
 
-    // --- Звук и яркость ---
+    // --- Настройки из config/settings.json ---
+    property string cfgCity: "Tashkent"
+    property real cfgLat: 41.2995
+    property real cfgLon: 69.2401
+    property string cfgWallpaperDir: "/home/nurikdown/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers"
+    property bool cfgTime24h: true
+    property bool cfgAutoPowerSave: true
+    property int cfgNightTemp: 4200
+
+    property Process configLoadProc: Process {
+        command: ["sh", "-c", "cat \"$HOME/.config/quickshell/config/settings.json\" 2>/dev/null || echo '{}'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    let obj = JSON.parse(text);
+                    if (obj.city) root.cfgCity = obj.city;
+                    if (obj.latitude !== undefined) root.cfgLat = Number(obj.latitude);
+                    if (obj.longitude !== undefined) root.cfgLon = Number(obj.longitude);
+                    if (obj.wallpaperDir) root.cfgWallpaperDir = obj.wallpaperDir;
+                    if (obj.timeFormat24h !== undefined) root.cfgTime24h = !!obj.timeFormat24h;
+                    if (obj.autoPowerSaveOnBattery !== undefined) root.cfgAutoPowerSave = !!obj.autoPowerSaveOnBattery;
+                    if (obj.nightLightTemp) root.cfgNightTemp = Number(obj.nightLightTemp);
+                    root.weatherCity = root.cfgCity;
+                    root.refreshWeather();
+                } catch (e) {}
+            }
+        }
+    }
+
+    // --- Звук, яркость и аудиовыходы ---
     property int volume: 0
     property bool muted: false
     property int brightness: 100
+    property var audioSinks: []
+    property string activeSinkName: "OUTPUT"
 
-    // --- Состояние OSD ---
+    // --- Ночной свет (hyprsunset / gammastep) и запись экрана ---
+    property bool nightLightEnabled: false
+    property bool isRecording: false
+    property int recordingSeconds: 0
+
+    // --- Состояние OSD (громкость/яркость/раскладка в Bar.qml) ---
     property string osdType: "volume"
     property bool osdVisible: false
 
-    // --- Батарея ---
+    // --- Аппаратный OSD (питание, низкий заряд, Bluetooth в Osd.qml) ---
+    property bool hwOsdVisible: false
+    property bool hwOsdAlert: false
+    property string hwOsdIcon: ""
+    property string hwOsdTitle: ""
+    property string hwOsdSub: ""
+
+    // --- Батарея и энергосбережение ---
     property int batteryPercent: 100
     property string batteryStatus: "Full"
     property bool hasBattery: false
+    property string _savedAcProfile: "balanced"
 
     // --- Раскладка ---
     property string layout: "EN"
@@ -28,6 +73,8 @@ QtObject {
     property bool wallpaperPickerOpen: false
     property bool controlCenterOpen: false
     property bool dashboardOpen: false
+    property bool powerMenuOpen: false
+    property bool barVisible: true
 
     // --- Питание и лимит заряда ---
     property string powerProfile: "balanced"
@@ -37,10 +84,36 @@ QtObject {
     property bool wifiEnabled: true
     property string wifiSsid: ""
     property var wifiList: []
+    property var savedWifis: []
     property bool btEnabled: false
+    property bool btScanning: false
     property var btDevices: []
 
-    // --- Телеметрия Dashboard ---
+    // --- Погода (Open-Meteo из settings.json) ---
+    property string weatherCity: "Tashkent"
+    property string weatherTemp: "--°"
+    property string weatherCond: "LOADING"
+    property string weatherHighLow: "↑--° ↓--°"
+    property int rainChance: 0
+    property string rainStatus: "CHECKING..."
+    property string weatherHumidity: "--%"
+    property string weatherWind: "-- km/h"
+
+    // --- Единый центр управления медиаплеерами (MPRIS) и LRCLIB ---
+    property int playerIndex: 0
+    readonly property int playerCount: Mpris.players.values.length
+    readonly property var activePlayer: playerCount > 0 ? Mpris.players.values[Math.min(playerIndex, playerCount - 1)] : null
+    readonly property string activeTrackTitle: activePlayer ? (activePlayer.trackTitle || "No Track") : "No Player"
+    readonly property string activeTrackArtist: activePlayer ? (activePlayer.trackArtist || activePlayer.identity || "Idle") : "Idle"
+    readonly property string activeTrackArt: activePlayer ? (activePlayer.trackArtUrl || "") : ""
+    readonly property bool activeTrackPlaying: activePlayer ? !!activePlayer.isPlaying : false
+    readonly property real activeTrackPos: activePlayer ? (activePlayer.position || 0) : 0
+    readonly property real activeTrackLen: activePlayer ? (activePlayer.length || 0) : 0
+    readonly property real activeTrackRatio: activeTrackLen > 0 ? Math.min(1, Math.max(0, activeTrackPos / activeTrackLen)) : 0
+    property string lyricsText: "PLAY MUSIC TO LOAD LYRICS"
+    property string _lastLyricsKey: ""
+
+    // --- Телеметрия ---
     property int cpuUsage: 0
     property int cpuTemp: 0
     property real ramUsedGb: 0.0
@@ -57,9 +130,115 @@ QtObject {
     property int _lastVolume: -1
     property bool _lastMuted: false
     property int _lastBrightness: -1
+    property string _lastLayout: ""
+    property string _lastBatteryStatus: ""
+    property bool _lowBatWarned: false
+    property var _connectedBtMap: ({})
+    property bool _btMonitorReady: false
     property bool _initialized: false
     property real _prevIdle: 0
     property real _prevTotal: 0
+
+    // --- Нативный IPC-обработчик ---
+    property IpcHandler ipc: IpcHandler {
+        target: "devx"
+
+        function toggleWall(): void { root.toggleWallpaperPicker(); }
+        function toggleCc(): void { root.toggleControlCenter(); }
+        function toggleDash(): void { root.toggleDashboard(); }
+        function togglePower(): void { root.togglePowerMenu(); }
+        function toggleBar(): void { root.toggleBar(); }
+        function toggleRecord(): void { root.toggleScreenRecord(); }
+        function toggleDnd(): void { NotifService.toggleDnd(); }
+    }
+
+    function formatTimeSec(sec) {
+        if (!sec || sec < 0 || isNaN(sec)) return "00:00";
+        let s = Math.floor(sec);
+        let m = Math.floor(s / 60);
+        let rem = s % 60;
+        return (m < 10 ? "0" + m : "" + m) + ":" + (rem < 10 ? "0" + rem : "" + rem);
+    }
+
+    function setVolumePercent(pct) {
+        let val = Math.round(Math.max(0, Math.min(100, pct)));
+        root.volume = val;
+        root._lastVolume = val;
+        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", val + "%"]);
+    }
+
+    function toggleMute() {
+        root.muted = !root.muted;
+        root._lastMuted = root.muted;
+        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+    }
+
+    function setBrightnessPercent(pct) {
+        let val = Math.max(5, Math.round(Math.max(0, Math.min(100, pct))));
+        root.brightness = val;
+        root._lastBrightness = val;
+        Quickshell.execDetached(["brightnessctl", "set", val + "%"]);
+    }
+
+    function seekPlayerRatio(pct) {
+        let p = root.activePlayer;
+        if (p && p.canSeek && p.length > 0) {
+            p.position = Math.max(0, Math.min(1, pct)) * p.length;
+            p.positionChanged();
+        }
+    }
+
+    function togglePlayPause() {
+        if (root.activePlayer) root.activePlayer.togglePlaying();
+    }
+
+    function nextTrack() {
+        if (root.activePlayer) root.activePlayer.next();
+    }
+
+    function prevTrack() {
+        if (root.activePlayer) root.activePlayer.previous();
+    }
+
+    function tickPlayerPosition() {
+        if (root.activePlayer && root.activePlayer.isPlaying) {
+            root.activePlayer.positionChanged();
+        }
+    }
+
+    function nextPlayer() {
+        if (root.playerCount > 1) {
+            root.playerIndex = (root.playerIndex + 1) % root.playerCount;
+            root._lastLyricsKey = "";
+            root.checkLyrics();
+        }
+    }
+
+    function prevPlayer() {
+        if (root.playerCount > 1) {
+            root.playerIndex = (root.playerIndex - 1 + root.playerCount) % root.playerCount;
+            root._lastLyricsKey = "";
+            root.checkLyrics();
+        }
+    }
+
+    // --- Автоматическое энергосбережение при работе от батареи ---
+    function applyBatteryPowerMode(onBattery) {
+        if (!root.cfgAutoPowerSave) return;
+        if (onBattery) {
+            if (root.powerProfile !== "power-saver") {
+                root._savedAcProfile = root.powerProfile;
+                root.setPowerProfile("power-saver");
+            }
+            Quickshell.execDetached(["sh", "-c", "hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1"]);
+        } else {
+            let restore = root._savedAcProfile || "balanced";
+            if (root.powerProfile === "power-saver" && restore !== "power-saver") {
+                root.setPowerProfile(restore);
+            }
+            Quickshell.execDetached(["sh", "-c", "hyprctl keyword decoration:blur:enabled true >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled true >/dev/null 2>&1"]);
+        }
+    }
 
     // --- Управление OSD ---
     property Timer osdTimer: Timer {
@@ -67,45 +246,91 @@ QtObject {
         onTriggered: root.osdVisible = false
     }
 
+    property Timer hwOsdTimer: Timer {
+        interval: 2200
+        onTriggered: root.hwOsdVisible = false
+    }
+
     function showOsd(type) {
         if (!root._initialized) return;
         root.osdType = type;
+        osdTimer.interval = (type === "layout") ? 800 : 1500;
         root.osdVisible = true;
         osdTimer.restart();
     }
 
-    // --- Переключение оверлеев ---
+    function showHwOsd(icon, title, sub, isAlert) {
+        root.hwOsdIcon = icon;
+        root.hwOsdTitle = title;
+        root.hwOsdSub = sub;
+        root.hwOsdAlert = !!isAlert;
+        root.hwOsdVisible = true;
+        hwOsdTimer.restart();
+    }
+
+    function closeAllOverlays() {
+        root.wallpaperPickerOpen = false;
+        root.controlCenterOpen = false;
+        root.dashboardOpen = false;
+        root.powerMenuOpen = false;
+    }
+
     function toggleWallpaperPicker() {
-        root.wallpaperPickerOpen = !root.wallpaperPickerOpen;
-        if (root.wallpaperPickerOpen) {
-            root.controlCenterOpen = false;
-            root.dashboardOpen = false;
-        }
+        let next = !root.wallpaperPickerOpen;
+        closeAllOverlays();
+        root.wallpaperPickerOpen = next;
     }
 
     function toggleControlCenter() {
-        root.controlCenterOpen = !root.controlCenterOpen;
-        if (root.controlCenterOpen) {
-            root.wallpaperPickerOpen = false;
-            root.dashboardOpen = false;
+        let next = !root.controlCenterOpen;
+        closeAllOverlays();
+        root.controlCenterOpen = next;
+        if (next) {
             refreshControlCenter();
+            if (!statsProc.running) statsProc.running = true;
+            if (!weatherProc.running) weatherProc.running = true;
+            checkLyrics();
         }
     }
 
     function toggleDashboard() {
-        root.dashboardOpen = !root.dashboardOpen;
-        if (root.dashboardOpen) {
-            root.wallpaperPickerOpen = false;
-            root.controlCenterOpen = false;
-            statsProc.running = true;
+        let next = !root.dashboardOpen;
+        closeAllOverlays();
+        root.dashboardOpen = next;
+        if (next && !statsProc.running) statsProc.running = true;
+    }
+
+    function toggleBar() {
+        root.barVisible = !root.barVisible;
+    }
+
+    function togglePowerMenu() {
+        let next = !root.powerMenuOpen;
+        closeAllOverlays();
+        root.powerMenuOpen = next;
+    }
+
+    function runPowerAction(action) {
+        root.powerMenuOpen = false;
+        if (action === "lock") {
+            Quickshell.execDetached(["hyprlock"]);
+        } else if (action === "suspend") {
+            Quickshell.execDetached(["sh", "-c", "hyprlock & sleep 0.5 && systemctl suspend"]);
+        } else if (action === "reboot") {
+            Quickshell.execDetached(["systemctl", "reboot"]);
+        } else if (action === "poweroff") {
+            Quickshell.execDetached(["systemctl", "poweroff"]);
+        } else if (action === "logout") {
+            Quickshell.execDetached(["hyprctl", "dispatch", "exit"]);
         }
     }
 
-    // --- Быстрые действия из Dashboard ---
     function runQuickAction(action) {
         root.dashboardOpen = false;
         if (action === "screenshot") {
             Quickshell.execDetached(["sh", "-c", "sleep 0.25 && grim -g \"$(slurp)\" - | tee ~/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy"]);
+        } else if (action === "record") {
+            root.toggleScreenRecord();
         } else if (action === "wallpapers") {
             root.toggleWallpaperPicker();
         } else if (action === "colorpicker") {
@@ -117,9 +342,161 @@ QtObject {
         }
     }
 
+    function openTaskManager() {
+        root.controlCenterOpen = false;
+        Quickshell.execDetached(["kitty", "-e", "btop"]);
+    }
+
+    // --- Ночной режим (hyprsunset / gammastep) ---
+    function toggleNightLight() {
+        let next = !root.nightLightEnabled;
+        root.nightLightEnabled = next;
+        let temp = root.cfgNightTemp;
+        if (next) {
+            Quickshell.execDetached(["sh", "-c", "if command -v hyprsunset >/dev/null 2>&1; then hyprsunset -t " + temp + " >/dev/null 2>&1 & elif command -v gammastep >/dev/null 2>&1; then gammastep -O " + temp + " >/dev/null 2>&1 & fi"]);
+        } else {
+            Quickshell.execDetached(["sh", "-c", "pkill -x hyprsunset 2>/dev/null || true; pkill -x gammastep 2>/dev/null || true"]);
+        }
+    }
+
+    // --- Запись экрана (wf-recorder / gpu-screen-recorder) ---
+    property Timer recordTimer: Timer {
+        interval: 1000
+        running: root.isRecording
+        repeat: true
+        onTriggered: root.recordingSeconds++
+    }
+
+    function toggleScreenRecord() {
+        if (root.isRecording) {
+            root.isRecording = false;
+            Quickshell.execDetached(["sh", "-c", "pkill -INT -x wf-recorder 2>/dev/null || true; pkill -INT -f gpu-screen-recorder 2>/dev/null || true"]);
+            root.showHwOsd("\uDB81\uDC4B", "RECORDING SAVED", "~/VIDEOS/RECORDINGS", false);
+        } else {
+            root.closeAllOverlays();
+            root.recordingSeconds = 0;
+            root.isRecording = true;
+            Quickshell.execDetached(["sh", "-c",
+                "mkdir -p \"$HOME/Videos/Recordings\"; " +
+                "OUT=\"$HOME/Videos/Recordings/rec_$(date +%Y-%m-%d_%H-%M-%S).mp4\"; " +
+                "if command -v wf-recorder >/dev/null 2>&1; then wf-recorder -f \"$OUT\" >/dev/null 2>&1 & " +
+                "elif command -v gpu-screen-recorder >/dev/null 2>&1; then gpu-screen-recorder -w screen -f 60 -a default_output -o \"$OUT\" >/dev/null 2>&1 & fi"
+            ]);
+            root.showHwOsd("\uDB81\uDC4B", "SCREEN RECORDING", "CLICK REC IN BAR TO STOP", true);
+        }
+    }
+
+    // --- Переключение аудиовыхода (wpctl) ---
+    function setAudioSink(sinkId) {
+        Quickshell.execDetached(["wpctl", "set-default", "" + sinkId]);
+        scheduleCcRefresh();
+    }
+
+    // --- Погода (Open-Meteo по координатам из settings.json) ---
+    function refreshWeather() {
+        if (!weatherProc.running) {
+            weatherProc.command = ["python3", "-c",
+                "import urllib.request, json, sys\n" +
+                "lat, lon = sys.argv[1], sys.argv[2]\n" +
+                "url = f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,rain,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=auto'\n" +
+                "try:\n" +
+                "    data = json.loads(urllib.request.urlopen(url, timeout=4).read().decode())\n" +
+                "    cur = data['current']\n" +
+                "    day = data['daily']\n" +
+                "    code = cur.get('weather_code', 0)\n" +
+                "    cond = 'CLEAR' if code == 0 else ('CLOUDY' if code in [1,2,3] else ('FOG' if code in [45,48] else ('RAIN' if code in [51,53,55,61,63,65,80,81,82] else ('SNOW' if code in [71,73,75,85,86] else 'STORM'))))\n" +
+                "    prob = int(day['precipitation_probability_max'][0] or 0)\n" +
+                "    rain_now = float(cur.get('rain', 0) or 0)\n" +
+                "    r_stat = 'RAINING NOW' if rain_now > 0 else ('RAIN LIKELY' if prob >= 40 else 'NO RAIN')\n" +
+                "    print(f\"{round(cur['temperature_2m'])}°|{cond}|↑{round(day['temperature_2m_max'][0])}° ↓{round(day['temperature_2m_min'][0])}°|{prob}|{r_stat}|{round(cur['relative_humidity_2m'])}%|{round(cur['wind_speed_10m'])} km/h\")\n" +
+                "except Exception:\n" +
+                "    print('--°|OFFLINE|↑--° ↓--°|0|NO DATA|--%|-- km/h')\n",
+                "" + root.cfgLat, "" + root.cfgLon
+            ];
+            weatherProc.running = true;
+        }
+    }
+
+    property Process weatherProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let p = text.trim().split("|");
+                if (p.length >= 7) {
+                    root.weatherTemp = p[0];
+                    root.weatherCond = p[1];
+                    root.weatherHighLow = p[2];
+                    root.rainChance = parseInt(p[3]) || 0;
+                    root.rainStatus = p[4];
+                    root.weatherHumidity = p[5];
+                    root.weatherWind = p[6];
+                }
+            }
+        }
+    }
+
+    property Timer weatherTimer: Timer {
+        interval: 1800000
+        running: true
+        repeat: true
+        onTriggered: root.refreshWeather()
+    }
+
+    // --- Автозагрузка текста песни (LRCLIB) ---
+    onActiveTrackTitleChanged: checkLyrics()
+    onActiveTrackArtistChanged: checkLyrics()
+
+    function checkLyrics() {
+        let t = root.activePlayer ? (root.activePlayer.trackTitle || "").trim() : "";
+        let a = root.activePlayer ? (root.activePlayer.trackArtist || "").trim() : "";
+        if (t === "") {
+            root._lastLyricsKey = "";
+            root.lyricsText = "PLAY MUSIC TO LOAD LYRICS";
+            return;
+        }
+        let key = a + " - " + t;
+        if (key === root._lastLyricsKey) return;
+        root._lastLyricsKey = key;
+        root.lyricsText = "SEARCHING LYRICS...";
+        lyricsProc.command = ["python3", "-c",
+            "import urllib.request, urllib.parse, json, sys, re\n" +
+            "title, artist = sys.argv[1], sys.argv[2]\n" +
+            "q = urllib.parse.urlencode({'track_name': title, 'artist_name': artist})\n" +
+            "try:\n" +
+            "    req = urllib.request.Request('https://lrclib.net/api/search?' + q, headers={'User-Agent': 'DevX-Desk/1.0'})\n" +
+            "    res = json.loads(urllib.request.urlopen(req, timeout=4).read().decode())\n" +
+            "    if res:\n" +
+            "        raw = res[0].get('plainLyrics') or res[0].get('syncedLyrics') or ''\n" +
+            "        clean = re.sub(r'\\[\\d+:\\d+\\.\\d+\\]\\s*', '', raw).strip()\n" +
+            "        lines = [l.strip() for l in clean.splitlines() if l.strip()]\n" +
+            "        print('\\n'.join(lines[:18]) if lines else 'INSTRUMENTAL / NO LYRICS')\n" +
+            "    else:\n" +
+            "        print('LYRICS NOT FOUND')\n" +
+            "except Exception:\n" +
+            "    print('LYRICS UNAVAILABLE')\n",
+            t, a
+        ];
+        lyricsProc.running = true;
+    }
+
+    property Process lyricsProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let out = text.trim();
+                root.lyricsText = out !== "" ? out : "LYRICS NOT FOUND";
+            }
+        }
+    }
+
     // --- Управление питанием, Wi-Fi и Bluetooth ---
     function refreshControlCenter() {
-        ccStatusProc.running = true;
+        if (!ccStatusProc.running) {
+            ccStatusProc.running = true;
+        }
+    }
+
+    function scheduleCcRefresh() {
+        ccRefreshDelay.restart();
+        ccRefreshFollowup.restart();
     }
 
     function setPowerProfile(prof) {
@@ -129,7 +506,6 @@ QtObject {
 
     function toggleChargeLimit() {
         let nextLimit = (root.chargeThreshold === 75) ? 100 : 75;
-        root.chargeThreshold = nextLimit;
         let cmd = nextLimit === 75
             ? "if [ -w /sys/class/power_supply/BAT0/charge_control_end_threshold ]; then echo 75 > /sys/class/power_supply/BAT0/charge_control_end_threshold; " +
               "elif [ -w /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then echo 1 > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode; " +
@@ -138,33 +514,77 @@ QtObject {
               "elif [ -w /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then echo 0 > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode; " +
               "else pkexec sh -c 'echo 100 > /sys/class/power_supply/BAT0/charge_control_end_threshold 2>/dev/null || echo 0 > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode'; fi";
         Quickshell.execDetached(["sh", "-c", cmd]);
+        scheduleCcRefresh();
     }
 
     function toggleWifi() {
         let next = !root.wifiEnabled;
         root.wifiEnabled = next;
         Quickshell.execDetached(["nmcli", "radio", "wifi", next ? "on" : "off"]);
-        ccRefreshDelay.restart();
+        scheduleCcRefresh();
     }
 
-    function connectWifi(ssid) {
-        Quickshell.execDetached(["nmcli", "device", "wifi", "connect", ssid]);
-        ccRefreshDelay.restart();
+    function isWifiSaved(ssid) {
+        return root.savedWifis.indexOf(ssid) !== -1;
+    }
+
+    function connectWifi(ssid, password) {
+        root.showHwOsd("\uDB82\uDD28", "WI-FI CONNECTING", ssid.toUpperCase(), false);
+        if (password && password.length > 0) {
+            Quickshell.execDetached([
+                "sh", "-c",
+                "nmcli device wifi connect \"$1\" password \"$2\" >/dev/null 2>&1 || nmcli connection delete \"$1\" >/dev/null 2>&1",
+                "sh", ssid, password
+            ]);
+        } else {
+            Quickshell.execDetached(["nmcli", "device", "wifi", "connect", ssid]);
+        }
+        scheduleCcRefresh();
     }
 
     function toggleBluetooth() {
         let next = !root.btEnabled;
         root.btEnabled = next;
         Quickshell.execDetached(["bluetoothctl", "power", next ? "on" : "off"]);
-        ccRefreshDelay.restart();
+        scheduleCcRefresh();
     }
 
-    function toggleBtDevice(mac, connected) {
-        Quickshell.execDetached(["bluetoothctl", connected ? "disconnect" : "connect", mac]);
-        ccRefreshDelay.restart();
+    property Process btScanProc: Process {
+        command: ["bluetoothctl", "--timeout", "10", "scan", "on"]
+        onRunningChanged: {
+            root.btScanning = running;
+            if (!running) root.refreshControlCenter();
+        }
     }
 
-    // --- Поллинг звука, яркости и батареи (250 мс) ---
+    property Timer btScanRefreshTimer: Timer {
+        interval: 2500
+        running: root.btScanning
+        repeat: true
+        onTriggered: root.refreshControlCenter()
+    }
+
+    function scanBluetooth() {
+        if (!root.btEnabled) {
+            root.toggleBluetooth();
+        }
+        if (!btScanProc.running) {
+            btScanProc.running = true;
+        }
+    }
+
+    function handleBtDevice(mac, paired, connected) {
+        if (connected) {
+            Quickshell.execDetached(["bluetoothctl", "disconnect", mac]);
+        } else if (paired) {
+            Quickshell.execDetached(["bluetoothctl", "connect", mac]);
+        } else {
+            Quickshell.execDetached(["sh", "-c", "bluetoothctl pair \"$1\" && bluetoothctl trust \"$1\" && bluetoothctl connect \"$1\"", "sh", mac]);
+        }
+        scheduleCcRefresh();
+    }
+
+    // --- Поллинг звука, яркости и батареи (350 мс) ---
     property Process pollProc: Process {
         command: ["sh", "-c",
             "wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || echo 'Volume: 0.00'; " +
@@ -205,8 +625,30 @@ QtObject {
 
                 if (lines[2] !== "NONE" && lines.length >= 4) {
                     root.hasBattery = true;
-                    root.batteryPercent = parseInt(lines[2]) || 0;
-                    root.batteryStatus = lines[3].trim();
+                    let pct = parseInt(lines[2]) || 0;
+                    let st = lines[3].trim();
+
+                    if (root._initialized && root._lastBatteryStatus !== "" && st !== root._lastBatteryStatus) {
+                        if (st === "Charging") {
+                            root.showHwOsd("\uDB80\uDC84", "AC POWER CONNECTED", "CHARGING • " + pct + "%", false);
+                            root._lowBatWarned = false;
+                            root.applyBatteryPowerMode(false);
+                        } else if (st === "Discharging") {
+                            root.showHwOsd("\uDB80\uDC79", "ON BATTERY POWER", "ECO MODE • " + pct + "%", false);
+                            root.applyBatteryPowerMode(true);
+                        }
+                    }
+
+                    if (root._initialized && st === "Discharging" && pct <= 15 && !root._lowBatWarned) {
+                        root._lowBatWarned = true;
+                        root.showHwOsd("\uDB80\uDC83", "LOW BATTERY WARNING", pct + "% REMAINING — PLUG IN AC", true);
+                    } else if (pct > 20) {
+                        root._lowBatWarned = false;
+                    }
+
+                    root.batteryPercent = pct;
+                    root.batteryStatus = st;
+                    root._lastBatteryStatus = st;
                 } else {
                     root.hasBattery = false;
                 }
@@ -217,7 +659,7 @@ QtObject {
     }
 
     property Timer pollTimer: Timer {
-        interval: 250
+        interval: 350
         running: true
         repeat: true
         triggeredOnStart: true
@@ -226,9 +668,59 @@ QtObject {
         }
     }
 
+    // --- Мониторинг подключения/отключения Bluetooth-устройств (2.5 с) ---
+    property Process btMonitorProc: Process {
+        command: ["sh", "-c", "bluetoothctl devices Connected 2>/dev/null | sed 's/^Device //'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let currentMap = {};
+                let lines = text.trim().split("\n").filter(s => s.length > 0);
+                for (let line of lines) {
+                    let sp = line.indexOf(" ");
+                    if (sp > 0) {
+                        let mac = line.slice(0, sp);
+                        let name = line.slice(sp + 1).trim();
+                        currentMap[mac] = name;
+                    }
+                }
+
+                if (root._btMonitorReady) {
+                    for (let mac in currentMap) {
+                        if (!root._connectedBtMap[mac]) {
+                            root.showHwOsd("\uDB80\uDCB1", "BLUETOOTH CONNECTED", currentMap[mac].toUpperCase(), false);
+                        }
+                    }
+                    for (let mac in root._connectedBtMap) {
+                        if (!currentMap[mac]) {
+                            root.showHwOsd("\uDB80\uDCB2", "BLUETOOTH DISCONNECTED", root._connectedBtMap[mac].toUpperCase(), false);
+                        }
+                    }
+                }
+
+                root._connectedBtMap = currentMap;
+                root._btMonitorReady = true;
+            }
+        }
+    }
+
+    property Timer btMonitorTimer: Timer {
+        interval: 2500
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            if (!btMonitorProc.running) btMonitorProc.running = true;
+        }
+    }
+
     // --- Поллинг Control Center ---
     property Timer ccRefreshDelay: Timer {
         interval: 1200
+        onTriggered: root.refreshControlCenter()
+    }
+
+    property Timer ccRefreshFollowup: Timer {
+        interval: 4500
         onTriggered: root.refreshControlCenter()
     }
 
@@ -240,46 +732,85 @@ QtObject {
             "elif [ -f /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then " +
             "  [ \"$(cat /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode)\" = \"1\" ] && echo 'LIM:75' || echo 'LIM:100'; " +
             "else echo 'LIM:100'; fi; " +
+            "(pgrep -x hyprsunset >/dev/null 2>&1 || pgrep -x gammastep >/dev/null 2>&1) && echo 'SUNSET:1' || echo 'SUNSET:0'; " +
             "echo \"WIFI_ST:$(nmcli radio wifi 2>/dev/null)\"; " +
-            "nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi list 2>/dev/null | head -n 6 | sed 's/^/WIFI:/'; " +
+            "nmcli -t -f NAME connection show 2>/dev/null | sed 's/^/SAVED:/'; " +
+            "nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY dev wifi list 2>/dev/null | head -n 14 | sed 's/^/WIFI:/'; " +
             "echo \"BT_ST:$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2}')\"; " +
-            "bluetoothctl devices Paired 2>/dev/null | while read -r _ mac name; do " +
-            "  conn=$(bluetoothctl info \"$mac\" 2>/dev/null | awk '/Connected:/{print $2}'); " +
-            "  echo \"BT:$mac|$conn|$name\"; " +
-            "done"
+            "PAIRED=$(bluetoothctl devices Paired 2>/dev/null | awk '{print $2}'); " +
+            "CONN=$(bluetoothctl devices Connected 2>/dev/null | awk '{print $2}'); " +
+            "bluetoothctl devices 2>/dev/null | while read -r _ mac name; do " +
+            "  p=no; echo \"$PAIRED\" | grep -qx \"$mac\" && p=yes; " +
+            "  c=no; echo \"$CONN\" | grep -qx \"$mac\" && c=yes; " +
+            "  echo \"BT:$mac|$p|$c|$name\"; " +
+            "done; " +
+            "wpctl status 2>/dev/null | awk '/Sinks:/{flag=1; next} /Sources:|Filters:|Streams:/{flag=0} flag && /[0-9]+\\./{print \"SINK:\"$0}'"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 let wifis = [];
+                let seenSsids = {};
+                let saved = [];
                 let bts = [];
+                let sinks = [];
                 root.wifiSsid = "";
                 let lines = text.trim().split("\n");
                 for (let line of lines) {
                     if (line.startsWith("PROF:")) root.powerProfile = line.slice(5).trim();
                     else if (line.startsWith("LIM:")) root.chargeThreshold = (parseInt(line.slice(4)) <= 80) ? 75 : 100;
+                    else if (line.startsWith("SUNSET:")) root.nightLightEnabled = (line.slice(7).trim() === "1");
                     else if (line.startsWith("WIFI_ST:")) root.wifiEnabled = (line.slice(8).trim() === "enabled");
+                    else if (line.startsWith("SAVED:")) saved.push(line.slice(6).trim());
                     else if (line.startsWith("WIFI:")) {
                         let p = line.slice(5).split(":");
-                        if (p.length >= 3 && p[1] !== "") {
+                        if (p.length >= 3 && p[1] !== "" && !seenSsids[p[1]]) {
+                            seenSsids[p[1]] = true;
                             let active = (p[0] === "yes");
                             if (active) root.wifiSsid = p[1];
-                            wifis.push({ "active": active, "ssid": p[1], "signal": p[2] });
+                            let sec = (p[3] || "").trim();
+                            wifis.push({
+                                "active": active,
+                                "ssid": p[1],
+                                "signal": p[2],
+                                "secured": (sec !== "" && sec !== "--")
+                            });
                         }
                     } else if (line.startsWith("BT_ST:")) root.btEnabled = (line.slice(6).trim() === "yes");
                     else if (line.startsWith("BT:")) {
                         let p = line.slice(3).split("|");
-                        if (p.length >= 3) {
-                            bts.push({ "mac": p[0], "connected": (p[1] === "yes"), "name": p[2] });
+                        if (p.length >= 4) {
+                            let mac = p[0];
+                            let paired = (p[1] === "yes");
+                            let conn = (p[2] === "yes");
+                            let name = p[3].trim();
+                            let isMacOnly = /^[0-9A-Fa-f]{2}([-:][0-9A-Fa-f]{2}){5}$/.test(name);
+                            if (paired || !isMacOnly) {
+                                bts.push({ "mac": mac, "paired": paired, "connected": conn, "name": name });
+                            }
+                        }
+                    } else if (line.startsWith("SINK:")) {
+                        let raw = line.slice(5).replace(/[│├└─]/g, "").trim();
+                        let active = raw.startsWith("*");
+                        if (active) raw = raw.slice(1).trim();
+                        let m = raw.match(/^(\d+)\.\s+(.+?)(\s+\[vol:.*\])?$/);
+                        if (m) {
+                            let sid = m[1];
+                            let sname = m[2].trim();
+                            sinks.push({ "id": sid, "active": active, "name": sname });
+                            if (active) root.activeSinkName = sname;
                         }
                     }
                 }
+                bts.sort((a, b) => (b.connected - a.connected) || (b.paired - a.paired));
+                root.savedWifis = saved;
                 root.wifiList = wifis;
                 root.btDevices = bts;
+                root.audioSinks = sinks;
             }
         }
     }
 
-    // --- Поллинг телеметрии Dashboard (1000 мс) ---
+    // --- Поллинг телеметрии (Dashboard + Control Center) ---
     property Process statsProc: Process {
         command: ["sh", "-c",
             "head -n1 /proc/stat; " +
@@ -340,8 +871,8 @@ QtObject {
     }
 
     property Timer statsTimer: Timer {
-        interval: 1000
-        running: true
+        interval: 3000
+        running: root.dashboardOpen || root.controlCenterOpen
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -349,39 +880,15 @@ QtObject {
         }
     }
 
-    // --- IPC-триггеры от хоткеев Hyprland (Super+W, Super+A, Super+Tab) ---
-    property Process ipcPollProc: Process {
-        command: ["sh", "-c",
-            "[ -f /tmp/devx-toggle-wall ] && rm -f /tmp/devx-toggle-wall && echo WALL; " +
-            "[ -f /tmp/devx-toggle-cc ] && rm -f /tmp/devx-toggle-cc && echo CC; " +
-            "[ -f /tmp/devx-toggle-dash ] && rm -f /tmp/devx-toggle-dash && echo DASH"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (text.indexOf("WALL") !== -1) root.toggleWallpaperPicker();
-                if (text.indexOf("CC") !== -1) root.toggleControlCenter();
-                if (text.indexOf("DASH") !== -1) root.toggleDashboard();
-            }
-        }
-    }
-
-    property Timer ipcTimer: Timer {
-        interval: 150
-        running: true
-        repeat: true
-        onTriggered: {
-            if (!ipcPollProc.running) ipcPollProc.running = true;
-        }
-    }
-
     // --- Раскладка клавиатуры Hyprland ---
     property Process layoutProc: Process {
-        command: ["sh", "-c", "hyprctl devices -j | grep -A 5 '\"main\": true' | grep 'active_keymap' | head -n1"]
+        command: ["sh", "-c", "hyprctl devices -j | jq -r '.keyboards[] | select(.main == true) | .active_keymap' 2>/dev/null || hyprctl devices | awk '/main: yes/{found=1} found && /active keymap:/{print; exit}'"]
         stdout: StdioCollector {
             onStreamFinished: {
                 let out = text.toLowerCase();
-                if (out.indexOf("russian") !== -1) root.layout = "RU";
-                else root.layout = "EN";
+                let next = (out.indexOf("russian") !== -1) ? "RU" : "EN";
+                root.layout = next;
+                root._lastLayout = next;
             }
         }
     }
@@ -391,13 +898,21 @@ QtObject {
         function onRawEvent(event) {
             if (event.name === "activelayout") {
                 let data = event.data.toLowerCase();
-                if (data.indexOf("russian") !== -1) root.layout = "RU";
-                else root.layout = "EN";
+                let next = (data.indexOf("russian") !== -1) ? "RU" : "EN";
+                if (root._lastLayout !== "" && next !== root._lastLayout) {
+                    root.layout = next;
+                    root._lastLayout = next;
+                    root.showOsd("layout");
+                } else {
+                    root.layout = next;
+                    root._lastLayout = next;
+                }
             }
         }
     }
 
     Component.onCompleted: {
+        configLoadProc.running = true;
         layoutProc.running = true;
     }
 }

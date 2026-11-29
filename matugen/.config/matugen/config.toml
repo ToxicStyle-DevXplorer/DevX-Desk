@@ -1,15 +1,46 @@
 [config]
 
 [templates.devx]
-input_path = "/home/nurikdown/.config/matugen/templates/devx-colors.json"
-output_path = "/home/nurikdown/.config/quickshell/config/colors.json"
+input_path = "~/.config/matugen/templates/devx-colors.json"
+output_path = "~/.config/quickshell/config/colors.json"
 
 [templates.kitty]
-input_path = "/home/nurikdown/.config/matugen/templates/kitty-colors.conf"
-output_path = "/home/nurikdown/.config/kitty/colors.conf"
-post_hook = "kill -SIGUSR1 $(pidof kitty) 2>/dev/null || true"
+input_path = "~/.config/matugen/templates/kitty-colors.conf"
+output_path = "~/.config/kitty/colors-matugen.conf"
 
 [templates.hyprland]
-input_path = "/home/nurikdown/.config/matugen/templates/hyprland-colors.lua"
-output_path = "/home/nurikdown/.config/hypr/colors.lua"
-post_hook = "hyprctl reload"
+input_path = "~/.config/matugen/templates/hyprland-colors.lua"
+output_path = "~/.config/hypr/colors.lua"
+
+[templates.fuzzel]
+input_path = "~/.config/matugen/templates/fuzzel.ini"
+output_path = "~/.config/fuzzel/fuzzel.ini"
+
+[templates.hyprlock]
+input_path = "~/.config/matugen/templates/hyprlock.conf"
+output_path = "~/.config/hypr/hyprlock.conf"
+
+[templates.btop]
+input_path = "~/.config/matugen/templates/btop.theme"
+output_path = "~/.config/btop/themes/devx.theme"
+
+[templates.cava]
+input_path = "~/.config/matugen/templates/cava"
+output_path = "~/.config/cava/themes/devx"
+
+[templates.gtk3]
+input_path = "~/.config/matugen/templates/gtk-colors.css"
+output_path = "~/.config/gtk-3.0/colors.css"
+
+[templates.gtk4]
+input_path = "~/.config/matugen/templates/gtk-colors.css"
+output_path = "~/.config/gtk-4.0/colors.css"
+
+[templates.zed]
+input_path = "~/.config/matugen/templates/zed-theme.json"
+output_path = "~/.config/zed/themes/devx-matugen.json"
+
+[templates.browser]
+input_path = "~/.config/matugen/templates/browser-userChrome.css"
+output_path = "~/.cache/wal/devx-browser.css"
+post_hook = "sh -c 'mkdir -p \"$HOME/.cache/wal\"; for d in \"$HOME/.zen\"/*/ \"$HOME/.mozilla/firefox\"/*/; do [ -d \"$d\" ] || continue; mkdir -p \"${d}chrome\" && cp -f \"$HOME/.cache/wal/devx-browser.css\" \"${d}chrome/userChrome.css\"; done; exit 0'"
