@@ -1,4 +1,4 @@
-local ok, colors = pcall(require, "colors")
+local ok, colors = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
 if not ok then
     colors = {
         active_1 = "rgba(33ccffee)",
