@@ -16,6 +16,16 @@ QtObject {
     property color accentPrimary: "#E11D48"
     property color matrixOff: "#1E1E26"
 
+    Behavior on bgBase { ColorAnimation { duration: root.animNormal } }
+    Behavior on bgCard { ColorAnimation { duration: root.animNormal } }
+    Behavior on bgElevated { ColorAnimation { duration: root.animNormal } }
+    Behavior on borderDefault { ColorAnimation { duration: root.animNormal } }
+    Behavior on borderActive { ColorAnimation { duration: root.animNormal } }
+    Behavior on textPrimary { ColorAnimation { duration: root.animNormal } }
+    Behavior on textSecondary { ColorAnimation { duration: root.animNormal } }
+    Behavior on accentPrimary { ColorAnimation { duration: root.animNormal } }
+    Behavior on matrixOff { ColorAnimation { duration: root.animNormal } }
+
     readonly property string fontDisplay: "JetBrainsMono Nerd Font"
     readonly property string fontMono: "JetBrainsMono Nerd Font"
     readonly property int radiusOuter: 18

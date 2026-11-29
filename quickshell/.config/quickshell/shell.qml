@@ -1,7 +1,11 @@
+import QtQuick
 import Quickshell
 import "theme"
+import "components"
 
 ShellRoot {
-    // Движок цветов Theme остаётся активным и следит за colors.json
+    Bar {}
+    Osd {}
+    Notifications {}    
     property var activeTheme: Theme
 }
