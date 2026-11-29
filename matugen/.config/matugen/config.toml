@@ -20,3 +20,8 @@ output_path = "~/.config/fuzzel/fuzzel.ini"
 input_path = "~/.config/matugen/templates/kitty-colors.conf"
 output_path = "~/.config/kitty/colors.conf"
 post_hook = "kill -SIGUSR1 $(pidof kitty) 2>/dev/null || true"
+
+[templates.hyprland]
+input_path = "~/.config/matugen/templates/hyprland-colors.lua"
+output_path = "~/.config/hypr/colors.lua"
+post_hook = "hyprctl reload"

@@ -1,3 +1,12 @@
+local ok, colors = pcall(require, "colors")
+if not ok then
+    colors = {
+        active_1 = "rgba(33ccffee)",
+        active_2 = "rgba(00ff99ee)",
+        inactive = "rgba(595959aa)",
+    }
+end
+
 local ok, theme = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
 if not ok then
     theme = {
