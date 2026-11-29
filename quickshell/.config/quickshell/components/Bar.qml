@@ -115,7 +115,6 @@ Variants {
                     Layout.alignment: Qt.AlignVCenter
                     spacing: 8
 
-                    // Кнопка WallpaperPicker
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 24
@@ -140,7 +139,6 @@ Variants {
                         }
                     }
 
-                    // Системный трей
                     Row {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
@@ -185,7 +183,6 @@ Variants {
                         visible: SystemTray.items.values.length > 0
                     }
 
-                    // Раскладка (клик открывает ControlCenter)
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 32
@@ -211,7 +208,6 @@ Variants {
                         }
                     }
 
-                    // Батарея / Control Center триггер
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         height: 22
