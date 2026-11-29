@@ -10,8 +10,8 @@ end
 local ok, theme = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
 if not ok then
     theme = {
-        active_border   = "rgba(e3b7f4ee)",
-        inactive_border = "rgba(4c444d88)",
+        active_border   = { colors = { colors.active_1, colors.active_2 }, angle = 45 },
+        inactive_border = colors.inactive,
     }
 end
 
@@ -69,8 +69,8 @@ hl.config({
         gaps_out    = 14,
         border_size = 2,
         col = {
-            active_border   = theme.active_border,
-            inactive_border = theme.inactive_border,
+            active_border   = { colors = { colors.active_1, colors.active_2 }, angle = 45 },
+            inactive_border = colors.inactive,
         },
         resize_on_border = false,
         allow_tearing    = false,
