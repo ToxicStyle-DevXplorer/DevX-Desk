@@ -1,5 +1,5 @@
 return {
-    active_1 = "rgba({{colors.primary.default.hex_stripped}}ee)",
-    active_2 = "rgba({{colors.tertiary.default.hex_stripped}}ee)",
-    inactive = "rgba({{colors.outline_variant.default.hex_stripped}}88)",
+    active_1 = "rgba({{colors.primary.default.hex_stripped}}ff)",
+    active_2 = "rgba({{colors.primary_container.default.hex_stripped}}ff)",
+    inactive = "rgba({{colors.surface_container_high.default.hex_stripped}}aa)",
 }
