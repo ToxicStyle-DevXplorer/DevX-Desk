@@ -2,6 +2,12 @@
 WALL="$1"
 [ -z "$WALL" ] && exit 1
 
+mkdir -p ~/.config/kitty ~/.config/fuzzel
+
 pkill -x swaybg 2>/dev/null
 swaybg -i "$WALL" -m fill >/dev/null 2>&1 &
+
 matugen image "$WALL" --source-color-index 0
+
+pkill -USR1 -x kitty 2>/dev/null
+hyprctl reload >/dev/null 2>&1

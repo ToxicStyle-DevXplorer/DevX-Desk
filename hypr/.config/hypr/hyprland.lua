@@ -1,3 +1,11 @@
+local ok, theme = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
+if not ok then
+    theme = {
+        active_border   = "rgba(e3b7f4ee)",
+        inactive_border = "rgba(4c444d88)",
+    }
+end
+
 ------------------
 ---- MONITORS ----
 ------------------
@@ -6,6 +14,14 @@ hl.monitor({
     mode     = "1920x1200@60",
     position = "0x0",
     scale    = "1.5",
+})
+
+-- Автонастройка для любых внешних мониторов и других машин
+hl.monitor({
+    output   = "",
+    mode     = "preferred",
+    position = "auto",
+    scale    = "1",
 })
 
 ---------------------
@@ -27,6 +43,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
 end)
+
 -------------------------------
 ---- ENVIRONMENT VARIABLES ----
 -------------------------------
@@ -43,8 +60,8 @@ hl.config({
         gaps_out    = 14,
         border_size = 2,
         col = {
-            active_border   = { colors = {"rgba(33ccffee)", "rgba(00ff99ee)"}, angle = 45 },
-            inactive_border = "rgba(595959aa)",
+            active_border   = theme.active_border,
+            inactive_border = theme.inactive_border,
         },
         resize_on_border = false,
         allow_tearing    = false,
@@ -122,12 +139,14 @@ hl.gesture({
 ---------------------
 local mainMod = "SUPER"
 
--- Основные приложения
+-- Основные приложения и оверлеи DevX-Desk
 hl.bind(mainMod .. " + Q",      hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",      hl.dsp.exec_cmd(editor))
 hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + R",      hl.dsp.exec_cmd(menu))
+hl.bind(mainMod .. " + W",      hl.dsp.exec_cmd("touch /tmp/devx-toggle-wall"))
+hl.bind(mainMod .. " + A",      hl.dsp.exec_cmd("touch /tmp/devx-toggle-cc"))
 hl.bind(mainMod .. " + C",      hl.dsp.window.close())
 hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + P",      hl.dsp.window.pseudo())

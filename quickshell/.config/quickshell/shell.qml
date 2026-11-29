@@ -6,6 +6,7 @@ import "components"
 ShellRoot {
     Bar {}
     Osd {}
-    Notifications {}    
-    property var activeTheme: Theme
+    Notifications {}
+    WallpaperPicker {}
+    ControlCenter {}
 }
