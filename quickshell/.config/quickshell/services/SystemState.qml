@@ -1081,6 +1081,8 @@ QtObject {
                         }
                     }
                 }
+            } else if (event.name === "configreloaded") {
+                if (!borderColorsProc.running) borderColorsProc.running = true;
             } else if (event.name === "workspace") {
                 let wsId = parseInt(event.data);
                 if (root.urgentWsId === wsId) {

@@ -113,6 +113,31 @@ Variants {
             return count;
         }
 
+        function wsAppGlyph(wsId) {
+            if (!Hyprland.toplevels || !Hyprland.toplevels.values) return "";
+            const wins = Hyprland.toplevels.values;
+            let bestPrio = 0;
+            let bestGlyph = "";
+            for (let i = 0; i < wins.length; i++) {
+                const w = wins[i];
+                if (!w || !w.workspace || w.workspace.id !== wsId) continue;
+                const cls = ((w.lastIpcObject && (w.lastIpcObject["class"] || w.lastIpcObject.initialClass)) || w.appId || w.title || "").toLowerCase();
+                // 3: Редактор кода (VS Code, Zed, Cursor, Neovim, Sublime)
+                if (/(code|vscodium|cursor|zed|neovim|nvim|sublime|lapce|kate|idea|pycharm|clion)/.test(cls)) {
+                    if (bestPrio < 3) { bestPrio = 3; bestGlyph = "󰨞"; }
+                }
+                // 2: Браузер (Firefox, Zen, Chromium, Brave, Chrome, Vivaldi)
+                else if (/(firefox|zen|chromium|chrome|brave|vivaldi|opera|thorium|librewolf|floorp|qutebrowser)/.test(cls)) {
+                    if (bestPrio < 2) { bestPrio = 2; bestGlyph = "󰈹"; }
+                }
+                // 1: Терминал (Kitty, Alacritty, Foot, WezTerm, Ghostty, Konsole)
+                else if (/(kitty|alacritty|foot|wezterm|ghostty|konsole|gnome-terminal|xterm|st-256color)/.test(cls)) {
+                    if (bestPrio < 1) { bestPrio = 1; bestGlyph = ""; }
+                }
+            }
+            return bestGlyph;
+        }
+
         // Быстрое переключение на пустой воркспейс и обратно по двойному клику
         property int lastWsBeforeEmpty: -1
         function toggleEmptyWorkspace() {
@@ -176,9 +201,38 @@ Variants {
             height: (barWindow.maxVisibleWs * slotStep) + 62
             radius: 13
             color: Theme.bgBase
-            border.width: 1
-            border.color: Theme.bgElevated
+            border.width: 0
             antialiasing: true
+
+            Canvas {
+                anchors.fill: parent
+                z: 20
+                property color c1: Theme.accentPrimary
+                property color c2: Theme.borderActive
+                onC1Changed: requestPaint()
+                onC2Changed: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                    let ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    let grad = ctx.createLinearGradient(0, 0, width, height);
+                    grad.addColorStop(0.0, c1);
+                    grad.addColorStop(1.0, c2);
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 1.25;
+                    let r = 12.4;
+                    let x = 0.6, y = 0.6, w = width - 1.2, h = height - 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(x + r, y);
+                    ctx.arcTo(x + w, y, x + w, y + h, r);
+                    ctx.arcTo(x + w, y + h, x, y + h, r);
+                    ctx.arcTo(x, y + h, x, y, r);
+                    ctx.arcTo(x, y, x + w, y, r);
+                    ctx.closePath();
+                    ctx.stroke();
+                }
+            }
 
             scale: topIslandMouse.pressed ? 0.94 : 1.0
             Behavior on scale {
@@ -186,11 +240,9 @@ Variants {
             }
 
             Behavior on x {
-                SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.2 }
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
             }
-            Behavior on height {
-                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-            }
+
 
             // Колёсико мыши: переключение воркспейсов
             WheelHandler {
@@ -298,15 +350,36 @@ Variants {
                         readonly property int winCount: barWindow.wsWindowCount(wsId)
                         readonly property bool occupied: winCount > 0
                         readonly property bool isUrgent: SystemState.urgentWsId === wsId
+                        readonly property string appGlyph: barWindow.wsAppGlyph(wsId)
 
                         y: index * topIsland.slotStep
                         width: 18
                         height: topIsland.slotStep
 
+                        // Иконка приложения (терминал / браузер / редактор)
+                        Text {
+                            id: appGlyphIndicator
+                            anchors.centerIn: parent
+                            visible: !isCurrent && appGlyph !== ""
+                            text: appGlyph
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            color: isUrgent ? Theme.accentPrimary : Theme.textPrimary
+                            opacity: isUrgent ? 1.0 : 0.9
+
+                            SequentialAnimation on opacity {
+                                running: isUrgent && !isCurrent && appGlyph !== ""
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 0.2; duration: 300 }
+                                NumberAnimation { to: 1.0; duration: 300 }
+                            }
+                        }
+
+                        // Обычная точка / микро-риска, если окно другого типа или стол пуст
                         Rectangle {
                             id: dotIndicator
                             anchors.centerIn: parent
-                            // Если больше 1 окна — вертикальная микро-риска
+                            visible: appGlyph === ""
                             width: (winCount > 1) ? 3 : (occupied ? 4 : 3)
                             height: (winCount > 1) ? Math.min(8, 4 + (winCount - 1) * 1.5) : (occupied ? 4 : 3)
                             radius: 1.5
@@ -321,9 +394,8 @@ Variants {
                                 NumberAnimation { duration: 140; easing.type: Easing.OutQuad }
                             }
 
-                            // Пульсация при urgent
                             SequentialAnimation on opacity {
-                                running: isUrgent && !isCurrent
+                                running: isUrgent && !isCurrent && appGlyph === ""
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 0.2; duration: 300 }
                                 NumberAnimation { to: 1.0; duration: 300 }
@@ -484,9 +556,38 @@ Variants {
             height: 38
             radius: 14
             color: Theme.bgBase
-            border.width: 1
-            border.color: Theme.accentPrimary
+            border.width: 0
             antialiasing: true
+
+            Canvas {
+                anchors.fill: parent
+                z: 20
+                property color c1: Theme.accentPrimary
+                property color c2: Theme.borderActive
+                onC1Changed: requestPaint()
+                onC2Changed: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                    let ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    let grad = ctx.createLinearGradient(0, 0, width, height);
+                    grad.addColorStop(0.0, c1);
+                    grad.addColorStop(1.0, c2);
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 1.25;
+                    let r = 13.4;
+                    let x = 0.6, y = 0.6, w = width - 1.2, h = height - 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(x + r, y);
+                    ctx.arcTo(x + w, y, x + w, y + h, r);
+                    ctx.arcTo(x + w, y + h, x, y + h, r);
+                    ctx.arcTo(x, y + h, x, y, r);
+                    ctx.arcTo(x, y, x + w, y, r);
+                    ctx.closePath();
+                    ctx.stroke();
+                }
+            }
             opacity: isPlaying ? 1.0 : 0.0
             visible: opacity > 0.01
 
@@ -641,22 +742,48 @@ Variants {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 10
 
-            // Адаптивное расширение OSD: с 28px до 34px
-            width: osdMode ? 34 : 28
-            Behavior on width {
-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-            }
+            width: 28
 
-            height: contentColumn.implicitHeight + 16
+            height: osdMode ? 102 : (contentColumn.implicitHeight + 16)
             radius: width / 2
             color: Theme.bgBase
 
-            border.width: 1
-            border.color: isOverheated ? "#ff3333"
-                         : ((osdMode || SystemState.controlCenterOpen) ? Theme.accentPrimary : Theme.bgElevated)
+            border.width: isOverheated ? 1 : 0
+            border.color: isOverheated ? "#ff3333" : "transparent"
 
             clip: true
             antialiasing: true
+
+            Canvas {
+                anchors.fill: parent
+                z: 20
+                visible: !bottomIsland.isOverheated
+                property color c1: Theme.accentPrimary
+                property color c2: Theme.borderActive
+                onC1Changed: requestPaint()
+                onC2Changed: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                    let ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    let grad = ctx.createLinearGradient(0, 0, width, height);
+                    grad.addColorStop(0.0, c1);
+                    grad.addColorStop(1.0, c2);
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 1.25;
+                    let r = (width - 1.2) / 2;
+                    let x = 0.6, y = 0.6, w = width - 1.2, h = height - 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(x + r, y);
+                    ctx.arcTo(x + w, y, x + w, y + h, r);
+                    ctx.arcTo(x + w, y + h, x, y + h, r);
+                    ctx.arcTo(x, y + h, x, y, r);
+                    ctx.arcTo(x, y, x + w, y, r);
+                    ctx.closePath();
+                    ctx.stroke();
+                }
+            }
 
             scale: bottomIslandMouse.pressed ? 0.95 : 1.0
             Behavior on scale {
@@ -879,12 +1006,7 @@ Variants {
                     id: layoutCol
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 4
-                    opacity: bottomIsland.layoutOsd ? 1.0 : 0.0
-                    visible: opacity > 0.01
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: 130 }
-                    }
+                    visible: bottomIsland.layoutOsd
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -908,13 +1030,9 @@ Variants {
                 Column {
                     id: osdCol
                     anchors.horizontalCenter: parent.horizontalCenter
+                    height: 86
                     spacing: 5
-                    opacity: (bottomIsland.osdMode && !bottomIsland.layoutOsd) ? 1.0 : 0.0
-                    visible: opacity > 0.01
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: 140 }
-                    }
+                    visible: bottomIsland.osdMode && !bottomIsland.layoutOsd
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -928,25 +1046,22 @@ Variants {
 
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 5
-                        height: 38
-                        radius: 2.5
+                        width: 4
+                        height: 48
+                        radius: 2
                         color: Theme.bgElevated
 
                         Rectangle {
+                            id: osdFillBar
                             anchors.bottom: parent.bottom
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            radius: 2.5
+                            radius: 2
                             readonly property int pct: SystemState.osdType === "volume"
                                                      ? (SystemState.muted ? 0 : SystemState.volume)
                                                      : SystemState.brightness
                             height: Math.max(5, parent.height * Math.min(100, Math.max(0, pct)) / 100)
                             color: Theme.accentPrimary
-
-                            Behavior on height {
-                                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
-                            }
                         }
                     }
 
@@ -967,12 +1082,7 @@ Variants {
                     id: statusCol
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 6
-                    opacity: bottomIsland.osdMode ? 0.0 : 1.0
-                    visible: opacity > 0.01
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: 140 }
-                    }
+                    visible: !bottomIsland.osdMode
 
                     // WiFi
                     Text {
