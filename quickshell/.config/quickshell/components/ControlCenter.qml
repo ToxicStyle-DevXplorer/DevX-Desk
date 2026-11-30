@@ -22,8 +22,10 @@ PanelWindow {
 
     color: "transparent"
 
-    property string activePopover: "" // "", "wifi", "bt", "audio"
+    property string activePopover: "" // "", "wifi", "bt"
     property string rightTab: "media" // "media", "notifs"
+    property int clockStyleIndex: 0   // 0: MODERN, 1: DIGITAL, 2: PIXEL, 3: DEFAULT
+    readonly property var clockStyles: ["MODERN", "DIGITAL", "PIXEL", "DEFAULT"]
 
     Connections {
         target: SystemState
@@ -38,6 +40,7 @@ PanelWindow {
             }
         }
     }
+
     property string pendingWifiSsid: ""
     property date now: new Date()
     property int viewYear: now.getFullYear()
@@ -186,32 +189,42 @@ PanelWindow {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 14
-                spacing: 8
+                spacing: 10
 
                 // =============================================================
-                // 1A. ПЕРВЫЙ РЯД БЫСТРЫХ КНОПОК: WI-FI, BT, AUDIO, NIGHT, DND
+                // 1. ВЕРХНИЙ РЯД: ТОЛЬКО WI-FI И BLUETOOTH (БЕЗ НАГРОМОЖДЕНИЯ)
                 // =============================================================
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 8
 
-                    // Wi-Fi пилюля
+                    // Wi-Fi пилюля с мягким неоновым ореолом при включении
                     Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: Math.min(118, wifiRow.implicitWidth + 14)
-                        radius: 8
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: Math.min(148, wifiRow.implicitWidth + 18)
+                        radius: 9
                         color: SystemState.wifiEnabled ? Theme.accentPrimary : Theme.bgCard
                         border.width: 1
                         border.color: ccWindow.activePopover === "wifi" ? Theme.textPrimary
                                     : (SystemState.wifiEnabled ? Theme.accentPrimary : Theme.borderDefault)
 
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -3
+                            radius: 12
+                            color: "transparent"
+                            border.width: 2
+                            border.color: Theme.accentPrimary
+                            opacity: SystemState.wifiEnabled ? 0.28 : 0.0
+                        }
+
                         Row {
                             id: wifiRow
                             anchors.centerIn: parent
-                            spacing: 4
+                            spacing: 5
 
                             Text {
-                                width: Math.min(82, implicitWidth)
+                                width: Math.min(104, implicitWidth)
                                 elide: Text.ElideRight
                                 text: SystemState.wifiEnabled ? ("󰤨 " + (SystemState.wifiSsid || "ON")) : "󰤭 OFF"
                                 font.family: Theme.fontMono
@@ -235,7 +248,7 @@ PanelWindow {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: (mouse) => {
                                 ccWindow.pendingWifiSsid = "";
-                                if (mouse.button === Qt.RightButton || mouse.x > width - 22) {
+                                if (mouse.button === Qt.RightButton || mouse.x > width - 24) {
                                     ccWindow.activePopover = (ccWindow.activePopover === "wifi") ? "" : "wifi";
                                     if (ccWindow.activePopover === "wifi") SystemState.refreshControlCenter();
                                 } else {
@@ -248,18 +261,28 @@ PanelWindow {
 
                     // Bluetooth пилюля
                     Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: btRow.implicitWidth + 14
-                        radius: 8
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: btRow.implicitWidth + 18
+                        radius: 9
                         color: SystemState.btEnabled ? Theme.accentPrimary : Theme.bgCard
                         border.width: 1
                         border.color: ccWindow.activePopover === "bt" ? Theme.textPrimary
                                     : (SystemState.btEnabled ? Theme.accentPrimary : Theme.borderDefault)
 
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -3
+                            radius: 12
+                            color: "transparent"
+                            border.width: 2
+                            border.color: Theme.accentPrimary
+                            opacity: SystemState.btEnabled ? 0.28 : 0.0
+                        }
+
                         Row {
                             id: btRow
                             anchors.centerIn: parent
-                            spacing: 4
+                            spacing: 5
 
                             Text {
                                 text: SystemState.btEnabled ? "󰂯 BT" : "󰂲 BT"
@@ -284,7 +307,7 @@ PanelWindow {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: (mouse) => {
                                 ccWindow.pendingWifiSsid = "";
-                                if (mouse.button === Qt.RightButton || mouse.x > width - 22) {
+                                if (mouse.button === Qt.RightButton || mouse.x > width - 24) {
                                     ccWindow.activePopover = (ccWindow.activePopover === "bt") ? "" : "bt";
                                     if (ccWindow.activePopover === "bt") SystemState.refreshControlCenter();
                                 } else {
@@ -295,214 +318,7 @@ PanelWindow {
                         }
                     }
 
-                    // Выбор аудиовыхода
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: Math.min(116, audioRow.implicitWidth + 14)
-                        radius: 8
-                        color: ccWindow.activePopover === "audio" ? Theme.bgElevated : Theme.bgCard
-                        border.width: 1
-                        border.color: ccWindow.activePopover === "audio" ? Theme.accentPrimary : Theme.borderDefault
-
-                        Row {
-                            id: audioRow
-                            anchors.centerIn: parent
-                            spacing: 4
-
-                            Text {
-                                width: Math.min(82, implicitWidth)
-                                elide: Text.ElideRight
-                                text: "󰓃 " + SystemState.activeSinkName
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: Theme.textPrimary
-                            }
-
-                            Text {
-                                text: ccWindow.activePopover === "audio" ? "▴" : "▾"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                color: Theme.accentPrimary
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                ccWindow.pendingWifiSsid = "";
-                                ccWindow.activePopover = (ccWindow.activePopover === "audio") ? "" : "audio";
-                                if (ccWindow.activePopover === "audio") SystemState.refreshControlCenter();
-                            }
-                        }
-                    }
-
                     Item { Layout.fillWidth: true }
-
-                    // Фильтр синего света (hyprsunset)
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: nightTxt.implicitWidth + 14
-                        radius: 8
-                        color: SystemState.nightLightEnabled ? Theme.accentPrimary : Theme.bgCard
-                        border.width: 1
-                        border.color: SystemState.nightLightEnabled ? Theme.accentPrimary : Theme.borderDefault
-
-                        Text {
-                            id: nightTxt
-                            anchors.centerIn: parent
-                            text: "󰖔 NIGHT"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: SystemState.nightLightEnabled ? Theme.bgBase : Theme.textSecondary
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemState.toggleNightLight()
-                        }
-                    }
-
-                    // Режим «Не беспокоить» (DND)
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: dndTxt.implicitWidth + 14
-                        radius: 8
-                        color: NotifService.dndEnabled ? Theme.accentPrimary : Theme.bgCard
-                        border.width: 1
-                        border.color: NotifService.dndEnabled ? Theme.accentPrimary : Theme.borderDefault
-
-                        Text {
-                            id: dndTxt
-                            anchors.centerIn: parent
-                            text: NotifService.dndEnabled ? "󰂛 DND" : "󰂚 DND"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: NotifService.dndEnabled ? Theme.bgBase : Theme.textSecondary
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: NotifService.toggleDnd()
-                        }
-                    }
-                }
-
-                // =============================================================
-                // 1B. ВТОРОЙ РЯД: ПИТАНИЕ, ЛИМИТ ЗАРЯДА, ЗАПИСЬ ЭКРАНА, ОБОИ
-                // =============================================================
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: profPillTxt.implicitWidth + 16
-                        radius: 8
-                        color: Theme.bgCard
-                        border.width: 1
-                        border.color: Theme.borderDefault
-
-                        Text {
-                            id: profPillTxt
-                            anchors.centerIn: parent
-                            text: SystemState.powerProfile === "performance" ? "󱐋 PERF"
-                                : (SystemState.powerProfile === "power-saver" ? "󰌪 SAVER" : "󰓅 BAL")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                let next = SystemState.powerProfile === "balanced" ? "performance"
-                                         : (SystemState.powerProfile === "performance" ? "power-saver" : "balanced");
-                                SystemState.setPowerProfile(next);
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        visible: SystemState.hasBattery
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: limPillTxt.implicitWidth + 16
-                        radius: 8
-                        color: SystemState.chargeThreshold === 75 ? Theme.accentPrimary : Theme.bgCard
-                        border.width: 1
-                        border.color: SystemState.chargeThreshold === 75 ? Theme.accentPrimary : Theme.borderDefault
-
-                        Text {
-                            id: limPillTxt
-                            anchors.centerIn: parent
-                            text: "󰂄 " + SystemState.chargeThreshold + "%"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: SystemState.chargeThreshold === 75 ? Theme.bgBase : Theme.textPrimary
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemState.toggleChargeLimit()
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: recPillTxt.implicitWidth + 16
-                        radius: 8
-                        color: SystemState.isRecording ? "#ff5555" : Theme.bgCard
-                        border.width: 1
-                        border.color: SystemState.isRecording ? "#ff5555" : Theme.borderDefault
-
-                        Text {
-                            id: recPillTxt
-                            anchors.centerIn: parent
-                            text: SystemState.isRecording
-                                  ? ("󰑋 " + SystemState.formatTimeSec(SystemState.recordingSeconds))
-                                  : "󰑋 REC"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: SystemState.isRecording ? Theme.bgBase : Theme.textPrimary
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemState.toggleScreenRecord()
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: wallPillTxt.implicitWidth + 16
-                        radius: 8
-                        color: Theme.bgCard
-                        border.width: 1
-                        border.color: Theme.borderDefault
-
-                        Text {
-                            id: wallPillTxt
-                            anchors.centerIn: parent
-                            text: "WALLS [W]"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: Theme.accentPrimary
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemState.toggleWallpaperPicker()
-                        }
-                    }
                 }
 
                 // =============================================================
@@ -512,43 +328,343 @@ PanelWindow {
                     Layout.fillWidth: true
                     spacing: 10
 
-                    // ЛЕВАЯ КОЛОНКА: ЧАСЫ/ДАТА + ПОГОДА + КАЛЕНДАРЬ
+                    // ЛЕВАЯ КОЛОНКА: ЧАСЫ/ДАТА + ЖИВАЯ ПОГОДА + КАЛЕНДАРЬ
                     ColumnLayout {
                         Layout.preferredWidth: 227
                         Layout.maximumWidth: 227
                         spacing: 10
 
-                        // Часы и дата
+                        // -----------------------------------------------------
+                        // КАРТОЧКА ЧАСОВ (4 СТИЛЯ + НЕОНОВЫЕ СЕКУНДЫ + СТРЕЛКИ)
+                        // -----------------------------------------------------
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 82
+                            Layout.preferredHeight: 88
                             radius: Theme.radiusInner
                             color: Theme.bgCard
                             border.width: 1
                             border.color: Theme.borderDefault
+                            clip: true
+
+                            // Переключатель стилей часов в правом верхнем углу
+                            Row {
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.topMargin: 8
+                                anchors.rightMargin: 9
+                                spacing: 4
+                                z: 10
+
+                                Rectangle {
+                                    width: 16
+                                    height: 16
+                                    radius: 5
+                                    color: Theme.bgElevated
+                                    border.width: 1
+                                    border.color: Theme.borderDefault
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "<"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: Theme.textSecondary
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: ccWindow.clockStyleIndex = (ccWindow.clockStyleIndex - 1 + ccWindow.clockStyles.length) % ccWindow.clockStyles.length
+                                    }
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: ccWindow.clockStyles[ccWindow.clockStyleIndex]
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 7
+                                    font.bold: true
+                                    color: Theme.textSecondary
+                                }
+
+                                Rectangle {
+                                    width: 16
+                                    height: 16
+                                    radius: 5
+                                    color: Theme.bgElevated
+                                    border.width: 1
+                                    border.color: Theme.borderDefault
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: ">"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: Theme.textSecondary
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: ccWindow.clockStyleIndex = (ccWindow.clockStyleIndex + 1) % ccWindow.clockStyles.length
+                                    }
+                                }
+                            }
 
                             ColumnLayout {
                                 anchors.fill: parent
-                                anchors.margins: 11
-                                spacing: 2
+                                anchors.margins: 10
+                                spacing: 3
 
+                                // СТИЛЬ 0: MODERN (Современный крупный + неоновый бейдж секунд + прогресс минуты)
+                                Item {
+                                    visible: ccWindow.clockStyleIndex === 0
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 38
+
+                                    Row {
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 4
+
+                                        Text {
+                                            text: Qt.formatTime(ccWindow.now, SystemState.cfgTime24h ? "HH" : "hh")
+                                            font.family: Theme.fontDisplay
+                                            font.pixelSize: 28
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: ":"
+                                            font.family: Theme.fontDisplay
+                                            font.pixelSize: 24
+                                            font.bold: true
+                                            color: Theme.accentPrimary
+                                            opacity: (ccWindow.now.getSeconds() % 2 === 0) ? 1.0 : 0.45
+                                        }
+
+                                        Text {
+                                            text: Qt.formatTime(ccWindow.now, "mm")
+                                            font.family: Theme.fontDisplay
+                                            font.pixelSize: 28
+                                            font.weight: Font.Medium
+                                            color: Theme.textPrimary
+                                        }
+
+                                        // Неоновая капсула секунд
+                                        Rectangle {
+                                            anchors.top: parent.top
+                                            anchors.topMargin: 4
+                                            width: 22
+                                            height: 15
+                                            radius: 5
+                                            color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.16)
+                                            border.width: 1
+                                            border.color: Theme.accentPrimary
+
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                anchors.margins: -2
+                                                radius: 7
+                                                color: "transparent"
+                                                border.width: 1.5
+                                                border.color: Theme.accentPrimary
+                                                opacity: 0.35
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: Qt.formatTime(ccWindow.now, "ss")
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                                color: Theme.accentPrimary
+                                            }
+                                        }
+                                    }
+
+                                    // Тонкая неоновая шкала прогресса текущей минуты
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.bottom: parent.bottom
+                                        width: 124
+                                        height: 2
+                                        radius: 1
+                                        color: Theme.bgElevated
+
+                                        Rectangle {
+                                            width: parent.width * (ccWindow.now.getSeconds() / 59.0)
+                                            height: parent.height
+                                            radius: 1
+                                            color: Theme.accentPrimary
+                                        }
+                                    }
+                                }
+
+                                // СТИЛЬ 1: DIGITAL (Электронное табло с фантомными сегментами 88:88)
+                                Item {
+                                    visible: ccWindow.clockStyleIndex === 1
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 38
+
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 138
+                                        height: 32
+                                        radius: 6
+                                        color: Theme.bgBase
+                                        border.width: 1
+                                        border.color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.45)
+
+                                        Text {
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "88:88"
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 22
+                                            font.bold: true
+                                            color: Theme.matrixOff
+                                            opacity: 0.45
+                                        }
+
+                                        Text {
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: Qt.formatTime(ccWindow.now, SystemState.cfgTime24h ? "HH:mm" : "hh:mm")
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 22
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+
+                                        // Неоновые секунды справа внутри табло
+                                        Text {
+                                            anchors.right: parent.right
+                                            anchors.rightMargin: 7
+                                            anchors.bottom: parent.bottom
+                                            anchors.bottomMargin: 5
+                                            text: Qt.formatTime(ccWindow.now, "ss")
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: Theme.accentPrimary
+                                            style: Text.Outline
+                                            styleColor: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.35)
+                                        }
+                                    }
+                                }
+
+                                // СТИЛЬ 2: PIXEL (Пиксельный ретро-блок с шаговыми точками секунд)
+                                Item {
+                                    visible: ccWindow.clockStyleIndex === 2
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 38
+
+                                    Row {
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 5
+
+                                        Rectangle {
+                                            width: 44
+                                            height: 30
+                                            radius: 3
+                                            color: Theme.bgElevated
+                                            border.width: 1
+                                            border.color: Theme.borderActive
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: Qt.formatTime(ccWindow.now, SystemState.cfgTime24h ? "HH" : "hh")
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 21
+                                                font.bold: true
+                                                font.letterSpacing: 1.5
+                                                color: Theme.textPrimary
+                                            }
+                                        }
+
+                                        Column {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 5
+                                            Rectangle { width: 4; height: 4; color: Theme.accentPrimary }
+                                            Rectangle { width: 4; height: 4; color: Theme.accentPrimary }
+                                        }
+
+                                        Rectangle {
+                                            width: 44
+                                            height: 30
+                                            radius: 3
+                                            color: Theme.bgElevated
+                                            border.width: 1
+                                            border.color: Theme.borderActive
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: Qt.formatTime(ccWindow.now, "mm")
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 21
+                                                font.bold: true
+                                                font.letterSpacing: 1.5
+                                                color: Theme.textPrimary
+                                            }
+                                        }
+
+                                        // Неоновый пиксельный блок секунд
+                                        Rectangle {
+                                            width: 28
+                                            height: 30
+                                            radius: 3
+                                            color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.18)
+                                            border.width: 1
+                                            border.color: Theme.accentPrimary
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: Qt.formatTime(ccWindow.now, "ss")
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 13
+                                                font.bold: true
+                                                color: Theme.accentPrimary
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // СТИЛЬ 3: DEFAULT (Классический как в исходнике + неоновые секунды)
                                 Row {
+                                    visible: ccWindow.clockStyleIndex === 3
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 38
                                     spacing: 4
+
                                     Text {
                                         text: Qt.formatTime(ccWindow.now, SystemState.cfgTime24h ? "HH:mm" : "hh:mm AP")
                                         font.family: Theme.fontMono
-                                        font.pixelSize: SystemState.cfgTime24h ? 28 : 22
+                                        font.pixelSize: SystemState.cfgTime24h ? 27 : 21
                                         font.bold: true
                                         color: Theme.textPrimary
                                     }
-                                    Text {
-                                        anchors.bottom: parent.bottom
-                                        anchors.bottomMargin: 15
-                                        text: Qt.formatTime(ccWindow.now, "ss")
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                        color: Theme.accentPrimary
+
+                                    Item {
+                                        width: 22
+                                        height: 20
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 20
+                                            height: 15
+                                            radius: 4
+                                            color: Theme.accentPrimary
+                                            opacity: 0.2
+                                        }
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: Qt.formatTime(ccWindow.now, "ss")
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            color: Theme.accentPrimary
+                                        }
                                     }
                                 }
 
@@ -578,19 +694,190 @@ PanelWindow {
                             }
                         }
 
-                        // Погода и дождь
+                        // -----------------------------------------------------
+                        // КАРТОЧКА ПОГОДЫ С ЖИВОЙ АНИМАЦИЕЙ СОСТОЯНИЙ
+                        // -----------------------------------------------------
                         Rectangle {
+                            id: weatherCard
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 92
+                            Layout.preferredHeight: 96
                             radius: Theme.radiusInner
                             color: Theme.bgCard
                             border.width: 1
                             border.color: Theme.borderDefault
+                            clip: true
+
+                            readonly property string cond: (SystemState.weatherCond || "").toUpperCase()
+                            readonly property bool isRain: cond === "RAIN" || cond === "STORM" || SystemState.rainStatus === "RAINING NOW"
+                            readonly property bool isCloudy: cond === "CLOUDY"
+                            readonly property bool isFog: cond === "FOG"
+                            readonly property bool isClear: cond === "CLEAR"
+                            readonly property bool isSnow: cond === "SNOW"
+
+                            // Фоновый слой погодных эффектов
+                            Item {
+                                anchors.fill: parent
+                                z: 0
+
+                                // 1. ЯСНО (CLEAR): вращающееся неоновое солнышко с ореолом
+                                Item {
+                                    visible: weatherCard.isClear
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.rightMargin: 18
+                                    anchors.topMargin: 16
+                                    width: 34
+                                    height: 34
+
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 32
+                                        height: 32
+                                        radius: 16
+                                        color: Theme.accentPrimary
+                                        opacity: 0.14
+                                        SequentialAnimation on scale {
+                                            running: weatherCard.isClear && SystemState.controlCenterOpen
+                                            loops: Animation.Infinite
+                                            NumberAnimation { to: 1.25; duration: 1600; easing.type: Easing.InOutSine }
+                                            NumberAnimation { to: 0.95; duration: 1600; easing.type: Easing.InOutSine }
+                                        }
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰖙"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 22
+                                        color: Theme.accentPrimary
+                                        opacity: 0.55
+                                        RotationAnimator on rotation {
+                                            from: 0; to: 360; duration: 18000
+                                            loops: Animation.Infinite
+                                            running: weatherCard.isClear && SystemState.controlCenterOpen
+                                        }
+                                    }
+                                }
+
+                                // 2. ОБЛАЧНО (CLOUDY): плавно плывущие облака
+                                Item {
+                                    visible: weatherCard.isCloudy
+                                    anchors.fill: parent
+
+                                    Text {
+                                        y: 12
+                                        text: "󰖐"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 26
+                                        color: Theme.textSecondary
+                                        opacity: 0.22
+                                        SequentialAnimation on x {
+                                            running: weatherCard.isCloudy && SystemState.controlCenterOpen
+                                            loops: Animation.Infinite
+                                            NumberAnimation { from: 110; to: 185; duration: 6500; easing.type: Easing.InOutSine }
+                                            NumberAnimation { from: 185; to: 110; duration: 6500; easing.type: Easing.InOutSine }
+                                        }
+                                    }
+                                    Text {
+                                        y: 34
+                                        text: "󰖐"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 18
+                                        color: Theme.accentPrimary
+                                        opacity: 0.18
+                                        SequentialAnimation on x {
+                                            running: weatherCard.isCloudy && SystemState.controlCenterOpen
+                                            loops: Animation.Infinite
+                                            NumberAnimation { from: 175; to: 120; duration: 5200; easing.type: Easing.InOutSine }
+                                            NumberAnimation { from: 120; to: 175; duration: 5200; easing.type: Easing.InOutSine }
+                                        }
+                                    }
+                                }
+
+                                // 3. ТУМАН (FOG): дрейфующие полосы тумана
+                                Column {
+                                    visible: weatherCard.isFog
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.rightMargin: 10
+                                    spacing: 7
+                                    opacity: 0.32
+
+                                    Repeater {
+                                        model: 4
+                                        delegate: Rectangle {
+                                            width: 68 - index * 8
+                                            height: 3
+                                            radius: 1.5
+                                            color: Theme.textSecondary
+                                            SequentialAnimation on x {
+                                                running: weatherCard.isFog && SystemState.controlCenterOpen
+                                                loops: Animation.Infinite
+                                                NumberAnimation { to: (index % 2 === 0 ? 12 : -12); duration: 2400 + index * 300; easing.type: Easing.InOutSine }
+                                                NumberAnimation { to: 0; duration: 2400 + index * 300; easing.type: Easing.InOutSine }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 4. ДОЖДЬ / ГРОЗА (RAIN / STORM): косые падающие капли
+                                Item {
+                                    visible: weatherCard.isRain
+                                    anchors.fill: parent
+
+                                    Repeater {
+                                        model: 12
+                                        delegate: Rectangle {
+                                            readonly property real baseX: 18 + (index * 17) % 195
+                                            x: baseX
+                                            width: 1.6
+                                            height: 9
+                                            radius: 1
+                                            rotation: 16
+                                            color: Theme.accentPrimary
+                                            opacity: 0.45
+
+                                            SequentialAnimation on y {
+                                                running: weatherCard.isRain && SystemState.controlCenterOpen
+                                                loops: Animation.Infinite
+                                                PauseAnimation { duration: (index * 130) % 700 }
+                                                NumberAnimation { from: -12; to: 104; duration: 680 + (index % 4) * 90 }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 5. СНЕГ (SNOW): плавно падающие снежинки
+                                Item {
+                                    visible: weatherCard.isSnow
+                                    anchors.fill: parent
+
+                                    Repeater {
+                                        model: 10
+                                        delegate: Rectangle {
+                                            x: 20 + (index * 19) % 190
+                                            width: 3
+                                            height: 3
+                                            radius: 1.5
+                                            color: Theme.textPrimary
+                                            opacity: 0.45
+
+                                            SequentialAnimation on y {
+                                                running: weatherCard.isSnow && SystemState.controlCenterOpen
+                                                loops: Animation.Infinite
+                                                PauseAnimation { duration: (index * 210) % 1200 }
+                                                NumberAnimation { from: -8; to: 100; duration: 2200 + (index % 3) * 400 }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
 
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 11
                                 spacing: 4
+                                z: 2
 
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -646,11 +933,26 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     spacing: 6
 
+                                    // Неоновый бейдж вероятности дождя
                                     Rectangle {
-                                        Layout.preferredHeight: 18
-                                        Layout.preferredWidth: rainBadgeTxt.implicitWidth + 10
-                                        radius: 5
-                                        color: SystemState.rainChance >= 40 ? Theme.accentPrimary : Theme.bgElevated
+                                        Layout.preferredHeight: 19
+                                        Layout.preferredWidth: rainBadgeTxt.implicitWidth + 12
+                                        radius: 6
+                                        color: SystemState.rainChance >= 40
+                                               ? Theme.accentPrimary
+                                               : Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.14)
+                                        border.width: 1
+                                        border.color: Theme.accentPrimary
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            anchors.margins: -2
+                                            radius: 8
+                                            color: "transparent"
+                                            border.width: 1.5
+                                            border.color: Theme.accentPrimary
+                                            opacity: 0.32
+                                        }
 
                                         Text {
                                             id: rainBadgeTxt
@@ -673,10 +975,12 @@ PanelWindow {
                             }
                         }
 
-                        // Календарь
+                        // -----------------------------------------------------
+                        // КАЛЕНДАРЬ
+                        // -----------------------------------------------------
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 158
+                            Layout.preferredHeight: 162
                             radius: Theme.radiusInner
                             color: Theme.bgCard
                             border.width: 1
@@ -782,14 +1086,14 @@ PanelWindow {
                     Rectangle {
                         Layout.preferredWidth: 227
                         Layout.maximumWidth: 227
-                        Layout.preferredHeight: 352
+                        Layout.preferredHeight: 366
                         radius: Theme.radiusInner
                         color: Theme.bgCard
                         border.width: 1
                         border.color: Theme.borderDefault
                         clip: true
 
-                        // Фиксированный сегментированный переключатель со скользящей пилюлей
+                        // Сегментированный переключатель со скользящей неоновой пилюлей
                         Rectangle {
                             id: tabBarContainer
                             anchors.top: parent.top
@@ -802,7 +1106,6 @@ PanelWindow {
                             border.width: 1
                             border.color: Theme.borderDefault
 
-                            // Скользящая пилюля с пружинной анимацией
                             Rectangle {
                                 id: tabSliderPill
                                 readonly property real slotW: (parent.width - 6) / 2
@@ -813,6 +1116,17 @@ PanelWindow {
                                 radius: 6
                                 color: Theme.accentPrimary
                                 antialiasing: true
+
+                                // Неоновый ореол активной вкладки
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: -2.5
+                                    radius: 8.5
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: Theme.accentPrimary
+                                    opacity: 0.35
+                                }
 
                                 Behavior on x {
                                     NumberAnimation {
@@ -871,7 +1185,6 @@ PanelWindow {
                             }
                         }
 
-                        // Область контента вкладок со слайдом и кроссфейдом
                         Item {
                             id: tabContentArea
                             anchors.top: tabBarContainer.bottom
@@ -885,7 +1198,7 @@ PanelWindow {
                             clip: true
 
                             // =================================================
-                            // ВКЛАДКА A: МЕДИАПЛЕЕР + ПРОГРЕСС + СЛАЙДЕРЫ + LYRICS
+                            // ВКЛАДКА A: МЕДИАПЛЕЕР + НЕОНОВЫЕ СЛАЙДЕРЫ + LYRICS
                             // =================================================
                             ColumnLayout {
                                 id: mediaTabPage
@@ -913,6 +1226,8 @@ PanelWindow {
                                         Layout.preferredHeight: 50
                                         radius: 8
                                         color: Theme.bgElevated
+                                        border.width: 1
+                                        border.color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.35)
                                         clip: true
 
                                         Image {
@@ -921,13 +1236,38 @@ PanelWindow {
                                             fillMode: Image.PreserveAspectCrop
                                         }
 
-                                        Text {
-                                            anchors.centerIn: parent
+                                        // Неоновый кружок и нота при отсутствии обложки
+                                        Item {
+                                            anchors.fill: parent
                                             visible: SystemState.activeTrackArt === ""
-                                            text: "󰎆"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 18
-                                            color: Theme.accentPrimary
+
+                                            Rectangle {
+                                                anchors.centerIn: parent
+                                                width: 28
+                                                height: 28
+                                                radius: 14
+                                                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.16)
+                                                border.width: 1
+                                                border.color: Theme.accentPrimary
+
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    anchors.margins: -3
+                                                    radius: 17
+                                                    color: "transparent"
+                                                    border.width: 2
+                                                    border.color: Theme.accentPrimary
+                                                    opacity: 0.32
+                                                }
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "󰎆"
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 16
+                                                color: Theme.accentPrimary
+                                            }
                                         }
                                     }
 
@@ -1000,9 +1340,10 @@ PanelWindow {
 
                                         Row {
                                             spacing: 12
-                                            Layout.topMargin: 1
+                                            Layout.topMargin: 2
 
                                             Text {
+                                                anchors.verticalCenter: parent.verticalCenter
                                                 text: "⏮"
                                                 font.pixelSize: 11
                                                 color: Theme.textPrimary
@@ -1013,11 +1354,23 @@ PanelWindow {
                                                 }
                                             }
 
+                                            // Неоновая кнопка Play / Pause
                                             Rectangle {
-                                                width: 19
-                                                height: 19
-                                                radius: 9.5
+                                                width: 21
+                                                height: 21
+                                                radius: 10.5
                                                 color: Theme.accentPrimary
+
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    anchors.margins: -3
+                                                    radius: 13.5
+                                                    color: "transparent"
+                                                    border.width: 2
+                                                    border.color: Theme.accentPrimary
+                                                    opacity: 0.42
+                                                }
+
                                                 Text {
                                                     anchors.centerIn: parent
                                                     text: SystemState.activeTrackPlaying ? "⏸" : "▶"
@@ -1032,6 +1385,7 @@ PanelWindow {
                                             }
 
                                             Text {
+                                                anchors.verticalCenter: parent.verticalCenter
                                                 text: "⏭"
                                                 font.pixelSize: 11
                                                 color: Theme.textPrimary
@@ -1091,10 +1445,10 @@ PanelWindow {
                                     }
                                 }
 
-                                // Слайдеры звука и яркости
+                                // Неоновые слайдеры звука и яркости
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: 4
+                                    spacing: 5
 
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -1103,7 +1457,7 @@ PanelWindow {
                                         Text {
                                             text: SystemState.muted || SystemState.volume === 0 ? "󰖁" : "󰕾"
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 11
+                                            font.pixelSize: 12
                                             color: Theme.accentPrimary
                                             MouseArea {
                                                 anchors.fill: parent
@@ -1114,20 +1468,30 @@ PanelWindow {
 
                                         Item {
                                             Layout.fillWidth: true
-                                            Layout.preferredHeight: 11
+                                            Layout.preferredHeight: 12
 
                                             Rectangle {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 width: parent.width
-                                                height: 3
-                                                radius: 1.5
+                                                height: 3.5
+                                                radius: 1.75
                                                 color: Theme.bgElevated
 
                                                 Rectangle {
+                                                    id: volFill
                                                     width: parent.width * Math.min(100, Math.max(0, SystemState.muted ? 0 : SystemState.volume)) / 100
                                                     height: parent.height
-                                                    radius: 1.5
+                                                    radius: 1.75
                                                     color: Theme.accentPrimary
+
+                                                    // Неоновое свечение полосы громкости
+                                                    Rectangle {
+                                                        anchors.fill: parent
+                                                        anchors.margins: -2
+                                                        radius: 3.5
+                                                        color: Theme.accentPrimary
+                                                        opacity: 0.28
+                                                    }
                                                 }
                                             }
 
@@ -1148,6 +1512,7 @@ PanelWindow {
                                             text: SystemState.muted ? "MUTE" : (SystemState.volume + "%")
                                             font.family: Theme.fontMono
                                             font.pixelSize: 8
+                                            font.bold: true
                                             color: Theme.textSecondary
                                         }
                                     }
@@ -1159,26 +1524,36 @@ PanelWindow {
                                         Text {
                                             text: "󰃠"
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 11
+                                            font.pixelSize: 12
                                             color: Theme.accentPrimary
                                         }
 
                                         Item {
                                             Layout.fillWidth: true
-                                            Layout.preferredHeight: 11
+                                            Layout.preferredHeight: 12
 
                                             Rectangle {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 width: parent.width
-                                                height: 3
-                                                radius: 1.5
+                                                height: 3.5
+                                                radius: 1.75
                                                 color: Theme.bgElevated
 
                                                 Rectangle {
+                                                    id: briFill
                                                     width: parent.width * Math.min(100, Math.max(0, SystemState.brightness)) / 100
                                                     height: parent.height
-                                                    radius: 1.5
+                                                    radius: 1.75
                                                     color: Theme.accentPrimary
+
+                                                    // Неоновое свечение полосы яркости
+                                                    Rectangle {
+                                                        anchors.fill: parent
+                                                        anchors.margins: -2
+                                                        radius: 3.5
+                                                        color: Theme.accentPrimary
+                                                        opacity: 0.28
+                                                    }
                                                 }
                                             }
 
@@ -1199,6 +1574,7 @@ PanelWindow {
                                             text: SystemState.brightness + "%"
                                             font.family: Theme.fontMono
                                             font.pixelSize: 8
+                                            font.bold: true
                                             color: Theme.textSecondary
                                         }
                                     }
@@ -1423,11 +1799,11 @@ PanelWindow {
                 }
 
                 // =============================================================
-                // 3. НИЖНЯЯ ПОЛОСА: ДИСПЕТЧЕР ЗАДАЧ
+                // 3. НИЖНЯЯ ПОЛОСА: ДИСПЕТЧЕР ЗАДАЧ С НЕОНОВЫМИ КОЛЬЦАМИ
                 // =============================================================
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 54
+                    Layout.preferredHeight: 56
                     radius: Theme.radiusInner
                     color: Theme.bgCard
                     border.width: 1
@@ -1459,10 +1835,12 @@ PanelWindow {
 
                                 Canvas {
                                     id: ringCanvas
-                                    width: 34
-                                    height: 34
+                                    width: 46
+                                    height: 46
+                                    anchors.verticalCenter: parent.verticalCenter
                                     property int drawnVal: -1
                                     readonly property int val: modelData.pct
+                                    readonly property color accentCol: Theme.accentPrimary
 
                                     onValChanged: {
                                         if (val !== drawnVal) {
@@ -1470,6 +1848,7 @@ PanelWindow {
                                             requestPaint();
                                         }
                                     }
+                                    onAccentColChanged: requestPaint()
                                     Component.onCompleted: {
                                         drawnVal = val;
                                         requestPaint();
@@ -1480,20 +1859,43 @@ PanelWindow {
                                         ctx.clearRect(0, 0, width, height);
                                         let cx = width / 2;
                                         let cy = height / 2;
-                                        let r = 13;
+                                        let r = 13.5;
 
+                                        // Фоновое кольцо
+                                        ctx.save();
                                         ctx.lineWidth = 3;
                                         ctx.strokeStyle = Theme.bgElevated;
                                         ctx.beginPath();
                                         ctx.arc(cx, cy, r, 0, Math.PI * 2);
                                         ctx.stroke();
+                                        ctx.restore();
 
                                         let endAngle = -Math.PI / 2 + (Math.PI * 2 * Math.min(100, Math.max(0, val)) / 100);
-                                        ctx.strokeStyle = Theme.accentPrimary;
+
+                                        // Внешний круговой неоновый ореол (не упирается в края 46x46)
+                                        ctx.save();
+                                        ctx.globalAlpha = 0.24;
+                                        ctx.shadowColor = accentCol;
+                                        ctx.shadowBlur = 6;
+                                        ctx.lineWidth = 6.5;
+                                        ctx.strokeStyle = accentCol;
                                         ctx.lineCap = "round";
                                         ctx.beginPath();
                                         ctx.arc(cx, cy, r, -Math.PI / 2, endAngle);
                                         ctx.stroke();
+                                        ctx.restore();
+
+                                        // Чёткая основная дуга прогресса
+                                        ctx.save();
+                                        ctx.shadowColor = accentCol;
+                                        ctx.shadowBlur = 4;
+                                        ctx.lineWidth = 3;
+                                        ctx.strokeStyle = accentCol;
+                                        ctx.lineCap = "round";
+                                        ctx.beginPath();
+                                        ctx.arc(cx, cy, r, -Math.PI / 2, endAngle);
+                                        ctx.stroke();
+                                        ctx.restore();
                                     }
 
                                     Text {
@@ -1537,15 +1939,15 @@ PanelWindow {
             }
 
             // =================================================================
-            // 4. ПРОКРУЧИВАЕМЫЙ ПОПОВЕР WI-FI / BLUETOOTH / AUDIO
+            // 4. ПРОКРУЧИВАЕМЫЙ ПОПОВЕР WI-FI / BLUETOOTH
             // =================================================================
             Rectangle {
                 id: popoverCard
                 visible: ccWindow.activePopover !== ""
                 anchors.left: parent.left
                 anchors.top: parent.top
-                anchors.leftMargin: ccWindow.activePopover === "bt" ? 102 : (ccWindow.activePopover === "audio" ? 164 : 14)
-                anchors.topMargin: 44
+                anchors.leftMargin: ccWindow.activePopover === "bt" ? 118 : 14
+                anchors.topMargin: 46
                 width: 284
                 height: Math.min(285, popHeader.implicitHeight + wifiPassBox.height + popScroll.contentHeight + 34)
                 radius: Theme.radiusInner
@@ -1569,8 +1971,7 @@ PanelWindow {
 
                         Text {
                             Layout.fillWidth: true
-                            text: ccWindow.activePopover === "wifi" ? "WI-FI NETWORKS"
-                                : (ccWindow.activePopover === "bt" ? "BLUETOOTH" : "AUDIO OUTPUT")
+                            text: ccWindow.activePopover === "wifi" ? "WI-FI NETWORKS" : "BLUETOOTH"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
                             font.bold: true
@@ -1780,13 +2181,10 @@ PanelWindow {
                             Text {
                                 visible: (ccWindow.activePopover === "wifi" && SystemState.wifiList.length === 0)
                                       || (ccWindow.activePopover === "bt" && SystemState.btDevices.length === 0)
-                                      || (ccWindow.activePopover === "audio" && SystemState.audioSinks.length === 0)
                                 Layout.fillWidth: true
                                 text: ccWindow.activePopover === "wifi"
                                       ? (SystemState.wifiEnabled ? "SCANNING NETWORKS..." : "WI-FI IS DISABLED")
-                                      : (ccWindow.activePopover === "bt"
-                                         ? (SystemState.btEnabled ? "NO DEVICES — TAP SCAN" : "BLUETOOTH IS DISABLED")
-                                         : "NO AUDIO SINKS FOUND")
+                                      : (SystemState.btEnabled ? "NO DEVICES — TAP SCAN" : "BLUETOOTH IS DISABLED")
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 color: Theme.textSecondary
@@ -1902,62 +2300,6 @@ PanelWindow {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             SystemState.handleBtDevice(modelData.mac, modelData.paired, modelData.connected);
-                                            ccWindow.activePopover = "";
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Audio
-                            Repeater {
-                                model: ccWindow.activePopover === "audio" ? SystemState.audioSinks : []
-
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 28
-                                    radius: 7
-                                    color: modelData.active ? Theme.bgElevated : Theme.bgCard
-                                    border.width: 1
-                                    border.color: modelData.active ? Theme.accentPrimary : Theme.borderDefault
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 8
-                                        anchors.rightMargin: 8
-                                        spacing: 6
-
-                                        Text {
-                                            text: modelData.active ? "󰓃" : "󰓄"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 11
-                                            color: modelData.active ? Theme.accentPrimary : Theme.textSecondary
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: modelData.name
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 9
-                                            font.bold: modelData.active
-                                            color: Theme.textPrimary
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Text {
-                                            visible: modelData.active
-                                            text: "ACTIVE"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            font.bold: true
-                                            color: Theme.accentPrimary
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            SystemState.setAudioSink(modelData.id);
                                             ccWindow.activePopover = "";
                                         }
                                     }
