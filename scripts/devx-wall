@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
 WALL="$1"
-[ -z "$WALL" ] && exit 1
+[ -z "$WALL" ] || [ ! -f "$WALL" ] && exit 1
 
 mkdir -p ~/.config/kitty ~/.config/fuzzel ~/.cache
 echo "$WALL" > ~/.cache/devx-current-wall
+ln -sf "$WALL" ~/.cache/devx-current-wall.img
 
-# 1. Меняем обои через swww (если есть) или через swaybg без чёрного экрана
-if command -v swww >/dev/null 2>&1; then
+# 1. Установка обоев через awww / swww / swaybg / hyprpaper
+if command -v awww >/dev/null 2>&1; then
+    if ! pgrep -x awww-daemon >/dev/null; then
+        awww-daemon >/dev/null 2>&1 &
+        sleep 0.4
+    fi
+    awww img "$WALL" \
+        --transition-type grow \
+        --transition-pos center \
+        --transition-duration 0.7 \
+        --transition-fps 60
+elif command -v swww >/dev/null 2>&1; then
     if ! pgrep -x swww-daemon >/dev/null; then
         swww-daemon >/dev/null 2>&1 &
-        sleep 0.3
+        sleep 0.4
     fi
     swww img "$WALL" \
         --transition-type grow \
@@ -21,12 +32,19 @@ elif command -v swaybg >/dev/null 2>&1; then
     swaybg -i "$WALL" -m fill >/dev/null 2>&1 &
     sleep 0.25
     [ -n "$OLD_PIDS" ] && kill $OLD_PIDS 2>/dev/null || true
+elif command -v hyprpaper >/dev/null 2>&1; then
+    mkdir -p ~/.config/hypr
+    printf "preload = %s\nwallpaper = ,%s\n" "$WALL" "$WALL" > ~/.config/hypr/hyprpaper.conf
+    pkill -x hyprpaper 2>/dev/null || true
+    hyprpaper >/dev/null 2>&1 &
 fi
 
-# 2. Генерируем цвета для Quickshell, Hyprland, GTK, btop, cava и терминала
+# 2. Генерация цветов через Matugen
 if command -v matugen >/dev/null 2>&1; then
     matugen image "$WALL" --source-color-index 0
+else
+    echo "WARNING: matugen not found in PATH" >&2
 fi
 
-# 3. Перечитываем конфиг Hyprland, чтобы обновился контур активного окна
+# 3. Обновление цветов рамок Hyprland
 hyprctl reload >/dev/null 2>&1 || true
