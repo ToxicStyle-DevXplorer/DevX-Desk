@@ -596,7 +596,7 @@ Variants {
                 NumberAnimation { duration: 90; easing.type: Easing.OutQuad }
             }
             Behavior on x {
-                SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.2 }
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
             }
             Behavior on opacity {
                 NumberAnimation { duration: 200 }
@@ -790,7 +790,7 @@ Variants {
                 NumberAnimation { duration: 100; easing.type: Easing.OutQuad }
             }
             Behavior on x {
-                SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.2 }
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
             }
             Behavior on height {
                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }

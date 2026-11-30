@@ -2,9 +2,11 @@ import QtQuick
 import Quickshell
 import "theme"
 import "components"
+import "components/island"
 
 ShellRoot {
     Bar {}
+    MainIsland {}
     Osd {}
     Notifications {}
     WallpaperPicker {}
