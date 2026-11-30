@@ -16,6 +16,10 @@ QtObject {
     property bool cfgTime24h: true
     property bool cfgAutoPowerSave: true
     property int cfgNightTemp: 4200
+    property bool cfgAutoDndEnabled: false
+    property int cfgAutoDndStart: 23
+    property int cfgAutoDndEnd: 7
+    property string cfgRssUrl: "https://archlinux.org/feeds/news/"
 
     property Process configLoadProc: Process {
         command: ["sh", "-c", "cat \"$HOME/.config/quickshell/config/settings.json\" 2>/dev/null || echo '{}'"]
@@ -30,6 +34,10 @@ QtObject {
                     if (obj.timeFormat24h !== undefined) root.cfgTime24h = !!obj.timeFormat24h;
                     if (obj.autoPowerSaveOnBattery !== undefined) root.cfgAutoPowerSave = !!obj.autoPowerSaveOnBattery;
                     if (obj.nightLightTemp) root.cfgNightTemp = Number(obj.nightLightTemp);
+                    if (obj.autoDndEnabled !== undefined) root.cfgAutoDndEnabled = !!obj.autoDndEnabled;
+                    if (obj.autoDndStart !== undefined) root.cfgAutoDndStart = Number(obj.autoDndStart);
+                    if (obj.autoDndEnd !== undefined) root.cfgAutoDndEnd = Number(obj.autoDndEnd);
+                    if (obj.rssUrl) root.cfgRssUrl = obj.rssUrl;
                 } catch (e) {}
                 root.weatherCity = root.cfgCity;
                 root.refreshWeather();
@@ -134,6 +142,8 @@ QtObject {
     property int urgentWsId: -1
     property bool micActive: false
     property bool camActive: false
+    property bool screenShareActive: false
+    property bool _autoDndApplied: false
     property bool capsLockOn: false
     property bool vpnActive: false
     property bool usbMounted: false
@@ -1008,6 +1018,7 @@ QtObject {
         command: ["sh", "-c",
             "pactl list source-outputs short 2>/dev/null | grep -q . && echo 'MIC:1' || echo 'MIC:0'; " +
             "fuser /dev/video* 2>/dev/null | grep -q . && echo 'CAM:1' || echo 'CAM:0'; " +
+            "(pw-dump 2>/dev/null | grep -qE 'xdg-desktop-portal|ScreenCast|obs' && pactl list source-outputs 2>/dev/null | grep -qiE 'obs|webrtc|discord|chromium|firefox') && echo 'SCREEN:1' || echo 'SCREEN:0'; " +
             "cat /sys/class/leds/input*::capslock/brightness 2>/dev/null | grep -q '1' && echo 'CAPS:1' || echo 'CAPS:0'; " +
             "ls /sys/class/net/ 2>/dev/null | grep -qE '^(wg|tun|warp|tailscale|ppp)' && echo 'VPN:1' || echo 'VPN:0'; " +
             "find /run/media -mindepth 1 -maxdepth 2 2>/dev/null | grep -q . && echo 'USB:1' || echo 'USB:0'; " +
@@ -1023,6 +1034,8 @@ QtObject {
                     else if (s === "MIC:0") root.micActive = false;
                     else if (s === "CAM:1") root.camActive = true;
                     else if (s === "CAM:0") root.camActive = false;
+                    else if (s === "SCREEN:1") root.screenShareActive = true;
+                    else if (s === "SCREEN:0") root.screenShareActive = false;
                     else if (s === "CAPS:1") root.capsLockOn = true;
                     else if (s === "CAPS:0") root.capsLockOn = false;
                     else if (s === "VPN:1") root.vpnActive = true;
@@ -1092,6 +1105,128 @@ QtObject {
                 if (!activeWindowProc.running) activeWindowProc.running = true;
             }
         }
+    }
+
+
+    function checkAutoDndSchedule() {
+        if (!root.cfgAutoDndEnabled) return;
+        let h = new Date().getHours();
+        let s = root.cfgAutoDndStart;
+        let e = root.cfgAutoDndEnd;
+        let inWindow = (s > e) ? (h >= s || h < e) : (h >= s && h < e);
+        if (inWindow && !root._autoDndApplied) {
+            root._autoDndApplied = true;
+            NotifService.setDnd(true);
+        } else if (!inWindow && root._autoDndApplied) {
+            root._autoDndApplied = false;
+            NotifService.setDnd(false);
+        }
+    }
+
+    property Timer autoDndTimer: Timer {
+        interval: 30000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.checkAutoDndSchedule()
+    }
+
+
+    // --- Внешние сервисы: Курсы валют/крипты, Торренты, GitHub & RSS ---
+    property string fxUsdUzs: "--"
+    property string fxEurUsd: "--"
+    property string fxBtcUsd: "--"
+    property string fxTonUsd: "--"
+    property string torrentSummary: "IDLE"
+    property string torrentSpeed: "0 KB/s"
+    property int torrentActiveCount: 0
+    property int ghUnreadCount: 0
+    property string rssHeadline: "NO RSS FEED"
+
+    function refreshFeeds() {
+        if (!feedsProc.running) {
+            feedsProc.command = ["python3", "-c",
+                "import urllib.request, json, subprocess, sys, xml.etree.ElementTree as ET\n" +
+                "rss_url = sys.argv[1]\n" +
+                "# 1. FX & Crypto (USD/UZS, EUR/USD, BTC, TON)\n" +
+                "usd_uzs, eur_usd, btc, ton = '--', '--', '--', '--'\n" +
+                "try:\n" +
+                "    fx = json.loads(urllib.request.urlopen('https://open.er-api.com/v6/latest/USD', timeout=4).read().decode())['rates']\n" +
+                "    usd_uzs = f\"{round(fx['UZS']):,}\".replace(',', ' ')\n" +
+                "    eur_usd = f\"{1/fx['EUR']:.2f}\"\n" +
+                "except Exception: pass\n" +
+                "try:\n" +
+                "    cg = json.loads(urllib.request.urlopen('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,the-open-network&vs_currencies=usd', timeout=4).read().decode())\n" +
+                "    btc = f\"${cg['bitcoin']['usd']:,}\"\n" +
+                "    ton = f\"${cg['the-open-network']['usd']:.2f}\"\n" +
+                "except Exception: pass\n" +
+                "# 2. Torrents (qBittorrent WebUI 8080 -> transmission-remote)\n" +
+                "t_cnt, t_sum, t_spd = 0, 'NO ACTIVE TORRENTS', '0 KB/s'\n" +
+                "try:\n" +
+                "    qb = json.loads(urllib.request.urlopen('http://127.0.0.1:8080/api/v2/torrents/info?filter=active', timeout=1.5).read().decode())\n" +
+                "    t_cnt = len(qb)\n" +
+                "    if t_cnt > 0:\n" +
+                "        top = qb[0]\n" +
+                "        dl = sum(x.get('dlspeed', 0) for x in qb) / 1048576\n" +
+                "        t_spd = f\"↓{dl:.1f} MB/s\"\n" +
+                "        t_sum = f\"{top.get('name', 'Torrent')[:24]} ({round(top.get('progress', 0)*100)}%)\"\n" +
+                "except Exception:\n" +
+                "    try:\n" +
+                "        tr = subprocess.run(['transmission-remote', '-l'], capture_output=True, text=True, timeout=1.5)\n" +
+                "        lines = [l for l in tr.stdout.splitlines()[1:-1] if l.strip()]\n" +
+                "        t_cnt = len(lines)\n" +
+                "        if t_cnt > 0:\n" +
+                "            parts = lines[0].split()\n" +
+                "            t_sum = f\"{' '.join(parts[8:])[:24]} ({parts[1]})\"\n" +
+                "            t_spd = f\"↓{parts[4]} KB/s\"\n" +
+                "    except Exception: pass\n" +
+                "# 3. GitHub Notifications (gh cli)\n" +
+                "gh_cnt = 0\n" +
+                "try:\n" +
+                "    gh = subprocess.run(['gh', 'api', 'notifications', '--jq', 'length'], capture_output=True, text=True, timeout=3)\n" +
+                "    if gh.returncode == 0: gh_cnt = int(gh.stdout.strip() or 0)\n" +
+                "except Exception: pass\n" +
+                "# 4. RSS Headline\n" +
+                "rss_title = 'RSS UNAVAILABLE'\n" +
+                "try:\n" +
+                "    req = urllib.request.Request(rss_url, headers={'User-Agent': 'DevX-Desk/1.0'})\n" +
+                "    xml_data = urllib.request.urlopen(req, timeout=4).read()\n" +
+                "    tree = ET.fromstring(xml_data)\n" +
+                "    item = tree.find('.//item/title') or tree.find('.//{http://www.w3.org/2005/Atom}entry/{http://www.w3.org/2005/Atom}title')\n" +
+                "    if item is not None and item.text: rss_title = item.text.strip()[:46]\n" +
+                "except Exception: pass\n" +
+                "print(f\"{usd_uzs}|{eur_usd}|{btc}|{ton}|{t_cnt}|{t_sum}|{t_spd}|{gh_cnt}|{rss_title}\")\n",
+                root.cfgRssUrl
+            ];
+            feedsProc.running = true;
+        }
+    }
+
+    property Process feedsProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let p = text.trim().split("|");
+                if (p.length >= 9) {
+                    root.fxUsdUzs = p[0];
+                    root.fxEurUsd = p[1];
+                    root.fxBtcUsd = p[2];
+                    root.fxTonUsd = p[3];
+                    root.torrentActiveCount = parseInt(p[4]) || 0;
+                    root.torrentSummary = p[5];
+                    root.torrentSpeed = p[6];
+                    root.ghUnreadCount = parseInt(p[7]) || 0;
+                    root.rssHeadline = p[8];
+                }
+            }
+        }
+    }
+
+    property Timer feedsTimer: Timer {
+        interval: 300000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.refreshFeeds()
     }
 
     Component.onCompleted: {

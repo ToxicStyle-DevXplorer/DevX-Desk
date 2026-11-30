@@ -9,6 +9,8 @@ QtObject {
     property ListModel popups: ListModel {}
     property ListModel history: ListModel {}
     property bool dndEnabled: false
+    property int lastNotifSeq: 0
+    property string lastAppName: ""
     property var _liveNotifs: ({})
 
     function toggleDnd() {
@@ -23,16 +25,23 @@ QtObject {
         }
     }
 
+    function setDnd(val) {
+        if (root.dndEnabled === !!val) return;
+        toggleDnd();
+    }
+
     property NotificationServer server: NotificationServer {
         bodySupported: true
         bodyMarkupSupported: false
         actionsSupported: true
+        inlineReplySupported: true
         imageSupported: true
 
         onNotification: (notif) => {
             notif.tracked = true;
             let nid = notif.id;
             let timeStr = Qt.formatTime(new Date(), "HH:mm");
+            let app = notif.appName || "System";
 
             root._liveNotifs[nid] = notif;
 
@@ -48,12 +57,18 @@ QtObject {
                 }
             }
 
+            let hasReply = !!notif.hasInlineReply;
+            let replyPlaceholder = notif.inlineReplyPlaceholder || "Quick reply...";
+
             root.history.insert(0, {
                 "notifId": nid,
-                "appName": notif.appName || "System",
+                "appName": app,
                 "summary": notif.summary || "",
                 "body": notif.body || "",
-                "time": timeStr
+                "time": timeStr,
+                "hasReply": hasReply,
+                "replyPlaceholder": replyPlaceholder,
+                "actionsJson": JSON.stringify(actLabels)
             });
             if (root.history.count > 25) {
                 root.history.remove(root.history.count - 1);
@@ -66,11 +81,13 @@ QtObject {
 
             let item = {
                 "notifId": nid,
-                "appName": notif.appName || "System",
+                "appName": app,
                 "summary": notif.summary || "",
                 "body": notif.body || "",
                 "urgency": notif.urgency,
                 "time": timeStr,
+                "hasReply": hasReply,
+                "replyPlaceholder": replyPlaceholder,
                 "actionsJson": JSON.stringify(actLabels)
             };
 
@@ -81,7 +98,20 @@ QtObject {
                 if (oldObj) oldObj.dismiss();
                 root.popups.remove(root.popups.count - 1);
             }
+
+            root.lastAppName = app;
+            root.lastNotifSeq++;
         }
+    }
+
+    function sendInlineReply(id, text) {
+        let msg = (text || "").trim();
+        if (msg.length === 0) return;
+        let n = root._liveNotifs[id];
+        if (n && n.hasInlineReply) {
+            n.sendInlineReply(msg);
+        }
+        dismissById(id);
     }
 
     function invokeAction(id, actionIndex) {
@@ -115,5 +145,11 @@ QtObject {
 
     function clearHistory() {
         history.clear();
+        while (popups.count > 0) {
+            let item = popups.get(0);
+            let n = root._liveNotifs[item.notifId];
+            if (n) n.dismiss();
+            popups.remove(0);
+        }
     }
 }
