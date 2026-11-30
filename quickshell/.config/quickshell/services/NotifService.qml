@@ -11,6 +11,14 @@ QtObject {
     property bool dndEnabled: false
     property int lastNotifSeq: 0
     property string lastAppName: ""
+    property int latestId: -1
+    property string latestAppName: ""
+    property string latestSummary: ""
+    property string latestBody: ""
+    property string latestTime: ""
+    property bool latestHasReply: false
+    property string latestReplyPlaceholder: "Quick reply..."
+    property int latestUrgency: 1
     property var _liveNotifs: ({})
 
     function toggleDnd() {
@@ -92,7 +100,7 @@ QtObject {
             };
 
             root.popups.insert(0, item);
-            if (root.popups.count > 4) {
+            while (root.popups.count > 4) {
                 let old = root.popups.get(root.popups.count - 1);
                 let oldObj = root._liveNotifs[old.notifId];
                 if (oldObj) oldObj.dismiss();
@@ -100,6 +108,14 @@ QtObject {
             }
 
             root.lastAppName = app;
+            root.latestId = nid;
+            root.latestAppName = app;
+            root.latestSummary = notif.summary || "";
+            root.latestBody = notif.body || "";
+            root.latestTime = timeStr;
+            root.latestHasReply = hasReply;
+            root.latestReplyPlaceholder = replyPlaceholder;
+            root.latestUrgency = notif.urgency;
             root.lastNotifSeq++;
         }
     }
