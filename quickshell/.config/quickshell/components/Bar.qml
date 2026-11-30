@@ -20,7 +20,7 @@ Variants {
         }
 
         implicitWidth: 48
-        exclusiveZone: SystemState.barVisible ? 25 : 0
+        exclusiveZone: SystemState.barVisible ? 37 : 0
         color: "transparent"
 
         property bool appeared: false
@@ -88,7 +88,7 @@ Variants {
             readonly property int slotStep: 17
             readonly property int activeIndex: Math.max(0, Math.min(barWindow.maxVisibleWs - 1, barWindow.activeWsId - 1))
 
-            x: barWindow.shown ? 6 : -42
+            x: barWindow.shown ? 11 : -42
             y: 10
             width: 26
             height: (barWindow.maxVisibleWs * slotStep) + 34
@@ -229,7 +229,7 @@ Variants {
         Rectangle {
             id: recBadge
             visible: SystemState.isRecording
-            x: (barWindow.shown || SystemState.isRecording) ? 6 : -44
+            x: (barWindow.shown || SystemState.isRecording) ? 11 : -44
             anchors.bottom: bottomIsland.top
             anchors.bottomMargin: 6
             width: 28
@@ -285,7 +285,7 @@ Variants {
             readonly property bool osdMode: SystemState.osdVisible
             readonly property bool layoutOsd: osdMode && SystemState.osdType === "layout"
 
-            x: (barWindow.shown || osdMode) ? 6 : -44
+            x: (barWindow.shown || osdMode) ? 11 : -44
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 10
             width: 28

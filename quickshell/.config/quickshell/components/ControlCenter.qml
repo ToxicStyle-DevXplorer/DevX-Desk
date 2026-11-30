@@ -138,10 +138,10 @@ PanelWindow {
 
         Rectangle {
             id: ccCard
-            x: SystemState.controlCenterOpen ? 44 : 18
+            x: SystemState.controlCenterOpen ? 55 : 18
             opacity: SystemState.controlCenterOpen ? 1.0 : 0.0
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 10
+            anchors.bottomMargin: 15
             width: 492
             height: mainCol.implicitHeight + 28
             radius: Theme.radiusOuter
@@ -529,7 +529,7 @@ PanelWindow {
                                     }
                                     Text {
                                         anchors.bottom: parent.bottom
-                                        anchors.bottomMargin: 4
+                                        anchors.bottomMargin: 15
                                         text: Qt.formatTime(ccWindow.now, "ss")
                                         font.family: Theme.fontMono
                                         font.pixelSize: 12
@@ -867,7 +867,7 @@ PanelWindow {
                             anchors.bottom: parent.bottom
                             anchors.leftMargin: 10
                             anchors.rightMargin: 10
-                            anchors.bottomMargin: 10
+                            anchors.bottomMargin: 15
                             clip: true
 
                             // =================================================
@@ -1530,7 +1530,7 @@ PanelWindow {
                 visible: ccWindow.activePopover !== ""
                 anchors.left: parent.left
                 anchors.top: parent.top
-                anchors.leftMargin: ccWindow.activePopover === "bt" ? 72 : (ccWindow.activePopover === "audio" ? 140 : 14)
+                anchors.leftMargin: ccWindow.activePopover === "bt" ? 102 : (ccWindow.activePopover === "audio" ? 164 : 14)
                 anchors.topMargin: 44
                 width: 284
                 height: Math.min(285, popHeader.implicitHeight + wifiPassBox.height + popScroll.contentHeight + 34)

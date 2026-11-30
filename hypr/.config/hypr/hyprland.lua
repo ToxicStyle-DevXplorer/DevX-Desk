@@ -13,7 +13,7 @@ hl.monitor({
     output   = "eDP-1",
     mode     = "1920x1200@60",
     position = "0x0",
-    scale    = "1.5",
+    scale    = "1",
 })
 
 -- Автонастройка для любых внешних мониторов и других машин
@@ -36,9 +36,9 @@ local editor      = "zeditor"
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"/home/nurikdown/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/purpleSolo.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
-    hl.exec_cmd("systemctl --user start hyprpolkitagent",
-        "hypridle")
+    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"$HOME/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/purpleSolo.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || QT_SCALE_FACTOR=1.25 quickshell &'")
+    hl.exec_cmd("systemctl --user start hyprpolkitagent")
+    hl.exec_cmd("hypridle")
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
 end)
@@ -120,7 +120,7 @@ hl.curve("easeOutQuint", { type = "bezier", points = { {0.23, 1}, {0.32, 1} } })
 hl.curve("quick",        { type = "bezier", points = { {0.15, 0}, {0.1, 1}  } })
 hl.curve("easy",         { type = "spring", mass = 1, stiffness = 238.12, damping = 24.21 })
 
-hl.animation({ leaf = "global",     enabled = true, speed = 10,   bezier = "default" })
+hl.animation({ leaf = "global",     enabled = true, speed = 10,   bezier = "easeOutQuint" })
 hl.animation({ leaf = "border",     enabled = true, speed = 5.39, bezier = "easeOutQuint" })
 hl.animation({ leaf = "windows",    enabled = true, speed = 4.79, spring = "easy" })
 hl.animation({ leaf = "windowsIn",  enabled = true, speed = 4.1,  spring = "easy",   style = "popin 87%" })
@@ -156,8 +156,8 @@ hl.bind(mainMod .. " + J",      hl.dsp.layout("togglesplit"))
 hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))
 
 -- Скриншоты (область по Super+Shift+S, весь экран по Print)
-hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("grim -g \"$(slurp)\" - | tee ~/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy"))
-hl.bind("Print",                    hl.dsp.exec_cmd("grim - | tee ~/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy"))
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c 'AREA=$(slurp) || exit 0; mkdir -p \"$HOME/Pictures/Screenshots\" && grim -g \"$AREA\" - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy'"))
+hl.bind("Print",                    hl.dsp.exec_cmd("sh -c 'mkdir -p \"$HOME/Pictures/Screenshots\" && grim - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy'"))
 
 -- Навигация по окнам
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))

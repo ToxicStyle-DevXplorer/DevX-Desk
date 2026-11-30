@@ -10,7 +10,7 @@ ln -sf "$WALL" ~/.cache/devx-current-wall.img
 if command -v awww >/dev/null 2>&1; then
     if ! pgrep -x awww-daemon >/dev/null; then
         awww-daemon >/dev/null 2>&1 &
-        sleep 0.4
+        for _ in $(seq 1 25); do awww query >/dev/null 2>&1 && break; sleep 0.1; done
     fi
     awww img "$WALL" \
         --transition-type grow \
@@ -20,7 +20,7 @@ if command -v awww >/dev/null 2>&1; then
 elif command -v swww >/dev/null 2>&1; then
     if ! pgrep -x swww-daemon >/dev/null; then
         swww-daemon >/dev/null 2>&1 &
-        sleep 0.4
+        for _ in $(seq 1 25); do swww query >/dev/null 2>&1 && break; sleep 0.1; done
     fi
     swww img "$WALL" \
         --transition-type grow \
@@ -46,5 +46,13 @@ else
     echo "WARNING: matugen not found in PATH" >&2
 fi
 
-# 3. Обновление цветов рамок Hyprland
+# 3. Обновление цветов рамок Hyprland и сохранение режима энергосбережения
 hyprctl reload >/dev/null 2>&1 || true
+if [ "$(cat "$HOME/.cache/devx-on-battery" 2>/dev/null)" = "1" ]; then
+    hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1 || true
+    hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1 || true
+fi
+
+# 4. Живое обновление палитры в открытых окнах kitty и cava
+pkill -USR1 -x kitty 2>/dev/null || true
+pkill -USR1 -x cava 2>/dev/null || true

@@ -16,7 +16,8 @@ QtObject {
         if (root.dndEnabled) {
             while (popups.count > 0) {
                 let item = popups.get(0);
-                if (item.notifObj) item.notifObj.dismiss();
+                let n = root._liveNotifs[item.notifId];
+                if (n) n.dismiss();
                 popups.remove(0);
             }
         }
@@ -70,14 +71,14 @@ QtObject {
                 "body": notif.body || "",
                 "urgency": notif.urgency,
                 "time": timeStr,
-                "actionsJson": JSON.stringify(actLabels),
-                "notifObj": notif
+                "actionsJson": JSON.stringify(actLabels)
             };
 
             root.popups.insert(0, item);
             if (root.popups.count > 4) {
                 let old = root.popups.get(root.popups.count - 1);
-                if (old.notifObj) old.notifObj.dismiss();
+                let oldObj = root._liveNotifs[old.notifId];
+                if (oldObj) oldObj.dismiss();
                 root.popups.remove(root.popups.count - 1);
             }
         }
@@ -104,7 +105,8 @@ QtObject {
         for (let i = 0; i < popups.count; i++) {
             let item = popups.get(i);
             if (item.notifId === id) {
-                if (item.notifObj) item.notifObj.dismiss();
+                let n = root._liveNotifs[item.notifId];
+                if (n) n.dismiss();
                 popups.remove(i);
                 break;
             }

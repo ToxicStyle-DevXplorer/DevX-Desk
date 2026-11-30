@@ -12,7 +12,7 @@ QtObject {
     property string cfgCity: "Tashkent"
     property real cfgLat: 41.2995
     property real cfgLon: 69.2401
-    property string cfgWallpaperDir: "/home/nurikdown/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers"
+    property string cfgWallpaperDir: Quickshell.env("HOME") + "/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers"
     property bool cfgTime24h: true
     property bool cfgAutoPowerSave: true
     property int cfgNightTemp: 4200
@@ -26,13 +26,13 @@ QtObject {
                     if (obj.city) root.cfgCity = obj.city;
                     if (obj.latitude !== undefined) root.cfgLat = Number(obj.latitude);
                     if (obj.longitude !== undefined) root.cfgLon = Number(obj.longitude);
-                    if (obj.wallpaperDir) root.cfgWallpaperDir = obj.wallpaperDir;
+                    if (obj.wallpaperDir) root.cfgWallpaperDir = obj.wallpaperDir.replace(/^~/, Quickshell.env("HOME"));
                     if (obj.timeFormat24h !== undefined) root.cfgTime24h = !!obj.timeFormat24h;
                     if (obj.autoPowerSaveOnBattery !== undefined) root.cfgAutoPowerSave = !!obj.autoPowerSaveOnBattery;
                     if (obj.nightLightTemp) root.cfgNightTemp = Number(obj.nightLightTemp);
-                    root.weatherCity = root.cfgCity;
-                    root.refreshWeather();
                 } catch (e) {}
+                root.weatherCity = root.cfgCity;
+                root.refreshWeather();
             }
         }
     }
@@ -230,13 +230,13 @@ QtObject {
                 root._savedAcProfile = root.powerProfile;
                 root.setPowerProfile("power-saver");
             }
-            Quickshell.execDetached(["sh", "-c", "hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1"]);
+            Quickshell.execDetached(["sh", "-c", "echo 1 > \"$HOME/.cache/devx-on-battery\"; hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1"]);
         } else {
             let restore = root._savedAcProfile || "balanced";
             if (root.powerProfile === "power-saver" && restore !== "power-saver") {
                 root.setPowerProfile(restore);
             }
-            Quickshell.execDetached(["sh", "-c", "hyprctl keyword decoration:blur:enabled true >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled true >/dev/null 2>&1"]);
+            Quickshell.execDetached(["sh", "-c", "echo 0 > \"$HOME/.cache/devx-on-battery\"; hyprctl keyword decoration:blur:enabled true >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled true >/dev/null 2>&1"]);
         }
     }
 
@@ -328,7 +328,7 @@ QtObject {
     function runQuickAction(action) {
         root.dashboardOpen = false;
         if (action === "screenshot") {
-            Quickshell.execDetached(["sh", "-c", "sleep 0.25 && grim -g \"$(slurp)\" - | tee ~/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy"]);
+            Quickshell.execDetached(["sh", "-c", "sleep 0.25 && AREA=$(slurp) || exit 0; mkdir -p \"$HOME/Pictures/Screenshots\" && grim -g \"$AREA\" - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy"]);
         } else if (action === "record") {
             root.toggleScreenRecord();
         } else if (action === "wallpapers") {
@@ -374,15 +374,28 @@ QtObject {
             root.showHwOsd("\uDB81\uDC4B", "RECORDING SAVED", "~/VIDEOS/RECORDINGS", false);
         } else {
             root.closeAllOverlays();
-            root.recordingSeconds = 0;
-            root.isRecording = true;
-            Quickshell.execDetached(["sh", "-c",
-                "mkdir -p \"$HOME/Videos/Recordings\"; " +
-                "OUT=\"$HOME/Videos/Recordings/rec_$(date +%Y-%m-%d_%H-%M-%S).mp4\"; " +
-                "if command -v wf-recorder >/dev/null 2>&1; then wf-recorder -f \"$OUT\" >/dev/null 2>&1 & " +
-                "elif command -v gpu-screen-recorder >/dev/null 2>&1; then gpu-screen-recorder -w screen -f 60 -a default_output -o \"$OUT\" >/dev/null 2>&1 & fi"
-            ]);
-            root.showHwOsd("\uDB81\uDC4B", "SCREEN RECORDING", "CLICK REC IN BAR TO STOP", true);
+            recStartProc.running = true;
+        }
+    }
+
+    property Process recStartProc: Process {
+        command: ["sh", "-c",
+            "mkdir -p \"$HOME/Videos/Recordings\"; " +
+            "OUT=\"$HOME/Videos/Recordings/rec_$(date +%Y-%m-%d_%H-%M-%S).mp4\"; " +
+            "if command -v wf-recorder >/dev/null 2>&1; then nohup wf-recorder -f \"$OUT\" >/dev/null 2>&1 & echo OK; " +
+            "elif command -v gpu-screen-recorder >/dev/null 2>&1; then nohup gpu-screen-recorder -w screen -f 60 -a default_output -o \"$OUT\" >/dev/null 2>&1 & echo OK; " +
+            "else echo MISSING; fi"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (text.trim() === "OK") {
+                    root.recordingSeconds = 0;
+                    root.isRecording = true;
+                    root.showHwOsd("\uDB81\uDC4B", "SCREEN RECORDING", "CLICK REC IN BAR TO STOP", true);
+                } else {
+                    root.showHwOsd("\uDB81\uDC4B", "RECORDER NOT FOUND", "INSTALL WF-RECORDER", true);
+                }
+            }
         }
     }
 
@@ -481,6 +494,9 @@ QtObject {
     property Process lyricsProc: Process {
         stdout: StdioCollector {
             onStreamFinished: {
+                let curT = root.activePlayer ? (root.activePlayer.trackTitle || "").trim() : "";
+                let curA = root.activePlayer ? (root.activePlayer.trackArtist || "").trim() : "";
+                if ((curA + " - " + curT) !== root._lastLyricsKey) return;
                 let out = text.trim();
                 root.lyricsText = out !== "" ? out : "LYRICS NOT FOUND";
             }
@@ -506,13 +522,13 @@ QtObject {
 
     function toggleChargeLimit() {
         let nextLimit = (root.chargeThreshold === 75) ? 100 : 75;
-        let cmd = nextLimit === 75
-            ? "if [ -w /sys/class/power_supply/BAT0/charge_control_end_threshold ]; then echo 75 > /sys/class/power_supply/BAT0/charge_control_end_threshold; " +
-              "elif [ -w /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then echo 1 > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode; " +
-              "else pkexec sh -c 'echo 75 > /sys/class/power_supply/BAT0/charge_control_end_threshold 2>/dev/null || echo 1 > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode'; fi"
-            : "if [ -w /sys/class/power_supply/BAT0/charge_control_end_threshold ]; then echo 100 > /sys/class/power_supply/BAT0/charge_control_end_threshold; " +
-              "elif [ -w /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then echo 0 > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode; " +
-              "else pkexec sh -c 'echo 100 > /sys/class/power_supply/BAT0/charge_control_end_threshold 2>/dev/null || echo 0 > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode'; fi";
+        let limVal = nextLimit === 75 ? "75" : "100";
+        let consVal = nextLimit === 75 ? "1" : "0";
+        let cmd = "BAT_F=$(ls /sys/class/power_supply/BAT*/charge_control_end_threshold 2>/dev/null | head -n1); " +
+                  "if [ -n \"$BAT_F\" ] && [ -w \"$BAT_F\" ]; then echo " + limVal + " > \"$BAT_F\"; " +
+                  "elif [ -w /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then echo " + consVal + " > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode; " +
+                  "elif [ -n \"$BAT_F\" ]; then pkexec sh -c 'echo " + limVal + " > \"'$BAT_F'\"'; " +
+                  "else pkexec sh -c 'echo " + consVal + " > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode'; fi";
         Quickshell.execDetached(["sh", "-c", cmd]);
         scheduleCcRefresh();
     }
@@ -533,7 +549,7 @@ QtObject {
         if (password && password.length > 0) {
             Quickshell.execDetached([
                 "sh", "-c",
-                "nmcli device wifi connect \"$1\" password \"$2\" >/dev/null 2>&1 || nmcli connection delete \"$1\" >/dev/null 2>&1",
+                "nmcli device wifi connect \"$1\" password \"$2\" >/dev/null 2>&1",
                 "sh", ssid, password
             ]);
         } else {
@@ -727,8 +743,9 @@ QtObject {
     property Process ccStatusProc: Process {
         command: ["sh", "-c",
             "echo \"PROF:$(powerprofilesctl get 2>/dev/null || echo balanced)\"; " +
-            "if [ -f /sys/class/power_supply/BAT0/charge_control_end_threshold ]; then " +
-            "  echo \"LIM:$(cat /sys/class/power_supply/BAT0/charge_control_end_threshold)\"; " +
+            "BAT_F=$(ls /sys/class/power_supply/BAT*/charge_control_end_threshold 2>/dev/null | head -n1); " +
+            "if [ -n \"$BAT_F\" ]; then " +
+            "  echo \"LIM:$(cat \"$BAT_F\")\"; " +
             "elif [ -f /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then " +
             "  [ \"$(cat /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode)\" = \"1\" ] && echo 'LIM:75' || echo 'LIM:100'; " +
             "else echo 'LIM:100'; fi; " +
@@ -744,7 +761,7 @@ QtObject {
             "  c=no; echo \"$CONN\" | grep -qx \"$mac\" && c=yes; " +
             "  echo \"BT:$mac|$p|$c|$name\"; " +
             "done; " +
-            "wpctl status 2>/dev/null | awk '/Sinks:/{flag=1; next} /Sources:|Filters:|Streams:/{flag=0} flag && /[0-9]+\\./{print \"SINK:\"$0}'"
+            "wpctl status 2>/dev/null | awk '/^[ │├└]*Sinks:/{flag=1; next} /^[ │├└]*(Sink endpoints:|Sources:|Source endpoints:|Filters:|Streams:)/{flag=0} flag && /[0-9]+\\./{print \"SINK:\"$0}'"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -762,15 +779,16 @@ QtObject {
                     else if (line.startsWith("WIFI_ST:")) root.wifiEnabled = (line.slice(8).trim() === "enabled");
                     else if (line.startsWith("SAVED:")) saved.push(line.slice(6).trim());
                     else if (line.startsWith("WIFI:")) {
-                        let p = line.slice(5).split(":");
-                        if (p.length >= 3 && p[1] !== "" && !seenSsids[p[1]]) {
-                            seenSsids[p[1]] = true;
+                        let p = line.slice(5).replace(/\\:/g, "\u0001").split(":");
+                        let ssidName = (p[1] || "").replace(/\u0001/g, ":");
+                        if (p.length >= 3 && ssidName !== "" && !seenSsids[ssidName]) {
+                            seenSsids[ssidName] = true;
                             let active = (p[0] === "yes");
-                            if (active) root.wifiSsid = p[1];
+                            if (active) root.wifiSsid = ssidName;
                             let sec = (p[3] || "").trim();
                             wifis.push({
                                 "active": active,
-                                "ssid": p[1],
+                                "ssid": ssidName,
                                 "signal": p[2],
                                 "secured": (sec !== "" && sec !== "--")
                             });
@@ -815,7 +833,7 @@ QtObject {
         command: ["sh", "-c",
             "head -n1 /proc/stat; " +
             "awk '/MemTotal|MemAvailable/{print $1,$2}' /proc/meminfo; " +
-            "temp=0; for z in /sys/class/thermal/thermal_zone*/temp; do [ -r \"$z\" ] && v=$(cat \"$z\") && [ \"$v\" -gt \"$temp\" ] && temp=$v; done; echo \"TEMP:$((temp/1000))\"; " +
+            "temp=0; for z in /sys/class/thermal/thermal_zone*; do t=$(cat \"$z/type\" 2>/dev/null); case \"$t\" in x86_pkg_temp|k10temp|zenpower|coretemp|acpitz) [ -r \"$z/temp\" ] && temp=$(cat \"$z/temp\") && break;; esac; done; [ \"$temp\" -eq 0 ] && [ -r /sys/class/thermal/thermal_zone0/temp ] && temp=$(cat /sys/class/thermal/thermal_zone0/temp); echo \"TEMP:$((temp/1000))\"; " +
             "df -BG / | awk 'NR==2{gsub(\"G\",\"\"); print \"DISK:\"$5\"|\"$3\"/\"$2\" GB\"}'; " +
             "uptime -p | sed 's/^up /UP:/'"
         ]

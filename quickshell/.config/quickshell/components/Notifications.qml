@@ -43,6 +43,7 @@ PanelWindow {
                 width: notifCol.width
                 height: cardContent.implicitHeight + 24
                 radius: Theme.radiusInner
+                clip: true
                 color: Theme.bgBase
                 border.width: 1
                 border.color: model.urgency === 2 ? Theme.accentPrimary : Theme.borderActive

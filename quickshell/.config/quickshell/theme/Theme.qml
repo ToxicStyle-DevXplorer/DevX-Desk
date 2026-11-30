@@ -35,13 +35,20 @@ QtObject {
 
     readonly property string colorsPath: Quickshell.env("HOME") + "/.config/quickshell/config/colors.json"
 
+    property Timer reloadDebounce: Timer {
+        interval: 80
+        onTriggered: root.colorsFile.reload()
+    }
+
     property FileView colorsFile: FileView {
         path: root.colorsPath
         watchChanges: true
-        onFileChanged: reload()
+        onFileChanged: root.reloadDebounce.restart()
         onLoaded: {
+            let raw = text();
+            if (!raw || raw.trim() === "") return;
             try {
-                let c = JSON.parse(text());
+                let c = JSON.parse(raw);
                 if (c.bgBase) root.bgBase = c.bgBase;
                 if (c.bgCard) root.bgCard = c.bgCard;
                 if (c.bgElevated) root.bgElevated = c.bgElevated;
