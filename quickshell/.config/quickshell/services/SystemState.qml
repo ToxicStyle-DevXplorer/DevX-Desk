@@ -126,6 +126,19 @@ QtObject {
     property var cpuHistory: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     property var ramHistory: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 
+    // --- Периферийные статусы, приватность и расширенные свойства Hyprland ---
+    property string ccTargetTab: "media"
+    property string activeWindowMode: "tile" // "tile", "float", "full", "pin"
+    property string submap: ""
+    property bool hasSpecialWorkspace: false
+    property int urgentWsId: -1
+    property bool micActive: false
+    property bool camActive: false
+    property bool capsLockOn: false
+    property bool vpnActive: false
+    property bool usbMounted: false
+    property bool gitDirty: false
+
     // --- Внутренние переменные отслеживания ---
     property int _lastVolume: -1
     property bool _lastMuted: false
@@ -186,6 +199,58 @@ QtObject {
             p.position = Math.max(0, Math.min(1, pct)) * p.length;
             p.positionChanged();
         }
+    }
+
+    function seekPlayerOffset(sec) {
+        let p = root.activePlayer;
+        if (p && p.canSeek) {
+            let pos = p.position || 0;
+            let len = p.length || 0;
+            let target = Math.max(0, (len > 0) ? Math.min(len, pos + sec) : (pos + sec));
+            p.position = target;
+            p.positionChanged();
+        } else {
+            let sign = (sec >= 0) ? "+" : "";
+            Quickshell.execDetached(["playerctl", "position", sign + sec]);
+        }
+    }
+
+    function openControlCenterTab(tab) {
+        root.ccTargetTab = tab || "media";
+        root.controlCenterOpen = true;
+    }
+
+    function toggleFloating() {
+        Quickshell.execDetached(["hyprctl", "dispatch", "togglefloating"]);
+        if (!activeWindowProc.running) activeWindowProc.running = true;
+    }
+
+    function toggleSpecialWorkspace() {
+        Quickshell.execDetached(["hyprctl", "dispatch", "togglespecialworkspace"]);
+        root.updateSpecialWorkspaceState();
+    }
+
+    function runDevxWall() {
+        Quickshell.execDetached(["sh", "-c", "devx-wall || $HOME/.local/bin/devx-wall || $HOME/Projects/DevX-Desk/scripts/devx-wall || true"]);
+    }
+
+    function updateSpecialWorkspaceState() {
+        let hasSpecial = false;
+        if (Hyprland.workspaces && Hyprland.workspaces.values) {
+            for (let ws of Hyprland.workspaces.values) {
+                if (ws && (ws.name.indexOf("special") !== -1 || ws.id < 0)) {
+                    if (ws.toplevels && ws.toplevels.values && ws.toplevels.values.length > 0) {
+                        hasSpecial = true;
+                        break;
+                    }
+                    if (ws.windows && ws.windows > 0) {
+                        hasSpecial = true;
+                        break;
+                    }
+                }
+            }
+        }
+        root.hasSpecialWorkspace = hasSpecial;
     }
 
     function togglePlayPause() {
@@ -911,6 +976,81 @@ QtObject {
         }
     }
 
+    // --- Опрос активного окна и режима (Tiling / Floating / Fullscreen / Pinned) ---
+    property Process activeWindowProc: Process {
+        command: ["sh", "-c", "hyprctl activewindow -j 2>/dev/null || echo '{}'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    let obj = JSON.parse(text);
+                    if (!obj || !obj.mapped) {
+                        root.activeWindowMode = "tile";
+                        return;
+                    }
+                    if (obj.pinned) {
+                        root.activeWindowMode = "pin";
+                    } else if (obj.fullscreen && obj.fullscreen !== 0) {
+                        root.activeWindowMode = "full";
+                    } else if (obj.floating) {
+                        root.activeWindowMode = "float";
+                    } else {
+                        root.activeWindowMode = "tile";
+                    }
+                } catch (e) {
+                    root.activeWindowMode = "tile";
+                }
+            }
+        }
+    }
+
+    // --- Опрос приватности (микрофон, камера) и системных статусов (Caps, VPN, USB, Git, Temp) ---
+    property Process privStateProc: Process {
+        command: ["sh", "-c",
+            "pactl list source-outputs short 2>/dev/null | grep -q . && echo 'MIC:1' || echo 'MIC:0'; " +
+            "fuser /dev/video* 2>/dev/null | grep -q . && echo 'CAM:1' || echo 'CAM:0'; " +
+            "cat /sys/class/leds/input*::capslock/brightness 2>/dev/null | grep -q '1' && echo 'CAPS:1' || echo 'CAPS:0'; " +
+            "ls /sys/class/net/ 2>/dev/null | grep -qE '^(wg|tun|warp|tailscale|ppp)' && echo 'VPN:1' || echo 'VPN:0'; " +
+            "find /run/media -mindepth 1 -maxdepth 2 2>/dev/null | grep -q . && echo 'USB:1' || echo 'USB:0'; " +
+            "git -C \"$HOME/Projects/DevX-Desk\" status --porcelain 2>/dev/null | grep -q . && echo 'GIT:1' || echo 'GIT:0'; " +
+            "temp=0; for z in /sys/class/thermal/thermal_zone*; do t=$(cat \"$z/type\" 2>/dev/null); case \"$t\" in x86_pkg_temp|k10temp|zenpower|coretemp|acpitz) [ -r \"$z/temp\" ] && temp=$(cat \"$z/temp\") && break;; esac; done; [ \"$temp\" -eq 0 ] && [ -r /sys/class/thermal/thermal_zone0/temp ] && temp=$(cat /sys/class/thermal/thermal_zone0/temp); echo \"TEMP:$((temp/1000))\""
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let lines = text.trim().split("\n");
+                for (let line of lines) {
+                    let s = line.trim();
+                    if (s === "MIC:1") root.micActive = true;
+                    else if (s === "MIC:0") root.micActive = false;
+                    else if (s === "CAM:1") root.camActive = true;
+                    else if (s === "CAM:0") root.camActive = false;
+                    else if (s === "CAPS:1") root.capsLockOn = true;
+                    else if (s === "CAPS:0") root.capsLockOn = false;
+                    else if (s === "VPN:1") root.vpnActive = true;
+                    else if (s === "VPN:0") root.vpnActive = false;
+                    else if (s === "USB:1") root.usbMounted = true;
+                    else if (s === "USB:0") root.usbMounted = false;
+                    else if (s === "GIT:1") root.gitDirty = true;
+                    else if (s === "GIT:0") root.gitDirty = false;
+                    else if (s.startsWith("TEMP:")) {
+                        let t = parseInt(s.slice(5)) || 0;
+                        if (t > 0) root.cpuTemp = t;
+                    }
+                }
+            }
+        }
+    }
+
+    property Timer privStateTimer: Timer {
+        interval: 2800
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            if (!privStateProc.running) privStateProc.running = true;
+            root.updateSpecialWorkspaceState();
+        }
+    }
+
     property Connections hyprEvents: Connections {
         target: Hyprland
         function onRawEvent(event) {
@@ -925,6 +1065,29 @@ QtObject {
                     root.layout = next;
                     root._lastLayout = next;
                 }
+            } else if (event.name === "submap") {
+                let sm = (event.data || "").trim();
+                root.submap = (sm === "reset") ? "" : sm;
+            } else if (event.name === "activewindow" || event.name === "activewindowv2" ||
+                       event.name === "changefloatingmode" || event.name === "fullscreen" || event.name === "pin") {
+                if (!activeWindowProc.running) activeWindowProc.running = true;
+            } else if (event.name === "urgent") {
+                let addr = (event.data || "").trim();
+                if (Hyprland.toplevels && Hyprland.toplevels.values) {
+                    for (let w of Hyprland.toplevels.values) {
+                        if (w && w.address === addr && w.workspace) {
+                            root.urgentWsId = w.workspace.id;
+                            break;
+                        }
+                    }
+                }
+            } else if (event.name === "workspace") {
+                let wsId = parseInt(event.data);
+                if (root.urgentWsId === wsId) {
+                    root.urgentWsId = -1;
+                }
+                root.updateSpecialWorkspaceState();
+                if (!activeWindowProc.running) activeWindowProc.running = true;
             }
         }
     }
@@ -932,5 +1095,8 @@ QtObject {
     Component.onCompleted: {
         configLoadProc.running = true;
         layoutProc.running = true;
+        activeWindowProc.running = true;
+        privStateProc.running = true;
+        root.updateSpecialWorkspaceState();
     }
 }

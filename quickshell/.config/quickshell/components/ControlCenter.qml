@@ -24,6 +24,20 @@ PanelWindow {
 
     property string activePopover: "" // "", "wifi", "bt", "audio"
     property string rightTab: "media" // "media", "notifs"
+
+    Connections {
+        target: SystemState
+        function onControlCenterOpenChanged() {
+            if (SystemState.controlCenterOpen && SystemState.ccTargetTab !== "") {
+                ccWindow.rightTab = SystemState.ccTargetTab;
+            }
+        }
+        function onCcTargetTabChanged() {
+            if (SystemState.ccTargetTab !== "") {
+                ccWindow.rightTab = SystemState.ccTargetTab;
+            }
+        }
+    }
     property string pendingWifiSsid: ""
     property date now: new Date()
     property int viewYear: now.getFullYear()
