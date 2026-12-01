@@ -9,6 +9,7 @@ Item {
     property string icon: "󰍛"
     property string label: "SYSTEM"
     property bool expanded: false
+    property real expandedHeight: 112
     signal requestCollapse()
 
     function onMiddleAction() {
@@ -25,7 +26,7 @@ Item {
 
     property Component expandedView: RowLayout {
         anchors.fill: parent
-        spacing: 12
+        spacing: 8
 
         Repeater {
             model: [
@@ -34,20 +35,31 @@ Item {
                 { "k": "DISK", "v": SystemState.diskPercent + "%",    "s": "ROOT" },
                 { "k": "BAT",  "v": SystemState.batteryPercent + "%", "s": SystemState.batteryStatus }
             ]
-            delegate: Column {
+            delegate: Rectangle {
                 Layout.fillWidth: true
-                spacing: 1
-                Text { text: modelData.k; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary }
-                Text { text: modelData.v; font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true; color: Theme.accentPrimary }
-                Text { text: modelData.s; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textPrimary }
+                Layout.preferredHeight: 46
+                radius: 7
+                color: Theme.bgElevated
+                border.width: 1
+                border.color: Theme.borderDefault
+
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 1
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.k; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.v; font.family: Theme.fontMono; font.pixelSize: 12; font.bold: true; color: Theme.accentPrimary }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.s; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textPrimary }
+                }
             }
         }
 
         Rectangle {
-            Layout.preferredHeight: 30
-            Layout.preferredWidth: 54
-            radius: 8
+            Layout.preferredHeight: 46
+            Layout.preferredWidth: 50
+            radius: 7
             color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.accentPrimary
             Text {
                 anchors.centerIn: parent
                 text: "BTOP"

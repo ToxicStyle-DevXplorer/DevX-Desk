@@ -9,6 +9,7 @@ Item {
     property string icon: "󰎆"
     property string label: "MEDIA"
     property bool expanded: false
+    property real expandedHeight: 114
     signal requestCollapse()
 
     function onMiddleAction() {
@@ -51,6 +52,8 @@ Item {
             Layout.preferredHeight: 48
             radius: 8
             color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.borderDefault
             clip: true
             Image {
                 anchors.fill: parent
@@ -69,10 +72,10 @@ Item {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 2
+            spacing: 3
             Text {
                 Layout.fillWidth: true
-                text: SystemState.activeTrackTitle
+                text: SystemState.activeTrackTitle || "No Active Track"
                 font.family: Theme.fontDisplay
                 font.pixelSize: 11
                 font.bold: true
@@ -81,7 +84,7 @@ Item {
             }
             Text {
                 Layout.fillWidth: true
-                text: SystemState.activeTrackArtist
+                text: SystemState.activeTrackArtist || "Idle"
                 font.family: Theme.fontMono
                 font.pixelSize: 9
                 color: Theme.textSecondary
@@ -111,7 +114,7 @@ Item {
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: SystemState.prevTrack() }
             }
             Rectangle {
-                width: 26; height: 26; radius: 13
+                width: 28; height: 28; radius: 14
                 color: Theme.accentPrimary
                 Text {
                     anchors.centerIn: parent

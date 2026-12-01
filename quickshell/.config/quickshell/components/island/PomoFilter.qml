@@ -8,28 +8,29 @@ import "../../services"
 Item {
     id: root
     property bool expanded: false
+    property real expandedHeight: 204
+    property bool hasActiveInput: false
     property string filterId: "pomo"
     property string icon: "󰔟"
     property string label: "FOCUS"
     signal requestCollapse()
 
-    // Подвкладки: "timer" | "time" | "tasks" | "health"
     property string subTab: "timer"
 
-    // --- 1. Таймер с пресетами (1m, 5m, 15m, 30m, 25m) ---
+    // --- 1. Таймер ---
     property int timerDuration: 1500
     property int timerLeft: 1500
     property bool timerRunning: false
 
-    // --- 2. Секундомер с кругами (Laps) ---
+    // --- 2. Секундомер ---
     property int swDeciseconds: 0
     property bool swRunning: false
     property var swLaps: []
 
     // --- 3. Box Breathing 4-4-4-4 ---
     property bool breathRunning: false
-    property int breathTick: 0 // 0..15 (по 4 сек на фазу)
-    readonly property int breathPhase: Math.floor(breathTick / 4) // 0: Inhale, 1: Hold, 2: Exhale, 3: Hold
+    property int breathTick: 0
+    readonly property int breathPhase: Math.floor(breathTick / 4)
     readonly property int breathSecLeft: 4 - (breathTick % 4)
     readonly property string breathLabel: breathPhase === 0 ? "INHALE" : (breathPhase === 1 ? "HOLD" : (breathPhase === 2 ? "EXHALE" : "HOLD"))
 
@@ -46,13 +47,11 @@ Item {
     property string scratchNote: ""
     property var todoItems: []
 
-    // --- 6. Трекер воды и 20-20-20 для глаз ---
+    // --- 6. Вода и 20-20-20 ---
     property int waterMl: 0
     property int waterGoalMl: 2000
     property bool eye20Running: false
-    property int eye20Left: 1200 // 20 минут = 1200 сек
-
-    readonly property string storePath: Quickshell.env("HOME") + "/.cache/devx-prod.json"
+    property int eye20Left: 1200
 
     function fmtMMSS(sec) {
         let s = Math.max(0, Math.floor(sec));
@@ -137,7 +136,6 @@ Item {
         root.timerRunning = !root.timerRunning;
     }
 
-    // Загрузка сохранённых заметок, задач, воды и дедлайна
     Process {
         id: loadProdProc
         command: ["sh", "-c", "cat '$1' 2>/dev/null || echo '{}'", "sh", Quickshell.env("HOME") + "/.cache/devx-prod.json"]
@@ -157,7 +155,6 @@ Item {
         }
     }
 
-    // Обновление мировых часов и ближайшего события календаря (khal / .ics)
     Process {
         id: worldCalProc
         command: ["sh", "-c",
@@ -184,7 +181,6 @@ Item {
         }
     }
 
-    // Секундный тик: Таймер + Дыхание + Трекер глаз 20-20-20
     Timer {
         interval: 1000
         running: true
@@ -213,7 +209,6 @@ Item {
         }
     }
 
-    // Десятые доли секунды для секундомера
     Timer {
         interval: 100
         running: root.swRunning
@@ -221,7 +216,6 @@ Item {
         onTriggered: root.swDeciseconds++
     }
 
-    // Обновление мировых часов и календаря раз в минуту
     Timer {
         interval: 60000
         running: true
@@ -237,43 +231,39 @@ Item {
         loadProdProc.running = true;
     }
 
-    // --- КОМПАКТНЫЙ ВИД ---
-    property Component compactView: Item {
-        RowLayout {
-            anchors.centerIn: parent
-            spacing: 7
+    property Component compactView: Row {
+        spacing: 7
 
-            Text {
-                text: root.swRunning ? "󰅐" : (root.breathRunning ? "󰌪" : "󰔟")
-                font.family: Theme.fontMono
-                font.pixelSize: 12
-                color: (root.timerRunning || root.swRunning || root.breathRunning) ? Theme.accentPrimary : Theme.textSecondary
-            }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.swRunning ? "󰅐" : (root.breathRunning ? "󰌪" : "󰔟")
+            font.family: Theme.fontMono
+            font.pixelSize: 12
+            color: (root.timerRunning || root.swRunning || root.breathRunning) ? Theme.accentPrimary : Theme.textSecondary
+        }
 
-            Text {
-                text: root.timerRunning
-                      ? ("TIMER " + root.fmtMMSS(root.timerLeft))
-                      : (root.swRunning
-                         ? ("SW " + root.fmtStopwatch(root.swDeciseconds))
-                         : (root.breathRunning
-                            ? (root.breathLabel + " " + root.breathSecLeft + "s")
-                            : (root.fmtMMSS(root.timerLeft) + " • " + root.waterMl + "ML")))
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Theme.textPrimary
-            }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.timerRunning
+                  ? ("TIMER " + root.fmtMMSS(root.timerLeft))
+                  : (root.swRunning
+                     ? ("SW " + root.fmtStopwatch(root.swDeciseconds))
+                     : (root.breathRunning
+                        ? (root.breathLabel + " " + root.breathSecLeft + "s")
+                        : (root.fmtMMSS(root.timerLeft) + " • " + root.waterMl + "ML")))
+            font.family: Theme.fontMono
+            font.pixelSize: 10
+            font.bold: true
+            color: Theme.textPrimary
         }
     }
 
-    // --- РАСКРЫТЫЙ ВИД (4 подвкладки, 9 инструментов) ---
     property Component expandedView: Item {
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 8
-            spacing: 5
+            anchors.margins: 4
+            spacing: 6
 
-            // Переключатель 4 подвкладок
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
@@ -287,7 +277,7 @@ Item {
                     ]
                     delegate: Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 18
+                        Layout.preferredHeight: 20
                         radius: 5
                         color: root.subTab === modelData.id ? Theme.accentPrimary : Theme.bgElevated
                         border.width: 1
@@ -312,7 +302,7 @@ Item {
             }
 
             // ==========================================
-            // ВКЛАДКА 1: Таймер (1/5/15/30m) + Секундомер + Box Breathing 4-4-4-4
+            // ВКЛАДКА 1: Таймер + Секундомер + Box Breathing
             // ==========================================
             RowLayout {
                 visible: root.subTab === "timer"
@@ -320,7 +310,6 @@ Item {
                 Layout.fillHeight: true
                 spacing: 6
 
-                // Левая карточка: Таймер с пресетами
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -333,17 +322,8 @@ Item {
                         anchors.margins: 6
                         spacing: 4
 
-                        Text {
-                            text: "COUNTDOWN"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                            color: Theme.textSecondary
-                        }
-
-                        Text {
-                            text: root.fmtMMSS(root.timerLeft)
-                            font.family: Theme.fontMono; font.pixelSize: 18; font.bold: true
-                            color: root.timerRunning ? Theme.accentPrimary : Theme.textPrimary
-                        }
+                        Text { text: "COUNTDOWN"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
+                        Text { text: root.fmtMMSS(root.timerLeft); font.family: Theme.fontMono; font.pixelSize: 18; font.bold: true; color: root.timerRunning ? Theme.accentPrimary : Theme.textPrimary }
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -351,16 +331,10 @@ Item {
                             Repeater {
                                 model: [1, 5, 15, 30]
                                 delegate: Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 16; radius: 4
+                                    Layout.fillWidth: true; Layout.preferredHeight: 17; radius: 4
                                     color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
-                                    Text {
-                                        anchors.centerIn: parent; text: modelData + "m"
-                                        font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textPrimary
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.setPresetMinutes(modelData)
-                                    }
+                                    Text { anchors.centerIn: parent; text: modelData + "m"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textPrimary }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.setPresetMinutes(modelData) }
                                 }
                             }
                         }
@@ -369,35 +343,21 @@ Item {
                             Layout.fillWidth: true
                             spacing: 4
                             Rectangle {
-                                Layout.fillWidth: true; Layout.preferredHeight: 18; radius: 5
+                                Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
                                 color: Theme.accentPrimary
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.timerRunning ? "PAUSE" : "START"
-                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.bgBase
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.timerRunning = !root.timerRunning
-                                }
+                                Text { anchors.centerIn: parent; text: root.timerRunning ? "PAUSE" : "START"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.bgBase }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.timerRunning = !root.timerRunning }
                             }
                             Rectangle {
-                                Layout.preferredWidth: 36; Layout.preferredHeight: 18; radius: 5
+                                Layout.preferredWidth: 36; Layout.preferredHeight: 20; radius: 5
                                 color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
-                                Text {
-                                    anchors.centerIn: parent; text: "RST"
-                                    font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { root.timerRunning = false; root.timerLeft = root.timerDuration; }
-                                }
+                                Text { anchors.centerIn: parent; text: "RST"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.timerRunning = false; root.timerLeft = root.timerDuration; } }
                             }
                         }
                     }
                 }
 
-                // Средняя карточка: Секундомер с кругами
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -410,25 +370,9 @@ Item {
                         anchors.margins: 6
                         spacing: 3
 
-                        Text {
-                            text: "STOPWATCH"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                            color: Theme.textSecondary
-                        }
-
-                        Text {
-                            text: root.fmtStopwatch(root.swDeciseconds)
-                            font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true
-                            color: root.swRunning ? Theme.accentPrimary : Theme.textPrimary
-                        }
-
-                        Text {
-                            text: root.swLaps.length > 0 ? root.swLaps.slice(0, 2).join(" | ") : "NO LAPS"
-                            font.family: Theme.fontMono; font.pixelSize: 7
-                            color: Theme.textSecondary
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
+                        Text { text: "STOPWATCH"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
+                        Text { text: root.fmtStopwatch(root.swDeciseconds); font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: root.swRunning ? Theme.accentPrimary : Theme.textPrimary }
+                        Text { text: root.swLaps.length > 0 ? root.swLaps.slice(0, 2).join(" | ") : "NO LAPS"; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary; elide: Text.ElideRight; Layout.fillWidth: true }
 
                         Item { Layout.fillHeight: true }
 
@@ -436,39 +380,24 @@ Item {
                             Layout.fillWidth: true
                             spacing: 3
                             Rectangle {
-                                Layout.fillWidth: true; Layout.preferredHeight: 18; radius: 5
+                                Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
                                 color: root.swRunning ? "#F59E0B" : Theme.accentPrimary
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.swRunning ? "STOP" : "GO"
-                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.bgBase
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.swRunning = !root.swRunning
-                                }
+                                Text { anchors.centerIn: parent; text: root.swRunning ? "STOP" : "GO"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.bgBase }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.swRunning = !root.swRunning }
                             }
                             Rectangle {
-                                Layout.preferredWidth: 32; Layout.preferredHeight: 18; radius: 5
+                                Layout.preferredWidth: 32; Layout.preferredHeight: 20; radius: 5
                                 color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.swRunning ? "LAP" : "CLR"
-                                    font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textPrimary
-                                }
+                                Text { anchors.centerIn: parent; text: root.swRunning ? "LAP" : "CLR"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textPrimary }
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (root.swRunning) root.addLap();
-                                        else { root.swDeciseconds = 0; root.swLaps = []; }
-                                    }
+                                    onClicked: { if (root.swRunning) root.addLap(); else { root.swDeciseconds = 0; root.swLaps = []; } }
                                 }
                             }
                         }
                     }
                 }
 
-                // Правая карточка: Box Breathing 4-4-4-4
                 Rectangle {
                     Layout.preferredWidth: 112
                     Layout.fillHeight: true
@@ -481,12 +410,7 @@ Item {
                         anchors.margins: 6
                         spacing: 3
 
-                        Text {
-                            text: "BOX 4-4-4-4"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                            color: Theme.textSecondary
-                            Layout.alignment: Qt.AlignHCenter
-                        }
+                        Text { text: "BOX 4-4-4-4"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary; Layout.alignment: Qt.AlignHCenter }
 
                         Item {
                             Layout.fillWidth: true
@@ -494,7 +418,7 @@ Item {
 
                             Rectangle {
                                 anchors.centerIn: parent
-                                width: !root.breathRunning ? 34 : (root.breathPhase === 0 ? 44 : (root.breathPhase === 1 ? 44 : (root.breathPhase === 2 ? 26 : 26)))
+                                width: !root.breathRunning ? 36 : (root.breathPhase === 0 ? 46 : (root.breathPhase === 1 ? 46 : (root.breathPhase === 2 ? 26 : 26)))
                                 height: width
                                 radius: width / 2
                                 color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.25)
@@ -505,36 +429,19 @@ Item {
                                 Text {
                                     anchors.centerIn: parent
                                     text: root.breathRunning ? (root.breathSecLeft + "s") : "4s"
-                                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                                    color: Theme.textPrimary
+                                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary
                                 }
                             }
                         }
 
-                        Text {
-                            text: root.breathRunning ? root.breathLabel : "READY"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                            color: Theme.accentPrimary
-                            Layout.alignment: Qt.AlignHCenter
-                        }
+                        Text { text: root.breathRunning ? root.breathLabel : "READY"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary; Layout.alignment: Qt.AlignHCenter }
 
                         Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 18; radius: 5
+                            Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
                             color: root.breathRunning ? "#F43F5E" : Theme.bgCard
                             border.width: 1; border.color: Theme.accentPrimary
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.breathRunning ? "STOP" : "BREATHE"
-                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                                color: root.breathRunning ? "#FFFFFF" : Theme.accentPrimary
-                            }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.breathTick = 0;
-                                    root.breathRunning = !root.breathRunning;
-                                }
-                            }
+                            Text { anchors.centerIn: parent; text: root.breathRunning ? "STOP" : "BREATHE"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: root.breathRunning ? "#FFFFFF" : Theme.accentPrimary }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.breathTick = 0; root.breathRunning = !root.breathRunning; } }
                         }
                     }
                 }
@@ -549,7 +456,6 @@ Item {
                 Layout.fillHeight: true
                 spacing: 5
 
-                // Мировые часы (3 города)
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
@@ -560,26 +466,17 @@ Item {
                             { city: "LONDON / UTC",     time: root.tzUtc }
                         ]
                         delegate: Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 38; radius: 7
+                            Layout.fillWidth: true; Layout.preferredHeight: 42; radius: 7
                             color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
                             Column {
                                 anchors.centerIn: parent; spacing: 1
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.city
-                                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textSecondary
-                                }
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.time
-                                    font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true; color: Theme.textPrimary
-                                }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.city; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textSecondary }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.time; font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true; color: Theme.textPrimary }
                             }
                         }
                     }
                 }
 
-                // Ближайшее событие из календаря + Счётчик дней до дедлайна
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -590,19 +487,9 @@ Item {
                         color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 7; spacing: 2
-                            Text {
-                                text: "󰃭 NEXT CALENDAR EVENT"
-                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
-                            }
-                            Text {
-                                text: root.nextCalEvent
-                                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary
-                                elide: Text.ElideRight; Layout.fillWidth: true
-                            }
-                            Text {
-                                text: "SOURCE: KHAL / .ICS"
-                                font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
-                            }
+                            Text { text: "󰃭 NEXT CALENDAR EVENT"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary }
+                            Text { text: root.nextCalEvent; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary; elide: Text.ElideRight; Layout.fillWidth: true }
+                            Text { text: "SOURCE: KHAL / .ICS"; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary }
                         }
                     }
 
@@ -611,26 +498,16 @@ Item {
                         color: Theme.bgElevated; border.width: 1; border.color: Theme.accentPrimary
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 7; spacing: 1
-                            Text {
-                                text: "󰀠 " + root.deadlineTitle
-                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary
-                                elide: Text.ElideRight; Layout.fillWidth: true
-                            }
-                            Text {
-                                text: root.deadlineDays + " DAYS"
-                                font.family: Theme.fontMono; font.pixelSize: 16; font.bold: true; color: Theme.accentPrimary
-                            }
-                            Text {
-                                text: root.deadlineDate
-                                font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
-                            }
+                            Text { text: "󰀠 " + root.deadlineTitle; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary; elide: Text.ElideRight; Layout.fillWidth: true }
+                            Text { text: root.deadlineDays + " DAYS"; font.family: Theme.fontMono; font.pixelSize: 16; font.bold: true; color: Theme.accentPrimary }
+                            Text { text: root.deadlineDate; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary }
                         }
                     }
                 }
             }
 
             // ==========================================
-            // ВКЛАДКА 3: Todo-список + Мини-блокнот (Scratch Note)
+            // ВКЛАДКА 3: Todo-список + Мини-блокнот (со скроллом)
             // ==========================================
             RowLayout {
                 visible: root.subTab === "tasks"
@@ -638,7 +515,6 @@ Item {
                 Layout.fillHeight: true
                 spacing: 6
 
-                // Левая колонка: Чек-лист задач
                 Rectangle {
                     Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
@@ -647,8 +523,8 @@ Item {
                         anchors.fill: parent; anchors.margins: 6; spacing: 4
 
                         Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
-                            color: Theme.bgBase; border.width: 1; border.color: Theme.borderDefault
+                            Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 5
+                            color: Theme.bgBase; border.width: 1; border.color: todoInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
 
                             TextInput {
                                 id: todoInput
@@ -656,6 +532,7 @@ Item {
                                 verticalAlignment: TextInput.AlignVCenter
                                 font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textPrimary
                                 clip: true
+                                onActiveFocusChanged: root.hasActiveInput = (todoInput.activeFocus || noteEdit.activeFocus)
                                 Keys.onReturnPressed: {
                                     root.addTodo(text);
                                     text = "";
@@ -671,7 +548,7 @@ Item {
 
                         ListView {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            clip: true; spacing: 3
+                            clip: true; spacing: 4
                             model: root.todoItems
                             delegate: RowLayout {
                                 width: ListView.view.width
@@ -680,10 +557,7 @@ Item {
                                     text: modelData.done ? "󰱒" : "󰄱"
                                     font.family: Theme.fontMono; font.pixelSize: 11
                                     color: modelData.done ? Theme.accentPrimary : Theme.textSecondary
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.toggleTodo(index)
-                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleTodo(index) }
                                 }
                                 Text {
                                     text: modelData.text
@@ -691,37 +565,27 @@ Item {
                                     font.strikeout: modelData.done
                                     color: modelData.done ? Theme.textSecondary : Theme.textPrimary
                                     elide: Text.ElideRight; Layout.fillWidth: true
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.toggleTodo(index)
-                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleTodo(index) }
                                 }
                                 Text {
                                     text: "✕"
                                     font.family: Theme.fontMono; font.pixelSize: 8; color: "#F87171"
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.removeTodo(index)
-                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.removeTodo(index) }
                                 }
                             }
                         }
                     }
                 }
 
-                // Правая колонка: Мини-блокнот (Scratch Note)
                 Rectangle {
-                    Layout.preferredWidth: 165; Layout.fillHeight: true; radius: 8
+                    Layout.preferredWidth: 168; Layout.fillHeight: true; radius: 8
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
 
                     ColumnLayout {
                         anchors.fill: parent; anchors.margins: 6; spacing: 3
                         RowLayout {
                             Layout.fillWidth: true
-                            Text {
-                                text: "󰎞 SCRATCH NOTE"
-                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
-                            }
+                            Text { text: "󰎞 SCRATCH NOTE"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary }
                             Item { Layout.fillWidth: true }
                             Text {
                                 text: "SAVE"
@@ -739,21 +603,33 @@ Item {
 
                         Rectangle {
                             Layout.fillWidth: true; Layout.fillHeight: true; radius: 5
-                            color: Theme.bgBase; border.width: 1; border.color: Theme.borderDefault
-                            TextEdit {
-                                id: noteEdit
-                                anchors.fill: parent; anchors.margins: 5
-                                font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textPrimary
-                                wrapMode: TextEdit.Wrap
+                            color: Theme.bgBase; border.width: 1; border.color: noteEdit.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+
+                            Flickable {
+                                id: noteFlick
+                                anchors.fill: parent
+                                anchors.margins: 5
+                                contentWidth: width
+                                contentHeight: noteEdit.contentHeight
                                 clip: true
-                                text: root.scratchNote
-                                onTextChanged: {
-                                    if (root.scratchNote !== text) {
-                                        root.scratchNote = text;
-                                        noteSaveDebounce.restart();
+
+                                TextEdit {
+                                    id: noteEdit
+                                    width: noteFlick.width
+                                    height: Math.max(noteFlick.height, contentHeight)
+                                    font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textPrimary
+                                    wrapMode: TextEdit.Wrap
+                                    text: root.scratchNote
+                                    onActiveFocusChanged: root.hasActiveInput = (todoInput.activeFocus || noteEdit.activeFocus)
+                                    onTextChanged: {
+                                        if (root.scratchNote !== text) {
+                                            root.scratchNote = text;
+                                            noteSaveDebounce.restart();
+                                        }
                                     }
                                 }
                             }
+
                             Timer {
                                 id: noteSaveDebounce
                                 interval: 800
@@ -765,7 +641,7 @@ Item {
             }
 
             // ==========================================
-            // ВКЛАДКА 4: Трекер воды + Перерывы для глаз 20-20-20
+            // ВКЛАДКА 4: Вода + Перерывы для глаз 20-20-20
             // ==========================================
             RowLayout {
                 visible: root.subTab === "health"
@@ -773,58 +649,35 @@ Item {
                 Layout.fillHeight: true
                 spacing: 6
 
-                // Трекер воды
                 Rectangle {
                     Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
 
                     ColumnLayout {
                         anchors.fill: parent; anchors.margins: 7; spacing: 4
-                        Text {
-                            text: "󰖌 WATER HYDRATION"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#38BDF8"
-                        }
-                        Text {
-                            text: root.waterMl + " / " + root.waterGoalMl + " ML"
-                            font.family: Theme.fontMono; font.pixelSize: 14; font.bold: true; color: Theme.textPrimary
-                        }
+                        Text { text: "󰖌 WATER HYDRATION"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#38BDF8" }
+                        Text { text: root.waterMl + " / " + root.waterGoalMl + " ML"; font.family: Theme.fontMono; font.pixelSize: 14; font.bold: true; color: Theme.textPrimary }
                         Rectangle {
                             Layout.fillWidth: true; Layout.preferredHeight: 6; radius: 3; color: Theme.bgBase
-                            Rectangle {
-                                width: parent.width * Math.min(1, root.waterMl / root.waterGoalMl)
-                                height: parent.height; radius: 3; color: "#38BDF8"
-                            }
+                            Rectangle { width: parent.width * Math.min(1, root.waterMl / root.waterGoalMl); height: parent.height; radius: 3; color: "#38BDF8" }
                         }
                         RowLayout {
                             Layout.fillWidth: true; spacing: 5
                             Rectangle {
-                                Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5; color: "#0284C7"
-                                Text {
-                                    anchors.centerIn: parent; text: "+250 ML"
-                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#FFFFFF"
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { root.waterMl += 250; root.saveState(); }
-                                }
+                                Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 5; color: "#0284C7"
+                                Text { anchors.centerIn: parent; text: "+250 ML"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#FFFFFF" }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.waterMl += 250; root.saveState(); } }
                             }
                             Rectangle {
-                                Layout.preferredWidth: 44; Layout.preferredHeight: 20; radius: 5
+                                Layout.preferredWidth: 46; Layout.preferredHeight: 22; radius: 5
                                 color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
-                                Text {
-                                    anchors.centerIn: parent; text: "RESET"
-                                    font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { root.waterMl = 0; root.saveState(); }
-                                }
+                                Text { anchors.centerIn: parent; text: "RESET"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.waterMl = 0; root.saveState(); } }
                             }
                         }
                     }
                 }
 
-                // Трекер глаз 20-20-20
                 Rectangle {
                     Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
                     color: Theme.bgElevated; border.width: 1
@@ -832,33 +685,16 @@ Item {
 
                     ColumnLayout {
                         anchors.fill: parent; anchors.margins: 7; spacing: 4
-                        Text {
-                            text: "󰈈 EYE CARE 20-20-20"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
-                        }
-                        Text {
-                            text: root.fmtMMSS(root.eye20Left)
-                            font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary
-                        }
-                        Text {
-                            text: "EVERY 20M LOOK 20FT FOR 20S"
-                            font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
-                        }
+                        Text { text: "󰈈 EYE CARE 20-20-20"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary }
+                        Text { text: root.fmtMMSS(root.eye20Left); font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary }
+                        Text { text: "EVERY 20M LOOK 20FT FOR 20S"; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary }
                         Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
+                            Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 5
                             color: root.eye20Running ? "#F43F5E" : Theme.accentPrimary
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.eye20Running ? "STOP GUARD" : "START 20-20-20"
-                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                                color: root.eye20Running ? "#FFFFFF" : Theme.bgBase
-                            }
+                            Text { anchors.centerIn: parent; text: root.eye20Running ? "STOP GUARD" : "START 20-20-20"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: root.eye20Running ? "#FFFFFF" : Theme.bgBase }
                             MouseArea {
                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.eye20Running = !root.eye20Running;
-                                    if (root.eye20Running) root.eye20Left = 1200;
-                                }
+                                onClicked: { root.eye20Running = !root.eye20Running; if (root.eye20Running) root.eye20Left = 1200; }
                             }
                         }
                     }

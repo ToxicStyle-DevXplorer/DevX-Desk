@@ -9,6 +9,7 @@ Item {
     property string icon: "󰥔"
     property string label: "CLOCK"
     property bool expanded: false
+    property real expandedHeight: 108
     property date now: new Date()
     signal requestCollapse()
 
@@ -44,10 +45,12 @@ Item {
         }
         Item { Layout.fillWidth: true }
         Rectangle {
-            Layout.preferredHeight: 28
-            Layout.preferredWidth: 96
+            Layout.preferredHeight: 30
+            Layout.preferredWidth: 104
             radius: 8
             color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.borderDefault
             Text {
                 anchors.centerIn: parent
                 text: "CONTROL CENTER"

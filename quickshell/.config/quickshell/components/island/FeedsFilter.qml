@@ -7,6 +7,7 @@ import "../../services"
 Item {
     id: root
     property bool expanded: false
+    property real expandedHeight: 192
     signal requestCollapse()
     property string filterId: "feeds"
     property string icon: "󰖟"
@@ -17,41 +18,37 @@ Item {
         SystemState.showHwOsd("󰖟", "FEEDS SYNC", "UPDATING FX, TORRENTS & RSS", false);
     }
 
-    // --- КОМПАКТНЫЙ ВИД ---
-    property Component compactView: Item {
-        RowLayout {
-            anchors.centerIn: parent
-            spacing: 7
+    property Component compactView: Row {
+        spacing: 7
 
-            Text {
-                text: SystemState.torrentActiveCount > 0 ? "󰇚" : "󰖟"
-                font.family: Theme.fontMono
-                font.pixelSize: 12
-                color: SystemState.torrentActiveCount > 0 ? "#22C55E" : Theme.accentPrimary
-            }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: SystemState.torrentActiveCount > 0 ? "󰇚" : "󰖟"
+            font.family: Theme.fontMono
+            font.pixelSize: 12
+            color: SystemState.torrentActiveCount > 0 ? "#22C55E" : Theme.accentPrimary
+        }
 
-            Text {
-                text: SystemState.torrentActiveCount > 0
-                      ? ("DL " + SystemState.torrentSpeed + " • BTC " + SystemState.fxBtcUsd)
-                      : ("USD " + SystemState.fxUsdUzs + " • BTC " + SystemState.fxBtcUsd)
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Theme.textPrimary
-                elide: Text.ElideRight
-                Layout.maximumWidth: 225
-            }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: SystemState.torrentActiveCount > 0
+                  ? ("DL " + SystemState.torrentSpeed + " • BTC " + SystemState.fxBtcUsd)
+                  : ("USD " + SystemState.fxUsdUzs + " • BTC " + SystemState.fxBtcUsd)
+            font.family: Theme.fontMono
+            font.pixelSize: 10
+            font.bold: true
+            color: Theme.textPrimary
+            elide: Text.ElideRight
+            width: Math.min(220, implicitWidth)
         }
     }
 
-    // --- РАСКРЫТЫЙ ВИД ---
     property Component expandedView: Item {
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 8
+            anchors.margins: 4
             spacing: 5
 
-            // Ряд 1: Курсы валют и крипты (USD/UZS, EUR, BTC, TON)
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
@@ -65,7 +62,7 @@ Item {
                     ]
                     delegate: Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 36
+                        Layout.preferredHeight: 38
                         radius: 7
                         color: Theme.bgElevated
                         border.width: 1
@@ -95,15 +92,13 @@ Item {
                 }
             }
 
-            // Ряд 2: Торренты + GitHub Notifications
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 5
 
-                // Статус торрентов (qBittorrent / Transmission)
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 36
+                    Layout.preferredHeight: 38
                     radius: 7
                     color: Theme.bgElevated
                     border.width: 1
@@ -143,10 +138,9 @@ Item {
                     }
                 }
 
-                // GitHub Notifications
                 Rectangle {
                     Layout.preferredWidth: 112
-                    Layout.preferredHeight: 36
+                    Layout.preferredHeight: 38
                     radius: 7
                     color: Theme.bgElevated
                     border.width: 1
@@ -191,7 +185,6 @@ Item {
                 }
             }
 
-            // Ряд 3: RSS-лента + кнопка обновления
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -224,8 +217,8 @@ Item {
                     }
 
                     Rectangle {
-                        Layout.preferredHeight: 16
-                        Layout.preferredWidth: refLbl.implicitWidth + 8
+                        Layout.preferredHeight: 18
+                        Layout.preferredWidth: refLbl.implicitWidth + 10
                         radius: 4
                         color: Theme.bgCard
                         border.width: 1

@@ -6,6 +6,8 @@ import "../../services"
 Item {
     id: root
     property bool expanded: false
+    property real expandedHeight: 204
+    property bool hasActiveInput: replyingNotifId !== -1
     signal requestCollapse()
     property string filterId: "notifs"
     property string icon: NotifService.dndEnabled ? "󰂛" : "󰂚"
@@ -64,60 +66,48 @@ Item {
         return out;
     }
 
-    property Component compactView: Item {
-        RowLayout {
-            anchors.centerIn: parent
-            spacing: 7
+    property Component compactView: Row {
+        spacing: 7
 
-            Row {
-                visible: root.anyPrivacyActive
-                spacing: 4
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.anyPrivacyActive
+            spacing: 4
 
-                Rectangle {
-                    visible: SystemState.camActive
-                    width: 7; height: 7; radius: 4
-                    color: "#EF4444"
-                }
-                Rectangle {
-                    visible: SystemState.micActive
-                    width: 7; height: 7; radius: 4
-                    color: "#F59E0B"
-                }
-                Rectangle {
-                    visible: SystemState.screenShareActive || SystemState.isRecording
-                    width: 7; height: 7; radius: 4
-                    color: "#8B5CF6"
-                }
-            }
+            Rectangle { visible: SystemState.camActive; width: 7; height: 7; radius: 4; color: "#EF4444" }
+            Rectangle { visible: SystemState.micActive; width: 7; height: 7; radius: 4; color: "#F59E0B" }
+            Rectangle { visible: SystemState.screenShareActive || SystemState.isRecording; width: 7; height: 7; radius: 4; color: "#8B5CF6" }
+        }
 
-            Text {
-                text: NotifService.dndEnabled ? "󰂛" : "󰂚"
-                font.family: Theme.fontMono
-                font.pixelSize: 12
-                color: NotifService.dndEnabled ? "#F43F5E" : (NotifService.history.count > 0 ? Theme.accentPrimary : Theme.textSecondary)
-            }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: NotifService.dndEnabled ? "󰂛" : "󰂚"
+            font.family: Theme.fontMono
+            font.pixelSize: 12
+            color: NotifService.dndEnabled ? "#F43F5E" : (NotifService.history.count > 0 ? Theme.accentPrimary : Theme.textSecondary)
+        }
 
-            Text {
-                text: NotifService.dndEnabled
-                      ? "DND ACTIVE"
-                      : (NotifService.history.count > 0
-                         ? (NotifService.history.get(0).appName.toUpperCase() + ": " + (NotifService.history.get(0).summary || NotifService.history.get(0).body))
-                         : (root.anyPrivacyActive ? "PRIVACY ACTIVE" : "NO ALERTS"))
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Theme.textPrimary
-                elide: Text.ElideRight
-                Layout.maximumWidth: 210
-            }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: NotifService.dndEnabled
+                  ? "DND ACTIVE"
+                  : (NotifService.history.count > 0
+                     ? (NotifService.history.get(0).appName.toUpperCase() + ": " + (NotifService.history.get(0).summary || NotifService.history.get(0).body))
+                     : (root.anyPrivacyActive ? "PRIVACY ACTIVE" : "NO ALERTS"))
+            font.family: Theme.fontMono
+            font.pixelSize: 10
+            font.bold: true
+            color: Theme.textPrimary
+            elide: Text.ElideRight
+            width: Math.min(220, implicitWidth)
         }
     }
 
     property Component expandedView: Item {
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 8
-            spacing: 5
+            anchors.margins: 4
+            spacing: 6
 
             RowLayout {
                 Layout.fillWidth: true
@@ -127,7 +117,7 @@ Item {
                     spacing: 4
                     Rectangle {
                         visible: SystemState.camActive
-                        height: 16; width: camRow.implicitWidth + 8; radius: 5
+                        height: 18; width: camRow.implicitWidth + 8; radius: 5
                         color: Qt.rgba(0.94, 0.27, 0.27, 0.22)
                         border.width: 1; border.color: "#EF4444"
                         Row {
@@ -138,7 +128,7 @@ Item {
                     }
                     Rectangle {
                         visible: SystemState.micActive
-                        height: 16; width: micRow.implicitWidth + 8; radius: 5
+                        height: 18; width: micRow.implicitWidth + 8; radius: 5
                         color: Qt.rgba(0.96, 0.62, 0.04, 0.22)
                         border.width: 1; border.color: "#F59E0B"
                         Row {
@@ -149,7 +139,7 @@ Item {
                     }
                     Rectangle {
                         visible: SystemState.screenShareActive || SystemState.isRecording
-                        height: 16; width: scrRow.implicitWidth + 8; radius: 5
+                        height: 18; width: scrRow.implicitWidth + 8; radius: 5
                         color: Qt.rgba(0.55, 0.36, 0.96, 0.22)
                         border.width: 1; border.color: "#8B5CF6"
                         Row {
@@ -171,7 +161,7 @@ Item {
                 Item { Layout.fillWidth: true }
 
                 Rectangle {
-                    Layout.preferredHeight: 18
+                    Layout.preferredHeight: 19
                     Layout.preferredWidth: focusTxt.implicitWidth + 10
                     radius: 5
                     color: SystemState.cfgAutoDndEnabled ? Theme.accentPrimary : Theme.bgElevated
@@ -192,7 +182,7 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 18
+                    Layout.preferredHeight: 19
                     Layout.preferredWidth: grpTxt.implicitWidth + 10
                     radius: 5
                     color: root.groupByApp ? Theme.accentPrimary : Theme.bgElevated
@@ -210,7 +200,7 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 18
+                    Layout.preferredHeight: 19
                     Layout.preferredWidth: dndTxt.implicitWidth + 10
                     radius: 5
                     color: NotifService.dndEnabled ? "#F43F5E" : Theme.bgElevated
@@ -229,7 +219,7 @@ Item {
 
                 Rectangle {
                     visible: NotifService.history.count > 0
-                    Layout.preferredHeight: 18
+                    Layout.preferredHeight: 19
                     Layout.preferredWidth: clrTxt.implicitWidth + 10
                     radius: 5
                     color: Theme.bgElevated
@@ -264,7 +254,7 @@ Item {
 
                 delegate: Rectangle {
                     width: notifList.width
-                    height: colItem.implicitHeight + 8
+                    height: colItem.implicitHeight + 10
                     radius: 7
                     color: Theme.bgElevated
                     border.width: 1
@@ -273,8 +263,8 @@ Item {
                     ColumnLayout {
                         id: colItem
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                        anchors.margins: 4
-                        spacing: 3
+                        anchors.margins: 5
+                        spacing: 4
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -314,7 +304,7 @@ Item {
 
                             Rectangle {
                                 visible: modelData.hasReply
-                                Layout.preferredHeight: 15
+                                Layout.preferredHeight: 16
                                 Layout.preferredWidth: repLbl.implicitWidth + 8
                                 radius: 4
                                 color: (root.replyingNotifId === modelData.notifId) ? Theme.accentPrimary : Theme.bgCard
@@ -342,14 +332,14 @@ Item {
                         Rectangle {
                             visible: root.replyingNotifId === modelData.notifId
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 22
+                            Layout.preferredHeight: 24
                             radius: 5
                             color: Theme.bgBase
                             border.width: 1; border.color: Theme.accentPrimary
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 6; anchors.rightMargin: 4
+                                anchors.leftMargin: 6; anchors.rightMargin: 6
                                 spacing: 4
 
                                 TextInput {

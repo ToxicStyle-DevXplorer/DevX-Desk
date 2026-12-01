@@ -9,6 +9,7 @@ Item {
     property string icon: "󰨞"
     property string label: "DEVX"
     property bool expanded: false
+    property real expandedHeight: 108
     signal requestCollapse()
 
     function onMiddleAction() {
@@ -48,10 +49,12 @@ Item {
         }
 
         Rectangle {
-            Layout.preferredHeight: 28
-            Layout.preferredWidth: 62
+            Layout.preferredHeight: 30
+            Layout.preferredWidth: 64
             radius: 8
             color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.borderDefault
             Text {
                 anchors.centerIn: parent
                 text: "WALLS"
@@ -71,10 +74,12 @@ Item {
         }
 
         Rectangle {
-            Layout.preferredHeight: 28
-            Layout.preferredWidth: 62
+            Layout.preferredHeight: 30
+            Layout.preferredWidth: 64
             radius: 8
             color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.borderDefault
             Text {
                 anchors.centerIn: parent
                 text: "RELOAD"

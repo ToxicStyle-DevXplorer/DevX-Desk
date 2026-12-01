@@ -9,6 +9,7 @@ Item {
     property string icon: "󰤨"
     property string label: "NET"
     property bool expanded: false
+    property real expandedHeight: 108
     signal requestCollapse()
 
     function onMiddleAction() {
@@ -30,9 +31,11 @@ Item {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
+            Layout.preferredHeight: 38
             radius: 8
             color: SystemState.wifiEnabled ? Theme.accentPrimary : Theme.bgElevated
+            border.width: 1
+            border.color: SystemState.wifiEnabled ? Theme.accentPrimary : Theme.borderDefault
             Text {
                 anchors.centerIn: parent
                 text: SystemState.wifiEnabled ? ("󰤨 " + (SystemState.wifiSsid || "CONNECTED")) : "󰤭 WI-FI OFF"
@@ -46,9 +49,11 @@ Item {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
+            Layout.preferredHeight: 38
             radius: 8
             color: SystemState.btEnabled ? Theme.accentPrimary : Theme.bgElevated
+            border.width: 1
+            border.color: SystemState.btEnabled ? Theme.accentPrimary : Theme.borderDefault
             Text {
                 anchors.centerIn: parent
                 text: SystemState.btEnabled ? "󰂯 BLUETOOTH ON" : "󰂲 BLUETOOTH OFF"
