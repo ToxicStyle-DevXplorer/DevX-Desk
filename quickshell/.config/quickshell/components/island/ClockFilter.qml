@@ -8,36 +8,39 @@ import "../../services"
 Item {
     id: root
     property string filterId: "clock"
-    property string icon: "󰥔"
+    property string icon: sunPhase.icon
     property string label: "CLOCK"
-    property bool expanded: false
-    property real expandedHeight: 164
     property date now: new Date()
-
+    property bool expanded: false
     signal requestCollapse()
-    signal requestSwitchFilter(string targetFilterId)
+    signal requestSwitchFilter(string targetId)
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs)
 
-    // --- Настройки пользователя (можно привязать к SystemState при желании) ---
-    property int bedtimeHour: 23
-    property int bedtimeMinute: 30
-    property string progressMode: "day" // "day" или "year"
+    // --- Динамическая высота: 118 базовый -> 168 с мировыми часами / будильником ---
+    property string activeDrawer: "" // "", "world", "alarm"
+    readonly property real expandedHeight: activeDrawer !== "" ? 168 : 118
 
-    // --- Внутренние состояния ---
+    // --- Защита от гонки чтения кэша экранного времени ---
+    property bool cacheLoaded: false
+    property string savedDateStr: ""
     property int screenTimeSec: 0
-    property string screenTimeDate: ""
-    property int postureSecCounter: 0
-    property bool postureAlertActive: false
-    property bool ntpSynced: true
-    property bool moonHovered: false
+    property bool hourlyChime: false
+    property int _lastChimeHour: -1
 
-    // --- Вычисляемые метрики ---
-    readonly property int currentHour: now.getHours()
-    readonly property int currentMin: now.getMinutes()
-    readonly property int currentSec: now.getSeconds()
+    // --- Быстрый будильник (обратный отсчёт в секундах) ---
+    property int alarmLeftSec: 0
+    property bool alarmActive: false
 
-    // ISO-8601 номер недели
-    readonly property int isoWeek: {
+    // --- Фаза суток (без неиспользуемых переменных) ---
+    readonly property var sunPhase: {
+        let h = now.getHours();
+        if (h >= 5 && h < 8)   return { name: "DAWN",   icon: "󰖜", color: "#F59E0B" };
+        if (h >= 8 && h < 17)  return { name: "DAY",    icon: "󰖙", color: Theme.accentPrimary };
+        if (h >= 17 && h < 20) return { name: "GOLDEN", icon: "󰖛", color: "#FB923C" };
+        return                        { name: "NIGHT",  icon: "󰖔", color: "#93C5FD" };
+    }
+
+    readonly property int weekNumber: {
         let d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
         let dayNum = d.getUTCDay() || 7;
         d.setUTCDate(d.getUTCDate() + 4 - dayNum);
@@ -45,644 +48,513 @@ Item {
         return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
     }
 
-    // Прогресс суток (0.0 .. 1.0)
-    readonly property real dayProgress: (currentHour * 3600 + currentMin * 60 + currentSec) / 86400.0
-
-    // Прогресс года (0.0 .. 1.0)
-    readonly property real yearProgress: {
-        let start = new Date(now.getFullYear(), 0, 1);
-        let end = new Date(now.getFullYear() + 1, 0, 1);
-        return Math.max(0, Math.min(1, (now - start) / (end - start)));
+    readonly property int dayOfYear: {
+        let start = new Date(now.getFullYear(), 0, 0);
+        let diff = now - start;
+        return Math.floor(diff / 86400000);
     }
 
-    // Астрономическая фаза дня (синхронизируется с WeatherFilter / SystemState)
-    readonly property var sunPhase: {
-        let cond = (SystemState.weatherCond || "").toLowerCase();
-        let h = currentHour;
-        if (h >= 5 && h < 8)   return { icon: "󰖜", name: "SUNRISE", isNight: false };
-        if (h >= 8 && h < 17)  return { icon: "󰖙", name: "ZENITH",  isNight: false };
-        if (h >= 17 && h < 20) return { icon: "󰖛", name: "SUNSET",  isNight: false };
-        return { icon: "󰖔", name: "NIGHT", isNight: true };
+    function pad2(n) {
+        return n < 10 ? ("0" + n) : String(n);
     }
 
-    // Проверка приближения ко сну (за 30 минут до bedtimeHour:bedtimeMinute)
-    readonly property bool isBedtimeSoon: {
-        let nowTotalMin = currentHour * 60 + currentMin;
-        let bedTotalMin = bedtimeHour * 60 + bedtimeMinute;
-        let diff = bedTotalMin - nowTotalMin;
-        if (diff < -720) diff += 1440; // переход через полночь
-        return diff >= 0 && diff <= 30;
+    function todayKey(d) {
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
     }
 
-    // Акцентный цвет с учётом Bedtime Alert
-    readonly property color clockAccentColor: isBedtimeSoon ? "#F59E0B" : Theme.accentPrimary
-
-    // Критический разряд батареи (< 15% и не заряжается)
-    readonly property bool isLowBattery: {
-        let st = (SystemState.batteryStatus || "").toLowerCase();
-        let charging = (st.indexOf("charg") !== -1 && st.indexOf("discharg") === -1);
-        return SystemState.batteryPercent > 0 && SystemState.batteryPercent < 15 && !charging;
+    function fmtScreenTime(sec) {
+        let h = Math.floor(sec / 3600);
+        let m = Math.floor((sec % 3600) / 60);
+        return h + "h " + pad2(m) + "m";
     }
 
-    // Прогноз оставшихся минут при низком заряде (~3.2 мин на 1% как базовый профиль)
-    readonly property int estimatedMinutesLeft: Math.max(1, Math.round(SystemState.batteryPercent * 3.2))
-
-    // Форматирование Screen Time (Xh Ym)
-    readonly property string formattedScreenTime: {
-        let h = Math.floor(screenTimeSec / 3600);
-        let m = Math.floor((screenTimeSec % 3600) / 60);
-        return h + "h " + (m < 10 ? "0" + m : m) + "m";
-    }
-
-    // Расчёт 3 циклов сна (+15 мин на засыпание + 4.5ч / 6.0ч / 7.5ч)
-    readonly property var sleepCycles: {
-        let baseMs = now.getTime() + 15 * 60000;
-        let c1 = new Date(baseMs + 270 * 60000); // 4.5ч (3 цикла)
-        let c2 = new Date(baseMs + 360 * 60000); // 6.0ч (4 цикла)
-        let c3 = new Date(baseMs + 450 * 60000); // 7.5ч (5 циклов)
-        return [
-            { label: "3 CYC", time: Qt.formatTime(c1, "HH:mm") },
-            { label: "4 CYC", time: Qt.formatTime(c2, "HH:mm") },
-            { label: "5 CYC", time: Qt.formatTime(c3, "HH:mm") }
-        ];
+    function tzTime(offsetHours) {
+        let utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+        let target = new Date(utcMs + offsetHours * 3600000);
+        return pad2(target.getHours()) + ":" + pad2(target.getMinutes());
     }
 
     function onMiddleAction() {
-        SystemState.toggleControlCenter();
+        let stamp = Qt.formatDateTime(now, "yyyy-MM-dd HH:mm:ss");
+        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", stamp]);
+        root.requestBurst("󰆏", "TIME COPIED", "#22C55E", 2500);
     }
 
-    function saveClockCache() {
-        let payload = JSON.stringify({
-            date: root.screenTimeDate,
-            screenTimeSec: root.screenTimeSec
-        });
-        Quickshell.execDetached(["python3", "-c",
-            "import sys, os; p = os.path.expanduser('~/.cache/devx-clock.json'); open(p, 'w').write(sys.argv[1])",
-            payload
-        ]);
+    function startQuickAlarm(minutes) {
+        alarmLeftSec = minutes * 60;
+        alarmActive = true;
+        root.requestBurst("󰀠", "ALARM +" + minutes + "M", "#F59E0B", 2800);
     }
 
-    // Загрузка Screen Time за текущие сутки
-    Process {
-        id: loadClockProc
-        command: ["sh", "-c", "cat '$1' 2>/dev/null || echo '{}'", "sh", Quickshell.env("HOME") + "/.cache/devx-clock.json"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let today = Qt.formatDate(new Date(), "yyyy-MM-dd");
-                root.screenTimeDate = today;
-                try {
-                    let d = JSON.parse(text);
-                    if (d.date === today && d.screenTimeSec !== undefined) {
-                        root.screenTimeSec = Number(d.screenTimeSec);
-                    }
-                } catch (e) {}
+    // Тик каждую секунду от внешнего `now` (строго после загрузки кэша)
+    onNowChanged: {
+        if (root.cacheLoaded) {
+            let tk = todayKey(now);
+            if (root.savedDateStr !== tk) {
+                root.savedDateStr = tk;
+                root.screenTimeSec = 1;
+            } else {
+                root.screenTimeSec += 1;
+            }
+            if (root.screenTimeSec % 30 === 0 && !saveCacheProc.running) {
+                saveCacheProc.dateStr = root.savedDateStr;
+                saveCacheProc.secVal = root.screenTimeSec;
+                saveCacheProc.running = true;
             }
         }
-    }
 
-    // Проверка синхронизации NTP через timedatectl
-    Process {
-        id: ntpCheckProc
-        command: ["sh", "-c", "timedatectl show -p NTPSynchronized --value 2>/dev/null || echo yes"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.ntpSynced = (text.trim() === "yes");
+        // Почасовой сигнал
+        if (root.hourlyChime && now.getMinutes() === 0 && now.getSeconds() === 0 && root._lastChimeHour !== now.getHours()) {
+            root._lastChimeHour = now.getHours();
+            root.requestBurst("󰂚", pad2(now.getHours()) + ":00 CHIME", Theme.accentPrimary, 3500);
+        }
+
+        // Быстрый будильник
+        if (root.alarmActive) {
+            if (root.alarmLeftSec > 1) {
+                root.alarmLeftSec -= 1;
+            } else {
+                root.alarmActive = false;
+                root.alarmLeftSec = 0;
+                root.requestBurst("󰀠", "ALARM DONE!", "#F43F5E", 5000);
             }
         }
-    }
-
-    // Секундный тик для Screen Time и трекера осанки (45 мин = 2700 сек)
-    Timer {
-        interval: 1000
-        running: true
-        repeat: true
-        onTriggered: {
-            let today = Qt.formatDate(root.now, "yyyy-MM-dd");
-            if (root.screenTimeDate !== "" && root.screenTimeDate !== today) {
-                root.screenTimeDate = today;
-                root.screenTimeSec = 0;
-            }
-            root.screenTimeSec++;
-            root.postureSecCounter++;
-
-            if (root.screenTimeSec % 60 === 0) {
-                root.saveClockCache();
-            }
-
-            // Каждые 45 минут — импульс осанки
-            if (root.postureSecCounter >= 2700) {
-                root.postureSecCounter = 0;
-                root.postureAlertActive = true;
-                postureClearTimer.restart();
-                root.requestBurst("󰞌", "POSTURE", "#38BDF8", 4500);
-            }
-        }
-    }
-
-    Timer {
-        id: postureClearTimer
-        interval: 10000
-        onTriggered: root.postureAlertActive = false
-    }
-
-    Timer {
-        interval: 600000 // раз в 10 минут
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!ntpCheckProc.running) ntpCheckProc.running = true;
-        }
-    }
-
-    Component.onCompleted: {
-        loadClockProc.running = true;
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (С КРУГОВЫМ ПРОГРЕССОМ МИНУТ И ПРИОРИТЕТОМ БАТАРЕИ)
+    // ЧТЕНИЕ И СОХРАНЕНИЕ КЭША (~/.cache/devx-clock.json)
+    // =========================================================================
+    Process {
+        id: loadCacheProc
+        running: true
+        command: ["python3", "-c",
+            "import os, json\n" +
+            "p = os.path.expanduser('~/.cache/devx-clock.json')\n" +
+            "if os.path.isfile(p):\n" +
+            "    try:\n" +
+            "        print(open(p).read())\n" +
+            "    except Exception:\n" +
+            "        print('{}')\n" +
+            "else:\n" +
+            "    print('{}')\n"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    let d = JSON.parse(text);
+                    let tk = root.todayKey(new Date());
+                    if (d.date === tk && typeof d.screenSec === "number") {
+                        root.savedDateStr = d.date;
+                        root.screenTimeSec = Math.max(0, Math.floor(d.screenSec));
+                    } else {
+                        root.savedDateStr = tk;
+                        root.screenTimeSec = 0;
+                    }
+                } catch (e) {
+                    root.savedDateStr = root.todayKey(new Date());
+                    root.screenTimeSec = 0;
+                }
+                root.cacheLoaded = true;
+            }
+        }
+    }
+
+    Process {
+        id: saveCacheProc
+        property string dateStr: ""
+        property int secVal: 0
+        command: ["python3", "-c",
+            "import sys, os, json\n" +
+            "p = os.path.expanduser('~/.cache/devx-clock.json')\n" +
+            "os.makedirs(os.path.dirname(p), exist_ok=True)\n" +
+            "open(p, 'w').write(json.dumps({'date': sys.argv[1], 'screenSec': int(sys.argv[2])}))\n",
+            saveCacheProc.dateStr, String(saveCacheProc.secVal)
+        ]
+    }
+
+    // =========================================================================
+    // КОМПАКТНЫЙ ВИД (ВРЕМЯ + ДАТА + ИНДИКАТОР БУДИЛЬНИКА)
     // =========================================================================
     property Component compactView: Row {
         spacing: 6
 
-        // Круговой прогресс текущей минуты (клик -> PomoFilter)
-        Item {
-            anchors.verticalCenter: parent.verticalCenter
-            width: 14
-            height: 14
-
-            Canvas {
-                id: miniRing
-                anchors.fill: parent
-                property real progress: root.currentSec / 60.0
-                onProgressChanged: requestPaint()
-
-                onPaint: {
-                    let ctx = getContext("2d");
-                    ctx.clearRect(0, 0, width, height);
-                    let cx = width / 2, cy = height / 2, r = 5.5;
-
-                    ctx.strokeStyle = Theme.bgElevated;
-                    ctx.lineWidth = 2;
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                    ctx.stroke();
-
-                    ctx.strokeStyle = root.clockAccentColor;
-                    ctx.lineWidth = 2;
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
-                    ctx.stroke();
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.requestSwitchFilter("pomo")
-            }
-        }
-
-        // Время
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: Qt.formatTime(root.now, SystemState.cfgTime24h ? "HH:mm:ss" : "hh:mm AP")
+            text: Qt.formatDateTime(root.now, "HH:mm:ss")
             font.family: Theme.fontMono
-            font.pixelSize: 11
+            font.pixelSize: 10
             font.bold: true
-            color: root.isBedtimeSoon ? "#FCD34D" : Theme.textPrimary
+            color: Theme.textPrimary
         }
 
-        // Фаза солнца/луны (клик -> WeatherFilter)
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.sunPhase.icon
+            text: Qt.formatDateTime(root.now, "ddd, dd MMM").toUpperCase()
             font.family: Theme.fontMono
-            font.pixelSize: 11
-            color: root.clockAccentColor
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.requestSwitchFilter("weather")
-            }
+            font.pixelSize: 9
+            color: Theme.textSecondary
         }
 
-        // Предупреждение NTP (если рассинхрон)
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !root.ntpSynced
-            text: "󰀦"
-            font.family: Theme.fontMono
-            font.pixelSize: 11
-            color: "#F43F5E"
-        }
-
-        // Приоритет при разряде батареи (< 15%)
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.isLowBattery
-            height: 15
-            width: lowBatTxt.implicitWidth + 8
+            visible: root.alarmActive
+            height: 14
+            width: cmpAlmTxt.implicitWidth + 6
             radius: 4
-            color: Qt.rgba(0.96, 0.25, 0.37, 0.22)
+            color: Qt.rgba(0.96, 0.62, 0.04, 0.22)
             border.width: 1
-            border.color: "#F43F5E"
+            border.color: "#F59E0B"
 
             Text {
-                id: lowBatTxt
+                id: cmpAlmTxt
                 anchors.centerIn: parent
-                text: "󰂃 ~" + root.estimatedMinutesLeft + "m"
+                text: "󰀠 " + Math.ceil(root.alarmLeftSec / 60) + "m"
                 font.family: Theme.fontMono
-                font.pixelSize: 8
+                font.pixelSize: 7
                 font.bold: true
-                color: "#FCA5A5"
+                color: "#FCD34D"
             }
         }
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (ПОЛНЫЙ ДАШБОРД ВРЕМЕНИ И РИТМОВ)
+    // РАСКРЫТЫЙ ВИД (АНАЛОГОВЫЙ ЦИФЕРБЛАТ + ЦИФРОВЫЕ ЧАСЫ + SCREEN TIME + МИР)
     // =========================================================================
     property Component expandedView: Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 4
-            spacing: 6
+            spacing: 5
 
-            // Верхний блок: Крупные часы + Круговой прогресс минут + Кнопка Control Center
+            // =================================================================
+            // РЯД 1: АНАЛОГОВЫЙ CANVAS-ЦИФЕРБЛАТ + ЦИФРОВЫЕ ЧАСЫ + ФАЗА ДНЯ
+            // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
 
-                // Интерактивное кольцо минут (клик -> переход в PomoFilter)
-                Item {
-                    Layout.preferredWidth: 42
-                    Layout.preferredHeight: 42
+                // Аналоговый циферблат на Canvas
+                Canvas {
+                    id: analogClockCanvas
+                    Layout.preferredWidth: 44
+                    Layout.preferredHeight: 44
+                    property int secTick: root.now.getSeconds()
+                    onSecTickChanged: if (visible) requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
 
-                    Canvas {
-                        id: bigMinuteRing
-                        anchors.fill: parent
-                        property real progress: root.currentSec / 60.0
-                        onProgressChanged: requestPaint()
+                    onPaint: {
+                        let ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        let cx = width / 2;
+                        let cy = height / 2;
+                        let r = Math.min(cx, cy) - 2;
 
-                        onPaint: {
-                            let ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            let cx = width / 2, cy = height / 2, r = 17;
+                        ctx.fillStyle = Theme.bgElevated;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                        ctx.fill();
 
-                            ctx.strokeStyle = Theme.bgElevated;
-                            ctx.lineWidth = 3;
+                        ctx.strokeStyle = Theme.borderActive;
+                        ctx.lineWidth = 1.2;
+                        ctx.stroke();
+
+                        // 12 часовых меток
+                        for (let i = 0; i < 12; i++) {
+                            let ang = (i * Math.PI) / 6;
+                            let inner = (i % 3 === 0) ? r - 4 : r - 2.5;
+                            ctx.strokeStyle = (i % 3 === 0) ? Theme.accentPrimary : Theme.textSecondary;
+                            ctx.lineWidth = (i % 3 === 0) ? 1.4 : 0.8;
                             ctx.beginPath();
-                            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                            ctx.moveTo(cx + Math.sin(ang) * inner, cy - Math.cos(ang) * inner);
+                            ctx.lineTo(cx + Math.sin(ang) * (r - 1), cy - Math.cos(ang) * (r - 1));
                             ctx.stroke();
+                        }
 
-                            ctx.strokeStyle = root.clockAccentColor;
-                            ctx.lineWidth = 3;
-                            ctx.lineCap = "round";
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
-                            ctx.stroke();
+                        let h = root.now.getHours() % 12;
+                        let m = root.now.getMinutes();
+                        let s = root.now.getSeconds();
+
+                        // Часовая стрелка
+                        let hAng = ((h + m / 60) * Math.PI) / 6;
+                        ctx.strokeStyle = Theme.textPrimary;
+                        ctx.lineWidth = 2;
+                        ctx.lineCap = "round";
+                        ctx.beginPath();
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(cx + Math.sin(hAng) * (r * 0.52), cy - Math.cos(hAng) * (r * 0.52));
+                        ctx.stroke();
+
+                        // Минутная стрелка
+                        let mAng = ((m + s / 60) * Math.PI) / 30;
+                        ctx.strokeStyle = Theme.accentPrimary;
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(cx + Math.sin(mAng) * (r * 0.76), cy - Math.cos(mAng) * (r * 0.76));
+                        ctx.stroke();
+
+                        // Секундная стрелка
+                        let sAng = (s * Math.PI) / 30;
+                        ctx.strokeStyle = "#F43F5E";
+                        ctx.lineWidth = 0.9;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(cx + Math.sin(sAng) * (r * 0.84), cy - Math.cos(sAng) * (r * 0.84));
+                        ctx.stroke();
+
+                        ctx.fillStyle = Theme.accentPrimary;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // Крупные цифровые часы и дата
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    RowLayout {
+                        spacing: 6
+                        Text {
+                            text: Qt.formatDateTime(root.now, "HH:mm:ss")
+                            font.family: Theme.fontMono
+                            font.pixelSize: 18
+                            font.bold: true
+                            color: Theme.textPrimary
+                        }
+
+                        Rectangle {
+                            height: 15
+                            width: phaseLbl.implicitWidth + 8
+                            radius: 4
+                            color: Qt.rgba(root.sunPhase.color.r, root.sunPhase.color.g, root.sunPhase.color.b, 0.18)
+                            border.width: 1
+                            border.color: root.sunPhase.color
+
+                            Text {
+                                id: phaseLbl
+                                anchors.centerIn: parent
+                                text: root.sunPhase.icon + " " + root.sunPhase.name
+                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                                color: root.sunPhase.color
+                            }
                         }
                     }
 
                     Text {
-                        anchors.centerIn: parent
-                        text: root.currentSec < 10 ? ("0" + root.currentSec) : root.currentSec
+                        text: Qt.formatDateTime(root.now, "dddd, dd MMMM yyyy").toUpperCase() + " • W" + root.weekNumber + " (D" + root.dayOfYear + ")"
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: root.clockAccentColor
+                        font.pixelSize: 7
+                        color: Theme.textSecondary
                     }
+                }
 
+                // Кнопка быстрого перехода в Pomodoro
+                Rectangle {
+                    Layout.preferredWidth: 46
+                    Layout.preferredHeight: 38
+                    radius: 8
+                    color: Theme.bgElevated
+                    border.width: 1
+                    border.color: Theme.accentPrimary
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 1
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "󰔟"; font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.accentPrimary }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "POMO"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
+                    }
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.requestSwitchFilter("pomo")
                     }
                 }
-
-                // Время + Дата + ISO Week
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    RowLayout {
-                        spacing: 6
-                        Text {
-                            text: Qt.formatTime(root.now, SystemState.cfgTime24h ? "HH:mm:ss" : "hh:mm:ss AP")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 20
-                            font.bold: true
-                            color: root.isBedtimeSoon ? "#FCD34D" : Theme.textPrimary
-                        }
-
-                        // Бейдж ISO Week (W48)
-                        Rectangle {
-                            height: 16
-                            width: weekTxt.implicitWidth + 8
-                            radius: 4
-                            color: Theme.bgElevated
-                            border.width: 1
-                            border.color: Theme.borderDefault
-                            Text {
-                                id: weekTxt
-                                anchors.centerIn: parent
-                                text: "W" + root.isoWeek
-                                font.family: Theme.fontMono
-                                font.pixelSize: 8
-                                font.bold: true
-                                color: root.clockAccentColor
-                            }
-                        }
-
-                        // Предупреждение NTP
-                        Rectangle {
-                            visible: !root.ntpSynced
-                            height: 16
-                            width: ntpTxt.implicitWidth + 8
-                            radius: 4
-                            color: Qt.rgba(0.96, 0.25, 0.37, 0.2)
-                            border.width: 1
-                            border.color: "#F43F5E"
-                            Text {
-                                id: ntpTxt
-                                anchors.centerIn: parent
-                                text: "󰀦 NTP DESYNC"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 7
-                                font.bold: true
-                                color: "#FCA5A5"
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        spacing: 6
-                        Text {
-                            text: Qt.formatDate(root.now, "dddd, d MMMM yyyy")
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 10
-                            color: Theme.textSecondary
-                        }
-
-                        Text {
-                            visible: root.isBedtimeSoon
-                            text: "• BEDTIME SOON"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 8
-                            font.bold: true
-                            color: "#F59E0B"
-                        }
-                    }
-                }
-
-                // Кнопка Control Center
-                Rectangle {
-                    Layout.preferredHeight: 30
-                    Layout.preferredWidth: 88
-                    radius: 8
-                    color: Theme.bgElevated
-                    border.width: 1
-                    border.color: Theme.borderDefault
-                    Text {
-                        anchors.centerIn: parent
-                        text: "CONTROL"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 8
-                        font.bold: true
-                        color: root.clockAccentColor
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.requestCollapse();
-                            SystemState.toggleControlCenter();
-                        }
-                    }
-                }
             }
 
-            // Средний ряд: Фаза солнца/луны + Screen Time + Осанка + Батарея
+            // =================================================================
+            // РЯД 2: ЭКРАННОЕ ВРЕМЯ ЗА ДЕНЬ + ЧАСОВОЙ СИГНАЛ + WORLD / ALARM
+            // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 5
+                spacing: 4
 
-                // Карточка фазы солнца/луны (клик -> WeatherFilter, hover -> Калькулятор циклов сна)
+                // Screen Time Today
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    radius: 7
-                    color: Theme.bgElevated
-                    border.width: 1
-                    border.color: root.moonHovered ? root.clockAccentColor : Theme.borderDefault
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 7
-                        anchors.rightMargin: 7
-                        spacing: 5
-
-                        Text {
-                            text: root.sunPhase.icon
-                            font.family: Theme.fontMono
-                            font.pixelSize: 13
-                            color: root.clockAccentColor
-                        }
-                        Column {
-                            spacing: 0
-                            Text {
-                                text: root.sunPhase.name
-                                font.family: Theme.fontMono
-                                font.pixelSize: 8
-                                font.bold: true
-                                color: Theme.textPrimary
-                            }
-                            Text {
-                                text: "HOVER SLEEP"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 6
-                                color: Theme.textSecondary
-                            }
-                        }
-                    }
-
-                    HoverHandler {
-                        onHoveredChanged: root.moonHovered = hovered
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.requestSwitchFilter("weather")
-                    }
-                }
-
-                // Карточка Screen Time за сутки
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    radius: 7
+                    Layout.preferredHeight: 20
+                    radius: 5
                     color: Theme.bgElevated
                     border.width: 1
                     border.color: Theme.borderDefault
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 7
-                        anchors.rightMargin: 7
-                        spacing: 5
-
-                        Text {
-                            text: "󰍹"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 12
-                            color: Theme.accentPrimary
-                        }
-                        Column {
-                            spacing: 0
-                            Text {
-                                text: root.formattedScreenTime
-                                font.family: Theme.fontMono
-                                font.pixelSize: 8
-                                font.bold: true
-                                color: Theme.textPrimary
-                            }
-                            Text {
-                                text: "SCREEN TODAY"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 6
-                                color: Theme.textSecondary
-                            }
-                        }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰍹 TODAY: " + root.fmtScreenTime(root.screenTimeSec)
+                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                        color: Theme.accentPrimary
                     }
                 }
 
-                // Карточка осанки (таймер 45m) или остатка батареи (<15%)
+                // Почасовой сигнал (Chime)
                 Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    radius: 7
-                    color: Theme.bgElevated
+                    Layout.preferredWidth: 58
+                    Layout.preferredHeight: 20
+                    radius: 5
+                    color: root.hourlyChime ? Theme.accentPrimary : Theme.bgElevated
                     border.width: 1
-                    border.color: root.isLowBattery ? "#F43F5E" : (root.postureAlertActive ? "#38BDF8" : Theme.borderDefault)
+                    border.color: root.hourlyChime ? Theme.accentPrimary : Theme.borderDefault
 
-                    RowLayout {
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.hourlyChime ? "󰂚 CHIME" : "󰂛 MUTE"
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        color: root.hourlyChime ? Theme.bgBase : Theme.textSecondary
+                    }
+                    MouseArea {
                         anchors.fill: parent
-                        anchors.leftMargin: 7
-                        anchors.rightMargin: 7
-                        spacing: 5
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.hourlyChime = !root.hourlyChime
+                    }
+                }
 
-                        Text {
-                            text: root.isLowBattery ? "󰂃" : "󰞌"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 12
-                            color: root.isLowBattery ? "#F43F5E" : "#38BDF8"
-                        }
-                        Column {
-                            spacing: 0
-                            Text {
-                                text: root.isLowBattery
-                                      ? ("~" + root.estimatedMinutesLeft + " MIN LEFT")
-                                      : (Math.max(0, 45 - Math.floor(root.postureSecCounter / 60)) + "m POSTURE")
-                                font.family: Theme.fontMono
-                                font.pixelSize: 8
-                                font.bold: true
-                                color: root.isLowBattery ? "#FCA5A5" : Theme.textPrimary
-                            }
-                            Text {
-                                text: root.isLowBattery ? (SystemState.batteryPercent + "% CRITICAL") : "45M CYCLE"
-                                font.family: Theme.fontMono
-                                font.pixelSize: 6
-                                color: Theme.textSecondary
-                            }
-                        }
+                // Кнопка мировых поясов
+                Rectangle {
+                    Layout.preferredWidth: 52
+                    Layout.preferredHeight: 20
+                    radius: 5
+                    color: root.activeDrawer === "world" ? Theme.accentPrimary : Theme.bgElevated
+                    border.width: 1
+                    border.color: Theme.borderDefault
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰖈 WORLD"
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        color: root.activeDrawer === "world" ? Theme.bgBase : Theme.textPrimary
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.activeDrawer = (root.activeDrawer === "world" ? "" : "world")
+                    }
+                }
+
+                // Кнопка быстрого будильника
+                Rectangle {
+                    Layout.preferredWidth: 54
+                    Layout.preferredHeight: 20
+                    radius: 5
+                    color: root.activeDrawer === "alarm" ? Theme.accentPrimary : (root.alarmActive ? "#F59E0B" : Theme.bgElevated)
+                    border.width: 1
+                    border.color: root.alarmActive ? "#FBBF24" : Theme.borderDefault
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.alarmActive ? ("󰀠 " + Math.ceil(root.alarmLeftSec / 60) + "m") : "󰀠 ALARM"
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        color: (root.activeDrawer === "alarm" || root.alarmActive) ? Theme.bgBase : Theme.textPrimary
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.activeDrawer = (root.activeDrawer === "alarm" ? "" : "alarm")
                     }
                 }
             }
 
-            // Всплывающая полоса калькулятора циклов сна (при наведении на фазу солнца/луны)
+            // =================================================================
+            // ВЫДВИЖНЫЕ ПАНЕЛИ: МИРОВЫЕ ПОЯСА ИЛИ БЫСТРЫЙ БУДИЛЬНИК
+            // =================================================================
             Rectangle {
-                visible: root.moonHovered
+                visible: root.activeDrawer !== ""
                 Layout.fillWidth: true
-                Layout.preferredHeight: 22
-                radius: 6
-                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.14)
+                Layout.fillHeight: true
+                radius: 7
+                color: Theme.bgElevated
                 border.width: 1
-                border.color: root.clockAccentColor
+                border.color: Theme.accentPrimary
 
+                // 1. Мировые часовые пояса
                 RowLayout {
+                    visible: root.activeDrawer === "world"
                     anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
+                    anchors.margins: 6
+                    spacing: 6
+
+                    Repeater {
+                        model: [
+                            { city: "TASHKENT", off: 5 },
+                            { city: "SEOUL",    off: 9 },
+                            { city: "UTC",      off: 0 },
+                            { city: "LONDON",   off: 0 }
+                        ]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: 5
+                            color: Theme.bgCard
+                            border.width: 1
+                            border.color: Theme.borderDefault
+
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 1
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.city; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.tzTime(modelData.off); font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.accentPrimary }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Быстрый будильник (+15m / +30m / +60m / STOP)
+                RowLayout {
+                    visible: root.activeDrawer === "alarm"
+                    anchors.fill: parent
+                    anchors.margins: 6
                     spacing: 6
 
                     Text {
-                        text: "󰒲 WAKE UP (+15m):"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 8
-                        font.bold: true
-                        color: root.clockAccentColor
+                        text: root.alarmActive ? ("LEFT: " + Math.floor(root.alarmLeftSec / 60) + ":" + root.pad2(root.alarmLeftSec % 60)) : "QUICK ALARM:"
+                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                        color: root.alarmActive ? "#FCD34D" : Theme.textPrimary
                     }
 
                     Repeater {
-                        model: root.sleepCycles
-                        delegate: Text {
-                            text: modelData.time + " (" + modelData.label + ")"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 8
-                            font.bold: true
-                            color: Theme.textPrimary
+                        model: [15, 30, 60]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 24
+                            radius: 5
+                            color: Theme.bgCard
+                            border.width: 1
+                            border.color: Theme.accentPrimary
+                            Text {
+                                anchors.centerIn: parent
+                                text: "+" + modelData + "m"
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.startQuickAlarm(modelData)
+                            }
                         }
                     }
-                }
-            }
-
-            Item { Layout.fillHeight: true }
-
-            // Нижний 2px прогресс-бар дня / года (клик переключает DAY <-> YEAR)
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        text: root.progressMode === "day" ? "DAY PROGRESS (CLICK TO SWITCH YEAR)" : "YEAR PROGRESS (CLICK TO SWITCH DAY)"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 7
-                        color: Theme.textSecondary
-                    }
-                    Item { Layout.fillWidth: true }
-                    Text {
-                        property real pct: (root.progressMode === "day" ? root.dayProgress : root.yearProgress) * 100
-                        text: pct.toFixed(1) + "%"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 7
-                        font.bold: true
-                        color: root.clockAccentColor
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 2
-                    radius: 1
-                    color: Theme.bgElevated
 
                     Rectangle {
-                        width: parent.width * (root.progressMode === "day" ? root.dayProgress : root.yearProgress)
-                        height: parent.height
-                        radius: 1
-                        color: root.clockAccentColor
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.topMargin: -6
-                        anchors.bottomMargin: -4
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.progressMode = (root.progressMode === "day" ? "year" : "day")
+                        visible: root.alarmActive
+                        Layout.preferredWidth: 46
+                        Layout.preferredHeight: 24
+                        radius: 5
+                        color: "#F43F5E"
+                        Text { anchors.centerIn: parent; text: "STOP"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#FFFFFF" }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: { root.alarmActive = false; root.alarmLeftSec = 0; }
+                        }
                     }
                 }
             }

@@ -7,57 +7,50 @@ import "../../services"
 
 Item {
     id: root
-    property bool expanded: false
-    property real expandedHeight: 204
-    property bool hasActiveInput: false
     property string filterId: "pomo"
     property string icon: "󰔟"
-    property string label: "FOCUS"
+    property string label: "POMO"
+    property bool expanded: false
     signal requestCollapse()
 
-    property string subTab: "timer"
+    // --- Флаг фокуса ввода для Wayland (MainIsland.qml) ---
+    property bool hasActiveInput: false
 
-    // --- 1. Таймер ---
-    property int timerDuration: 1500
-    property int timerLeft: 1500
+    // --- Динамическая высота: 118 базовый -> 178 с панелью задач и заметок ---
+    property string activeDrawer: "" // "", "tasks", "notes"
+    readonly property real expandedHeight: activeDrawer !== "" ? 178 : 118
+
+    // --- Режимы: "POMO", "STOPWATCH", "BREATH" ---
+    property string activeMode: "POMO"
+
+    // --- 1. Таймер Pomodoro ---
     property bool timerRunning: false
+    property int timerTotal: 1500
+    property int timerLeft: 1500
+    property int completedSessions: 0
+    readonly property real timerProgress: timerTotal > 0 ? Math.max(0, Math.min(1, (timerTotal - timerLeft) / timerTotal)) : 0
 
-    // --- 2. Секундомер ---
-    property int swDeciseconds: 0
+    // --- 2. Секундомер (десятые доли секунды) ---
     property bool swRunning: false
+    property int swDeciseconds: 0
     property var swLaps: []
 
-    // --- 3. Box Breathing 4-4-4-4 ---
+    // --- 3. Дыхательный тренажёр (Box Breathing 4-4-4-4) ---
     property bool breathRunning: false
-    property int breathTick: 0
-    readonly property int breathPhase: Math.floor(breathTick / 4)
-    readonly property int breathSecLeft: 4 - (breathTick % 4)
-    readonly property string breathLabel: breathPhase === 0 ? "INHALE" : (breathPhase === 1 ? "HOLD" : (breathPhase === 2 ? "EXHALE" : "HOLD"))
+    readonly property var breathPhases: ["INHALE", "HOLD", "EXHALE", "HOLD"]
+    property int breathPhaseIdx: 0
+    property int breathSecLeft: 4
 
-    // --- 4. Мировые часы + Календарь + Дедлайн ---
-    property string tzTashkent: "--:--"
-    property string tzSeoul: "--:--"
-    property string tzUtc: "--:--"
-    property string nextCalEvent: "NO UPCOMING EVENTS"
-    property string deadlineTitle: "KAIST / TARGET"
-    property string deadlineDate: "2027-10-01"
-    property int deadlineDays: 0
-
-    // --- 5. Блокнот и Todo ---
+    // --- 4. Задачи Todo и быстрые заметки (без двусторонней перезаписи TextEdit) ---
+    property var todoList: []
     property string scratchNote: ""
-    property var todoItems: []
-
-    // --- 6. Вода и 20-20-20 ---
-    property int waterMl: 0
-    property int waterGoalMl: 2000
-    property bool eye20Running: false
-    property int eye20Left: 1200
+    property bool stateLoaded: false
 
     function fmtMMSS(sec) {
-        let s = Math.max(0, Math.floor(sec));
+        let s = Math.max(0, Math.floor(sec || 0));
         let m = Math.floor(s / 60);
         let r = s % 60;
-        return (m < 10 ? "0" + m : "" + m) + ":" + (r < 10 ? "0" + r : "" + r);
+        return (m < 10 ? "0" + m : m) + ":" + (r < 10 ? "0" + r : r);
     }
 
     function fmtStopwatch(ds) {
@@ -65,145 +58,100 @@ Item {
         let d = ds % 10;
         let m = Math.floor(totalSec / 60);
         let s = totalSec % 60;
-        return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s) + "." + d;
+        return (m < 10 ? "0" + m : m) + ":" + (s < 10 ? "0" + s : s) + "." + d;
     }
 
-    function setPresetMinutes(mins) {
-        root.timerRunning = false;
-        root.timerDuration = mins * 60;
-        root.timerLeft = mins * 60;
+    function setPomoPreset(minutes) {
+        timerRunning = false;
+        timerTotal = minutes * 60;
+        timerLeft = minutes * 60;
     }
 
-    function addLap() {
-        let list = root.swLaps.slice(0, 4);
-        list.unshift("#" + (root.swLaps.length + 1) + "  " + fmtStopwatch(root.swDeciseconds));
-        root.swLaps = list;
-    }
-
-    function calcDeadlineDays() {
-        let target = Date.parse(root.deadlineDate + "T00:00:00");
-        if (isNaN(target)) {
-            root.deadlineDays = 0;
-            return;
+    function togglePrimaryRun() {
+        if (activeMode === "POMO") {
+            timerRunning = !timerRunning;
+        } else if (activeMode === "STOPWATCH") {
+            swRunning = !swRunning;
+        } else {
+            breathRunning = !breathRunning;
+            if (breathRunning) {
+                breathPhaseIdx = 0;
+                breathSecLeft = 4;
+            }
         }
-        let diff = Math.ceil((target - Date.now()) / 86400000);
-        root.deadlineDays = Math.max(0, diff);
     }
 
-    function saveState() {
-        let payload = JSON.stringify({
-            scratchNote: root.scratchNote,
-            todoItems: root.todoItems,
-            waterMl: root.waterMl,
-            waterDate: Qt.formatDate(new Date(), "yyyy-MM-dd"),
-            deadlineTitle: root.deadlineTitle,
-            deadlineDate: root.deadlineDate
-        });
-        Quickshell.execDetached(["python3", "-c",
-            "import sys, os; p = os.path.expanduser('~/.cache/devx-prod.json'); open(p, 'w').write(sys.argv[1])",
-            payload
-        ]);
+    function resetPrimary() {
+        if (activeMode === "POMO") {
+            timerRunning = false;
+            timerLeft = timerTotal;
+        } else if (activeMode === "STOPWATCH") {
+            swRunning = false;
+            swDeciseconds = 0;
+            swLaps = [];
+        } else {
+            breathRunning = false;
+            breathPhaseIdx = 0;
+            breathSecLeft = 4;
+        }
     }
 
-    function addTodo(txt) {
-        let clean = (txt || "").trim();
-        if (!clean) return;
-        let list = root.todoItems.slice();
-        list.push({ text: clean, done: false });
-        root.todoItems = list;
-        saveState();
+    function addTodo(text) {
+        let clean = (text || "").trim();
+        if (clean === "") return;
+        let next = todoList.slice();
+        next.push({ text: clean, done: false });
+        todoList = next;
+        saveDebounceTimer.restart();
     }
 
     function toggleTodo(idx) {
-        let list = root.todoItems.slice();
-        if (idx >= 0 && idx < list.length) {
-            list[idx] = { text: list[idx].text, done: !list[idx].done };
-            root.todoItems = list;
-            saveState();
+        let next = todoList.slice();
+        if (idx >= 0 && idx < next.length) {
+            next[idx] = { text: next[idx].text, done: !next[idx].done };
+            todoList = next;
+            saveDebounceTimer.restart();
         }
     }
 
     function removeTodo(idx) {
-        let list = root.todoItems.slice();
-        if (idx >= 0 && idx < list.length) {
-            list.splice(idx, 1);
-            root.todoItems = list;
-            saveState();
+        let next = todoList.slice();
+        if (idx >= 0 && idx < next.length) {
+            next.splice(idx, 1);
+            todoList = next;
+            saveDebounceTimer.restart();
         }
     }
 
     function onMiddleAction() {
-        root.timerRunning = !root.timerRunning;
+        togglePrimaryRun();
     }
 
-    Process {
-        id: loadProdProc
-        command: ["sh", "-c", "cat '$1' 2>/dev/null || echo '{}'", "sh", Quickshell.env("HOME") + "/.cache/devx-prod.json"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    let d = JSON.parse(text);
-                    if (d.scratchNote !== undefined) root.scratchNote = d.scratchNote;
-                    if (Array.isArray(d.todoItems)) root.todoItems = d.todoItems;
-                    let today = Qt.formatDate(new Date(), "yyyy-MM-dd");
-                    if (d.waterDate === today && d.waterMl !== undefined) root.waterMl = Number(d.waterMl);
-                    if (d.deadlineTitle) root.deadlineTitle = d.deadlineTitle;
-                    if (d.deadlineDate) root.deadlineDate = d.deadlineDate;
-                } catch (e) {}
-                root.calcDeadlineDays();
-            }
-        }
-    }
-
-    Process {
-        id: worldCalProc
-        command: ["sh", "-c",
-            "TAS=$(TZ=Asia/Tashkent date +%H:%M); " +
-            "SEL=$(TZ=Asia/Seoul date +%H:%M); " +
-            "UTC=$(TZ=UTC date +%H:%M); " +
-            "EV=\"NO UPCOMING EVENTS\"; " +
-            "if command -v khal >/dev/null 2>&1; then " +
-            "  K=$(khal list now 7d --format \"{start-time} {title}\" 2>/dev/null | grep -v \":$\" | head -n1 | cut -c1-34); " +
-            "  [ -n \"$K\" ] && EV=\"$K\"; " +
-            "fi; " +
-            "printf \"%s|%s|%s|%s\\n\" \"$TAS\" \"$SEL\" \"$UTC\" \"$EV\""
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let p = text.trim().split("|");
-                if (p.length >= 4) {
-                    root.tzTashkent = p[0];
-                    root.tzSeoul = p[1];
-                    root.tzUtc = p[2];
-                    root.nextCalEvent = p[3];
-                }
-            }
-        }
-    }
-
+    // =========================================================================
+    // ТАЙМЕРЫ ПОМОДОРО, ДЫХАНИЯ И СЕКУНДОМЕРА
+    // =========================================================================
     Timer {
         interval: 1000
-        running: true
+        running: root.timerRunning || root.breathRunning
         repeat: true
         onTriggered: {
             if (root.timerRunning) {
-                if (root.timerLeft > 0) {
-                    root.timerLeft--;
+                if (root.timerLeft > 1) {
+                    root.timerLeft -= 1;
                 } else {
                     root.timerRunning = false;
-                    root.timerLeft = root.timerDuration;
-                    SystemState.showHwOsd("󰔟", "TIMER COMPLETE", "SESSION FINISHED", false);
+                    root.timerLeft = 0;
+                    root.completedSessions += 1;
+                    saveDebounceTimer.restart();
+                    SystemState.showHwOsd("󰔟", "POMODORO", "SESSION COMPLETE!", false);
                 }
             }
             if (root.breathRunning) {
-                root.breathTick = (root.breathTick + 1) % 16;
-            }
-            if (root.eye20Running) {
-                if (root.eye20Left > 0) {
-                    root.eye20Left--;
+                if (root.breathSecLeft > 1) {
+                    root.breathSecLeft -= 1;
                 } else {
-                    root.eye20Left = 1200;
-                    SystemState.showHwOsd("󰈈", "20-20-20 EYE BREAK", "LOOK 20 FT AWAY FOR 20 SEC", false);
+                    root.breathPhaseIdx = (root.breathPhaseIdx + 1) % root.breathPhases.length;
+                    root.breathSecLeft = 4;
                 }
             }
         }
@@ -213,489 +161,445 @@ Item {
         interval: 100
         running: root.swRunning
         repeat: true
-        onTriggered: root.swDeciseconds++
+        onTriggered: root.swDeciseconds += 1
     }
 
     Timer {
-        interval: 60000
-        running: true
-        repeat: true
-        triggeredOnStart: true
+        id: saveDebounceTimer
+        interval: 600
         onTriggered: {
-            if (!worldCalProc.running) worldCalProc.running = true;
-            root.calcDeadlineDays();
+            if (!root.stateLoaded || saveStateProc.running) return;
+            saveStateProc.payload = JSON.stringify({
+                sessions: root.completedSessions,
+                todos: root.todoList,
+                note: root.scratchNote
+            });
+            saveStateProc.running = true;
         }
     }
 
-    Component.onCompleted: {
-        loadProdProc.running = true;
+    // =========================================================================
+    // ЧТЕНИЕ И СОХРАНЕНИЕ ЗАДАЧ И ЗАМЕТОК (~/.cache/devx-pomo.json)
+    // =========================================================================
+    Process {
+        id: loadStateProc
+        running: true
+        command: ["python3", "-c",
+            "import os\n" +
+            "p = os.path.expanduser('~/.cache/devx-pomo.json')\n" +
+            "print(open(p).read() if os.path.isfile(p) else '{}')\n"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    let d = JSON.parse(text);
+                    if (typeof d.sessions === "number") root.completedSessions = d.sessions;
+                    if (Array.isArray(d.todos)) root.todoList = d.todos;
+                    if (typeof d.note === "string") root.scratchNote = d.note;
+                } catch (e) {}
+                root.stateLoaded = true;
+            }
+        }
     }
 
+    Process {
+        id: saveStateProc
+        property string payload: "{}"
+        command: ["python3", "-c",
+            "import sys, os\n" +
+            "p = os.path.expanduser('~/.cache/devx-pomo.json')\n" +
+            "os.makedirs(os.path.dirname(p), exist_ok=True)\n" +
+            "open(p, 'w').write(sys.argv[1])\n",
+            saveStateProc.payload
+        ]
+    }
+
+    // =========================================================================
+    // КОМПАКТНЫЙ ВИД (ТАЙМЕР / СЕКУНДОМЕР / СЧЁТЧИК СЕССИЙ)
+    // =========================================================================
     property Component compactView: Row {
-        spacing: 7
+        spacing: 6
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.swRunning ? "󰅐" : (root.breathRunning ? "󰌪" : "󰔟")
-            font.family: Theme.fontMono
-            font.pixelSize: 12
-            color: (root.timerRunning || root.swRunning || root.breathRunning) ? Theme.accentPrimary : Theme.textSecondary
-        }
-
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.timerRunning
-                  ? ("TIMER " + root.fmtMMSS(root.timerLeft))
-                  : (root.swRunning
-                     ? ("SW " + root.fmtStopwatch(root.swDeciseconds))
-                     : (root.breathRunning
-                        ? (root.breathLabel + " " + root.breathSecLeft + "s")
-                        : (root.fmtMMSS(root.timerLeft) + " • " + root.waterMl + "ML")))
+            text: root.activeMode === "STOPWATCH"
+                  ? root.fmtStopwatch(root.swDeciseconds)
+                  : (root.activeMode === "BREATH" ? (root.breathPhases[root.breathPhaseIdx] + " " + root.breathSecLeft + "s") : root.fmtMMSS(root.timerLeft))
             font.family: Theme.fontMono
             font.pixelSize: 10
             font.bold: true
-            color: Theme.textPrimary
+            color: (root.timerRunning || root.swRunning || root.breathRunning) ? Theme.accentPrimary : Theme.textPrimary
+        }
+
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            height: 14
+            width: sesTxt.implicitWidth + 6
+            radius: 4
+            color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.borderDefault
+
+            Text {
+                id: sesTxt
+                anchors.centerIn: parent
+                text: "󰄬 " + root.completedSessions
+                font.family: Theme.fontMono
+                font.pixelSize: 7
+                font.bold: true
+                color: Theme.textSecondary
+            }
         }
     }
 
+    // =========================================================================
+    // РАСКРЫТЫЙ ВИД (ТАЙМЕР + ПРЕСЕТЫ + ЗАДАЧИ TODO + ЗАМЕТКИ БЕЗ СБРОСА КУРСОРА)
+    // =========================================================================
     property Component expandedView: Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 4
-            spacing: 6
+            spacing: 5
 
+            // =================================================================
+            // РЯД 1: ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМОВ (POMO / STOPWATCH / BREATH)
+            // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
 
                 Repeater {
-                    model: [
-                        { id: "timer", lbl: "TIMER / BREATH" },
-                        { id: "time",  lbl: "WORLD / CAL" },
-                        { id: "tasks", lbl: "TODO / NOTE" },
-                        { id: "health", lbl: "WATER / EYES" }
-                    ]
+                    model: ["POMO", "STOPWATCH", "BREATH"]
                     delegate: Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 20
+                        Layout.preferredHeight: 19
                         radius: 5
-                        color: root.subTab === modelData.id ? Theme.accentPrimary : Theme.bgElevated
+                        color: root.activeMode === modelData ? Theme.accentPrimary : Theme.bgElevated
                         border.width: 1
-                        border.color: root.subTab === modelData.id ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: root.activeMode === modelData ? Theme.accentPrimary : Theme.borderDefault
 
                         Text {
                             anchors.centerIn: parent
-                            text: modelData.lbl
-                            font.family: Theme.fontMono
-                            font.pixelSize: 8
-                            font.bold: true
-                            color: root.subTab === modelData.id ? Theme.bgBase : Theme.textSecondary
+                            text: modelData
+                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                            color: root.activeMode === modelData ? Theme.bgBase : Theme.textPrimary
                         }
-
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.subTab = modelData.id
+                            onClicked: root.activeMode = modelData
                         }
                     }
                 }
             }
 
-            // ==========================================
-            // ВКЛАДКА 1: Таймер + Секундомер + Box Breathing
-            // ==========================================
+            // =================================================================
+            // РЯД 2: КРУПНЫЙ ДИСПЛЕЙ ВРЕМЕНИ + УПРАВЛЕНИЕ START / RESET
+            // =================================================================
             RowLayout {
-                visible: root.subTab === "timer"
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 6
+                spacing: 8
 
-                Rectangle {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 8
-                    color: Theme.bgElevated
-                    border.width: 1; border.color: Theme.borderDefault
+                    spacing: 2
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 6
+                    Text {
+                        text: root.activeMode === "STOPWATCH"
+                              ? root.fmtStopwatch(root.swDeciseconds)
+                              : (root.activeMode === "BREATH"
+                                 ? (root.breathPhases[root.breathPhaseIdx] + " • " + root.breathSecLeft + "s")
+                                 : root.fmtMMSS(root.timerLeft))
+                        font.family: Theme.fontMono
+                        font.pixelSize: 20
+                        font.bold: true
+                        color: Theme.textPrimary
+                    }
+
+                    // Полоса прогресса Pomodoro
+                    Rectangle {
+                        visible: root.activeMode === "POMO"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 3
+                        radius: 1.5
+                        color: Theme.bgElevated
+                        Rectangle {
+                            width: parent.width * root.timerProgress
+                            height: parent.height
+                            radius: 1.5
+                            color: Theme.accentPrimary
+                        }
+                    }
+
+                    // Пресеты времени для Pomodoro
+                    Row {
+                        visible: root.activeMode === "POMO"
                         spacing: 4
-
-                        Text { text: "COUNTDOWN"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
-                        Text { text: root.fmtMMSS(root.timerLeft); font.family: Theme.fontMono; font.pixelSize: 18; font.bold: true; color: root.timerRunning ? Theme.accentPrimary : Theme.textPrimary }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Repeater {
-                                model: [1, 5, 15, 30]
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 17; radius: 4
-                                    color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
-                                    Text { anchors.centerIn: parent; text: modelData + "m"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textPrimary }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.setPresetMinutes(modelData) }
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Rectangle {
-                                Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
-                                color: Theme.accentPrimary
-                                Text { anchors.centerIn: parent; text: root.timerRunning ? "PAUSE" : "START"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.bgBase }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.timerRunning = !root.timerRunning }
-                            }
-                            Rectangle {
-                                Layout.preferredWidth: 36; Layout.preferredHeight: 20; radius: 5
-                                color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
-                                Text { anchors.centerIn: parent; text: "RST"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.timerRunning = false; root.timerLeft = root.timerDuration; } }
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 8
-                    color: Theme.bgElevated
-                    border.width: 1; border.color: Theme.borderDefault
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 3
-
-                        Text { text: "STOPWATCH"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
-                        Text { text: root.fmtStopwatch(root.swDeciseconds); font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: root.swRunning ? Theme.accentPrimary : Theme.textPrimary }
-                        Text { text: root.swLaps.length > 0 ? root.swLaps.slice(0, 2).join(" | ") : "NO LAPS"; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary; elide: Text.ElideRight; Layout.fillWidth: true }
-
-                        Item { Layout.fillHeight: true }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Rectangle {
-                                Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
-                                color: root.swRunning ? "#F59E0B" : Theme.accentPrimary
-                                Text { anchors.centerIn: parent; text: root.swRunning ? "STOP" : "GO"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.bgBase }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.swRunning = !root.swRunning }
-                            }
-                            Rectangle {
-                                Layout.preferredWidth: 32; Layout.preferredHeight: 20; radius: 5
-                                color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
-                                Text { anchors.centerIn: parent; text: root.swRunning ? "LAP" : "CLR"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textPrimary }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { if (root.swRunning) root.addLap(); else { root.swDeciseconds = 0; root.swLaps = []; } }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 112
-                    Layout.fillHeight: true
-                    radius: 8
-                    color: Theme.bgElevated
-                    border.width: 1; border.color: root.breathRunning ? Theme.accentPrimary : Theme.borderDefault
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 3
-
-                        Text { text: "BOX 4-4-4-4"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary; Layout.alignment: Qt.AlignHCenter }
-
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: !root.breathRunning ? 36 : (root.breathPhase === 0 ? 46 : (root.breathPhase === 1 ? 46 : (root.breathPhase === 2 ? 26 : 26)))
-                                height: width
-                                radius: width / 2
-                                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.25)
-                                border.width: 2
-                                border.color: Theme.accentPrimary
-                                Behavior on width { NumberAnimation { duration: 900; easing.type: Easing.InOutQuad } }
-
+                        Repeater {
+                            model: [25, 5, 15, 45]
+                            delegate: Rectangle {
+                                width: 28; height: 14; radius: 4
+                                color: root.timerTotal === modelData * 60 ? Theme.accentPrimary : Theme.bgElevated
                                 Text {
                                     anchors.centerIn: parent
-                                    text: root.breathRunning ? (root.breathSecLeft + "s") : "4s"
-                                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary
+                                    text: modelData + "m"
+                                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                                    color: root.timerTotal === modelData * 60 ? Theme.bgBase : Theme.textSecondary
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.setPomoPreset(modelData)
                                 }
                             }
                         }
+                    }
+                }
 
-                        Text { text: root.breathRunning ? root.breathLabel : "READY"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary; Layout.alignment: Qt.AlignHCenter }
+                // Кнопка Start / Pause
+                Rectangle {
+                    Layout.preferredWidth: 58
+                    Layout.preferredHeight: 36
+                    radius: 8
+                    property bool runningNow: root.activeMode === "POMO" ? root.timerRunning : (root.activeMode === "STOPWATCH" ? root.swRunning : root.breathRunning)
+                    color: runningNow ? "#F59E0B" : Theme.accentPrimary
 
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
-                            color: root.breathRunning ? "#F43F5E" : Theme.bgCard
-                            border.width: 1; border.color: Theme.accentPrimary
-                            Text { anchors.centerIn: parent; text: root.breathRunning ? "STOP" : "BREATHE"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: root.breathRunning ? "#FFFFFF" : Theme.accentPrimary }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.breathTick = 0; root.breathRunning = !root.breathRunning; } }
-                        }
+                    Text {
+                        anchors.centerIn: parent
+                        text: parent.runningNow ? "PAUSE" : "START"
+                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                        color: Theme.bgBase
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePrimaryRun()
+                    }
+                }
+
+                // Кнопка Reset
+                Rectangle {
+                    Layout.preferredWidth: 44
+                    Layout.preferredHeight: 36
+                    radius: 8
+                    color: Theme.bgElevated
+                    border.width: 1
+                    border.color: Theme.borderDefault
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "RESET"
+                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                        color: Theme.textPrimary
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.resetPrimary()
                     }
                 }
             }
 
-            // ==========================================
-            // ВКЛАДКА 2: Мировые часы + Календарь + Дедлайн
-            // ==========================================
-            ColumnLayout {
-                visible: root.subTab === "time"
+            // =================================================================
+            // РЯД 3: КНОПКИ TODO ЗАДАЧ, ЗАМЕТОК И СЧЁТЧИК СЕССИЙ
+            // =================================================================
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
                 spacing: 5
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    Repeater {
-                        model: [
-                            { city: "TASHKENT (UTC+5)", time: root.tzTashkent },
-                            { city: "SEOUL (UTC+9)",    time: root.tzSeoul },
-                            { city: "LONDON / UTC",     time: root.tzUtc }
-                        ]
-                        delegate: Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 42; radius: 7
-                            color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
-                            Column {
-                                anchors.centerIn: parent; spacing: 1
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.city; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textSecondary }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.time; font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true; color: Theme.textPrimary }
-                            }
+                Rectangle {
+                    Layout.preferredHeight: 19
+                    Layout.preferredWidth: todoBtnTxt.implicitWidth + 10
+                    radius: 5
+                    color: root.activeDrawer === "tasks" ? Theme.accentPrimary : Theme.bgElevated
+                    border.width: 1
+                    border.color: Theme.borderDefault
+
+                    Text {
+                        id: todoBtnTxt
+                        anchors.centerIn: parent
+                        text: "󰄲 TASKS (" + root.todoList.length + ")"
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        color: root.activeDrawer === "tasks" ? Theme.bgBase : Theme.textPrimary
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.hasActiveInput = false;
+                            root.activeDrawer = (root.activeDrawer === "tasks" ? "" : "tasks");
                         }
                     }
                 }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 6
+                Rectangle {
+                    Layout.preferredHeight: 19
+                    Layout.preferredWidth: noteBtnTxt.implicitWidth + 10
+                    radius: 5
+                    color: root.activeDrawer === "notes" ? Theme.accentPrimary : Theme.bgElevated
+                    border.width: 1
+                    border.color: Theme.borderDefault
 
-                    Rectangle {
-                        Layout.fillWidth: true; Layout.fillHeight: true; radius: 7
-                        color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 7; spacing: 2
-                            Text { text: "󰃭 NEXT CALENDAR EVENT"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary }
-                            Text { text: root.nextCalEvent; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.textPrimary; elide: Text.ElideRight; Layout.fillWidth: true }
-                            Text { text: "SOURCE: KHAL / .ICS"; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary }
+                    Text {
+                        id: noteBtnTxt
+                        anchors.centerIn: parent
+                        text: "󰎚 SCRATCHPAD"
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        color: root.activeDrawer === "notes" ? Theme.bgBase : Theme.textPrimary
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.hasActiveInput = false;
+                            root.activeDrawer = (root.activeDrawer === "notes" ? "" : "notes");
                         }
                     }
+                }
 
-                    Rectangle {
-                        Layout.preferredWidth: 135; Layout.fillHeight: true; radius: 7
-                        color: Theme.bgElevated; border.width: 1; border.color: Theme.accentPrimary
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 7; spacing: 1
-                            Text { text: "󰀠 " + root.deadlineTitle; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary; elide: Text.ElideRight; Layout.fillWidth: true }
-                            Text { text: root.deadlineDays + " DAYS"; font.family: Theme.fontMono; font.pixelSize: 16; font.bold: true; color: Theme.accentPrimary }
-                            Text { text: root.deadlineDate; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary }
-                        }
-                    }
+                Item { Layout.fillWidth: true }
+
+                Text {
+                    text: "SESSIONS: " + root.completedSessions
+                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                    color: Theme.accentPrimary
                 }
             }
 
-            // ==========================================
-            // ВКЛАДКА 3: Todo-список + Мини-блокнот (со скроллом)
-            // ==========================================
-            RowLayout {
-                visible: root.subTab === "tasks"
+            // =================================================================
+            // ВЫДВИЖНОЙ БЛОК: TODO-СПИСОК ИЛИ ЗАМЕТКИ БЕЗ ПЕРЕЗАПИСИ КУРСОРА
+            // =================================================================
+            Rectangle {
+                visible: root.activeDrawer !== ""
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 6
+                radius: 7
+                color: Theme.bgElevated
+                border.width: 1
+                border.color: Theme.accentPrimary
 
-                Rectangle {
-                    Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                // --- 1. Todo список ---
+                ColumnLayout {
+                    visible: root.activeDrawer === "tasks"
+                    anchors.fill: parent
+                    anchors.margins: 5
+                    spacing: 3
 
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 6; spacing: 4
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 18
+                        radius: 4
+                        color: Theme.bgCard
+                        border.width: 1
+                        border.color: todoInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
 
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 5
-                            color: Theme.bgBase; border.width: 1; border.color: todoInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
-
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 6; anchors.rightMargin: 4
                             TextInput {
                                 id: todoInput
-                                anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
-                                verticalAlignment: TextInput.AlignVCenter
-                                font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textPrimary
+                                Layout.fillWidth: true
+                                font.family: Theme.fontMono; font.pixelSize: 8
+                                color: Theme.textPrimary
                                 clip: true
-                                onActiveFocusChanged: root.hasActiveInput = (todoInput.activeFocus || noteEdit.activeFocus)
+                                onActiveFocusChanged: root.hasActiveInput = activeFocus || scratchEdit.activeFocus
                                 Keys.onReturnPressed: {
                                     root.addTodo(text);
                                     text = "";
                                 }
+                                Keys.onEscapePressed: focus = false
+
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     visible: todoInput.text.length === 0
-                                    text: "+ Add task & Enter..."
-                                    font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary
-                                }
-                            }
-                        }
-
-                        ListView {
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            clip: true; spacing: 4
-                            model: root.todoItems
-                            delegate: RowLayout {
-                                width: ListView.view.width
-                                spacing: 5
-                                Text {
-                                    text: modelData.done ? "󰱒" : "󰄱"
-                                    font.family: Theme.fontMono; font.pixelSize: 11
-                                    color: modelData.done ? Theme.accentPrimary : Theme.textSecondary
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleTodo(index) }
-                                }
-                                Text {
-                                    text: modelData.text
-                                    font.family: Theme.fontMono; font.pixelSize: 9
-                                    font.strikeout: modelData.done
-                                    color: modelData.done ? Theme.textSecondary : Theme.textPrimary
-                                    elide: Text.ElideRight; Layout.fillWidth: true
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleTodo(index) }
-                                }
-                                Text {
-                                    text: "✕"
-                                    font.family: Theme.fontMono; font.pixelSize: 8; color: "#F87171"
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.removeTodo(index) }
+                                    text: "+ Add task and press Enter..."
+                                    font.family: Theme.fontMono; font.pixelSize: 7
+                                    color: Theme.textSecondary
                                 }
                             }
                         }
                     }
-                }
 
-                Rectangle {
-                    Layout.preferredWidth: 168; Layout.fillHeight: true; radius: 8
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Row {
+                        spacing: 4
+                        Repeater {
+                            model: root.todoList.slice(0, 3)
+                            delegate: Rectangle {
+                                height: 18
+                                width: Math.min(130, tRow.implicitWidth + 10)
+                                radius: 4
+                                color: Theme.bgCard
+                                border.width: 1
+                                border.color: modelData.done ? "#22C55E" : Theme.borderDefault
 
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 6; spacing: 3
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { text: "󰎞 SCRATCH NOTE"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: "SAVE"
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textSecondary
+                                Row {
+                                    id: tRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        text: (modelData.done ? "✓ " : "○ ") + modelData.text
+                                        font.family: Theme.fontMono; font.pixelSize: 7
+                                        font.strikeout: modelData.done
+                                        color: modelData.done ? Theme.textSecondary : Theme.textPrimary
+                                    }
+                                }
                                 MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.scratchNote = noteEdit.text;
-                                        root.saveState();
-                                        SystemState.showHwOsd("󰎞", "NOTE SAVED", "CACHED TO DEVX-PROD", false);
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (mouse) => {
+                                        if (mouse.button === Qt.RightButton) root.removeTodo(index);
+                                        else root.toggleTodo(index);
                                     }
                                 }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.fillHeight: true; radius: 5
-                            color: Theme.bgBase; border.width: 1; border.color: noteEdit.activeFocus ? Theme.accentPrimary : Theme.borderDefault
-
-                            Flickable {
-                                id: noteFlick
-                                anchors.fill: parent
-                                anchors.margins: 5
-                                contentWidth: width
-                                contentHeight: noteEdit.contentHeight
-                                clip: true
-
-                                TextEdit {
-                                    id: noteEdit
-                                    width: noteFlick.width
-                                    height: Math.max(noteFlick.height, contentHeight)
-                                    font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textPrimary
-                                    wrapMode: TextEdit.Wrap
-                                    text: root.scratchNote
-                                    onActiveFocusChanged: root.hasActiveInput = (todoInput.activeFocus || noteEdit.activeFocus)
-                                    onTextChanged: {
-                                        if (root.scratchNote !== text) {
-                                            root.scratchNote = text;
-                                            noteSaveDebounce.restart();
-                                        }
-                                    }
-                                }
-                            }
-
-                            Timer {
-                                id: noteSaveDebounce
-                                interval: 800
-                                onTriggered: root.saveState()
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ==========================================
-            // ВКЛАДКА 4: Вода + Перерывы для глаз 20-20-20
-            // ==========================================
-            RowLayout {
-                visible: root.subTab === "health"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 6
-
-                Rectangle {
-                    Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
-
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 7; spacing: 4
-                        Text { text: "󰖌 WATER HYDRATION"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#38BDF8" }
-                        Text { text: root.waterMl + " / " + root.waterGoalMl + " ML"; font.family: Theme.fontMono; font.pixelSize: 14; font.bold: true; color: Theme.textPrimary }
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 6; radius: 3; color: Theme.bgBase
-                            Rectangle { width: parent.width * Math.min(1, root.waterMl / root.waterGoalMl); height: parent.height; radius: 3; color: "#38BDF8" }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true; spacing: 5
-                            Rectangle {
-                                Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 5; color: "#0284C7"
-                                Text { anchors.centerIn: parent; text: "+250 ML"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#FFFFFF" }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.waterMl += 250; root.saveState(); } }
-                            }
-                            Rectangle {
-                                Layout.preferredWidth: 46; Layout.preferredHeight: 22; radius: 5
-                                color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
-                                Text { anchors.centerIn: parent; text: "RESET"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.waterMl = 0; root.saveState(); } }
                             }
                         }
                     }
                 }
 
-                Rectangle {
-                    Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
-                    color: Theme.bgElevated; border.width: 1
-                    border.color: root.eye20Running ? Theme.accentPrimary : Theme.borderDefault
+                // --- 2. Scratchpad (текст задаётся императивно, курсор никогда не прыгает) ---
+                Item {
+                    visible: root.activeDrawer === "notes"
+                    anchors.fill: parent
+                    anchors.margins: 6
 
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 7; spacing: 4
-                        Text { text: "󰈈 EYE CARE 20-20-20"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary }
-                        Text { text: root.fmtMMSS(root.eye20Left); font.family: Theme.fontMono; font.pixelSize: 15; font.bold: true; color: Theme.textPrimary }
-                        Text { text: "EVERY 20M LOOK 20FT FOR 20S"; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary }
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 5
-                            color: root.eye20Running ? "#F43F5E" : Theme.accentPrimary
-                            Text { anchors.centerIn: parent; text: root.eye20Running ? "STOP GUARD" : "START 20-20-20"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: root.eye20Running ? "#FFFFFF" : Theme.bgBase }
-                            MouseArea {
-                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: { root.eye20Running = !root.eye20Running; if (root.eye20Running) root.eye20Left = 1200; }
+                    TextEdit {
+                        id: scratchEdit
+                        anchors.fill: parent
+                        font.family: Theme.fontMono
+                        font.pixelSize: 8
+                        color: Theme.textPrimary
+                        wrapMode: TextEdit.Wrap
+                        clip: true
+
+                        onActiveFocusChanged: root.hasActiveInput = activeFocus || todoInput.activeFocus
+                        onTextChanged: {
+                            if (root.stateLoaded && text !== root.scratchNote) {
+                                root.scratchNote = text;
+                                saveDebounceTimer.restart();
                             }
+                        }
+
+                        Component.onCompleted: {
+                            if (root.stateLoaded && text !== root.scratchNote) {
+                                text = root.scratchNote;
+                            }
+                        }
+
+                        Connections {
+                            target: root
+                            function onStateLoadedChanged() {
+                                if (root.stateLoaded && !scratchEdit.activeFocus && scratchEdit.text !== root.scratchNote) {
+                                    scratchEdit.text = root.scratchNote;
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: scratchEdit.text.length === 0
+                            text: "Quick scratchpad (auto-saved)..."
+                            font.family: Theme.fontMono; font.pixelSize: 8
+                            color: Theme.textSecondary
                         }
                     }
                 }

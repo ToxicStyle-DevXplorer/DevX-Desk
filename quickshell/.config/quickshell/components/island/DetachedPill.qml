@@ -16,6 +16,8 @@ Item {
     property bool pulsing: false
 
     signal clicked()
+    signal doubleClicked()
+    signal wheelDelta(real deltaY)
 
     // Плавный прогресс отрыва: 0.0 (внутри овала) -> 1.0 (полностью отделилась)
     property real splitProgress: active ? 1.0 : 0.0
@@ -28,18 +30,18 @@ Item {
         }
     }
 
-    onSplitProgressChanged: bridgeCanvas.requestPaint()
-    onWidthChanged: bridgeCanvas.requestPaint()
-
     visible: splitProgress > 0.01
 
     readonly property real pillHeight: 28
-    readonly property real maxGap: 10
+    readonly property real maxGap: 11
     readonly property real currentGap: maxGap * Math.max(0, (splitProgress - 0.35) / 0.65)
-    readonly property real pillWidth: Math.max(pillHeight, contentRow.implicitWidth + (text.length > 0 ? 18 : 0))
+    readonly property real pillWidth: Math.max(pillHeight, contentRow.implicitWidth + (text.length > 0 ? 18 : 12))
 
     // Позиционирование относительно края основной капсулы
     readonly property real travelOffset: (pillWidth + currentGap) * Math.min(1.0, splitProgress * 1.15)
+    // Фактический зазор между краем основной капсулы и краем капли (< 0 — ещё перекрываются, > 0 — есть просвет)
+    readonly property real gapFromCard: travelOffset - pillWidth
+
     readonly property real targetX: side === "right"
                                    ? (anchorCard.x + anchorCard.width - pillWidth + travelOffset)
                                    : (anchorCard.x - travelOffset)
@@ -48,42 +50,51 @@ Item {
     y: anchorCard.y + anchorCard.cornerRadius
     width: pillWidth
     height: pillHeight
-
-    // Масштабирование при появлении/исчезновении
-    scale: 0.72 + 0.28 * Math.min(1.0, splitProgress * 1.2)
     opacity: Math.min(1.0, splitProgress * 2.5)
+
+    onGapFromCardChanged: bridgeCanvas.requestPaint()
+    onWidthChanged: bridgeCanvas.requestPaint()
 
     // =========================================================================
     // ВЯЗКАЯ ПЕРЕМЫЧКА (METABALL LIQUID BRIDGE)
     // =========================================================================
-    // Рисуется только пока расстояние между краями меньше порога разрыва (0..18px)
+    // Не масштабируется вместе с пузырём, чтобы края всегда оставались впаяны
+    // под основную капсулу (z: 5 в MainIsland) и под bubbleBody (z: 2)
     Canvas {
         id: bridgeCanvas
-        z: -1
-        visible: pillRoot.splitProgress > 0.05 && pillRoot.splitProgress < 0.88
+        z: 1
+        visible: pillRoot.gapFromCard > -6.0 && pillRoot.gapFromCard < 10.5 && pillRoot.splitProgress > 0.05
 
-        // Покрываем зазор между основной капсулой и каплей
-        x: pillRoot.side === "right" ? -32 : pillRoot.width - 6
+        x: pillRoot.side === "right" ? -18 : (pillRoot.width - 8)
         y: 0
-        width: 38
+        width: 26
         height: pillRoot.pillHeight
 
         onPaint: {
             let ctx = getContext("2d");
             ctx.clearRect(0, 0, width, height);
 
-            let p = pillRoot.splitProgress;
-            if (p <= 0.05 || p >= 0.88) return;
+            let gap = pillRoot.gapFromCard;
+            if (gap <= -6.0 || gap >= 10.5) return;
 
-            // Коэффициент натяжения (0 = толстая шейка, 1 = момент разрыва)
-            let stretch = Math.min(1.0, Math.max(0.0, (p - 0.1) / 0.78));
-            let neckHalfHeight = (pillRoot.pillHeight * 0.44) * Math.pow(1.0 - stretch, 1.4);
-
+            // Коэффициент натяжения: 0.0 (толстая шейка) -> 1.0 (момент разрыва)
+            let stretch = Math.min(1.0, Math.max(0.0, (gap + 6.0) / 16.5));
+            let neckHalfHeight = (pillRoot.pillHeight * 0.44) * Math.pow(1.0 - stretch, 1.45);
             if (neckHalfHeight < 0.8) return;
 
             let midY = height / 2;
-            let leftX = pillRoot.side === "right" ? 0 : 6;
-            let rightX = pillRoot.side === "right" ? 32 : width;
+            let leftX = 0;
+            let rightX = width;
+
+            if (pillRoot.side === "right") {
+                leftX = Math.max(0, 12 - gap);
+                rightX = 24;
+            } else {
+                leftX = 2;
+                rightX = Math.min(width, 14 + gap);
+            }
+
+            if (rightX - leftX < 2) return;
             let midX = (leftX + rightX) / 2;
 
             ctx.fillStyle = Theme.bgBase;
@@ -115,12 +126,17 @@ Item {
     // =========================================================================
     Rectangle {
         id: bubbleBody
+        z: 2
         anchors.fill: parent
         radius: pillRoot.pillHeight / 2
         color: Theme.bgBase
         border.width: 1
         border.color: pillRoot.pulsing ? pillRoot.accentColor : Theme.borderActive
         antialiasing: true
+
+        // Масштабирование от внутреннего края, чтобы не отрываться от шейки
+        transformOrigin: pillRoot.side === "right" ? Item.Left : Item.Right
+        scale: (0.78 + 0.22 * Math.min(1.0, pillRoot.splitProgress * 1.2)) * (pillMa.pressed ? 0.92 : 1.0)
 
         // Пульсация ободка для активных процессов (запись экрана, таймер)
         SequentialAnimation on border.color {
@@ -135,7 +151,6 @@ Item {
             anchors.centerIn: parent
             spacing: 5
 
-            // Индикатор-точка или иконка
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: pillRoot.icon
@@ -155,10 +170,16 @@ Item {
             }
         }
 
+        WheelHandler {
+            onWheel: (event) => pillRoot.wheelDelta(event.angleDelta.y)
+        }
+
         MouseArea {
+            id: pillMa
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: pillRoot.clicked()
+            onDoubleClicked: pillRoot.doubleClicked()
         }
     }
 }

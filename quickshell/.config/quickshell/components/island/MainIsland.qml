@@ -38,15 +38,18 @@ PanelWindow {
     property bool toastReplyOpen: false
     property real toastProgress: 1.0
     property bool switchPulse: false
-    property bool hasActiveInput: false
     property date now: new Date()
 
-    // Временные системные события (например, подключение зарядки)
+    // Реактивный флаг активного текстового ввода из дочерних фильтров
+    readonly property bool hasActiveInput: notifsFilter.hasActiveInput || pomoFilter.hasActiveInput
+
+    // Временные системные события (с очередью, чтобы быстрые импульсы не затирали друг друга)
     property bool transientBurstActive: false
     property string transientIcon: ""
     property string transientText: ""
     property string transientActionCmd: ""
     property color transientColor: Theme.accentPrimary
+    property var burstQueue: []
     property string _lastBatteryStatus: SystemState.batteryStatus
 
     readonly property var filterItems: [
@@ -79,7 +82,7 @@ PanelWindow {
             return { active: false, icon: "", text: "", color: Theme.accentPrimary, pulsing: false, targetIdx: -1 };
         }
 
-        // 1. Временный системный импульс (зарядка пошла и т.д.)
+        // 1. Временный системный импульс (зарядка, копирование, push, USB-модем)
         if (islandWindow.transientBurstActive) {
             return {
                 active: true,
@@ -87,7 +90,7 @@ PanelWindow {
                 text: islandWindow.transientText,
                 color: islandWindow.transientColor,
                 pulsing: false,
-                targetIdx: 2 // SystemFilter
+                targetIdx: currentModeIndex
             };
         }
 
@@ -99,7 +102,7 @@ PanelWindow {
                 text: "REC",
                 color: "#F43F5E",
                 pulsing: true,
-                targetIdx: 6 // NotifsFilter (там индикаторы приватности)
+                targetIdx: 6 // NotifsFilter
             };
         }
 
@@ -140,14 +143,33 @@ PanelWindow {
         return { active: false, icon: "", text: "", color: Theme.accentPrimary, pulsing: false, targetIdx: -1 };
     }
 
-    function triggerTransientBurst(icon, text, color, durationMs, actionCmd) {
-        transientIcon = icon;
-        transientText = text;
-        transientColor = color || Theme.accentPrimary;
-        transientActionCmd = actionCmd || "";
+    function _applyBurstItem(item) {
+        transientIcon = item.icon;
+        transientText = item.text;
+        transientColor = item.color || Theme.accentPrimary;
+        transientActionCmd = item.actionCmd || "";
         transientBurstActive = true;
-        transientTimer.interval = durationMs || 3500;
+        transientTimer.interval = item.durationMs || 3000;
         transientTimer.restart();
+    }
+
+    function triggerTransientBurst(icon, text, color, durationMs, actionCmd) {
+        let entry = {
+            icon: icon,
+            text: text,
+            color: color || Theme.accentPrimary,
+            durationMs: durationMs || 3000,
+            actionCmd: actionCmd || ""
+        };
+        if (transientBurstActive) {
+            if (transientText !== text && burstQueue.length < 3) {
+                let q = burstQueue.slice();
+                q.push(entry);
+                burstQueue = q;
+            }
+            return;
+        }
+        _applyBurstItem(entry);
     }
 
     function triggerSwitchPulse() {
@@ -173,7 +195,9 @@ PanelWindow {
     }
 
     function collapse() {
-        hasActiveInput = false;
+        notifsFilter.replyingNotifId = -1;
+        pomoFilter.hasActiveInput = false;
+        toastReplyOpen = false;
         expanded = false;
     }
 
@@ -191,8 +215,12 @@ PanelWindow {
             islandWindow.triggerTransientBurst(bIcon, bText, bColor, dur, "");
         }
     }
-    MediaFilter   { id: mediaFilter;   expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    SystemFilter  {
+    MediaFilter {
+        id: mediaFilter
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+    }
+    SystemFilter {
         id: systemFilter
         expanded: islandWindow.expanded
         onRequestCollapse: islandWindow.collapse()
@@ -200,12 +228,42 @@ PanelWindow {
             islandWindow.triggerTransientBurst(bIcon, bText, bColor, dur, cmd);
         }
     }
-    WeatherFilter { id: weatherFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    NetworkFilter { id: networkFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    PomoFilter    { id: pomoFilter;    expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    NotifsFilter  { id: notifsFilter;  expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    DevxFilter    { id: devxFilter;    expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    FeedsFilter   { id: feedsFilter;   expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    WeatherFilter {
+        id: weatherFilter
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+    }
+    NetworkFilter {
+        id: networkFilter
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+        onRequestBurst: (bIcon, bText, bColor, dur, cmd) => {
+            islandWindow.triggerTransientBurst(bIcon, bText, bColor, dur, cmd);
+        }
+    }
+    PomoFilter {
+        id: pomoFilter
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+    }
+    NotifsFilter {
+        id: notifsFilter
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+    }
+    DevxFilter {
+        id: devxFilter
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+        onRequestBurst: (bIcon, bText, bColor, dur, cmd) => {
+            islandWindow.triggerTransientBurst(bIcon, bText, bColor, dur, cmd);
+        }
+    }
+    FeedsFilter {
+        id: feedsFilter
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+    }
 
     Timer {
         interval: 1000
@@ -224,10 +282,18 @@ PanelWindow {
     Timer {
         id: transientTimer
         interval: 3500
-        onTriggered: islandWindow.transientBurstActive = false
+        onTriggered: {
+            if (islandWindow.burstQueue.length > 0) {
+                let nextItem = islandWindow.burstQueue[0];
+                islandWindow.burstQueue = islandWindow.burstQueue.slice(1);
+                islandWindow._applyBurstItem(nextItem);
+            } else {
+                islandWindow.transientBurstActive = false;
+            }
+        }
     }
 
-    // Отслеживание системных событий (подключение зарядки, запуск записи и т.д.)
+    // Отслеживание системных событий (подключение зарядки, автопереключение на музыку)
     Connections {
         target: SystemState
 
@@ -236,7 +302,7 @@ PanelWindow {
             if (st !== islandWindow._lastBatteryStatus) {
                 islandWindow._lastBatteryStatus = st;
                 if (st.indexOf("charg") !== -1 && st.indexOf("discharg") === -1) {
-                    islandWindow.triggerTransientBurst("󰂄", SystemState.batteryPercent + "%", "#22C55E", 3500);
+                    islandWindow.triggerTransientBurst("󰂄", SystemState.batteryPercent + "%", "#22C55E", 3500, "");
                 }
             }
         }
@@ -297,7 +363,7 @@ PanelWindow {
     }
 
     // =========================================================================
-    // ОТДЕЛЯЮЩАЯСЯ КАПЛЯ (Справа по умолчанию, можно поменять side: "left")
+    // ОТДЕЛЯЮЩАЯСЯ КАПЛЯ (Слева по умолчанию, можно поменять side: "right")
     // =========================================================================
     DetachedPill {
         id: detachedPill
@@ -312,8 +378,10 @@ PanelWindow {
         pulsing: islandWindow.detachedState.pulsing
 
         onClicked: {
-            if (islandWindow.transientBurstActive && islandWindow.transientActionCmd !== "") {
-                Quickshell.execDetached(["sh", "-c", islandWindow.transientActionCmd]);
+            if (islandWindow.transientBurstActive) {
+                if (islandWindow.transientActionCmd !== "") {
+                    Quickshell.execDetached(["sh", "-c", islandWindow.transientActionCmd]);
+                }
                 islandWindow.transientBurstActive = false;
                 return;
             }
@@ -321,6 +389,22 @@ PanelWindow {
             if (idx >= 0) {
                 islandWindow.selectMode(idx);
                 islandWindow.expanded = true;
+            }
+        }
+
+        onDoubleClicked: {
+            if (islandWindow.detachedState.targetIdx === 1) {
+                SystemState.nextTrack();
+            } else if (islandWindow.detachedState.targetIdx === 5 && pomoFilter.timerRunning) {
+                pomoFilter.timerRunning = false;
+            }
+        }
+
+        onWheelDelta: (deltaY) => {
+            if (islandWindow.detachedState.targetIdx === 1) {
+                Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", deltaY > 0 ? "5%+" : "5%-"]);
+            } else if (islandWindow.detachedState.targetIdx === 5 && pomoFilter.timerRunning) {
+                pomoFilter.timerLeft = Math.max(60, pomoFilter.timerLeft + (deltaY > 0 ? 60 : -60));
             }
         }
     }
@@ -349,7 +433,8 @@ PanelWindow {
         clip: true
         antialiasing: true
 
-        // Упругая, но без лишней тряски пружина (damping 0.58 - 0.64)
+        Keys.onEscapePressed: islandWindow.collapse()
+
         Behavior on width {
             SpringAnimation { spring: 4.8; damping: 0.62; epsilon: 0.2 }
         }
@@ -404,14 +489,14 @@ PanelWindow {
                     islandWindow.nextMode();
                 } else if (mouse.button === Qt.MiddleButton) {
                     if (islandWindow.activeFilter && islandWindow.activeFilter.onMiddleAction) {
-                        islandWindow.activeFilter.onMiddleAction();
+                        islandWindow.activeFilter.onMiddleAction(mouse.modifiers);
                     }
                 }
             }
         }
 
         // =====================================================================
-        // ВИД 1: КОМПАКТНАЯ ПОЛОСКА (ВИДИМАЯ ВЫСОТА 28px)
+        // ВИД 1: КОМПАКТНАЯ ПОЛОСКА (ВИДИМАЯ ВЫСОТА 28px, КЭШИРУЕМЫЕ ВИДЖЕТЫ)
         // =====================================================================
         Row {
             id: compactRow
@@ -440,10 +525,25 @@ PanelWindow {
                 color: Theme.accentPrimary
             }
 
-            Loader {
-                id: compactLoader
+            // Кэшируемый контейнер компактных представлений без уничтожения Canvas при скролле
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
-                sourceComponent: islandWindow.activeFilter ? islandWindow.activeFilter.compactView : null
+                height: 28
+                property Item activeCompactItem: (compactRepeater.count > islandWindow.currentModeIndex && compactRepeater.itemAt(islandWindow.currentModeIndex))
+                                                 ? compactRepeater.itemAt(islandWindow.currentModeIndex).item
+                                                 : null
+                width: activeCompactItem ? activeCompactItem.implicitWidth : 0
+
+                Repeater {
+                    id: compactRepeater
+                    model: islandWindow.filterItems
+                    delegate: Loader {
+                        anchors.verticalCenter: parent.verticalCenter
+                        active: true
+                        visible: index === islandWindow.currentModeIndex
+                        sourceComponent: modelData.compactView
+                    }
+                }
             }
 
             // Индикатор-точки
@@ -465,7 +565,7 @@ PanelWindow {
         }
 
         // =====================================================================
-        // ВИД 2: РАСКРЫТАЯ КАРТОЧКА ФИЛЬТРОВ
+        // ВИД 2: РАСКРЫТАЯ КАРТОЧКА ФИЛЬТРОВ (КЭШИРУЕМЫЙ STACKLAYOUT)
         // =====================================================================
         ColumnLayout {
             id: expandedCol
@@ -530,11 +630,21 @@ PanelWindow {
                 color: Theme.bgElevated
             }
 
-            Loader {
-                id: expandedLoader
+            StackLayout {
+                id: expandedStack
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                sourceComponent: islandWindow.activeFilter ? islandWindow.activeFilter.expandedView : null
+                currentIndex: islandWindow.currentModeIndex
+
+                Repeater {
+                    model: islandWindow.filterItems
+                    delegate: Loader {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        active: true
+                        sourceComponent: modelData.expandedView
+                    }
+                }
             }
         }
 

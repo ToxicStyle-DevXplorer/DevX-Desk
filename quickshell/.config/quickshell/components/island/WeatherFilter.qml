@@ -21,7 +21,7 @@ Item {
     property real lat: 41.2995
     property real lon: 69.2401
     property string cityName: SystemState.weatherCity || "Tashkent"
-    readonly property var providers: ["Open-Meteo", "wttr.in", "OWM-Mirror"]
+    readonly property var providers: ["Open-Meteo", "wttr.in", "ECMWF-HiRes"]
     property int providerIdx: 0
     readonly property string currentProvider: providers[providerIdx]
 
@@ -39,7 +39,7 @@ Item {
     property int humidity: 45
     property int dewPoint: 1
     property int pressureMmHg: 724
-    property string pressureTrend: "→" // "↗", "↘", "→"
+    property string pressureTrend: "→"
     property int uvIndex: 3
     property real windSpeed: 3.2
     property int windGusts: 6
@@ -81,21 +81,21 @@ Item {
     // --- Расчёт фазы луны и % освещённости по синодическому циклу ---
     readonly property var moonPhase: {
         let now = new Date();
-        let lp = 2551443; // лунный цикл в секундах
+        let lp = 2551443;
         let newMoon = new Date(1970, 0, 7, 20, 35, 0);
         let phase = ((now.getTime() - newMoon.getTime()) / 1000) % lp;
         if (phase < 0) phase += lp;
-        let ratio = phase / lp; // 0..1
+        let ratio = phase / lp;
         let illum = Math.round((1 - Math.cos(ratio * 2 * Math.PI)) / 2 * 100);
         let glyph = "󰽤";
-        if (ratio < 0.06 || ratio > 0.94) glyph = "󰽤";      // Новолуние
-        else if (ratio < 0.22) glyph = "󰽧";                   // Растущий серп
-        else if (ratio < 0.28) glyph = "󰽡";                   // Первая четверть
-        else if (ratio < 0.47) glyph = "󰽨";                   // Растущая луна
-        else if (ratio < 0.53) glyph = "󰽢";                   // Полнолуние
-        else if (ratio < 0.72) glyph = "󰽦";                   // Убывающая луна
-        else if (ratio < 0.78) glyph = "󰽣";                   // Последняя четверть
-        else glyph = "󰽥";                                     // Убывающий серп
+        if (ratio < 0.06 || ratio > 0.94) glyph = "󰽤";
+        else if (ratio < 0.22) glyph = "󰽧";
+        else if (ratio < 0.28) glyph = "󰽡";
+        else if (ratio < 0.47) glyph = "󰽨";
+        else if (ratio < 0.53) glyph = "󰽢";
+        else if (ratio < 0.72) glyph = "󰽦";
+        else if (ratio < 0.78) glyph = "󰽣";
+        else glyph = "󰽥";
         return { icon: glyph, illum: illum + "%" };
     }
 
@@ -118,20 +118,21 @@ Item {
     }
 
     // =========================================================================
-    // ЗАГРУЗКА ДАННЫХ (OPEN-METEO + AQI + NOAA KP-INDEX + ОФФЛАЙН-КЭШ)
+    // ЗАГРУЗКА ДАННЫХ (OPEN-METEO / ECMWF-HIRES / WTTR.IN + AQI + KP + КЭШ)
     // =========================================================================
     Process {
         id: weatherFetchProc
         property string provider: "Open-Meteo"
         command: ["python3", "-c",
-            "import sys, os, json, math, urllib.request\n" +
+            "import sys, os, json, urllib.request\n" +
             "from datetime import datetime\n" +
             "lat, lon, prov = sys.argv[1], sys.argv[2], sys.argv[3]\n" +
             "cache_path = os.path.expanduser('~/.cache/devx-weather.json')\n" +
             "def deg_arrow(d):\n" +
             "    dirs = ['↓','↙','←','↖','↑','↗','→','↘']\n" +
-            "    return dirs[int((d + 22.5) // 45) % 8]\n" +
+            "    return dirs[int((float(d) + 22.5) // 45) % 8]\n" +
             "def wmo_info(c):\n" +
+            "    c = int(c)\n" +
             "    if c == 0: return ('Clear', '󰖙')\n" +
             "    if c in (1,2,3): return ('Cloudy', '󰖕')\n" +
             "    if c in (45,48): return ('Fog', '󰖑')\n" +
@@ -139,12 +140,12 @@ Item {
             "    if c in (71,73,75,77,85,86): return ('Snow', '󰖘')\n" +
             "    if c in (95,96,99): return ('Storm', '󰖓')\n" +
             "    return ('Fair', '󰖕')\n" +
-            "try:\n" +
+            "def fetch_open_meteo(model_param=''):\n" +
             "    w_url = (f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}'\n" +
             "             '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m'\n" +
             "             '&hourly=temperature_2m,precipitation_probability,dew_point_2m,surface_pressure,uv_index'\n" +
             "             '&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration'\n" +
-            "             '&past_days=1&forecast_days=4&timezone=auto')\n" +
+            "             f'&past_days=1&forecast_days=4&timezone=auto{model_param}')\n" +
             "    with urllib.request.urlopen(w_url, timeout=6) as r:\n" +
             "        w = json.loads(r.read().decode())\n" +
             "    aq_url = f'https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lat}&longitude={lon}&current=us_aqi,pm10,pm2_5'\n" +
@@ -157,9 +158,7 @@ Item {
             "            if len(kp_rows) > 1: kp_val = float(kp_rows[-1][1])\n" +
             "    except Exception:\n" +
             "        pass\n" +
-            "    cur = w['current']\n" +
-            "    hr = w['hourly']\n" +
-            "    dy = w['daily']\n" +
+            "    cur, hr, dy = w['current'], w['hourly'], w['daily']\n" +
             "    now_iso = cur['time'][:13] + ':00'\n" +
             "    idx = hr['time'].index(now_iso) if now_iso in hr['time'] else 24\n" +
             "    temp_now = round(cur['temperature_2m'])\n" +
@@ -180,10 +179,8 @@ Item {
             "        dt_obj = datetime.strptime(dy['time'][d_i], '%Y-%m-%d')\n" +
             "        _, ic = wmo_info(dy['weather_code'][d_i])\n" +
             "        days_out.append({'day': wd_names[dt_obj.weekday()], 'hi': round(dy['temperature_2m_max'][d_i]), 'lo': round(dy['temperature_2m_min'][d_i]), 'icon': ic})\n" +
-            "    sr_str = dy['sunrise'][1][-5:]\n" +
-            "    ss_str = dy['sunset'][1][-5:]\n" +
-            "    dl_today = dy['daylight_duration'][1]\n" +
-            "    dl_yest = dy['daylight_duration'][0]\n" +
+            "    sr_str, ss_str = dy['sunrise'][1][-5:], dy['sunset'][1][-5:]\n" +
+            "    dl_today, dl_yest = dy['daylight_duration'][1], dy['daylight_duration'][0]\n" +
             "    dl_diff_m = round((dl_today - dl_yest) / 60)\n" +
             "    dl_h, dl_m = int(dl_today // 3600), int((dl_today % 3600) // 60)\n" +
             "    dl_len = f'{dl_h}h {dl_m:02d}m ({dl_diff_m:+d}m today)'\n" +
@@ -191,17 +188,15 @@ Item {
             "    ss_dt = datetime.strptime(dy['sunset'][1], '%Y-%m-%dT%H:%M')\n" +
             "    now_dt = datetime.strptime(cur['time'], '%Y-%m-%dT%H:%M')\n" +
             "    if now_dt < sr_dt:\n" +
-            "        prog = 0.0\n" +
-            "        sun_cd = f'Sunrise at {sr_str}'\n" +
+            "        prog, sun_cd = 0.0, f'Sunrise at {sr_str}'\n" +
             "    elif now_dt > ss_dt:\n" +
-            "        prog = 1.0\n" +
-            "        sun_cd = f'Sunrise at {dy[\"sunrise\"][2][-5:]}'\n" +
+            "        prog, sun_cd = 1.0, f'Sunrise at {dy[\"sunrise\"][2][-5:]}'\n" +
             "    else:\n" +
             "        prog = (now_dt - sr_dt).total_seconds() / max(1, (ss_dt - sr_dt).total_seconds())\n" +
             "        rem_m = int((ss_dt - now_dt).total_seconds() // 60)\n" +
             "        sun_cd = f'Sunset in {rem_m//60}h {rem_m%60:02d}m'\n" +
             "    cname, _ = wmo_info(cur['weather_code'])\n" +
-            "    out = {\n" +
+            "    return {\n" +
             "        'offline': False, 'updated': datetime.now().strftime('%H:%M'),\n" +
             "        'temp': temp_now, 'cond': cname, 'code': cur['weather_code'], 'isDay': cur['is_day'] == 1,\n" +
             "        'rain': int(hr['precipitation_probability'][idx] or 0), 'delta': delta,\n" +
@@ -216,6 +211,55 @@ Item {
             "        'sunrise': sr_str, 'sunset': ss_str, 'sunCd': sun_cd, 'dlProg': round(prog, 3), 'dlLen': dl_len,\n" +
             "        'hourly': pts, 'rainBars': rbars, 'days3': days_out\n" +
             "    }\n" +
+            "def fetch_wttr():\n" +
+            "    req = urllib.request.Request(f'https://wttr.in/{lat},{lon}?format=j1', headers={'User-Agent': 'curl/8.0'})\n" +
+            "    with urllib.request.urlopen(req, timeout=6) as r:\n" +
+            "        j = json.loads(r.read().decode())\n" +
+            "    cc = j['current_condition'][0]\n" +
+            "    w_days = j['weather'][:3]\n" +
+            "    wd_names = ['MON','TUE','WED','THU','FRI','SAT','SUN']\n" +
+            "    days_out = []\n" +
+            "    for d in w_days:\n" +
+            "        dt_obj = datetime.strptime(d['date'], '%Y-%m-%d')\n" +
+            "        days_out.append({'day': wd_names[dt_obj.weekday()], 'hi': int(d['maxtempC']), 'lo': int(d['mintempC']), 'icon': '󰖕'})\n" +
+            "    pts = []\n" +
+            "    rbars = []\n" +
+            "    for h in w_days[0]['hourly'][:5]:\n" +
+            "        hh = int(h['time']) // 100\n" +
+            "        pts.append({'hr': f'{hh:02d}:00', 'temp': int(h['tempC']), 'rain': int(h.get('chanceofrain', 0))})\n" +
+            "    for h in w_days[0]['hourly'][:8]:\n" +
+            "        rbars.append(int(h.get('chanceofrain', 0)))\n" +
+            "    desc = cc['weatherDesc'][0]['value'].split()[0]\n" +
+            "    t_now = int(cc['temp_C'])\n" +
+            "    hum = int(cc['humidity'])\n" +
+            "    dew = round(t_now - ((100 - hum) / 5.0))\n" +
+            "    hr_now = datetime.now().hour\n" +
+            "    return {\n" +
+            "        'offline': False, 'updated': datetime.now().strftime('%H:%M'),\n" +
+            "        'temp': t_now, 'cond': desc, 'code': 1, 'isDay': 6 <= hr_now < 19,\n" +
+            "        'rain': rbars[0] if rbars else 0, 'delta': 0,\n" +
+            "        'hum': hum, 'dew': dew,\n" +
+            "        'press': round(float(cc['pressure']) * 0.750062), 'pressTrend': '→', 'uv': int(cc.get('uvIndex', 2)),\n" +
+            "        'wind': round(float(cc['windspeedKmph']) / 3.6, 1), 'gusts': round(float(cc['windspeedKmph']) / 3.0),\n" +
+            "        'windArrow': deg_arrow(cc.get('winddirDegree', 0)),\n" +
+            "        'aqi': 35, 'pm25': 8.0, 'pm10': 15.0, 'kp': 2.0,\n" +
+            "        'sunrise': w_days[0]['astronomy'][0]['sunrise'][:5], 'sunset': w_days[0]['astronomy'][0]['sunset'][:5],\n" +
+            "        'sunCd': 'wttr.in live', 'dlProg': 0.5, 'dlLen': 'wttr.in source',\n" +
+            "        'hourly': pts, 'rainBars': rbars, 'days3': days_out\n" +
+            "    }\n" +
+            "try:\n" +
+            "    if prov == 'wttr.in':\n" +
+            "        try:\n" +
+            "            out = fetch_wttr()\n" +
+            "        except Exception:\n" +
+            "            out = fetch_open_meteo()\n" +
+            "    elif prov == 'ECMWF-HiRes':\n" +
+            "        out = fetch_open_meteo('&models=ecmwf_ifs025')\n" +
+            "    else:\n" +
+            "        try:\n" +
+            "            out = fetch_open_meteo()\n" +
+            "        except Exception:\n" +
+            "            out = fetch_wttr()\n" +
             "    open(cache_path, 'w').write(json.dumps(out))\n" +
             "    print(json.dumps(out))\n" +
             "except Exception:\n" +
@@ -280,7 +324,6 @@ Item {
     property Component compactView: Row {
         spacing: 6
 
-        // Индикатор оффлайн-кэша (если пропал интернет)
         Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.isOfflineCache
@@ -290,7 +333,6 @@ Item {
             color: Theme.textSecondary
         }
 
-        // Температура и условие (скрываем %, если rainChance < 15%)
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.rainChanceNow >= 15
@@ -302,7 +344,6 @@ Item {
             color: Theme.textPrimary
         }
 
-        // Цветной мини-бейдж AQI
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             height: 14
@@ -323,7 +364,6 @@ Item {
             }
         }
 
-        // Ночью показываем фазу луны
         Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.isNightTime
@@ -350,7 +390,6 @@ Item {
                 Layout.fillWidth: true
                 spacing: 8
 
-                // 1. Анимированная погодная иконка (вращение солнца / покачивание облака / луна)
                 Item {
                     Layout.preferredWidth: 38
                     Layout.preferredHeight: 38
@@ -370,13 +409,11 @@ Item {
                             font.pixelSize: 20
                             color: root.isNightTime ? "#93C5FD" : (root.weatherCode === 0 ? "#FBBF24" : Theme.accentPrimary)
 
-                            // Плавное вращение для ясного солнца
                             RotationAnimator on rotation {
                                 running: !root.isNightTime && root.weatherCode === 0 && root.expanded
                                 from: 0; to: 360; duration: 24000; loops: Animation.Infinite
                             }
 
-                            // Мягкое покачивание для облаков / осадков / луны
                             SequentialAnimation on anchors.verticalCenterOffset {
                                 running: (root.isNightTime || root.weatherCode !== 0) && root.expanded
                                 loops: Animation.Infinite
@@ -387,7 +424,6 @@ Item {
                     }
                 }
 
-                // 2. Город + AQI бейдж + Температура + Дельта «Как вчера» + Столбики осадков
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
@@ -401,7 +437,6 @@ Item {
                             color: Theme.textSecondary
                         }
 
-                        // Цветной бейдж AQI
                         Rectangle {
                             height: 15
                             width: aqiLbl.implicitWidth + 8
@@ -418,7 +453,6 @@ Item {
                             }
                         }
 
-                        // Предупреждение о пыльной буре / смоге или рекомендация проветрить
                         Rectangle {
                             visible: root.dustSmogAlert || root.goodToVentilate
                             height: 15
@@ -436,7 +470,6 @@ Item {
                             }
                         }
 
-                        // Индикатор оффлайн-кэша
                         Text {
                             visible: root.isOfflineCache
                             text: "󰖪 " + root.lastUpdateStr
@@ -454,14 +487,12 @@ Item {
                             color: Theme.textPrimary
                         }
 
-                        // Бейдж температурной дельты («Как вчера»)
                         Text {
                             text: (root.yesterdayDelta >= 0 ? "+" : "") + root.yesterdayDelta + "° vs yest"
                             font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
                             color: root.yesterdayDelta > 0 ? "#F59E0B" : (root.yesterdayDelta < 0 ? "#38BDF8" : Theme.textSecondary)
                         }
 
-                        // 8 микро-столбиков вероятности осадков (Rain Bars)
                         Row {
                             spacing: 2
                             height: 12
@@ -479,7 +510,6 @@ Item {
                     }
                 }
 
-                // 3. Мини-прогноз на 3 дня (3-Day Strip)
                 Row {
                     spacing: 4
                     Repeater {
@@ -503,7 +533,6 @@ Item {
                     }
                 }
 
-                // 4. Кнопка REFRESH (клик -> обновить с вращением, долгий клик -> сменить провайдера)
                 Rectangle {
                     Layout.preferredWidth: 28
                     Layout.preferredHeight: 40
@@ -542,7 +571,6 @@ Item {
                 Layout.fillWidth: true
                 spacing: 4
 
-                // Влажность и точка росы
                 Rectangle {
                     Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
@@ -553,7 +581,6 @@ Item {
                     }
                 }
 
-                // Атмосферное давление и тренд
                 Rectangle {
                     Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
@@ -564,7 +591,6 @@ Item {
                     }
                 }
 
-                // Ветер и порывы
                 Rectangle {
                     Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
                     color: Theme.bgElevated; border.width: 1; border.color: root.windGusts >= 12 ? "#F59E0B" : Theme.borderDefault
@@ -575,7 +601,6 @@ Item {
                     }
                 }
 
-                // UV днём / Фаза луны ночью
                 Rectangle {
                     Layout.preferredWidth: 56; Layout.preferredHeight: 19; radius: 5
                     color: Theme.bgElevated; border.width: 1; border.color: (!root.isNightTime && root.uvIndex >= 6) ? "#F59E0B" : Theme.borderDefault
@@ -587,7 +612,6 @@ Item {
                     }
                 }
 
-                // Индекс магнитных бурь (Kp-index)
                 Rectangle {
                     Layout.preferredWidth: 44; Layout.preferredHeight: 19; radius: 5
                     color: Theme.bgElevated; border.width: 1; border.color: root.kpIndex >= 5 ? "#F43F5E" : Theme.borderDefault
@@ -624,7 +648,6 @@ Item {
                         }
                     }
 
-                    // Полоса светового дня с точкой положения солнца
                     Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 6
@@ -644,7 +667,6 @@ Item {
                             }
                         }
 
-                        // Точка солнца
                         Rectangle {
                             x: Math.max(0, Math.min(parent.width - width, parent.width * root.daylightProgress - width / 2))
                             anchors.verticalCenter: parent.verticalCenter
@@ -658,7 +680,6 @@ Item {
                     }
                 }
 
-                // Кнопка раскрытия почасового спарклайна на 12 часов
                 Rectangle {
                     Layout.preferredHeight: 18
                     Layout.preferredWidth: chartBtnTxt.implicitWidth + 10
@@ -700,7 +721,8 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 6
                     property var pts: root.hourlyPoints
-                    onPtsChanged: requestPaint()
+                    onPtsChanged: if (visible) requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
 
                     onPaint: {
                         let ctx = getContext("2d");
@@ -725,7 +747,6 @@ Item {
                             coords.push({ x: x, y: y, hr: pts[j].hr, temp: pts[j].temp });
                         }
 
-                        // Кривая температуры
                         ctx.strokeStyle = Theme.accentPrimary;
                         ctx.lineWidth = 2;
                         ctx.beginPath();
@@ -735,7 +756,6 @@ Item {
                         }
                         ctx.stroke();
 
-                        // Точки и подписи времени/градусов
                         ctx.font = "bold 8px monospace";
                         ctx.textAlign = "center";
                         for (let m = 0; m < coords.length; m++) {

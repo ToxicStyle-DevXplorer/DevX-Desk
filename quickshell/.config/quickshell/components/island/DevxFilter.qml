@@ -8,345 +8,338 @@ import "../../services"
 Item {
     id: root
     property string filterId: "devx"
-    property string icon: "󰨞"
+    property string icon: "󰊢"
     property string label: "DEVX"
     property bool expanded: false
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
-    // --- Динамическая высота: 122 компактный -> 166 при просмотре лога ошибок QML ---
-    property bool showQmlErrDrawer: false
-    readonly property real expandedHeight: showQmlErrDrawer ? 166 : 122
+    // --- Динамическая высота: 118 базовый -> 170 с панелью утилит / портов ---
+    property string activeDrawer: "" // "", "tools", "ports"
+    readonly property real expandedHeight: activeDrawer !== "" ? 170 : 118
 
-    // --- 1. Список репозиториев (автопоиск существующих директорий при старте) ---
+    // --- Динамический список репозиториев ---
     property var repoList: [
-        { name: "QUICKSHELL", path: "$HOME/.config/quickshell" }
+        Quickshell.env("HOME") + "/.config/quickshell",
+        Quickshell.env("HOME") + "/glyph-phone"
     ]
     property int activeRepoIdx: 0
-    readonly property string activeRepoName: (repoList.length > 0 && activeRepoIdx < repoList.length)
-                                             ? repoList[activeRepoIdx].name : "DEVX-DESK"
-    readonly property string activeRepoPath: (repoList.length > 0 && activeRepoIdx < repoList.length)
-                                             ? repoList[activeRepoIdx].path : "$HOME/.config/quickshell"
+    readonly property string currentRepoPath: repoList.length > 0 ? repoList[activeRepoIdx % repoList.length] : Quickshell.env("HOME")
+    readonly property string currentRepoName: currentRepoPath.split("/").filter(s => s.length > 0).slice(-1)[0] || "repo"
 
-    // --- 2. Состояние Git активного репозитория ---
+    // --- Локальное состояние Git и дневная статистика по всем repoList ---
     property string gitBranch: "main"
-    property int gitDirtyCount: 0
-    property int gitAheadCount: 0
-    property bool hasMergeConflict: false
-    property string lastCommitInfo: "No commits yet"
-    readonly property bool repoDirty: gitDirtyCount > 0 || SystemState.gitDirty
+    property int dirtyFilesCount: 0
+    property int aheadCount: 0
+    property int behindCount: 0
+    property string lastCommitMsg: "clean working tree"
+    property string lastGitError: ""
+    property bool isPushing: false
 
-    // --- 3. GitHub Actions (CI), дневной стрик и счётчик строк за сегодня ---
+    property int todayCommits: 0
+    property int todayAddedLines: 0
+    property int todayDeletedLines: 0
+
+    // --- Статус GitHub Actions CI (изолированный сетевой запрос) ---
     property string ciStatus: "none" // "success", "failure", "in_progress", "none"
-    property int ghCommitsToday: 0
-    property int locAddedToday: 0
-    property int locDeletedToday: 0
-    readonly property bool streakWarning: {
-        let h = new Date().getHours();
-        return h >= 21 && ghCommitsToday === 0;
-    }
+    property string ciWorkflowName: ""
 
-    // --- 4. Лог ошибок Quickshell (qs log) ---
-    property bool hasQmlError: false
-    property string qmlErrorSummary: ""
-    property string qmlErrorTrace: ""
-
-    // --- 5. Генератор ключей (UUID v4 / NanoID / Password) ---
-    readonly property var keyModes: ["UUID", "NANOID", "PASS"]
-    property int keyModeIdx: 0
-
-    // --- 6. Deep Work Timer (время в IDE / терминале за сегодня) ---
-    property int deepWorkSeconds: 0
-    property bool isCodingActive: false
-    property string activeWindowClass: ""
-
-    function fmtDeepWork(sec) {
-        let h = Math.floor(sec / 3600);
-        let m = Math.floor((sec % 3600) / 60);
-        return h + "h " + (m < 10 ? "0" : "") + m + "m";
-    }
+    // --- Локальные ошибки Quickshell и активные Dev-порты ---
+    property int qsErrorCount: 0
+    property var activeDevPorts: []
 
     function onMiddleAction(modifiers) {
-        if (modifiers && (modifiers & Qt.ShiftModifier)) {
-            openRepoOnGithub();
+        if ((modifiers || 0) & Qt.ShiftModifier) {
+            openRepoOnGithub(currentRepoPath);
         } else {
-            SystemState.toggleWallpaperPicker();
+            openRepoTerminal(currentRepoPath);
         }
     }
 
-    // --- Действия ---
-    function cycleRepo() {
+    function cycleRepo(dir) {
         if (repoList.length <= 1) return;
-        activeRepoIdx = (activeRepoIdx + 1) % repoList.length;
-        gitPollProc.running = true;
+        activeRepoIdx = (activeRepoIdx + dir + repoList.length) % repoList.length;
+        lastGitError = "";
+        if (!localDevProc.running) localDevProc.running = true;
+        if (!ghCiProc.running) ghCiProc.running = true;
     }
 
-    function openRepoOnGithub() {
-        Quickshell.execDetached(["sh", "-c", "cd \"" + activeRepoPath + "\" 2>/dev/null && gh repo view --web || true"]);
-        root.requestBurst("󰊤", "OPENING GITHUB", Theme.accentPrimary, 2500, "");
+    function openRepoTerminal(repoPath) {
+        root.requestCollapse();
+        Quickshell.execDetached(["sh", "-c",
+            "DIR=\"$1\"; [ -d \"$DIR\" ] || DIR=\"$HOME\"; " +
+            "kitty --directory \"$DIR\" || foot -D \"$DIR\" || alacritty --working-directory \"$DIR\"",
+            "sh", repoPath
+        ]);
+    }
+
+    function openRepoOnGithub(repoPath) {
+        Quickshell.execDetached(["sh", "-c",
+            "DIR=\"$1\"; " +
+            "URL=$(git -C \"$DIR\" remote get-url origin 2>/dev/null); " +
+            "if [ -n \"$URL\" ]; then " +
+            "  HTTPS=$(printf '%s' \"$URL\" | sed -E 's#^git@([^:]+):#https://\\1/#; s#\\.git$##'); " +
+            "  xdg-open \"$HTTPS\"; " +
+            "fi",
+            "sh", repoPath
+        ]);
+        root.requestBurst("󰊤", "OPEN GITHUB", Theme.accentPrimary, 2500, "");
     }
 
     function syncCommitAndPush() {
+        if (isPushing || gitPushProc.running) return;
+        isPushing = true;
+        lastGitError = "";
+        gitPushProc.repoPath = root.currentRepoPath;
+        gitPushProc.running = true;
+    }
+
+    function genUuidCopy() {
+        Quickshell.execDetached(["sh", "-c", "python3 -c 'import uuid; print(uuid.uuid4(), end=\"\")' | wl-copy"]);
+        root.requestBurst("󰆏", "UUID COPIED", "#22C55E", 2500, "");
+    }
+
+    function genSecretCopy() {
+        Quickshell.execDetached(["sh", "-c", "python3 -c 'import secrets, string; a=string.ascii_letters+string.digits; print(\"\".join(secrets.choice(a) for _ in range(24)), end=\"\")' | wl-copy"]);
+        root.requestBurst("󰌆", "KEY 24C COPIED", "#A855F7", 2500, "");
+    }
+
+    function genTimestampCopy() {
+        Quickshell.execDetached(["sh", "-c", "date +%s | tr -d '\\n' | wl-copy"]);
+        root.requestBurst("󰥔", "EPOCH COPIED", "#38BDF8", 2500, "");
+    }
+
+    function copySshPubKey() {
         Quickshell.execDetached(["sh", "-c",
-            "cd \"" + activeRepoPath + "\" 2>/dev/null && " +
-            "git add -A && " +
-            "git commit -m \"chore(sync): $(date '+%Y-%m-%d %H:%M')\" && " +
-            "git push"
+            "K=$(ls \"$HOME\"/.ssh/id_ed25519.pub \"$HOME\"/.ssh/id_rsa.pub 2>/dev/null | head -n1); " +
+            "[ -n \"$K\" ] && tr -d '\\n' < \"$K\" | wl-copy"
         ]);
-        root.requestBurst("󰓦", "SYNCED & PUSHED", "#22C55E", 3200, "");
-        syncRefreshTimer.restart();
+        root.requestBurst("󰣀", "SSH PUB COPIED", "#22C55E", 2500, "");
     }
 
-    Timer {
-        id: syncRefreshTimer
-        interval: 2200
-        onTriggered: gitPollProc.running = true
-    }
-
-    function generateSecretToken() {
-        let mode = keyModes[keyModeIdx];
-        Quickshell.execDetached(["python3", "-c",
-            "import sys, uuid, secrets, string, subprocess\n" +
-            "m = sys.argv[1]\n" +
-            "if m == 'UUID': val = str(uuid.uuid4())\n" +
-            "elif m == 'NANOID':\n" +
-            "    alpha = string.ascii_letters + string.digits + '_-'\n" +
-            "    val = ''.join(secrets.choice(alpha) for _ in range(21))\n" +
-            "else:\n" +
-            "    alpha = string.ascii_letters + string.digits + '!@#$%^&*_-'\n" +
-            "    val = ''.join(secrets.choice(alpha) for _ in range(24))\n" +
-            "subprocess.run(['wl-copy'], input=val.encode())\n",
-            mode
-        ]);
-        root.requestBurst("󰌆", mode + " COPIED", "#22C55E", 2500, "");
-    }
-
-    function randomWallpaperAndPalette() {
-        Quickshell.execDetached(["sh", "-c",
-            "WALL=$(find \"$HOME/Pictures\" \"$HOME/Wallpapers\" \"$HOME/.local/share/wallpapers\" -type f \\( -iname '*.jpg' -o -iname '*.png' -o -iname '*.webp' \\) 2>/dev/null | shuf -n 1); " +
-            "if [ -n \"$WALL\" ]; then " +
-            "  command -v swww >/dev/null && swww img \"$WALL\" --transition-type grow --transition-duration 1 || true; " +
-            "  command -v matugen >/dev/null && matugen image \"$WALL\" || (command -v wal >/dev/null && wal -i \"$WALL\" -n || true); " +
-            "fi"
-        ]);
-        root.requestBurst("󰸉", "WALL + PALETTE", "#A855F7", 3000, "");
-    }
-
-    function copyQmlTraceback() {
-        Quickshell.execDetached(["sh", "-c", "qs log 2>/dev/null | tail -n 35 | wl-copy"]);
-        root.requestBurst("󰆏", "TRACE COPIED", "#22C55E", 2500, "");
+    function openQsLog() {
+        root.requestCollapse();
+        Quickshell.execDetached(["sh", "-c", "kitty -e sh -c 'qs log; read -n 1' || foot sh -c 'qs log; read -n 1'"]);
     }
 
     // =========================================================================
-    // 1. АВТОПОИСК ТВОИХ ЛОКАЛЬНЫХ РЕПОЗИТОРИЕВ ПРИ ЗАПУСКЕ
+    // 1. БЫСТРЫЙ ЛОКАЛЬНЫЙ ОПРОС (6 СЕК): GIT STATUS, ДНЕВНОЙ DIFF ПО ВСЕМ REPO, QS LOG, ПОРТЫ
     // =========================================================================
     Process {
-        id: discoverReposProc
-        running: true
-        command: ["sh", "-c",
-            "for d in \"$HOME/.config/quickshell\" \"$HOME/dotfiles\" \"$HOME/.dotfiles\" \"$HOME/glyph-phone\" \"$HOME/projects/glyph-phone\" \"$HOME/zmk-config\" \"$HOME/projects/zmk-config\" \"$HOME/uni-labs\" \"$HOME/projects/uni-labs\"; do " +
-            "  if [ -d \"$d/.git\" ]; then " +
-            "    NAME=$(basename \"$d\" | tr '[:lower:]' '[:upper:]'); " +
-            "    echo \"$NAME|$d\"; " +
-            "  fi; " +
-            "done"
-        ]
+        id: localDevProc
+        property string activePath: root.currentRepoPath
+        property var allPaths: root.repoList
+        command: ["python3", "-c",
+            "import sys, os, json, subprocess\n" +
+            "active_repo = sys.argv[1]\n" +
+            "repos = sys.argv[2:]\n" +
+            "def run(cmd, cwd=None):\n" +
+            "    try:\n" +
+            "        return subprocess.check_output(cmd, cwd=cwd, stderr=subprocess.DEVNULL).decode('utf-8', errors='ignore').strip()\n" +
+            "    except Exception:\n" +
+            "        return ''\n" +
+            "branch, dirty, ahead, behind, last_msg = 'no-git', 0, 0, 0, 'not a git repository'\n" +
+            "if os.path.isdir(os.path.join(active_repo, '.git')):\n" +
+            "    branch = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], active_repo) or 'HEAD'\n" +
+            "    porc = run(['git', 'status', '--porcelain'], active_repo)\n" +
+            "    dirty = len([l for l in porc.splitlines() if l.strip()])\n" +
+            "    ab = run(['git', 'rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], active_repo).split()\n" +
+            "    if len(ab) == 2:\n" +
+            "        ahead, behind = int(ab[0]), int(ab[1])\n" +
+            "    last_msg = run(['git', 'log', '-1', '--pretty=%s'], active_repo) or 'no commits'\n" +
+            "# Автопоиск репозиториев в $HOME если список короткий + переданный repoList\n" +
+            "scan_repos = []\n" +
+            "seen_real = set()\n" +
+            "for r in repos:\n" +
+            "    if os.path.isdir(os.path.join(r, '.git')):\n" +
+            "        rp = os.path.realpath(r)\n" +
+            "        if rp not in seen_real:\n" +
+            "            seen_real.add(rp)\n" +
+            "            scan_repos.append(r)\n" +
+            "today_c, add_l, del_l = 0, 0, 0\n" +
+            "for r in scan_repos:\n" +
+            "    c_out = run(['git', 'rev-list', '--count', '--since=midnight', 'HEAD'], r)\n" +
+            "    if c_out.isdigit(): today_c += int(c_out)\n" +
+            "    st_out = run(['git', 'log', '--since=midnight', '--numstat', '--pretty=tformat:'], r)\n" +
+            "    for ln in st_out.splitlines():\n" +
+            "        parts = ln.split('\\t')\n" +
+            "        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():\n" +
+            "            add_l += int(parts[0])\n" +
+            "            del_l += int(parts[1])\n" +
+            "# Проверка логов Quickshell\n" +
+            "qs_err = 0\n" +
+            "qlog = run(['qs', 'log', '--no-follow'])\n" +
+            "if qlog:\n" +
+            "    for ln in qlog.splitlines()[-60:]:\n" +
+            "        low = ln.lower()\n" +
+            "        if 'error' in low or 'qrc:' in low or 'typeerror' in low or 'referenceerror' in low:\n" +
+            "            qs_err += 1\n" +
+            "# Активные локальные dev-порты\n" +
+            "ports = []\n" +
+            "ss_out = run(['ss', '-tln'])\n" +
+            "watch = {'3000', '3001', '4200', '5173', '5432', '6379', '8000', '8080', '8888'}\n" +
+            "for ln in ss_out.splitlines():\n" +
+            "    for w in watch:\n" +
+            "        if f':{w} ' in ln and w not in ports:\n" +
+            "            ports.append(w)\n" +
+            "print(json.dumps({\n" +
+            "    'branch': branch, 'dirty': dirty, 'ahead': ahead, 'behind': behind, 'msg': last_msg,\n" +
+            "    'todayC': today_c, 'addL': add_l, 'delL': del_l, 'qsErr': qs_err, 'ports': sorted(ports)\n" +
+            "}))\n"
+        ].concat([localDevProc.activePath], localDevProc.allPaths)
         stdout: StdioCollector {
             onStreamFinished: {
-                let lines = text.trim().split("\n").filter(s => s.length > 0);
-                if (lines.length > 0) {
-                    let list = [];
-                    for (let i = 0; i < lines.length; i++) {
-                        let p = lines[i].split("|");
-                        if (p.length >= 2) list.push({ name: p[0], path: p[1] });
-                    }
-                    if (list.length > 0) root.repoList = list;
-                }
+                try {
+                    let d = JSON.parse(text);
+                    root.gitBranch = d.branch || "main";
+                    root.dirtyFilesCount = d.dirty || 0;
+                    root.aheadCount = d.ahead || 0;
+                    root.behindCount = d.behind || 0;
+                    root.lastCommitMsg = d.msg || "";
+                    root.todayCommits = d.todayC || 0;
+                    root.todayAddedLines = d.addL || 0;
+                    root.todayDeletedLines = d.delL || 0;
+                    root.qsErrorCount = d.qsErr || 0;
+                    root.activeDevPorts = d.ports || [];
+                } catch (e) {}
             }
         }
     }
 
     // =========================================================================
-    // 2. GIT СТАТУС, ПОСЛЕДНИЙ КОММИТ, КОНФЛИКТЫ, CI, ДНЕВНОЙ СТРИК И LOC
+    // 2. ИЗОЛИРОВАННЫЙ СЕТЕВОЙ ОПРОС GITHUB ACTIONS (45 СЕК, НЕ БЛОКИРУЕТ GIT)
     // =========================================================================
     Process {
-        id: gitPollProc
+        id: ghCiProc
+        property string repoPath: root.currentRepoPath
         command: ["sh", "-c",
-            "REPO=\"" + root.activeRepoPath + "\"; " +
-            "BRANCH='no-git'; DIRTY=0; AHEAD=0; MERGE=0; LAST='Clean'; CI='none'; " +
-            "if [ -d \"$REPO/.git\" ]; then " +
-            "  cd \"$REPO\"; " +
-            "  BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main); " +
-            "  DIRTY=$(git status --porcelain 2>/dev/null | wc -l); " +
-            "  AHEAD=$(git rev-list --count @{u}..HEAD 2>/dev/null || echo 0); " +
-            "  [ -f .git/MERGE_HEAD ] || [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ] && MERGE=1; " +
-            "  LAST=$(git log -1 --pretty=format:'%h: %s' 2>/dev/null | head -c 52); " +
-            "  if command -v gh >/dev/null 2>&1; then " +
-            "    CI=$(gh run list -L 1 --json conclusion,status -q '.[0] | if .status != \"completed\" then \"in_progress\" else (.conclusion // \"none\") end' 2>/dev/null || echo none); " +
-            "  fi; " +
-            "fi; " +
-            // Подсчёт коммитов и строк кода (+ / -) за сегодня по локальным проектам
-            "TODAY_C=0; ADD_L=0; DEL_L=0; " +
-            "AUTHOR=$(git config user.email 2>/dev/null || echo ''); " +
-            "for r in \"$HOME/.config/quickshell\" \"$HOME/dotfiles\" \"$HOME/glyph-phone\" \"$HOME/projects/glyph-phone\" \"$HOME/zmk-config\" \"$HOME/projects/zmk-config\"; do " +
-            "  if [ -d \"$r/.git\" ]; then " +
-            "    C_N=$(git -C \"$r\" log --since='00:00:00' ${AUTHOR:+--author=\"$AUTHOR\"} --oneline 2>/dev/null | wc -l); " +
-            "    TODAY_C=$((TODAY_C + C_N)); " +
-            "    STAT=$(git -C \"$r\" log --since='00:00:00' --numstat --pretty='' 2>/dev/null | awk '{a+=$1; d+=$2} END {print a+0 \"|\" d+0}'); " +
-            "    A_PART=$(echo \"$STAT\" | cut -d'|' -f1); D_PART=$(echo \"$STAT\" | cut -d'|' -f2); " +
-            "    ADD_L=$((ADD_L + A_PART)); DEL_L=$((DEL_L + D_PART)); " +
-            "  fi; " +
-            "done; " +
-            // Проверка ошибок Quickshell (qs log)
-            "QERR=0; QSUM=''; " +
-            "if command -v qs >/dev/null 2>&1; then " +
-            "  ERR_LINE=$(qs log 2>/dev/null | grep -E 'ReferenceError|TypeError|SyntaxError|Invalid property assignment|unavailable' | tail -n 1); " +
-            "  if [ -n \"$ERR_LINE\" ]; then QERR=1; QSUM=$(echo \"$ERR_LINE\" | head -c 64); fi; " +
-            "fi; " +
-            "printf \"%s|%s|%s|%s|%s\\n%s\\n%s|%s|%s\\n%s|%s\\n\" " +
-            "\"$BRANCH\" \"$DIRTY\" \"$AHEAD\" \"$MERGE\" \"${CI:-none}\" " +
-            "\"${LAST:-No commits}\" " +
-            "\"$TODAY_C\" \"$ADD_L\" \"$DEL_L\" " +
-            "\"$QERR\" \"$QSUM\""
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let lines = text.trim().split("\n");
-                if (lines.length < 4) return;
-
-                let g0 = lines[0].split("|");
-                root.gitBranch = g0[0] || "main";
-                root.gitDirtyCount = parseInt(g0[1], 10) || 0;
-                root.gitAheadCount = parseInt(g0[2], 10) || 0;
-                root.hasMergeConflict = (g0[3] === "1");
-                root.ciStatus = (g0[4] || "none").trim();
-
-                root.lastCommitInfo = lines[1] || "Working tree clean";
-
-                let st = lines[2].split("|");
-                root.ghCommitsToday = parseInt(st[0], 10) || 0;
-                root.locAddedToday = parseInt(st[1], 10) || 0;
-                root.locDeletedToday = parseInt(st[2], 10) || 0;
-
-                let qe = lines[3].split("|");
-                root.hasQmlError = (qe[0] === "1");
-                root.qmlErrorSummary = qe[1] || "";
-            }
-        }
-    }
-
-    // =========================================================================
-    // 3. DEEP WORK TIMER (HYPRLAND ACTIVE WINDOW -> АВТО-ПАУЗА В БРАУЗЕРЕ)
-    // =========================================================================
-    Process {
-        id: deepWorkProc
-        command: ["sh", "-c",
-            "TODAY=$(date +%Y-%m-%d); " +
-            "F=\"$HOME/.cache/devx_deepwork_$TODAY\"; " +
-            "SEC=$(cat \"$F\" 2>/dev/null || echo 0); " +
-            "WIN=$(hyprctl activewindow -j 2>/dev/null | grep -oE '\"class\":\\s*\"[^\"]+\"' | head -n1 | cut -d'\"' -f4 | tr '[:upper:]' '[:lower:]'); " +
-            "ACTIVE=0; " +
-            "case \"$WIN\" in *code*|*zed*|*nvim*|*vim*|*kitty*|*foot*|*alacritty*|*wezterm*|*jetbrains*|*clion*|*pycharm*|*idea*) " +
-            "  ACTIVE=1; SEC=$((SEC + 5)); echo \"$SEC\" > \"$F\";; " +
-            "esac; " +
-            "printf \"%s|%s|%s\" \"$SEC\" \"$ACTIVE\" \"${WIN:-idle}\""
+            "DIR=\"$1\"; " +
+            "command -v gh >/dev/null && [ -d \"$DIR/.git\" ] || { echo 'none|'; exit 0; }; " +
+            "cd \"$DIR\" || exit 0; " +
+            "gh run list --limit 1 --json status,conclusion,workflowName 2>/dev/null | " +
+            "python3 -c 'import sys, json; d=json.load(sys.stdin); r=d[0] if d else {}; st=r.get(\"conclusion\") or r.get(\"status\") or \"none\"; print(st.lower()+\"|\"+r.get(\"workflowName\",\"\"))' 2>/dev/null || echo 'none|'",
+            "sh", ghCiProc.repoPath
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 let p = text.trim().split("|");
-                if (p.length >= 3) {
-                    root.deepWorkSeconds = parseInt(p[0], 10) || 0;
-                    root.isCodingActive = (p[1] === "1");
-                    root.activeWindowClass = p[2] || "";
+                root.ciStatus = (p[0] || "none").trim();
+                root.ciWorkflowName = (p[1] || "").trim();
+            }
+        }
+    }
+
+    // =========================================================================
+    // 3. СИНХРОНИЗАЦИЯ И PUSH С ПРОВЕРКОЙ РЕАЛЬНОГО КОДА ВЫХОДА
+    // =========================================================================
+    Process {
+        id: gitPushProc
+        property string repoPath: ""
+        command: ["sh", "-c",
+            "DIR=\"$1\"; cd \"$DIR\" || exit 1; " +
+            "if [ -n \"$(git status --porcelain)\" ]; then " +
+            "  git add -A && git commit -m 'chore: quick sync' >/dev/null 2>&1 || exit 2; " +
+            "fi; " +
+            "OUT=$(git push 2>&1); CODE=$?; " +
+            "printf \"%d|%s\\n\" \"$CODE\" \"$OUT\"",
+            "sh", gitPushProc.repoPath
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.isPushing = false;
+                let idx = text.indexOf("|");
+                let code = idx !== -1 ? parseInt(text.slice(0, idx), 10) : 1;
+                let msg = idx !== -1 ? text.slice(idx + 1).trim() : text.trim();
+
+                if (code === 0) {
+                    root.lastGitError = "";
+                    root.requestBurst("󰊢", "PUSHED OK", "#22C55E", 3000, "");
+                    if (!localDevProc.running) localDevProc.running = true;
+                    if (!ghCiProc.running) ghCiProc.running = true;
+                } else {
+                    root.lastGitError = msg.split("\n").slice(-1)[0] || "git push error";
+                    root.requestBurst("󰅙", "PUSH FAILED", "#F43F5E", 4000, "");
                 }
             }
         }
     }
 
     Timer {
-        interval: 5000
+        interval: 6000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (!deepWorkProc.running) deepWorkProc.running = true;
+            if (!localDevProc.running) {
+                localDevProc.activePath = root.currentRepoPath;
+                localDevProc.allPaths = root.repoList;
+                localDevProc.running = true;
+            }
         }
     }
 
     Timer {
-        interval: 8000
+        interval: 45000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (!gitPollProc.running) gitPollProc.running = true;
+            if (!ghCiProc.running) {
+                ghCiProc.repoPath = root.currentRepoPath;
+                ghCiProc.running = true;
+            }
         }
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (ВЕТКА + СЧЁТЧИК ИЗМЕНЕНИЙ + MERGE/QML АЛЕРТЫ + СТРИК)
+    // КОМПАКТНЫЙ ВИД (ВЕТКА + DIRTY + ДНЕВНЫЕ КОММИТЫ + ИНДИКАТОР QS / CI)
     // =========================================================================
     property Component compactView: Row {
         spacing: 6
 
-        // Предупреждение о конфликте слияния или ошибке QML
+        // Точка ошибки QML или упавшего GitHub Action
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.hasMergeConflict || root.hasQmlError
+            visible: root.qsErrorCount > 0 || root.ciStatus === "failure"
+            width: 6
+            height: 6
+            radius: 3
+            color: "#F43F5E"
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.currentRepoName + ":" + root.gitBranch + (root.dirtyFilesCount > 0 ? (" *" + root.dirtyFilesCount) : "")
+            font.family: Theme.fontMono
+            font.pixelSize: 10
+            font.bold: true
+            color: root.dirtyFilesCount > 0 ? "#F59E0B" : Theme.textPrimary
+        }
+
+        // Бейдж коммитов за сегодня
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
             height: 14
-            width: errBadgeTxt.implicitWidth + 6
+            width: cmpTodayTxt.implicitWidth + 6
             radius: 4
-            color: "#F43F5E"
+            color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.2)
+            border.width: 1
+            border.color: Theme.accentPrimary
+
             Text {
-                id: errBadgeTxt
+                id: cmpTodayTxt
                 anchors.centerIn: parent
-                text: root.hasMergeConflict ? "MERGE !" : "QML ERR"
-                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                color: "#FFFFFF"
+                text: root.todayCommits + "c"
+                font.family: Theme.fontMono
+                font.pixelSize: 7
+                font.bold: true
+                color: Theme.accentPrimary
             }
-        }
-
-        // Ветка + Dirty + Ahead (например: main *3 ↑1)
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: {
-                let base = root.gitBranch;
-                if (root.gitDirtyCount > 0) base += " *" + root.gitDirtyCount;
-                if (root.gitAheadCount > 0) base += " ↑" + root.gitAheadCount;
-                if (root.gitDirtyCount === 0 && root.gitAheadCount === 0) base += " ✓";
-                return base;
-            }
-            font.family: Theme.fontMono
-            font.pixelSize: 10
-            font.bold: true
-            color: root.gitDirtyCount > 0 ? "#F59E0B" : Theme.textPrimary
-        }
-
-        // Индикатор CI (GitHub Actions)
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.ciStatus !== "none"
-            text: root.ciStatus === "success" ? "✓" : (root.ciStatus === "failure" ? "✕" : "󰑐")
-            font.family: Theme.fontMono
-            font.pixelSize: 10
-            font.bold: true
-            color: root.ciStatus === "success" ? "#22C55E" : (root.ciStatus === "failure" ? "#F43F5E" : "#38BDF8")
-        }
-
-        // Предупреждение о дневном стрике после 21:00 или индикатор Deep Work
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.streakWarning || SystemState.micActive
-            text: SystemState.micActive ? "󰍬 MIC" : "󰊤 0 COMMITS!"
-            font.family: Theme.fontMono
-            font.pixelSize: 8
-            font.bold: true
-            color: "#F43F5E"
         }
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (REPO SWITCHER, SYNC, GH STREAK, LOC, DEEP WORK, KEYS, WALLS)
+    // РАСКРЫТЫЙ ВИД (РЕПОЗИТОРИИ + СТАТИСТИКА КОДА + PUSH + ГЕНЕРАТОРЫ + ПОРТЫ)
     // =========================================================================
     property Component expandedView: Item {
         ColumnLayout {
@@ -355,348 +348,275 @@ Item {
             spacing: 5
 
             // =================================================================
-            // РЯД 1: ПЕРЕКЛЮЧАТЕЛЬ РЕПО + СТАТУС / ПОСЛЕДНИЙ КОММИТ + SYNC + RELOAD
+            // РЯД 1: СЕЛЕКТОР РЕПОЗИТОРИЯ + ВЕТКА + CI СТАТУС + SYNC & PUSH
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
 
-                // Левый блок: клик переключает репозиторий, наведение показывает последний коммит
-                ColumnLayout {
+                // Карточка активного репозитория (скролл -> смена репо, клик -> терминал, Shift+клик -> GitHub)
+                Rectangle {
                     Layout.fillWidth: true
-                    spacing: 1
-
-                    RowLayout {
-                        spacing: 5
-
-                        // Кнопка-заголовок переключения проекта
-                        Rectangle {
-                            height: 16
-                            width: repoTitleRow.implicitWidth + 8
-                            radius: 4
-                            color: Theme.bgElevated
-                            border.width: 1
-                            border.color: Theme.accentPrimary
-
-                            Row {
-                                id: repoTitleRow
-                                anchors.centerIn: parent
-                                spacing: 3
-                                Text {
-                                    text: "󰉋 " + root.activeRepoName + " (" + root.gitBranch + ")"
-                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                                    color: Theme.accentPrimary
-                                }
-                                Text {
-                                    visible: root.repoList.length > 1
-                                    text: "▾"
-                                    font.pixelSize: 8
-                                    color: Theme.textSecondary
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: (mouse) => {
-                                    if (mouse.button === Qt.RightButton) root.openRepoOnGithub();
-                                    else root.cycleRepo();
-                                }
-                            }
-                        }
-
-                        // Индикатор CI (GitHub Actions)
-                        Rectangle {
-                            visible: root.ciStatus !== "none"
-                            height: 16
-                            width: ciTxt.implicitWidth + 8
-                            radius: 4
-                            color: root.ciStatus === "success" ? Qt.rgba(0.13, 0.77, 0.37, 0.2)
-                                   : (root.ciStatus === "failure" ? Qt.rgba(0.96, 0.25, 0.37, 0.22) : Theme.bgElevated)
-                            border.width: 1
-                            border.color: root.ciStatus === "success" ? "#22C55E" : (root.ciStatus === "failure" ? "#F43F5E" : "#38BDF8")
-                            Text {
-                                id: ciTxt
-                                anchors.centerIn: parent
-                                text: root.ciStatus === "success" ? "CI ✓" : (root.ciStatus === "failure" ? "CI ✕" : "CI ⋯")
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                color: root.ciStatus === "success" ? "#4ADE80" : (root.ciStatus === "failure" ? "#FCA5A5" : "#38BDF8")
-                            }
-                        }
-
-                        // Красный бейдж конфликта слияния MERGE !
-                        Rectangle {
-                            visible: root.hasMergeConflict
-                            height: 16; width: 46; radius: 4
-                            color: "#F43F5E"
-                            Text { anchors.centerIn: parent; text: "MERGE !"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: "#FFFFFF" }
-                        }
-                    }
-
-                    // Строка статуса: при наведении показывает хэш и текст последнего коммита
-                    Text {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: statusHover.hovered
-                              ? ("󰜘 " + root.lastCommitInfo)
-                              : (root.repoDirty
-                                 ? ("*" + root.gitDirtyCount + " modified · ↑" + root.gitAheadCount + " unpushed")
-                                 : ("Clean tree · " + root.lastCommitInfo))
-                        font.family: Theme.fontMono
-                        font.pixelSize: 8
-                        color: root.repoDirty ? "#F59E0B" : Theme.textSecondary
-                        HoverHandler { id: statusHover }
-                    }
-                }
-
-                // Акцентная кнопка SYNC (появляется, если есть незакоммиченные изменения)
-                Rectangle {
-                    visible: root.repoDirty
-                    Layout.preferredHeight: 30
-                    Layout.preferredWidth: 50
-                    radius: 8
-                    color: Theme.accentPrimary
-                    scale: syncMa.pressed ? 0.92 : 1.0
-                    Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.55 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰓦 SYNC"
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: Theme.bgBase
-                    }
-                    MouseArea {
-                        id: syncMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.syncCommitAndPush()
-                    }
-                }
-
-                // Кнопка WALLS (ЛКМ: пикер обоев, ПКМ: случайные обои + авто-палитра matugen/pywal)
-                Rectangle {
-                    Layout.preferredHeight: 30
-                    Layout.preferredWidth: 52
+                    Layout.preferredHeight: 34
                     radius: 8
                     color: Theme.bgElevated
                     border.width: 1
-                    border.color: Theme.borderDefault
-                    scale: wallsMa.pressed ? 0.92 : 1.0
-                    Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.55 } }
+                    border.color: root.dirtyFilesCount > 0 ? "#F59E0B" : Theme.borderDefault
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "WALLS"
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: Theme.accentPrimary
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8; anchors.rightMargin: 8
+                        spacing: 6
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            RowLayout {
+                                spacing: 5
+                                Text {
+                                    text: "󰉋 " + root.currentRepoName
+                                    font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                    color: Theme.accentPrimary
+                                }
+                                Text {
+                                    text: "󰘬 " + root.gitBranch
+                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                    color: Theme.textPrimary
+                                }
+                                Text {
+                                    visible: root.dirtyFilesCount > 0 || root.aheadCount > 0
+                                    text: (root.dirtyFilesCount > 0 ? ("*" + root.dirtyFilesCount) : "") + (root.aheadCount > 0 ? (" ↑" + root.aheadCount) : "")
+                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                    color: "#F59E0B"
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                text: root.lastGitError !== "" ? ("ERR: " + root.lastGitError) : root.lastCommitMsg
+                                font.family: Theme.fontMono; font.pixelSize: 7
+                                color: root.lastGitError !== "" ? "#FCA5A5" : Theme.textSecondary
+                            }
+                        }
+
+                        // Бейдж GitHub Actions CI
+                        Rectangle {
+                            visible: root.ciStatus !== "none"
+                            height: 16; width: ciTxt.implicitWidth + 8; radius: 4
+                            property color ciCol: root.ciStatus === "success" ? "#22C55E" : (root.ciStatus === "failure" ? "#F43F5E" : "#F59E0B")
+                            color: Qt.rgba(ciCol.r, ciCol.g, ciCol.b, 0.2)
+                            border.width: 1; border.color: ciCol
+
+                            Text {
+                                id: ciTxt
+                                anchors.centerIn: parent
+                                text: root.ciStatus === "success" ? "CI OK" : (root.ciStatus === "failure" ? "CI FAIL" : "CI RUN")
+                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                                color: parent.ciCol
+                            }
+                        }
+                    }
+
+                    WheelHandler {
+                        onWheel: (event) => root.cycleRepo(event.angleDelta.y > 0 ? -1 : 1)
                     }
                     MouseArea {
-                        id: wallsMa
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         onClicked: (mouse) => {
                             if (mouse.button === Qt.RightButton) {
-                                root.randomWallpaperAndPalette();
+                                root.cycleRepo(1);
+                            } else if (mouse.modifiers & Qt.ShiftModifier) {
+                                root.openRepoOnGithub(root.currentRepoPath);
                             } else {
-                                root.requestCollapse();
-                                SystemState.toggleWallpaperPicker();
+                                root.openRepoTerminal(root.currentRepoPath);
                             }
                         }
                     }
                 }
 
-                // Кнопка RELOAD Quickshell
+                // Кнопка GitHub Web
                 Rectangle {
-                    Layout.preferredHeight: 30
-                    Layout.preferredWidth: 52
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 34
                     radius: 8
                     color: Theme.bgElevated
                     border.width: 1
                     border.color: Theme.borderDefault
-                    scale: relMa.pressed ? 0.92 : 1.0
-                    Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.55 } }
+
+                    Text { anchors.centerIn: parent; text: "󰊤"; font.family: Theme.fontMono; font.pixelSize: 14; color: Theme.textPrimary }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openRepoOnGithub(root.currentRepoPath) }
+                }
+
+                // Кнопка Sync & Push
+                Rectangle {
+                    Layout.preferredWidth: 64
+                    Layout.preferredHeight: 34
+                    radius: 8
+                    color: root.isPushing ? Theme.bgElevated : Theme.accentPrimary
+                    border.width: 1
+                    border.color: Theme.accentPrimary
 
                     Text {
                         anchors.centerIn: parent
-                        text: "RELOAD"
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: Theme.textPrimary
+                        text: root.isPushing ? "PUSH..." : "󰓦 PUSH"
+                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                        color: root.isPushing ? Theme.accentPrimary : Theme.bgBase
                     }
-                    MouseArea {
-                        id: relMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: SystemState.runQuickAction("reload")
-                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.syncCommitAndPush() }
                 }
             }
 
             // =================================================================
-            // РЯД 2: GH STREAK + LOC (+420/-115) + DEEP WORK + KEYGEN + QML ERR
+            // РЯД 2: ДНЕВНОЙ ПРОГРЕСС КОДА (COMMITS / +LINES / -LINES) + QS LOG
+            // =================================================================
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 5
+
+                Rectangle {
+                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
+                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Text {
+                        anchors.centerIn: parent
+                        text: "TODAY: " + root.todayCommits + " COMMITS"
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
+                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Text { text: "+" + root.todayAddedLines; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#22C55E" }
+                        Text { text: "-" + root.todayDeletedLines; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#F43F5E" }
+                    }
+                }
+
+                // Индикатор ошибок Quickshell (клик открывает лог)
+                Rectangle {
+                    Layout.preferredWidth: 74; Layout.preferredHeight: 20; radius: 5
+                    color: root.qsErrorCount > 0 ? Qt.rgba(0.96, 0.25, 0.37, 0.22) : Theme.bgElevated
+                    border.width: 1
+                    border.color: root.qsErrorCount > 0 ? "#F43F5E" : Theme.borderDefault
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.qsErrorCount > 0 ? ("󰀦 QS:" + root.qsErrorCount) : "󰄬 QS OK"
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        color: root.qsErrorCount > 0 ? "#FCA5A5" : "#4ADE80"
+                    }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openQsLog() }
+                }
+            }
+
+            // =================================================================
+            // РЯД 3: БЫСТРЫЕ DEV-ГЕНЕРАТОРЫ (UUID, KEY, EPOCH, SSH, PORTS)
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
 
-                // 1. Трекер дневного GitHub-стрика
                 Rectangle {
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: ghTxt.implicitWidth + 8
-                    radius: 5
-                    color: root.streakWarning ? Qt.rgba(0.96, 0.25, 0.37, 0.22) : Theme.bgElevated
-                    border.width: 1
-                    border.color: root.streakWarning ? "#F43F5E" : (root.ghCommitsToday > 0 ? "#22C55E" : Theme.borderDefault)
-
-                    Text {
-                        id: ghTxt
-                        anchors.centerIn: parent
-                        text: "󰊤 GH: " + root.ghCommitsToday + " today"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: root.streakWarning ? "#FCA5A5" : (root.ghCommitsToday > 0 ? "#4ADE80" : Theme.textSecondary)
-                    }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openRepoOnGithub() }
+                    Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
+                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Text { anchors.centerIn: parent; text: "UUID"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.genUuidCopy() }
                 }
 
-                // 2. Счётчик написанных/удалённых строк кода за сегодня (+420 / -115)
                 Rectangle {
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: locRow.implicitWidth + 8
-                    radius: 5
-                    color: Theme.bgElevated
-                    border.width: 1
-                    border.color: Theme.borderDefault
-
-                    Row {
-                        id: locRow
-                        anchors.centerIn: parent
-                        spacing: 3
-                        Text { text: "+" + root.locAddedToday; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: "#4ADE80" }
-                        Text { text: "/" + "-" + root.locDeletedToday; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: "#F87171" }
-                    }
+                    Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
+                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Text { anchors.centerIn: parent; text: "PASS24"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.genSecretCopy() }
                 }
 
-                // 3. Трекер чистого кодинга (Deep Work Timer)
                 Rectangle {
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: dwTxt.implicitWidth + 8
-                    radius: 5
-                    color: root.isCodingActive ? Qt.rgba(0.22, 0.74, 0.97, 0.16) : Theme.bgElevated
-                    border.width: 1
-                    border.color: root.isCodingActive ? "#38BDF8" : Theme.borderDefault
-
-                    Text {
-                        id: dwTxt
-                        anchors.centerIn: parent
-                        text: (root.isCodingActive ? "󰔟 " : "󰏤 ") + root.fmtDeepWork(root.deepWorkSeconds)
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: root.isCodingActive ? "#38BDF8" : Theme.textSecondary
-                    }
+                    Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
+                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Text { anchors.centerIn: parent; text: "EPOCH"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.genTimestampCopy() }
                 }
 
-                Item { Layout.fillWidth: true }
-
-                // 4. Бейдж ошибок QML (если после правки конфига вылетела ошибка)
                 Rectangle {
-                    visible: root.hasQmlError
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: qmlErrBtn.implicitWidth + 8
-                    radius: 5
-                    color: "#F43F5E"
+                    Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
+                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Text { anchors.centerIn: parent; text: "SSH PUB"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.copySshPubKey() }
+                }
+
+                // Кнопка просмотра открытых Dev-портов
+                Rectangle {
+                    Layout.preferredWidth: 58; Layout.preferredHeight: 19; radius: 5
+                    color: root.activeDrawer === "ports" ? Theme.accentPrimary : Theme.bgElevated
+                    border.width: 1
+                    border.color: root.activeDevPorts.length > 0 ? Theme.accentPrimary : Theme.borderDefault
                     Text {
-                        id: qmlErrBtn
                         anchors.centerIn: parent
-                        text: "󰅚 QML ERR"
+                        text: "PORTS:" + root.activeDevPorts.length
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: "#FFFFFF"
+                        color: root.activeDrawer === "ports" ? Theme.bgBase : (root.activeDevPorts.length > 0 ? Theme.accentPrimary : Theme.textSecondary)
                     }
                     MouseArea {
                         anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton) root.copyQmlTraceback();
-                            else root.showQmlErrDrawer = !root.showQmlErrDrawer;
-                        }
-                    }
-                }
-
-                // 5. Генератор UUID v4 / NanoID / паролей (ЛКМ: скопировать, ПКМ: сменить тип)
-                Rectangle {
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: keyTxt.implicitWidth + 8
-                    radius: 5
-                    color: Theme.bgElevated
-                    border.width: 1
-                    border.color: Theme.accentPrimary
-
-                    Text {
-                        id: keyTxt
-                        anchors.centerIn: parent
-                        text: "󰌆 " + root.keyModes[root.keyModeIdx]
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: Theme.accentPrimary
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton) {
-                                root.keyModeIdx = (root.keyModeIdx + 1) % root.keyModes.length;
-                            } else {
-                                root.generateSecretToken();
-                            }
-                        }
+                        onClicked: root.activeDrawer = (root.activeDrawer === "ports" ? "" : "ports")
                     }
                 }
             }
 
             // =================================================================
-            // ВЫДВИЖНОЙ ЯЩИК: ТРЕЙСБЕК ОШИБОК QUICKSHELL + КОПИРОВАНИЕ В БУФЕР
+            // ВЫДВИЖНОЙ БЛОК: СПИСОК АКТИВНЫХ ЛОКАЛЬНЫХ ПОРТОВ (КЛИК -> БРАУЗЕР)
             // =================================================================
             Rectangle {
-                visible: root.showQmlErrDrawer
+                visible: root.activeDrawer === "ports"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: 7
-                color: Qt.rgba(0.96, 0.25, 0.37, 0.14)
+                color: Theme.bgElevated
                 border.width: 1
-                border.color: "#F43F5E"
+                border.color: Theme.accentPrimary
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 8
+                    anchors.leftMargin: 8; anchors.rightMargin: 8
+                    spacing: 6
 
                     Text {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        maximumLineCount: 2
-                        wrapMode: Text.WordWrap
-                        text: root.qmlErrorSummary !== "" ? root.qmlErrorSummary : "No recent QML errors in qs log"
-                        font.family: Theme.fontMono; font.pixelSize: 8
-                        color: "#FCA5A5"
+                        text: "LISTEN:"
+                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
                     }
 
-                    Rectangle {
-                        Layout.preferredHeight: 24
-                        Layout.preferredWidth: 68
-                        radius: 5
-                        color: "#F43F5E"
-                        Text {
-                            anchors.centerIn: parent
-                            text: "COPY LOG"
-                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                            color: "#FFFFFF"
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.copyQmlTraceback()
+                    Text {
+                        visible: root.activeDevPorts.length === 0
+                        text: "NO DEV SERVERS ON 3000 / 5173 / 8000 / 8080"
+                        font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary
+                    }
+
+                    Repeater {
+                        model: root.activeDevPorts
+                        delegate: Rectangle {
+                            height: 22; width: portLbl.implicitWidth + 10; radius: 5
+                            color: Theme.bgCard; border.width: 1; border.color: Theme.accentPrimary
+                            Text {
+                                id: portLbl
+                                anchors.centerIn: parent
+                                text: ":" + modelData
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Quickshell.execDetached(["xdg-open", "http://localhost:" + modelData])
+                            }
                         }
                     }
+
+                    Item { Layout.fillWidth: true }
                 }
             }
         }
