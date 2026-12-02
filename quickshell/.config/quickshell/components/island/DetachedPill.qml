@@ -4,12 +4,12 @@ import "../../theme"
 Item {
     id: pillRoot
 
-    // Ссылка на основную капсулу для синхронизации координат и цвета
     required property Item anchorCard
     property string side: "right" // "right" или "left"
     property bool active: false
+    // Когда основной остров раскрывается, капля мгновенно поглощается, не улетая вбок
+    property bool swallowing: false
 
-    // Контент капли
     property string icon: ""
     property string text: ""
     property color accentColor: Theme.accentPrimary
@@ -19,27 +19,25 @@ Item {
     signal doubleClicked()
     signal wheelDelta(real deltaY)
 
-    // Плавный прогресс отрыва: 0.0 (внутри овала) -> 1.0 (полностью отделилась)
     property real splitProgress: active ? 1.0 : 0.0
 
     Behavior on splitProgress {
         SpringAnimation {
-            spring: 4.8
-            damping: 0.56
+            spring: pillRoot.swallowing ? 9.5 : 5.0
+            damping: pillRoot.swallowing ? 0.85 : 0.62
             epsilon: 0.005
         }
     }
 
-    visible: splitProgress > 0.01
+    visible: splitProgress > 0.02
 
     readonly property real pillHeight: 28
-    readonly property real maxGap: 11
+    readonly property real maxGap: 10
     readonly property real currentGap: maxGap * Math.max(0, (splitProgress - 0.35) / 0.65)
-    readonly property real pillWidth: Math.max(pillHeight, contentRow.implicitWidth + (text.length > 0 ? 18 : 12))
+    // Округление до 2px + табличные цифры убирают вибрацию при тике таймера/секундомера
+    readonly property real pillWidth: Math.max(pillHeight, Math.ceil((contentRow.implicitWidth + (text.length > 0 ? 18 : 12)) / 2) * 2)
 
-    // Позиционирование относительно края основной капсулы
     readonly property real travelOffset: (pillWidth + currentGap) * Math.min(1.0, splitProgress * 1.15)
-    // Фактический зазор между краем основной капсулы и краем капли (< 0 — ещё перекрываются, > 0 — есть просвет)
     readonly property real gapFromCard: travelOffset - pillWidth
 
     readonly property real targetX: side === "right"
@@ -50,20 +48,21 @@ Item {
     y: anchorCard.y + anchorCard.cornerRadius
     width: pillWidth
     height: pillHeight
-    opacity: Math.min(1.0, splitProgress * 2.5)
+    opacity: pillRoot.swallowing
+             ? Math.max(0.0, (splitProgress - 0.45) / 0.55)
+             : Math.min(1.0, splitProgress * 2.5)
 
-    onGapFromCardChanged: bridgeCanvas.requestPaint()
-    onWidthChanged: bridgeCanvas.requestPaint()
+    onGapFromCardChanged: if (bridgeCanvas.visible) bridgeCanvas.requestPaint()
+    onWidthChanged: if (bridgeCanvas.visible) bridgeCanvas.requestPaint()
 
     // =========================================================================
     // ВЯЗКАЯ ПЕРЕМЫЧКА (METABALL LIQUID BRIDGE)
     // =========================================================================
-    // Не масштабируется вместе с пузырём, чтобы края всегда оставались впаяны
-    // под основную капсулу (z: 5 в MainIsland) и под bubbleBody (z: 2)
     Canvas {
         id: bridgeCanvas
         z: 1
-        visible: pillRoot.gapFromCard > -6.0 && pillRoot.gapFromCard < 10.5 && pillRoot.splitProgress > 0.05
+        visible: !pillRoot.swallowing && pillRoot.gapFromCard > -6.0 && pillRoot.gapFromCard < 10.0 && pillRoot.splitProgress > 0.05
+        onVisibleChanged: if (visible) requestPaint()
 
         x: pillRoot.side === "right" ? -18 : (pillRoot.width - 8)
         y: 0
@@ -75,10 +74,9 @@ Item {
             ctx.clearRect(0, 0, width, height);
 
             let gap = pillRoot.gapFromCard;
-            if (gap <= -6.0 || gap >= 10.5) return;
+            if (gap <= -6.0 || gap >= 10.0) return;
 
-            // Коэффициент натяжения: 0.0 (толстая шейка) -> 1.0 (момент разрыва)
-            let stretch = Math.min(1.0, Math.max(0.0, (gap + 6.0) / 16.5));
+            let stretch = Math.min(1.0, Math.max(0.0, (gap + 6.0) / 16.0));
             let neckHalfHeight = (pillRoot.pillHeight * 0.44) * Math.pow(1.0 - stretch, 1.45);
             if (neckHalfHeight < 0.8) return;
 
@@ -106,7 +104,6 @@ Item {
             ctx.closePath();
             ctx.fill();
 
-            // Тонкая обводка по краям перемычки в цвет границы острова
             ctx.strokeStyle = Theme.borderActive;
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -134,13 +131,11 @@ Item {
         border.color: pillRoot.pulsing ? pillRoot.accentColor : Theme.borderActive
         antialiasing: true
 
-        // Масштабирование от внутреннего края, чтобы не отрываться от шейки
         transformOrigin: pillRoot.side === "right" ? Item.Left : Item.Right
-        scale: (0.78 + 0.22 * Math.min(1.0, pillRoot.splitProgress * 1.2)) * (pillMa.pressed ? 0.92 : 1.0)
+        scale: (0.80 + 0.20 * Math.min(1.0, pillRoot.splitProgress * 1.2)) * (pillMa.pressed ? 0.92 : 1.0)
 
-        // Пульсация ободка для активных процессов (запись экрана, таймер)
         SequentialAnimation on border.color {
-            running: pillRoot.active && pillRoot.pulsing
+            running: pillRoot.active && pillRoot.pulsing && !pillRoot.swallowing
             loops: Animation.Infinite
             ColorAnimation { to: pillRoot.accentColor; duration: 700; easing.type: Easing.InOutSine }
             ColorAnimation { to: Theme.borderActive; duration: 700; easing.type: Easing.InOutSine }
@@ -166,6 +161,7 @@ Item {
                 font.family: Theme.fontMono
                 font.pixelSize: 10
                 font.bold: true
+                font.features: ({ "tnum": 1 })
                 color: Theme.textPrimary
             }
         }
