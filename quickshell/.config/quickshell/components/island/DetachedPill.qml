@@ -22,10 +22,9 @@ Item {
     property real splitProgress: active ? 1.0 : 0.0
 
     Behavior on splitProgress {
-        SpringAnimation {
-            spring: pillRoot.swallowing ? 9.5 : 5.0
-            damping: pillRoot.swallowing ? 0.85 : 0.62
-            epsilon: 0.005
+        NumberAnimation {
+            duration: pillRoot.swallowing ? 180 : 340
+            easing.type: Easing.OutQuint
         }
     }
 

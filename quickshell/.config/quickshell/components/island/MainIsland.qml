@@ -24,6 +24,11 @@ PanelWindow {
     implicitHeight: 245
     color: "transparent"
 
+    // Единые константы «шелковистой» физики ColorOS / iOS 17 без отскока
+    readonly property int animDuration: 340
+    readonly property int animFastDuration: 180
+    readonly property int animEasing: Easing.OutQuint
+
     // Интерактивная маска строго по видимым границам капсулы и активной капли
     mask: Region {
         item: islandCard
@@ -73,7 +78,7 @@ PanelWindow {
         return 168;
     }
 
-    // Стабилизированная ширина свёрнутой капсулы (без микро-дрожания на 1-2px)
+    // Стабилизированная ширина свёрнутой капсулы (шаг 4px убирает дрожание от секунд)
     property real _stableCompactWidth: 180
     readonly property real _rawCompactWidth: Math.max(164, Math.ceil((compactRow.implicitWidth + 32) / 4) * 4)
     on_RawCompactWidthChanged: {
@@ -84,7 +89,7 @@ PanelWindow {
     Component.onCompleted: _stableCompactWidth = _rawCompactWidth
 
     // =========================================================================
-    // ЛОГИКА ОТРЫВАЮЩЕЙСЯ КАПЛИ (iOS SPLIT / DETACHMENT)
+    // ЛОГИКА ОТРЫВАЮЩЕЙСЯ КАПЛИ (SPLIT / DETACHMENT)
     // =========================================================================
     readonly property var detachedState: {
         if (islandWindow.expanded || islandWindow.liveToastActive) {
@@ -357,7 +362,7 @@ PanelWindow {
 
     Timer {
         id: hoverCloseTimer
-        interval: 340
+        interval: 320
         onTriggered: {
             if (islandWindow.liveToastActive || islandWindow.hasActiveInput) return;
             if (!islandHover.hovered) {
@@ -415,7 +420,7 @@ PanelWindow {
     }
 
     // =========================================================================
-    // ОСНОВНАЯ КАПСУЛА ОСТРОВА
+    // ОСНОВНАЯ КАПСУЛА ОСТРОВА (СИНХРОННАЯ КРИТИЧЕСКИ ЗАТУХАЮЩАЯ КРИВАЯ)
     // =========================================================================
     Rectangle {
         id: islandCard
@@ -441,16 +446,16 @@ PanelWindow {
         Keys.onEscapePressed: islandWindow.collapse()
 
         Behavior on width {
-            SpringAnimation { spring: 5.2; damping: 0.68; epsilon: 0.25 }
+            NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
         }
         Behavior on height {
-            SpringAnimation { spring: 4.8; damping: 0.66; epsilon: 0.25 }
+            NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
         }
         Behavior on cornerRadius {
-            SpringAnimation { spring: 5.0; damping: 0.70; epsilon: 0.1 }
+            NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
         }
         Behavior on border.color {
-            ColorAnimation { duration: 150 }
+            ColorAnimation { duration: islandWindow.animFastDuration; easing.type: Easing.OutCubic }
         }
 
         // Мягкое внутреннее свечение по контуру
@@ -461,8 +466,8 @@ PanelWindow {
             color: "transparent"
             border.width: 1
             border.color: Theme.accentPrimary
-            opacity: islandWindow.switchPulse ? 0.42 : (islandWindow.expanded ? 0.16 : 0.0)
-            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            opacity: islandWindow.switchPulse ? 0.38 : (islandWindow.expanded ? 0.14 : 0.0)
+            Behavior on opacity { NumberAnimation { duration: islandWindow.animFastDuration; easing.type: Easing.OutCubic } }
         }
 
         HoverHandler {
@@ -477,8 +482,6 @@ PanelWindow {
             }
         }
 
-        // В свёрнутом режиме колесо переключает вкладки по всей капсуле;
-        // в раскрытом — только над верхней панелью вкладок, чтобы не мешать скроллу громкости/репо
         WheelHandler {
             target: islandCard
             enabled: !islandWindow.expanded
@@ -504,7 +507,7 @@ PanelWindow {
         }
 
         // =====================================================================
-        // ВИД 1: КОМПАКТНАЯ ПОЛОСКА (АСИММЕТРИЧНЫЙ КРОССФЕЙД)
+        // ВИД 1: КОМПАКТНАЯ ПОЛОСКА (ПЛАВНЫЙ МОРФИНГ БЕЗ ОТСКОКА)
         // =====================================================================
         Row {
             id: compactRow
@@ -517,16 +520,15 @@ PanelWindow {
 
             visible: opacity > 0.01
             opacity: islandWindow.expanded ? 0.0 : 1.0
-            scale: islandWindow.expanded ? 0.92 : (islandWindow.switchPulse ? 1.02 : 1.0)
+            scale: islandWindow.expanded ? 0.88 : (islandWindow.switchPulse ? 1.02 : 1.0)
             transformOrigin: Item.Top
 
             Behavior on opacity {
-                SequentialAnimation {
-                    PauseAnimation { duration: islandWindow.expanded ? 0 : 75 }
-                    NumberAnimation { duration: islandWindow.expanded ? 65 : 120; easing.type: Easing.OutQuad }
-                }
+                NumberAnimation { duration: islandWindow.expanded ? 90 : 180; easing.type: Easing.OutCubic }
             }
-            Behavior on scale { SpringAnimation { spring: 6.0; damping: 0.68 } }
+            Behavior on scale {
+                NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
+            }
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -552,8 +554,13 @@ PanelWindow {
                     delegate: Loader {
                         anchors.verticalCenter: parent.verticalCenter
                         active: true
-                        visible: index === islandWindow.currentModeIndex
+                        visible: opacity > 0.01
+                        opacity: index === islandWindow.currentModeIndex ? 1.0 : 0.0
+                        x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -6 : 6)
                         sourceComponent: modelData.compactView
+
+                        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
                     }
                 }
             }
@@ -568,15 +575,15 @@ PanelWindow {
                         height: 3
                         radius: 1.5
                         color: index === islandWindow.currentModeIndex ? Theme.accentPrimary : Theme.matrixOff
-                        Behavior on width { SpringAnimation { spring: 5.5; damping: 0.65 } }
-                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
+                        Behavior on color { ColorAnimation { duration: 150 } }
                     }
                 }
             }
         }
 
         // =====================================================================
-        // ВИД 2: РАСКРЫТАЯ КАРТОЧКА (БЫСТРОЕ ИСЧЕЗНОВЕНИЕ ПРИ СВОРАЧИВАНИИ)
+        // ВИД 2: РАСКРЫТАЯ КАРТОЧКА (ПЛАВНОЕ ПОЯВЛЕНИЕ И БЫСТРОЕ ЗАТУХАНИЕ)
         // =====================================================================
         ColumnLayout {
             id: expandedCol
@@ -593,20 +600,21 @@ PanelWindow {
             readonly property bool showExpanded: islandWindow.expanded && !islandWindow.liveToastActive
             visible: opacity > 0.01 && !islandWindow.liveToastActive
             opacity: showExpanded ? 1.0 : 0.0
-            scale: showExpanded ? 1.0 : 0.96
-            anchors.topMargin: islandCard.cornerRadius + (showExpanded ? 10 : 4)
+            scale: showExpanded ? 1.0 : 0.92
+            anchors.topMargin: islandCard.cornerRadius + (showExpanded ? 10 : 0)
             transformOrigin: Item.Top
 
             Behavior on opacity {
-                SequentialAnimation {
-                    PauseAnimation { duration: expandedCol.showExpanded ? 65 : 0 }
-                    NumberAnimation { duration: expandedCol.showExpanded ? 140 : 60; easing.type: Easing.OutCubic }
-                }
+                NumberAnimation { duration: expandedCol.showExpanded ? 220 : 95; easing.type: Easing.OutCubic }
             }
-            Behavior on scale { SpringAnimation { spring: 5.2; damping: 0.68 } }
-            Behavior on anchors.topMargin { SpringAnimation { spring: 5.2; damping: 0.68 } }
+            Behavior on scale {
+                NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
+            }
+            Behavior on anchors.topMargin {
+                NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
+            }
 
-            // Верхний селектор 9 фильтров (со своим WheelHandler для переключения вкладок)
+            // Верхний селектор 9 фильтров
             Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 24
@@ -629,10 +637,10 @@ PanelWindow {
                             Layout.preferredHeight: 24
                             radius: 7
                             color: index === islandWindow.currentModeIndex ? Theme.accentPrimary : Theme.bgElevated
-                            scale: tabMouse.pressed ? 0.93 : 1.0
+                            scale: tabMouse.pressed ? 0.94 : 1.0
 
-                            Behavior on color { ColorAnimation { duration: 140 } }
-                            Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.65 } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutQuint } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -659,19 +667,24 @@ PanelWindow {
                 color: Theme.bgElevated
             }
 
-            StackLayout {
-                id: expandedStack
+            // Контейнер активного фильтра со скользящим переходом между вкладками
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: islandWindow.currentModeIndex
+                clip: true
 
                 Repeater {
                     model: islandWindow.filterItems
                     delegate: Loader {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        anchors.fill: parent
                         active: true
+                        visible: opacity > 0.01
+                        opacity: index === islandWindow.currentModeIndex ? 1.0 : 0.0
+                        x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -14 : 14)
                         sourceComponent: modelData.expandedView
+
+                        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
                     }
                 }
             }
@@ -690,7 +703,7 @@ PanelWindow {
             z: 90
             opacity: islandWindow.liveToastActive ? 1.0 : 0.0
             visible: opacity > 0.02
-            Behavior on opacity { NumberAnimation { duration: islandWindow.liveToastActive ? 140 : 65; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: islandWindow.liveToastActive ? 180 : 80; easing.type: Easing.OutCubic } }
 
             ColumnLayout {
                 anchors.fill: parent
