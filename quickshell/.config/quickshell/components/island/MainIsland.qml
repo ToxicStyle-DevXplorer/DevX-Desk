@@ -45,6 +45,7 @@ PanelWindow {
     property bool transientBurstActive: false
     property string transientIcon: ""
     property string transientText: ""
+    property string transientActionCmd: ""
     property color transientColor: Theme.accentPrimary
     property string _lastBatteryStatus: SystemState.batteryStatus
 
@@ -119,9 +120,16 @@ PanelWindow {
 
         // 4. Фоновая музыка (если не на вкладке Media)
         if (SystemState.activeTrackPlaying && currentModeIndex !== 1) {
+            let eqGlyphs = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+            let bars = mediaFilter.cavaBars || [0.2, 0.5, 0.3, 0.6];
+            let eqStr = "";
+            for (let i = 0; i < 4; i++) {
+                let idx = Math.min(7, Math.floor((bars[i] || 0.2) * 8));
+                eqStr += eqGlyphs[idx];
+            }
             return {
                 active: true,
-                icon: "󰎆",
+                icon: eqStr,
                 text: "",
                 color: Theme.accentPrimary,
                 pulsing: false,
@@ -132,10 +140,11 @@ PanelWindow {
         return { active: false, icon: "", text: "", color: Theme.accentPrimary, pulsing: false, targetIdx: -1 };
     }
 
-    function triggerTransientBurst(icon, text, color, durationMs) {
+    function triggerTransientBurst(icon, text, color, durationMs, actionCmd) {
         transientIcon = icon;
         transientText = text;
         transientColor = color || Theme.accentPrimary;
+        transientActionCmd = actionCmd || "";
         transientBurstActive = true;
         transientTimer.interval = durationMs || 3500;
         transientTimer.restart();
@@ -169,9 +178,28 @@ PanelWindow {
     }
 
     // Экземпляры всех 9 фильтров
-    ClockFilter   { id: clockFilter;   now: islandWindow.now; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    ClockFilter {
+        id: clockFilter
+        now: islandWindow.now
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+        onRequestSwitchFilter: (targetId) => {
+            let idx = islandWindow.filterItems.findIndex(f => f.filterId === targetId);
+            if (idx !== -1) { islandWindow.selectMode(idx); islandWindow.expanded = true; }
+        }
+        onRequestBurst: (bIcon, bText, bColor, dur) => {
+            islandWindow.triggerTransientBurst(bIcon, bText, bColor, dur, "");
+        }
+    }
     MediaFilter   { id: mediaFilter;   expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    SystemFilter  { id: systemFilter;  expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    SystemFilter  {
+        id: systemFilter
+        expanded: islandWindow.expanded
+        onRequestCollapse: islandWindow.collapse()
+        onRequestBurst: (bIcon, bText, bColor, dur, cmd) => {
+            islandWindow.triggerTransientBurst(bIcon, bText, bColor, dur, cmd);
+        }
+    }
     WeatherFilter { id: weatherFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
     NetworkFilter { id: networkFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
     PomoFilter    { id: pomoFilter;    expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
@@ -284,6 +312,11 @@ PanelWindow {
         pulsing: islandWindow.detachedState.pulsing
 
         onClicked: {
+            if (islandWindow.transientBurstActive && islandWindow.transientActionCmd !== "") {
+                Quickshell.execDetached(["sh", "-c", islandWindow.transientActionCmd]);
+                islandWindow.transientBurstActive = false;
+                return;
+            }
             let idx = islandWindow.detachedState.targetIdx;
             if (idx >= 0) {
                 islandWindow.selectMode(idx);
