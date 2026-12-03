@@ -17,6 +17,13 @@ Item {
     property bool showHourlyChart: false
     readonly property real expandedHeight: showHourlyChart ? 166 : 118
 
+    // Сброс раскрытого графика при сворачивании острова
+    onExpandedChanged: {
+        if (!expanded && showHourlyChart) {
+            showHourlyChart = false;
+        }
+    }
+
     // --- Настройки координат и провайдера (по умолчанию Ташкент) ---
     property real lat: 41.2995
     property real lon: 69.2401
@@ -29,6 +36,8 @@ Item {
     property bool isRefreshing: false
     property bool isOfflineCache: false
     property string lastUpdateStr: "--:--"
+    property int _fetchGeneration: 0
+    property double _astroTick: Date.now()
 
     // --- Основные погодные метрики ---
     property int tempNow: 12
@@ -59,19 +68,32 @@ Item {
     property string daylightLengthText: "9h 34m (-1m today)"
     property bool isNightTime: false
 
-    // --- Почасовые массивы (12ч) и 3-дневный прогноз ---
+    // --- Почасовые данные (12ч) и 3-дневный прогноз (ListModel без пересоздания делегатов) ---
     property var hourlyPoints: [
         { hr: "12:00", temp: 12, rain: 5 },
         { hr: "15:00", temp: 15, rain: 10 },
         { hr: "18:00", temp: 11, rain: 15 },
         { hr: "21:00", temp: 8,  rain: 10 }
     ]
-    property var rainBars8: [5, 5, 10, 10, 15, 15, 10, 5]
-    property var forecast3Days: [
-        { day: "WED", hi: 14, lo: 4, icon: "󰖙" },
-        { day: "THU", hi: 11, lo: 2, icon: "󰖕" },
-        { day: "FRI", hi: 9,  lo: 1, icon: "󰖗" }
-    ]
+
+    ListModel {
+        id: rainBarsModel
+        ListElement { prob: 5 }
+        ListElement { prob: 5 }
+        ListElement { prob: 10 }
+        ListElement { prob: 10 }
+        ListElement { prob: 15 }
+        ListElement { prob: 15 }
+        ListElement { prob: 10 }
+        ListElement { prob: 5 }
+    }
+
+    ListModel {
+        id: forecast3DaysModel
+        ListElement { day: "WED"; hi: 14; lo: 4; icon: "󰖙" }
+        ListElement { day: "THU"; hi: 11; lo: 2; icon: "󰖕" }
+        ListElement { day: "FRI"; hi: 9;  lo: 1; icon: "󰖗" }
+    }
 
     // --- Вычисляемые индикаторы здоровья и комфорта ---
     readonly property color aqiColor: aqiUs <= 50 ? "#22C55E" : (aqiUs <= 100 ? "#F59E0B" : "#F43F5E")
@@ -80,10 +102,10 @@ Item {
 
     // --- Расчёт фазы луны и % освещённости по синодическому циклу ---
     readonly property var moonPhase: {
-        let now = new Date();
+        let nowMs = root._astroTick;
         let lp = 2551443;
-        let newMoon = new Date(1970, 0, 7, 20, 35, 0);
-        let phase = ((now.getTime() - newMoon.getTime()) / 1000) % lp;
+        let newMoonMs = Date.UTC(1970, 0, 7, 20, 35, 0);
+        let phase = ((nowMs - newMoonMs) / 1000) % lp;
         if (phase < 0) phase += lp;
         let ratio = phase / lp;
         let illum = Math.round((1 - Math.cos(ratio * 2 * Math.PI)) / 2 * 100);
@@ -99,6 +121,387 @@ Item {
         return { icon: glyph, illum: illum + "%" };
     }
 
+    // =========================================================================
+    // НАТИВНЫЙ ОФФЛАЙН-КЭШ БЕЗ СПАВНА ПРОЦЕССОВ
+    // =========================================================================
+    FileView {
+        id: weatherCacheFile
+        path: Quickshell.env("HOME") + "/.cache/devx-weather.json"
+        blockLoading: false
+        onLoaded: {
+            let raw = text();
+            if (!raw) return;
+            try {
+                let d = JSON.parse(raw);
+                // Применяем кэш на старте только если свежие сетевые данные ещё не пришли
+                if (root.lastUpdateStr === "--:--") {
+                    d.offline = true;
+                    root.applyWeatherPayload(d);
+                }
+            } catch (e) {}
+        }
+    }
+
+    // =========================================================================
+    // УТИЛИТЫ ПАРСИНГА И ПРИМЕНЕНИЯ ДАННЫХ
+    // =========================================================================
+    function degArrow(d) {
+        const dirs = ["↓", "↙", "←", "↖", "↑", "↗", "→", "↘"];
+        return dirs[Math.floor(((Number(d) || 0) + 22.5) / 45) % 8];
+    }
+
+    function wmoInfo(c) {
+        const code = Number(c) || 0;
+        if (code === 0) return { cond: "Clear", icon: "󰖙" };
+        if (code === 1 || code === 2 || code === 3) return { cond: "Cloudy", icon: "󰖕" };
+        if (code === 45 || code === 48) return { cond: "Fog", icon: "󰖑" };
+        if ([51, 53, 55, 61, 63, 65, 80, 81, 82].indexOf(code) !== -1) return { cond: "Rain", icon: "󰖗" };
+        if ([71, 73, 75, 77, 85, 86].indexOf(code) !== -1) return { cond: "Snow", icon: "󰖘" };
+        if ([95, 96, 99].indexOf(code) !== -1) return { cond: "Storm", icon: "󰖓" };
+        return { cond: "Fair", icon: "󰖕" };
+    }
+
+    function pad2(n) {
+        return (n < 10 ? "0" : "") + n;
+    }
+
+    function formatNowHHMM() {
+        let d = new Date();
+        return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    }
+
+    function weekdayShort(isoDate) {
+        const wdNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+        let p = isoDate.split("-");
+        if (p.length !== 3) return "---";
+        let dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        return wdNames[dt.getDay()];
+    }
+
+    function parseIsoLocalMs(isoStr) {
+        // Формат "YYYY-MM-DDTHH:MM"
+        let parts = isoStr.split("T");
+        if (parts.length !== 2) return 0;
+        let d = parts[0].split("-");
+        let t = parts[1].split(":");
+        return new Date(Number(d[0]), Number(d[1]) - 1, Number(d[2]), Number(t[0]), Number(t[1]), 0).getTime();
+    }
+
+    function applyWeatherPayload(d) {
+        if (!d) return;
+        root._astroTick = Date.now();
+        root.isOfflineCache = !!d.offline;
+        if (d.updated) root.lastUpdateStr = d.updated;
+        if (d.temp !== undefined) root.tempNow = d.temp;
+        if (d.cond) root.condText = d.cond;
+        if (d.code !== undefined) root.weatherCode = d.code;
+        if (d.isDay !== undefined) root.isNightTime = !d.isDay;
+        if (d.rain !== undefined) root.rainChanceNow = d.rain;
+        if (d.delta !== undefined) root.yesterdayDelta = d.delta;
+        if (d.hum !== undefined) root.humidity = d.hum;
+        if (d.dew !== undefined) root.dewPoint = d.dew;
+        if (d.press !== undefined) root.pressureMmHg = d.press;
+        if (d.pressTrend) root.pressureTrend = d.pressTrend;
+        if (d.uv !== undefined) root.uvIndex = d.uv;
+        if (d.wind !== undefined) root.windSpeed = d.wind;
+        if (d.gusts !== undefined) root.windGusts = d.gusts;
+        if (d.windArrow) root.windArrow = d.windArrow;
+        if (d.aqi !== undefined) root.aqiUs = d.aqi;
+        if (d.pm25 !== undefined) root.pm25 = d.pm25;
+        if (d.pm10 !== undefined) root.pm10 = d.pm10;
+        if (d.kp !== undefined) root.kpIndex = d.kp;
+        if (d.sunrise) root.sunriseTime = d.sunrise;
+        if (d.sunset) root.sunsetTime = d.sunset;
+        if (d.sunCd) root.sunCountdownText = d.sunCd;
+        if (d.dlProg !== undefined) root.daylightProgress = d.dlProg;
+        if (d.dlLen) root.daylightLengthText = d.dlLen;
+
+        if (Array.isArray(d.hourly) && d.hourly.length > 0) {
+            root.hourlyPoints = d.hourly;
+        }
+
+        // Обновляем существующие элементы ListModel без пересоздания делегатов
+        if (Array.isArray(d.rainBars) && d.rainBars.length > 0) {
+            let count = Math.min(rainBarsModel.count, d.rainBars.length);
+            for (let i = 0; i < count; i++) {
+                rainBarsModel.setProperty(i, "prob", Number(d.rainBars[i]) || 0);
+            }
+        }
+
+        if (Array.isArray(d.days3) && d.days3.length > 0) {
+            let dCount = Math.min(forecast3DaysModel.count, d.days3.length);
+            for (let j = 0; j < dCount; j++) {
+                let item = d.days3[j];
+                forecast3DaysModel.set(j, {
+                    day: String(item.day || "---"),
+                    hi: Number(item.hi) || 0,
+                    lo: Number(item.lo) || 0,
+                    icon: String(item.icon || "󰖕")
+                });
+            }
+        }
+    }
+
+    function xhrGetJson(url, timeoutMs, onDone) {
+        let xhr = new XMLHttpRequest();
+        let settled = false;
+        xhr.timeout = timeoutMs;
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE || settled) return;
+            settled = true;
+            if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                    onDone(null, JSON.parse(xhr.responseText));
+                } catch (e) {
+                    onDone(e, null);
+                }
+            } else {
+                onDone(new Error("HTTP " + xhr.status), null);
+            }
+        };
+        xhr.ontimeout = function() {
+            if (settled) return;
+            settled = true;
+            onDone(new Error("Timeout"), null);
+        };
+        xhr.onerror = function() {
+            if (settled) return;
+            settled = true;
+            onDone(new Error("Network error"), null);
+        };
+        xhr.open("GET", url, true);
+        xhr.send();
+    }
+
+    function fetchOpenMeteoBundle(modelParam, cb) {
+        let wUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + root.lat + "&longitude=" + root.lon
+            + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+            + "&hourly=temperature_2m,precipitation_probability,dew_point_2m,surface_pressure,uv_index"
+            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration"
+            + "&past_days=1&forecast_days=4&timezone=auto" + modelParam;
+
+        let aqUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + root.lat + "&longitude=" + root.lon
+            + "&current=us_aqi,pm10,pm2_5";
+
+        let kpUrl = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json";
+
+        // Параллельный запуск всех 3 сетевых запросов
+        let pending = 3;
+        let wRes = null, aqRes = null, kpRes = null;
+
+        function checkDone() {
+            pending--;
+            if (pending > 0) return;
+            if (!wRes || !wRes.current || !wRes.hourly || !wRes.daily) {
+                cb(new Error("Open-Meteo invalid payload"), null);
+                return;
+            }
+            try {
+                let cur = wRes.current;
+                let hr = wRes.hourly;
+                let dy = wRes.daily;
+
+                let nowIso = cur.time.slice(0, 13) + ":00";
+                let idx = hr.time.indexOf(nowIso);
+                if (idx < 0) idx = Math.min(24, hr.time.length - 1);
+
+                let tempNow = Math.round(cur.temperature_2m);
+                let tempYest = Math.round(hr.temperature_2m[Math.max(0, idx - 24)]);
+                let delta = tempNow - tempYest;
+
+                let pNow = cur.surface_pressure;
+                let p3h = hr.surface_pressure[Math.max(0, idx - 3)];
+                let pMm = Math.round(pNow * 0.750062);
+                let pTr = (pNow - p3h) > 1.2 ? "↗" : ((pNow - p3h) < -1.2 ? "↘" : "→");
+
+                let pts = [];
+                const steps = [0, 3, 6, 9, 12];
+                for (let s = 0; s < steps.length; s++) {
+                    let k = Math.min(hr.time.length - 1, idx + steps[s]);
+                    pts.push({
+                        hr: hr.time[k].slice(-5),
+                        temp: Math.round(hr.temperature_2m[k]),
+                        rain: Math.round(hr.precipitation_probability[k] || 0)
+                    });
+                }
+
+                let rbars = [];
+                for (let b = 0; b < 8; b++) {
+                    let bk = Math.min(hr.time.length - 1, idx + b);
+                    rbars.push(Math.round(hr.precipitation_probability[bk] || 0));
+                }
+
+                let daysOut = [];
+                for (let dIdx = 1; dIdx <= 3 && dIdx < dy.time.length; dIdx++) {
+                    let info = wmoInfo(dy.weather_code[dIdx]);
+                    daysOut.push({
+                        day: weekdayShort(dy.time[dIdx]),
+                        hi: Math.round(dy.temperature_2m_max[dIdx]),
+                        lo: Math.round(dy.temperature_2m_min[dIdx]),
+                        icon: info.icon
+                    });
+                }
+
+                let srStr = dy.sunrise[1].slice(-5);
+                let ssStr = dy.sunset[1].slice(-5);
+                let dlToday = dy.daylight_duration[1];
+                let dlYest = dy.daylight_duration[0];
+                let dlDiffM = Math.round((dlToday - dlYest) / 60);
+                let dlH = Math.floor(dlToday / 3600);
+                let dlM = Math.floor((dlToday % 3600) / 60);
+                let dlLen = dlH + "h " + pad2(dlM) + "m (" + (dlDiffM >= 0 ? "+" : "") + dlDiffM + "m today)";
+
+                let srMs = parseIsoLocalMs(dy.sunrise[1]);
+                let ssMs = parseIsoLocalMs(dy.sunset[1]);
+                let nowMs = parseIsoLocalMs(cur.time);
+                let prog = 0.5;
+                let sunCd = "";
+
+                if (nowMs < srMs) {
+                    prog = 0.0;
+                    sunCd = "Sunrise at " + srStr;
+                } else if (nowMs > ssMs) {
+                    prog = 1.0;
+                    let nextSr = (dy.sunrise.length > 2) ? dy.sunrise[2].slice(-5) : srStr;
+                    sunCd = "Sunrise at " + nextSr;
+                } else {
+                    prog = (nowMs - srMs) / Math.max(1000, ssMs - srMs);
+                    let remM = Math.floor((ssMs - nowMs) / 60000);
+                    sunCd = "Sunset in " + Math.floor(remM / 60) + "h " + pad2(remM % 60) + "m";
+                }
+
+                let kpVal = 2.0;
+                if (Array.isArray(kpRes) && kpRes.length > 1) {
+                    let lastRow = kpRes[kpRes.length - 1];
+                    if (Array.isArray(lastRow) && lastRow.length > 1) {
+                        let parsedKp = parseFloat(lastRow[1]);
+                        if (!isNaN(parsedKp)) kpVal = parsedKp;
+                    }
+                }
+
+                let aqCur = (aqRes && aqRes.current) ? aqRes.current : {};
+                let curInfo = wmoInfo(cur.weather_code);
+
+                cb(null, {
+                    offline: false,
+                    updated: formatNowHHMM(),
+                    temp: tempNow,
+                    cond: curInfo.cond,
+                    code: Number(cur.weather_code) || 0,
+                    isDay: Number(cur.is_day) === 1,
+                    rain: Math.round(hr.precipitation_probability[idx] || 0),
+                    delta: delta,
+                    hum: Math.round(cur.relative_humidity_2m),
+                    dew: Math.round(hr.dew_point_2m[idx]),
+                    press: pMm,
+                    pressTrend: pTr,
+                    uv: Math.round(hr.uv_index[idx] || 0),
+                    wind: Math.round((cur.wind_speed_10m / 3.6) * 10) / 10,
+                    gusts: Math.round(cur.wind_gusts_10m / 3.6),
+                    windArrow: degArrow(cur.wind_direction_10m),
+                    aqi: Math.round(aqCur.us_aqi || 35),
+                    pm25: Math.round((aqCur.pm2_5 || 8.0) * 10) / 10,
+                    pm10: Math.round((aqCur.pm10 || 15.0) * 10) / 10,
+                    kp: Math.round(kpVal * 10) / 10,
+                    sunrise: srStr,
+                    sunset: ssStr,
+                    sunCd: sunCd,
+                    dlProg: Math.round(prog * 1000) / 1000,
+                    dlLen: dlLen,
+                    hourly: pts,
+                    rainBars: rbars,
+                    days3: daysOut
+                });
+            } catch (e) {
+                cb(e, null);
+            }
+        }
+
+        xhrGetJson(wUrl, 6000, function(err, data) { if (!err) wRes = data; checkDone(); });
+        xhrGetJson(aqUrl, 6000, function(err, data) { if (!err) aqRes = data; checkDone(); });
+        xhrGetJson(kpUrl, 4000, function(err, data) { if (!err) kpRes = data; checkDone(); });
+    }
+
+    function fetchWttrBundle(cb) {
+        let url = "https://wttr.in/" + root.lat + "," + root.lon + "?format=j1";
+        xhrGetJson(url, 6000, function(err, j) {
+            if (err || !j || !j.current_condition || !j.weather) {
+                cb(err || new Error("wttr invalid"), null);
+                return;
+            }
+            try {
+                let cc = j.current_condition[0];
+                let wDays = j.weather.slice(0, 3);
+                let daysOut = [];
+                for (let i = 0; i < wDays.length; i++) {
+                    daysOut.push({
+                        day: weekdayShort(wDays[i].date),
+                        hi: parseInt(wDays[i].maxtempC, 10),
+                        lo: parseInt(wDays[i].mintempC, 10),
+                        icon: "󰖕"
+                    });
+                }
+
+                let hourly0 = wDays[0].hourly || [];
+                let pts = [];
+                for (let p = 0; p < Math.min(5, hourly0.length); p++) {
+                    let hh = Math.floor(parseInt(hourly0[p].time, 10) / 100);
+                    pts.push({
+                        hr: pad2(hh) + ":00",
+                        temp: parseInt(hourly0[p].tempC, 10),
+                        rain: parseInt(hourly0[p].chanceofrain || "0", 10)
+                    });
+                }
+
+                let rbars = [];
+                for (let b = 0; b < Math.min(8, hourly0.length); b++) {
+                    rbars.push(parseInt(hourly0[b].chanceofrain || "0", 10));
+                }
+
+                let desc = (cc.weatherDesc && cc.weatherDesc[0] && cc.weatherDesc[0].value)
+                    ? cc.weatherDesc[0].value.split(" ")[0] : "Fair";
+                let tNow = parseInt(cc.temp_C, 10);
+                let hum = parseInt(cc.humidity, 10);
+                let dew = Math.round(tNow - ((100 - hum) / 5.0));
+                let hrNow = new Date().getHours();
+                let astro = (wDays[0].astronomy && wDays[0].astronomy[0]) ? wDays[0].astronomy[0] : {};
+
+                cb(null, {
+                    offline: false,
+                    updated: formatNowHHMM(),
+                    temp: tNow,
+                    cond: desc,
+                    code: 1,
+                    isDay: hrNow >= 6 && hrNow < 19,
+                    rain: rbars.length > 0 ? rbars[0] : 0,
+                    delta: 0,
+                    hum: hum,
+                    dew: dew,
+                    press: Math.round(parseFloat(cc.pressure) * 0.750062),
+                    pressTrend: "→",
+                    uv: parseInt(cc.uvIndex || "2", 10),
+                    wind: Math.round((parseFloat(cc.windspeedKmph) / 3.6) * 10) / 10,
+                    gusts: Math.round(parseFloat(cc.windspeedKmph) / 3.0),
+                    windArrow: degArrow(cc.winddirDegree || 0),
+                    aqi: 35,
+                    pm25: 8.0,
+                    pm10: 15.0,
+                    kp: 2.0,
+                    sunrise: (astro.sunrise || "07:00").slice(0, 5),
+                    sunset: (astro.sunset || "18:00").slice(0, 5),
+                    sunCd: "wttr.in live",
+                    dlProg: 0.5,
+                    dlLen: "wttr.in source",
+                    hourly: pts,
+                    rainBars: rbars,
+                    days3: daysOut
+                });
+            } catch (e) {
+                cb(e, null);
+            }
+        });
+    }
+
     function onMiddleAction() {
         refreshAllWeather();
     }
@@ -106,207 +509,43 @@ Item {
     function refreshAllWeather() {
         if (isRefreshing) return;
         isRefreshing = true;
-        SystemState.refreshWeather();
-        weatherFetchProc.provider = root.currentProvider;
-        weatherFetchProc.running = true;
+        const gen = ++_fetchGeneration;
+        const prov = root.currentProvider;
+
+        function finish(err, payload) {
+            if (gen !== root._fetchGeneration) return;
+            root.isRefreshing = false;
+            if (!err && payload) {
+                root.applyWeatherPayload(payload);
+                weatherCacheFile.setText(JSON.stringify(payload));
+            } else {
+                // Фолбэк на дисковый кэш при отсутствии сети
+                root.isOfflineCache = true;
+                weatherCacheFile.reload();
+            }
+        }
+
+        if (prov === "wttr.in") {
+            fetchWttrBundle(function(err, data) {
+                if (!err && data) finish(null, data);
+                else fetchOpenMeteoBundle("", finish);
+            });
+        } else if (prov === "ECMWF-HiRes") {
+            fetchOpenMeteoBundle("&models=ecmwf_ifs025", finish);
+        } else {
+            fetchOpenMeteoBundle("", function(err, data) {
+                if (!err && data) finish(null, data);
+                else fetchWttrBundle(finish);
+            });
+        }
     }
 
     function cycleProvider() {
         providerIdx = (providerIdx + 1) % providers.length;
         SystemState.showHwOsd("󰖕", "WEATHER SOURCE", currentProvider.toUpperCase(), false);
+        // Отменяем текущий незавершённый запрос при принудительном переключении
+        isRefreshing = false;
         refreshAllWeather();
-    }
-
-    // =========================================================================
-    // ЗАГРУЗКА ДАННЫХ (OPEN-METEO / ECMWF-HIRES / WTTR.IN + AQI + KP + КЭШ)
-    // =========================================================================
-    Process {
-        id: weatherFetchProc
-        property string provider: "Open-Meteo"
-        command: ["python3", "-c",
-            "import sys, os, json, urllib.request\n" +
-            "from datetime import datetime\n" +
-            "lat, lon, prov = sys.argv[1], sys.argv[2], sys.argv[3]\n" +
-            "cache_path = os.path.expanduser('~/.cache/devx-weather.json')\n" +
-            "def deg_arrow(d):\n" +
-            "    dirs = ['↓','↙','←','↖','↑','↗','→','↘']\n" +
-            "    return dirs[int((float(d) + 22.5) // 45) % 8]\n" +
-            "def wmo_info(c):\n" +
-            "    c = int(c)\n" +
-            "    if c == 0: return ('Clear', '󰖙')\n" +
-            "    if c in (1,2,3): return ('Cloudy', '󰖕')\n" +
-            "    if c in (45,48): return ('Fog', '󰖑')\n" +
-            "    if c in (51,53,55,61,63,65,80,81,82): return ('Rain', '󰖗')\n" +
-            "    if c in (71,73,75,77,85,86): return ('Snow', '󰖘')\n" +
-            "    if c in (95,96,99): return ('Storm', '󰖓')\n" +
-            "    return ('Fair', '󰖕')\n" +
-            "def fetch_open_meteo(model_param=''):\n" +
-            "    w_url = (f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}'\n" +
-            "             '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m'\n" +
-            "             '&hourly=temperature_2m,precipitation_probability,dew_point_2m,surface_pressure,uv_index'\n" +
-            "             '&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration'\n" +
-            "             f'&past_days=1&forecast_days=4&timezone=auto{model_param}')\n" +
-            "    with urllib.request.urlopen(w_url, timeout=6) as r:\n" +
-            "        w = json.loads(r.read().decode())\n" +
-            "    aq_url = f'https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lat}&longitude={lon}&current=us_aqi,pm10,pm2_5'\n" +
-            "    with urllib.request.urlopen(aq_url, timeout=6) as r:\n" +
-            "        aq = json.loads(r.read().decode())\n" +
-            "    kp_val = 2.0\n" +
-            "    try:\n" +
-            "        with urllib.request.urlopen('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json', timeout=4) as r:\n" +
-            "            kp_rows = json.loads(r.read().decode())\n" +
-            "            if len(kp_rows) > 1: kp_val = float(kp_rows[-1][1])\n" +
-            "    except Exception:\n" +
-            "        pass\n" +
-            "    cur, hr, dy = w['current'], w['hourly'], w['daily']\n" +
-            "    now_iso = cur['time'][:13] + ':00'\n" +
-            "    idx = hr['time'].index(now_iso) if now_iso in hr['time'] else 24\n" +
-            "    temp_now = round(cur['temperature_2m'])\n" +
-            "    temp_yest = round(hr['temperature_2m'][max(0, idx - 24)])\n" +
-            "    delta = temp_now - temp_yest\n" +
-            "    p_now = cur['surface_pressure']\n" +
-            "    p_3h = hr['surface_pressure'][max(0, idx - 3)]\n" +
-            "    p_mm = round(p_now * 0.750062)\n" +
-            "    p_tr = '↗' if (p_now - p_3h) > 1.2 else ('↘' if (p_now - p_3h) < -1.2 else '→')\n" +
-            "    pts = []\n" +
-            "    for step in (0, 3, 6, 9, 12):\n" +
-            "        k = min(len(hr['time'])-1, idx + step)\n" +
-            "        pts.append({'hr': hr['time'][k][-5:], 'temp': round(hr['temperature_2m'][k]), 'rain': int(hr['precipitation_probability'][k] or 0)})\n" +
-            "    rbars = [int(hr['precipitation_probability'][min(len(hr['time'])-1, idx + s)] or 0) for s in range(8)]\n" +
-            "    days_out = []\n" +
-            "    wd_names = ['MON','TUE','WED','THU','FRI','SAT','SUN']\n" +
-            "    for d_i in range(1, 4):\n" +
-            "        dt_obj = datetime.strptime(dy['time'][d_i], '%Y-%m-%d')\n" +
-            "        _, ic = wmo_info(dy['weather_code'][d_i])\n" +
-            "        days_out.append({'day': wd_names[dt_obj.weekday()], 'hi': round(dy['temperature_2m_max'][d_i]), 'lo': round(dy['temperature_2m_min'][d_i]), 'icon': ic})\n" +
-            "    sr_str, ss_str = dy['sunrise'][1][-5:], dy['sunset'][1][-5:]\n" +
-            "    dl_today, dl_yest = dy['daylight_duration'][1], dy['daylight_duration'][0]\n" +
-            "    dl_diff_m = round((dl_today - dl_yest) / 60)\n" +
-            "    dl_h, dl_m = int(dl_today // 3600), int((dl_today % 3600) // 60)\n" +
-            "    dl_len = f'{dl_h}h {dl_m:02d}m ({dl_diff_m:+d}m today)'\n" +
-            "    sr_dt = datetime.strptime(dy['sunrise'][1], '%Y-%m-%dT%H:%M')\n" +
-            "    ss_dt = datetime.strptime(dy['sunset'][1], '%Y-%m-%dT%H:%M')\n" +
-            "    now_dt = datetime.strptime(cur['time'], '%Y-%m-%dT%H:%M')\n" +
-            "    if now_dt < sr_dt:\n" +
-            "        prog, sun_cd = 0.0, f'Sunrise at {sr_str}'\n" +
-            "    elif now_dt > ss_dt:\n" +
-            "        prog, sun_cd = 1.0, f'Sunrise at {dy[\"sunrise\"][2][-5:]}'\n" +
-            "    else:\n" +
-            "        prog = (now_dt - sr_dt).total_seconds() / max(1, (ss_dt - sr_dt).total_seconds())\n" +
-            "        rem_m = int((ss_dt - now_dt).total_seconds() // 60)\n" +
-            "        sun_cd = f'Sunset in {rem_m//60}h {rem_m%60:02d}m'\n" +
-            "    cname, _ = wmo_info(cur['weather_code'])\n" +
-            "    return {\n" +
-            "        'offline': False, 'updated': datetime.now().strftime('%H:%M'),\n" +
-            "        'temp': temp_now, 'cond': cname, 'code': cur['weather_code'], 'isDay': cur['is_day'] == 1,\n" +
-            "        'rain': int(hr['precipitation_probability'][idx] or 0), 'delta': delta,\n" +
-            "        'hum': int(cur['relative_humidity_2m']), 'dew': round(hr['dew_point_2m'][idx]),\n" +
-            "        'press': p_mm, 'pressTrend': p_tr, 'uv': round(hr['uv_index'][idx] or 0),\n" +
-            "        'wind': round(cur['wind_speed_10m'] / 3.6, 1), 'gusts': round(cur['wind_gusts_10m'] / 3.6),\n" +
-            "        'windArrow': deg_arrow(cur['wind_direction_10m']),\n" +
-            "        'aqi': int(aq['current'].get('us_aqi') or 35),\n" +
-            "        'pm25': round(aq['current'].get('pm2_5') or 8.0, 1),\n" +
-            "        'pm10': round(aq['current'].get('pm10') or 15.0, 1),\n" +
-            "        'kp': round(kp_val, 1),\n" +
-            "        'sunrise': sr_str, 'sunset': ss_str, 'sunCd': sun_cd, 'dlProg': round(prog, 3), 'dlLen': dl_len,\n" +
-            "        'hourly': pts, 'rainBars': rbars, 'days3': days_out\n" +
-            "    }\n" +
-            "def fetch_wttr():\n" +
-            "    req = urllib.request.Request(f'https://wttr.in/{lat},{lon}?format=j1', headers={'User-Agent': 'curl/8.0'})\n" +
-            "    with urllib.request.urlopen(req, timeout=6) as r:\n" +
-            "        j = json.loads(r.read().decode())\n" +
-            "    cc = j['current_condition'][0]\n" +
-            "    w_days = j['weather'][:3]\n" +
-            "    wd_names = ['MON','TUE','WED','THU','FRI','SAT','SUN']\n" +
-            "    days_out = []\n" +
-            "    for d in w_days:\n" +
-            "        dt_obj = datetime.strptime(d['date'], '%Y-%m-%d')\n" +
-            "        days_out.append({'day': wd_names[dt_obj.weekday()], 'hi': int(d['maxtempC']), 'lo': int(d['mintempC']), 'icon': '󰖕'})\n" +
-            "    pts = []\n" +
-            "    rbars = []\n" +
-            "    for h in w_days[0]['hourly'][:5]:\n" +
-            "        hh = int(h['time']) // 100\n" +
-            "        pts.append({'hr': f'{hh:02d}:00', 'temp': int(h['tempC']), 'rain': int(h.get('chanceofrain', 0))})\n" +
-            "    for h in w_days[0]['hourly'][:8]:\n" +
-            "        rbars.append(int(h.get('chanceofrain', 0)))\n" +
-            "    desc = cc['weatherDesc'][0]['value'].split()[0]\n" +
-            "    t_now = int(cc['temp_C'])\n" +
-            "    hum = int(cc['humidity'])\n" +
-            "    dew = round(t_now - ((100 - hum) / 5.0))\n" +
-            "    hr_now = datetime.now().hour\n" +
-            "    return {\n" +
-            "        'offline': False, 'updated': datetime.now().strftime('%H:%M'),\n" +
-            "        'temp': t_now, 'cond': desc, 'code': 1, 'isDay': 6 <= hr_now < 19,\n" +
-            "        'rain': rbars[0] if rbars else 0, 'delta': 0,\n" +
-            "        'hum': hum, 'dew': dew,\n" +
-            "        'press': round(float(cc['pressure']) * 0.750062), 'pressTrend': '→', 'uv': int(cc.get('uvIndex', 2)),\n" +
-            "        'wind': round(float(cc['windspeedKmph']) / 3.6, 1), 'gusts': round(float(cc['windspeedKmph']) / 3.0),\n" +
-            "        'windArrow': deg_arrow(cc.get('winddirDegree', 0)),\n" +
-            "        'aqi': 35, 'pm25': 8.0, 'pm10': 15.0, 'kp': 2.0,\n" +
-            "        'sunrise': w_days[0]['astronomy'][0]['sunrise'][:5], 'sunset': w_days[0]['astronomy'][0]['sunset'][:5],\n" +
-            "        'sunCd': 'wttr.in live', 'dlProg': 0.5, 'dlLen': 'wttr.in source',\n" +
-            "        'hourly': pts, 'rainBars': rbars, 'days3': days_out\n" +
-            "    }\n" +
-            "try:\n" +
-            "    if prov == 'wttr.in':\n" +
-            "        try:\n" +
-            "            out = fetch_wttr()\n" +
-            "        except Exception:\n" +
-            "            out = fetch_open_meteo()\n" +
-            "    elif prov == 'ECMWF-HiRes':\n" +
-            "        out = fetch_open_meteo('&models=ecmwf_ifs025')\n" +
-            "    else:\n" +
-            "        try:\n" +
-            "            out = fetch_open_meteo()\n" +
-            "        except Exception:\n" +
-            "            out = fetch_wttr()\n" +
-            "    open(cache_path, 'w').write(json.dumps(out))\n" +
-            "    print(json.dumps(out))\n" +
-            "except Exception:\n" +
-            "    if os.path.exists(cache_path):\n" +
-            "        d = json.loads(open(cache_path).read())\n" +
-            "        d['offline'] = True\n" +
-            "        print(json.dumps(d))\n" +
-            "    else:\n" +
-            "        print(json.dumps({'offline': True}))\n",
-            String(root.lat), String(root.lon), weatherFetchProc.provider
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.isRefreshing = false;
-                try {
-                    let d = JSON.parse(text);
-                    root.isOfflineCache = !!d.offline;
-                    if (d.updated) root.lastUpdateStr = d.updated;
-                    if (d.temp !== undefined) root.tempNow = d.temp;
-                    if (d.cond) root.condText = d.cond;
-                    if (d.code !== undefined) root.weatherCode = d.code;
-                    if (d.isDay !== undefined) root.isNightTime = !d.isDay;
-                    if (d.rain !== undefined) root.rainChanceNow = d.rain;
-                    if (d.delta !== undefined) root.yesterdayDelta = d.delta;
-                    if (d.hum !== undefined) root.humidity = d.hum;
-                    if (d.dew !== undefined) root.dewPoint = d.dew;
-                    if (d.press !== undefined) root.pressureMmHg = d.press;
-                    if (d.pressTrend) root.pressureTrend = d.pressTrend;
-                    if (d.uv !== undefined) root.uvIndex = d.uv;
-                    if (d.wind !== undefined) root.windSpeed = d.wind;
-                    if (d.gusts !== undefined) root.windGusts = d.gusts;
-                    if (d.windArrow) root.windArrow = d.windArrow;
-                    if (d.aqi !== undefined) root.aqiUs = d.aqi;
-                    if (d.pm25 !== undefined) root.pm25 = d.pm25;
-                    if (d.pm10 !== undefined) root.pm10 = d.pm10;
-                    if (d.kp !== undefined) root.kpIndex = d.kp;
-                    if (d.sunrise) root.sunriseTime = d.sunrise;
-                    if (d.sunset) root.sunsetTime = d.sunset;
-                    if (d.sunCd) root.sunCountdownText = d.sunCd;
-                    if (d.dlProg !== undefined) root.daylightProgress = d.dlProg;
-                    if (d.dlLen) root.daylightLengthText = d.dlLen;
-                    if (Array.isArray(d.hourly) && d.hourly.length > 0) root.hourlyPoints = d.hourly;
-                    if (Array.isArray(d.rainBars) && d.rainBars.length > 0) root.rainBars8 = d.rainBars;
-                    if (Array.isArray(d.days3) && d.days3.length > 0) root.forecast3Days = d.days3;
-                } catch (e) {}
-            }
-        }
     }
 
     // Обновление каждые 20 минут
@@ -497,13 +736,13 @@ Item {
                             spacing: 2
                             height: 12
                             Repeater {
-                                model: root.rainBars8
+                                model: rainBarsModel
                                 delegate: Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: 2.5
-                                    height: Math.max(2, 12 * (modelData / 100.0))
+                                    height: Math.max(2, 12 * (model.prob / 100.0))
                                     radius: 1
-                                    color: modelData >= 30 ? "#38BDF8" : Theme.matrixOff
+                                    color: model.prob >= 30 ? "#38BDF8" : Theme.matrixOff
                                 }
                             }
                         }
@@ -513,7 +752,7 @@ Item {
                 Row {
                     spacing: 4
                     Repeater {
-                        model: root.forecast3Days
+                        model: forecast3DaysModel
                         delegate: Rectangle {
                             width: 34
                             height: 40
@@ -525,9 +764,9 @@ Item {
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 1
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.day; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textSecondary }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.icon; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.accentPrimary }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.hi + "°"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: model.day; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textSecondary }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: model.icon; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.accentPrimary }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: model.hi + "°"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary }
                             }
                         }
                     }
@@ -550,7 +789,7 @@ Item {
                         color: Theme.accentPrimary
 
                         RotationAnimator on rotation {
-                            running: root.isRefreshing
+                            running: root.isRefreshing && root.expanded
                             from: 0; to: 360; duration: 800; loops: Animation.Infinite
                         }
                     }
@@ -721,8 +960,8 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 6
                     property var pts: root.hourlyPoints
-                    onPtsChanged: if (visible) requestPaint()
-                    onVisibleChanged: if (visible) requestPaint()
+                    onPtsChanged: if (visible && root.expanded) requestPaint()
+                    onVisibleChanged: if (visible && root.expanded) requestPaint()
 
                     onPaint: {
                         let ctx = getContext("2d");

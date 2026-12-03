@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import "../../theme"
 
 Item {
@@ -51,69 +52,99 @@ Item {
              ? Math.max(0.0, (splitProgress - 0.45) / 0.55)
              : Math.min(1.0, splitProgress * 2.5)
 
-    onGapFromCardChanged: if (bridgeCanvas.visible) bridgeCanvas.requestPaint()
-    onWidthChanged: if (bridgeCanvas.visible) bridgeCanvas.requestPaint()
-
     // =========================================================================
-    // ВЯЗКАЯ ПЕРЕМЫЧКА (METABALL LIQUID BRIDGE)
+    // АППАРАТНАЯ ВЯЗКАЯ ПЕРЕМЫЧКА НА GPU (QTQUICK.SHAPES БЕЗ CPU CANVAS)
     // =========================================================================
-    Canvas {
-        id: bridgeCanvas
+    Shape {
+        id: bridgeShape
         z: 1
         visible: !pillRoot.swallowing && pillRoot.gapFromCard > -6.0 && pillRoot.gapFromCard < 10.0 && pillRoot.splitProgress > 0.05
-        onVisibleChanged: if (visible) requestPaint()
+        antialiasing: true
+        preferredRendererType: Shape.CurveRenderer
 
         x: pillRoot.side === "right" ? -18 : (pillRoot.width - 8)
         y: 0
         width: 26
         height: pillRoot.pillHeight
 
-        onPaint: {
-            let ctx = getContext("2d");
-            ctx.clearRect(0, 0, width, height);
+        // Предвычисленные геометрические параметры кривой Безье (0 JS-выделений памяти)
+        readonly property real clampedGap: Math.min(10.0, Math.max(-6.0, pillRoot.gapFromCard))
+        readonly property real stretch: (clampedGap + 6.0) / 16.0
+        readonly property real neckHalfHeight: (pillRoot.pillHeight * 0.44) * Math.pow(1.0 - stretch, 1.45)
+        readonly property real midY: height * 0.5
 
-            let gap = pillRoot.gapFromCard;
-            if (gap <= -6.0 || gap >= 10.0) return;
+        readonly property real leftX: pillRoot.side === "right"
+                                      ? Math.max(0.0, 12.0 - clampedGap)
+                                      : 2.0
+        readonly property real rightX: pillRoot.side === "right"
+                                       ? 24.0
+                                       : Math.min(width, 14.0 + clampedGap)
+        readonly property real midX: (leftX + rightX) * 0.5
+        readonly property bool validNeck: neckHalfHeight >= 0.8 && (rightX - leftX) >= 2.0
 
-            let stretch = Math.min(1.0, Math.max(0.0, (gap + 6.0) / 16.0));
-            let neckHalfHeight = (pillRoot.pillHeight * 0.44) * Math.pow(1.0 - stretch, 1.45);
-            if (neckHalfHeight < 0.8) return;
+        // Заливка тела перемычки
+        ShapePath {
+            strokeWidth: 0
+            strokeColor: "transparent"
+            fillColor: bridgeShape.validNeck ? Theme.bgBase : "transparent"
 
-            let midY = height / 2;
-            let leftX = 0;
-            let rightX = width;
+            startX: bridgeShape.leftX
+            startY: 2
 
-            if (pillRoot.side === "right") {
-                leftX = Math.max(0, 12 - gap);
-                rightX = 24;
-            } else {
-                leftX = 2;
-                rightX = Math.min(width, 14 + gap);
+            PathQuad {
+                x: bridgeShape.rightX
+                y: 2
+                controlX: bridgeShape.midX
+                controlY: bridgeShape.midY - bridgeShape.neckHalfHeight
             }
+            PathLine {
+                x: bridgeShape.rightX
+                y: bridgeShape.height - 2
+            }
+            PathQuad {
+                x: bridgeShape.leftX
+                y: bridgeShape.height - 2
+                controlX: bridgeShape.midX
+                controlY: bridgeShape.midY + bridgeShape.neckHalfHeight
+            }
+            PathLine {
+                x: bridgeShape.leftX
+                y: 2
+            }
+        }
 
-            if (rightX - leftX < 2) return;
-            let midX = (leftX + rightX) / 2;
+        // Верхняя контурная дуга (только кривая, без вертикальных торцов, как в оригинале)
+        ShapePath {
+            strokeWidth: 1
+            strokeColor: bridgeShape.validNeck ? Theme.borderActive : "transparent"
+            fillColor: "transparent"
 
-            ctx.fillStyle = Theme.bgBase;
-            ctx.beginPath();
-            ctx.moveTo(leftX, 2);
-            ctx.quadraticCurveTo(midX, midY - neckHalfHeight, rightX, 2);
-            ctx.lineTo(rightX, height - 2);
-            ctx.quadraticCurveTo(midX, midY + neckHalfHeight, leftX, height - 2);
-            ctx.closePath();
-            ctx.fill();
+            startX: bridgeShape.leftX
+            startY: 2
 
-            ctx.strokeStyle = Theme.borderActive;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(leftX, 2);
-            ctx.quadraticCurveTo(midX, midY - neckHalfHeight, rightX, 2);
-            ctx.stroke();
+            PathQuad {
+                x: bridgeShape.rightX
+                y: 2
+                controlX: bridgeShape.midX
+                controlY: bridgeShape.midY - bridgeShape.neckHalfHeight
+            }
+        }
 
-            ctx.beginPath();
-            ctx.moveTo(leftX, height - 2);
-            ctx.quadraticCurveTo(midX, midY + neckHalfHeight, rightX, height - 2);
-            ctx.stroke();
+        // Нижняя контурная дуга
+        ShapePath {
+            strokeWidth: 1
+            strokeColor: bridgeShape.validNeck ? Theme.borderActive : "transparent"
+            fillColor: "transparent"
+
+            startX: bridgeShape.leftX
+            startY: bridgeShape.height - 2
+
+            PathQuad {
+                x: bridgeShape.rightX
+                y: bridgeShape.height - 2
+                controlX: bridgeShape.midX
+                controlY: bridgeShape.midY + bridgeShape.neckHalfHeight
+            }
         }
     }
 
@@ -127,14 +158,31 @@ Item {
         radius: pillRoot.pillHeight / 2
         color: Theme.bgBase
         border.width: 1
-        border.color: pillRoot.pulsing ? pillRoot.accentColor : Theme.borderActive
+        border.color: pillMa.containsMouse ? pillRoot.accentColor : Theme.borderActive
         antialiasing: true
+
+        // Кэшируем в FBO только на время анимации полёта/масштабирования, в статике FBO выключен
+        layer.enabled: pillRoot.splitProgress > 0.02 && pillRoot.splitProgress < 0.99
+        layer.smooth: true
 
         transformOrigin: pillRoot.side === "right" ? Item.Left : Item.Right
         scale: (0.80 + 0.20 * Math.min(1.0, pillRoot.splitProgress * 1.2)) * (pillMa.pressed ? 0.92 : 1.0)
 
+        // Пульсация через отдельное свойство-множитель, чтобы не ломать биндинг border.color
+        property real pulsePhase: 0.0
+        readonly property bool isPulsingNow: pillRoot.active && pillRoot.pulsing && !pillRoot.swallowing
+
+        onIsPulsingNowChanged: {
+            if (!isPulsingNow) {
+                pulsePhase = 0.0;
+                border.color = Qt.binding(function() {
+                    return pillMa.containsMouse ? pillRoot.accentColor : Theme.borderActive;
+                });
+            }
+        }
+
         SequentialAnimation on border.color {
-            running: pillRoot.active && pillRoot.pulsing && !pillRoot.swallowing
+            running: bubbleBody.isPulsingNow
             loops: Animation.Infinite
             ColorAnimation { to: pillRoot.accentColor; duration: 700; easing.type: Easing.InOutSine }
             ColorAnimation { to: Theme.borderActive; duration: 700; easing.type: Easing.InOutSine }
@@ -172,6 +220,7 @@ Item {
         MouseArea {
             id: pillMa
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: pillRoot.clicked()
             onDoubleClicked: pillRoot.doubleClicked()

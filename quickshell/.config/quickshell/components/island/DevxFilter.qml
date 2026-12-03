@@ -18,6 +18,17 @@ Item {
     property string activeDrawer: "" // "", "tools", "ports"
     readonly property real expandedHeight: activeDrawer !== "" ? 170 : 118
 
+    // Сброс выдвижной панели при сворачивании острова
+    onExpandedChanged: {
+        if (!expanded && activeDrawer !== "") {
+            activeDrawer = "";
+        }
+        // Мгновенная синхронизация при раскрытии острова
+        if (expanded) {
+            triggerLocalPoll(false);
+        }
+    }
+
     // --- Динамический список репозиториев ---
     property var repoList: [
         Quickshell.env("HOME") + "/.config/quickshell",
@@ -46,7 +57,40 @@ Item {
 
     // --- Локальные ошибки Quickshell и активные Dev-порты ---
     property int qsErrorCount: 0
-    property var activeDevPorts: []
+    ListModel { id: activeDevPortsModel }
+    property string _lastPortsSignature: ""
+
+    // --- Флаги защиты от гонок при быстром переключении репозитория ---
+    property bool _pendingLocalRefresh: false
+    property bool _pendingCiRefresh: false
+    property double _lastHeavyStatsMs: 0
+
+    function triggerLocalPoll(forceHeavy) {
+        if (forceHeavy) {
+            _lastHeavyStatsMs = 0;
+        }
+        if (localDevProc.running) {
+            _pendingLocalRefresh = true;
+            return;
+        }
+        let nowMs = Date.now();
+        let needHeavy = forceHeavy || (nowMs - _lastHeavyStatsMs >= 30000);
+        if (needHeavy) _lastHeavyStatsMs = nowMs;
+
+        localDevProc.activePath = root.currentRepoPath;
+        localDevProc.allPaths = root.repoList;
+        localDevProc.includeHeavyStats = needHeavy ? "1" : "0";
+        localDevProc.running = true;
+    }
+
+    function triggerCiPoll() {
+        if (ghCiProc.running) {
+            _pendingCiRefresh = true;
+            return;
+        }
+        ghCiProc.repoPath = root.currentRepoPath;
+        ghCiProc.running = true;
+    }
 
     function onMiddleAction(modifiers) {
         if ((modifiers || 0) & Qt.ShiftModifier) {
@@ -60,8 +104,9 @@ Item {
         if (repoList.length <= 1) return;
         activeRepoIdx = (activeRepoIdx + dir + repoList.length) % repoList.length;
         lastGitError = "";
-        if (!localDevProc.running) localDevProc.running = true;
-        if (!ghCiProc.running) ghCiProc.running = true;
+        ciStatus = "none";
+        triggerLocalPoll(false);
+        triggerCiPoll();
     }
 
     function openRepoTerminal(repoPath) {
@@ -94,18 +139,31 @@ Item {
         gitPushProc.running = true;
     }
 
+    // Генерация UUID v4 на чистом JS без спавна python3/sh
     function genUuidCopy() {
-        Quickshell.execDetached(["sh", "-c", "python3 -c 'import uuid; print(uuid.uuid4(), end=\"\")' | wl-copy"]);
+        let hex = [];
+        for (let i = 0; i < 256; i++) hex[i] = (i + 0x100).toString(16).slice(1);
+        let r = new Uint8Array(16);
+        for (let j = 0; j < 16; j++) r[j] = Math.floor(Math.random() * 256);
+        r[6] = (r[6] & 0x0f) | 0x40;
+        r[8] = (r[8] & 0x3f) | 0x80;
+        let uuid = hex[r[0]] + hex[r[1]] + hex[r[2]] + hex[r[3]] + "-" +
+                   hex[r[4]] + hex[r[5]] + "-" + hex[r[6]] + hex[r[7]] + "-" +
+                   hex[r[8]] + hex[r[9]] + "-" + hex[r[10]] + hex[r[11]] + hex[r[12]] + hex[r[13]] + hex[r[14]] + hex[r[15]];
+        Quickshell.execDetached(["wl-copy", uuid]);
         root.requestBurst("󰆏", "UUID COPIED", "#22C55E", 2500, "");
     }
 
+    // Криптостойкий генератор пароля через /dev/urandom + tr без python3
     function genSecretCopy() {
-        Quickshell.execDetached(["sh", "-c", "python3 -c 'import secrets, string; a=string.ascii_letters+string.digits; print(\"\".join(secrets.choice(a) for _ in range(24)), end=\"\")' | wl-copy"]);
+        Quickshell.execDetached(["sh", "-c", "LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 | wl-copy"]);
         root.requestBurst("󰌆", "KEY 24C COPIED", "#A855F7", 2500, "");
     }
 
+    // Epoch timestamp на чистом JS без спавна sh/date
     function genTimestampCopy() {
-        Quickshell.execDetached(["sh", "-c", "date +%s | tr -d '\\n' | wl-copy"]);
+        let epoch = String(Math.floor(Date.now() / 1000));
+        Quickshell.execDetached(["wl-copy", epoch]);
         root.requestBurst("󰥔", "EPOCH COPIED", "#38BDF8", 2500, "");
     }
 
@@ -123,16 +181,18 @@ Item {
     }
 
     // =========================================================================
-    // 1. БЫСТРЫЙ ЛОКАЛЬНЫЙ ОПРОС (6 СЕК): GIT STATUS, ДНЕВНОЙ DIFF ПО ВСЕМ REPO, QS LOG, ПОРТЫ
+    // 1. ЛОКАЛЬНЫЙ ОПРОС: БЫСТРЫЙ STATUS (8с/25с) + ТЯЖЁЛЫЙ NUMSTAT (РАЗ В 30с)
     // =========================================================================
     Process {
         id: localDevProc
         property string activePath: root.currentRepoPath
         property var allPaths: root.repoList
+        property string includeHeavyStats: "1"
+
         command: ["python3", "-c",
             "import sys, os, json, subprocess\n" +
-            "active_repo = sys.argv[1]\n" +
-            "repos = sys.argv[2:]\n" +
+            "active_repo, heavy = sys.argv[1], sys.argv[2] == '1'\n" +
+            "repos = sys.argv[3:]\n" +
             "def run(cmd, cwd=None):\n" +
             "    try:\n" +
             "        return subprocess.check_output(cmd, cwd=cwd, stderr=subprocess.DEVNULL).decode('utf-8', errors='ignore').strip()\n" +
@@ -147,26 +207,26 @@ Item {
             "    if len(ab) == 2:\n" +
             "        ahead, behind = int(ab[0]), int(ab[1])\n" +
             "    last_msg = run(['git', 'log', '-1', '--pretty=%s'], active_repo) or 'no commits'\n" +
-            "# Автопоиск репозиториев в $HOME если список короткий + переданный repoList\n" +
-            "scan_repos = []\n" +
-            "seen_real = set()\n" +
-            "for r in repos:\n" +
-            "    if os.path.isdir(os.path.join(r, '.git')):\n" +
-            "        rp = os.path.realpath(r)\n" +
-            "        if rp not in seen_real:\n" +
-            "            seen_real.add(rp)\n" +
-            "            scan_repos.append(r)\n" +
-            "today_c, add_l, del_l = 0, 0, 0\n" +
-            "for r in scan_repos:\n" +
-            "    c_out = run(['git', 'rev-list', '--count', '--since=midnight', 'HEAD'], r)\n" +
-            "    if c_out.isdigit(): today_c += int(c_out)\n" +
-            "    st_out = run(['git', 'log', '--since=midnight', '--numstat', '--pretty=tformat:'], r)\n" +
-            "    for ln in st_out.splitlines():\n" +
-            "        parts = ln.split('\\t')\n" +
-            "        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():\n" +
-            "            add_l += int(parts[0])\n" +
-            "            del_l += int(parts[1])\n" +
-            "# Проверка логов Quickshell\n" +
+            "out = {'branch': branch, 'dirty': dirty, 'ahead': ahead, 'behind': behind, 'msg': last_msg, 'heavy': heavy}\n" +
+            "if heavy:\n" +
+            "    scan_repos, seen_real = [], set()\n" +
+            "    for r in repos:\n" +
+            "        if os.path.isdir(os.path.join(r, '.git')):\n" +
+            "            rp = os.path.realpath(r)\n" +
+            "            if rp not in seen_real:\n" +
+            "                seen_real.add(rp)\n" +
+            "                scan_repos.append(r)\n" +
+            "    today_c, add_l, del_l = 0, 0, 0\n" +
+            "    for r in scan_repos:\n" +
+            "        c_out = run(['git', 'rev-list', '--count', '--since=midnight', 'HEAD'], r)\n" +
+            "        if c_out.isdigit(): today_c += int(c_out)\n" +
+            "        st_out = run(['git', 'log', '--since=midnight', '--numstat', '--pretty=tformat:'], r)\n" +
+            "        for ln in st_out.splitlines():\n" +
+            "            parts = ln.split('\\t')\n" +
+            "            if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():\n" +
+            "                add_l += int(parts[0])\n" +
+            "                del_l += int(parts[1])\n" +
+            "    out['todayC'], out['addL'], out['delL'] = today_c, add_l, del_l\n" +
             "qs_err = 0\n" +
             "qlog = run(['qs', 'log', '--no-follow'])\n" +
             "if qlog:\n" +
@@ -174,7 +234,6 @@ Item {
             "        low = ln.lower()\n" +
             "        if 'error' in low or 'qrc:' in low or 'typeerror' in low or 'referenceerror' in low:\n" +
             "            qs_err += 1\n" +
-            "# Активные локальные dev-порты\n" +
             "ports = []\n" +
             "ss_out = run(['ss', '-tln'])\n" +
             "watch = {'3000', '3001', '4200', '5173', '5432', '6379', '8000', '8080', '8888'}\n" +
@@ -182,11 +241,10 @@ Item {
             "    for w in watch:\n" +
             "        if f':{w} ' in ln and w not in ports:\n" +
             "            ports.append(w)\n" +
-            "print(json.dumps({\n" +
-            "    'branch': branch, 'dirty': dirty, 'ahead': ahead, 'behind': behind, 'msg': last_msg,\n" +
-            "    'todayC': today_c, 'addL': add_l, 'delL': del_l, 'qsErr': qs_err, 'ports': sorted(ports)\n" +
-            "}))\n"
-        ].concat([localDevProc.activePath], localDevProc.allPaths)
+            "out['qsErr'], out['ports'] = qs_err, sorted(ports)\n" +
+            "print(json.dumps(out))\n"
+        ].concat([localDevProc.activePath, localDevProc.includeHeavyStats], localDevProc.allPaths)
+
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -196,18 +254,36 @@ Item {
                     root.aheadCount = d.ahead || 0;
                     root.behindCount = d.behind || 0;
                     root.lastCommitMsg = d.msg || "";
-                    root.todayCommits = d.todayC || 0;
-                    root.todayAddedLines = d.addL || 0;
-                    root.todayDeletedLines = d.delL || 0;
+                    if (d.heavy) {
+                        root.todayCommits = d.todayC || 0;
+                        root.todayAddedLines = d.addL || 0;
+                        root.todayDeletedLines = d.delL || 0;
+                    }
                     root.qsErrorCount = d.qsErr || 0;
-                    root.activeDevPorts = d.ports || [];
+
+                    let ports = Array.isArray(d.ports) ? d.ports : [];
+                    let sig = ports.join(",");
+                    if (sig !== root._lastPortsSignature) {
+                        root._lastPortsSignature = sig;
+                        activeDevPortsModel.clear();
+                        for (let i = 0; i < ports.length; i++) {
+                            activeDevPortsModel.append({ portStr: String(ports[i]) });
+                        }
+                    }
                 } catch (e) {}
+            }
+        }
+
+        onExited: {
+            if (root._pendingLocalRefresh) {
+                root._pendingLocalRefresh = false;
+                root.triggerLocalPoll(false);
             }
         }
     }
 
     // =========================================================================
-    // 2. ИЗОЛИРОВАННЫЙ СЕТЕВОЙ ОПРОС GITHUB ACTIONS (45 СЕК, НЕ БЛОКИРУЕТ GIT)
+    // 2. ИЗОЛИРОВАННЫЙ СЕТЕВОЙ ОПРОС GITHUB ACTIONS (БЕЗ СПАВНА PYTHON3)
     // =========================================================================
     Process {
         id: ghCiProc
@@ -216,8 +292,8 @@ Item {
             "DIR=\"$1\"; " +
             "command -v gh >/dev/null && [ -d \"$DIR/.git\" ] || { echo 'none|'; exit 0; }; " +
             "cd \"$DIR\" || exit 0; " +
-            "gh run list --limit 1 --json status,conclusion,workflowName 2>/dev/null | " +
-            "python3 -c 'import sys, json; d=json.load(sys.stdin); r=d[0] if d else {}; st=r.get(\"conclusion\") or r.get(\"status\") or \"none\"; print(st.lower()+\"|\"+r.get(\"workflowName\",\"\"))' 2>/dev/null || echo 'none|'",
+            "gh run list --limit 1 --json status,conclusion,workflowName " +
+            "--jq 'if length > 0 then (((.[0].conclusion // .[0].status // \"none\") | ascii_downcase) + \"|\" + (.[0].workflowName // \"\")) else \"none|\" end' 2>/dev/null || echo 'none|'",
             "sh", ghCiProc.repoPath
         ]
         stdout: StdioCollector {
@@ -225,6 +301,12 @@ Item {
                 let p = text.trim().split("|");
                 root.ciStatus = (p[0] || "none").trim();
                 root.ciWorkflowName = (p[1] || "").trim();
+            }
+        }
+        onExited: {
+            if (root._pendingCiRefresh) {
+                root._pendingCiRefresh = false;
+                root.triggerCiPoll();
             }
         }
     }
@@ -254,8 +336,8 @@ Item {
                 if (code === 0) {
                     root.lastGitError = "";
                     root.requestBurst("󰊢", "PUSHED OK", "#22C55E", 3000, "");
-                    if (!localDevProc.running) localDevProc.running = true;
-                    if (!ghCiProc.running) ghCiProc.running = true;
+                    root.triggerLocalPoll(true);
+                    root.triggerCiPoll();
                 } else {
                     root.lastGitError = msg.split("\n").slice(-1)[0] || "git push error";
                     root.requestBurst("󰅙", "PUSH FAILED", "#F43F5E", 4000, "");
@@ -264,31 +346,22 @@ Item {
         }
     }
 
+    // Адаптивный таймер: 8с при раскрытом острове, 25с в свёрнутом фоне
     Timer {
-        interval: 6000
+        interval: root.expanded ? 8000 : 25000
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: {
-            if (!localDevProc.running) {
-                localDevProc.activePath = root.currentRepoPath;
-                localDevProc.allPaths = root.repoList;
-                localDevProc.running = true;
-            }
-        }
+        onTriggered: root.triggerLocalPoll(false)
     }
 
+    // GitHub Actions CI: 45с при раскрытом острове, 120с в фоне
     Timer {
-        interval: 45000
+        interval: root.expanded ? 45000 : 120000
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: {
-            if (!ghCiProc.running) {
-                ghCiProc.repoPath = root.currentRepoPath;
-                ghCiProc.running = true;
-            }
-        }
+        onTriggered: root.triggerCiPoll()
     }
 
     // =========================================================================
@@ -297,7 +370,6 @@ Item {
     property Component compactView: Row {
         spacing: 6
 
-        // Точка ошибки QML или упавшего GitHub Action
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.qsErrorCount > 0 || root.ciStatus === "failure"
@@ -316,7 +388,6 @@ Item {
             color: root.dirtyFilesCount > 0 ? "#F59E0B" : Theme.textPrimary
         }
 
-        // Бейдж коммитов за сегодня
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             height: 14
@@ -354,7 +425,6 @@ Item {
                 Layout.fillWidth: true
                 spacing: 6
 
-                // Карточка активного репозитория (скролл -> смена репо, клик -> терминал, Shift+клик -> GitHub)
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 34
@@ -385,8 +455,10 @@ Item {
                                     color: Theme.textPrimary
                                 }
                                 Text {
-                                    visible: root.dirtyFilesCount > 0 || root.aheadCount > 0
-                                    text: (root.dirtyFilesCount > 0 ? ("*" + root.dirtyFilesCount) : "") + (root.aheadCount > 0 ? (" ↑" + root.aheadCount) : "")
+                                    visible: root.dirtyFilesCount > 0 || root.aheadCount > 0 || root.behindCount > 0
+                                    text: (root.dirtyFilesCount > 0 ? ("*" + root.dirtyFilesCount) : "")
+                                          + (root.aheadCount > 0 ? (" ↑" + root.aheadCount) : "")
+                                          + (root.behindCount > 0 ? (" ↓" + root.behindCount) : "")
                                     font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
                                     color: "#F59E0B"
                                 }
@@ -401,7 +473,6 @@ Item {
                             }
                         }
 
-                        // Бейдж GitHub Actions CI
                         Rectangle {
                             visible: root.ciStatus !== "none"
                             height: 16; width: ciTxt.implicitWidth + 8; radius: 4
@@ -438,7 +509,6 @@ Item {
                     }
                 }
 
-                // Кнопка GitHub Web
                 Rectangle {
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 34
@@ -451,7 +521,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openRepoOnGithub(root.currentRepoPath) }
                 }
 
-                // Кнопка Sync & Push
                 Rectangle {
                     Layout.preferredWidth: 64
                     Layout.preferredHeight: 34
@@ -498,7 +567,6 @@ Item {
                     }
                 }
 
-                // Индикатор ошибок Quickshell (клик открывает лог)
                 Rectangle {
                     Layout.preferredWidth: 74; Layout.preferredHeight: 20; radius: 5
                     color: root.qsErrorCount > 0 ? Qt.rgba(0.96, 0.25, 0.37, 0.22) : Theme.bgElevated
@@ -549,17 +617,16 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.copySshPubKey() }
                 }
 
-                // Кнопка просмотра открытых Dev-портов
                 Rectangle {
                     Layout.preferredWidth: 58; Layout.preferredHeight: 19; radius: 5
                     color: root.activeDrawer === "ports" ? Theme.accentPrimary : Theme.bgElevated
                     border.width: 1
-                    border.color: root.activeDevPorts.length > 0 ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: activeDevPortsModel.count > 0 ? Theme.accentPrimary : Theme.borderDefault
                     Text {
                         anchors.centerIn: parent
-                        text: "PORTS:" + root.activeDevPorts.length
+                        text: "PORTS:" + activeDevPortsModel.count
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: root.activeDrawer === "ports" ? Theme.bgBase : (root.activeDevPorts.length > 0 ? Theme.accentPrimary : Theme.textSecondary)
+                        color: root.activeDrawer === "ports" ? Theme.bgBase : (activeDevPortsModel.count > 0 ? Theme.accentPrimary : Theme.textSecondary)
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -592,26 +659,26 @@ Item {
                     }
 
                     Text {
-                        visible: root.activeDevPorts.length === 0
+                        visible: activeDevPortsModel.count === 0
                         text: "NO DEV SERVERS ON 3000 / 5173 / 8000 / 8080"
                         font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary
                     }
 
                     Repeater {
-                        model: root.activeDevPorts
+                        model: activeDevPortsModel
                         delegate: Rectangle {
                             height: 22; width: portLbl.implicitWidth + 10; radius: 5
                             color: Theme.bgCard; border.width: 1; border.color: Theme.accentPrimary
                             Text {
                                 id: portLbl
                                 anchors.centerIn: parent
-                                text: ":" + modelData
+                                text: ":" + model.portStr
                                 font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
                             }
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Quickshell.execDetached(["xdg-open", "http://localhost:" + modelData])
+                                onClicked: Quickshell.execDetached(["xdg-open", "http://localhost:" + model.portStr])
                             }
                         }
                     }

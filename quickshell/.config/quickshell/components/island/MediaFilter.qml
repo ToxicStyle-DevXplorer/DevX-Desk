@@ -13,8 +13,8 @@ Item {
     property bool expanded: false
     signal requestCollapse()
 
-    // --- Динамическая высота: 118 базовый -> 172 с текстом песни / списком плееров ---
-    property string activeDrawer: "" // "", "lyrics", "players"
+    // --- Динамическая высота: 118 базовый -> 172 с текстом песни ---
+    property string activeDrawer: "" // "", "lyrics"
     readonly property real expandedHeight: activeDrawer !== "" ? 172 : 118
 
     // --- Состояние плеера и трека ---
@@ -34,19 +34,33 @@ Item {
     readonly property real playbackRate: speedSteps[speedIdx]
     property int volumePct: 70
     property bool isMuted: false
-    property real _savedPlayerVol: 1.0
     property bool _fadingToPause: false
 
-    // --- 36-полосный Cava Waveform (используется и здесь, и в DetachedPill) ---
+    // --- 36-полосный Cava Waveform ---
     property var cavaBars: [
         0.15, 0.22, 0.35, 0.28, 0.45, 0.60, 0.42, 0.30, 0.52, 0.70, 0.48, 0.25,
         0.38, 0.65, 0.80, 0.55, 0.40, 0.32, 0.58, 0.74, 0.46, 0.28, 0.44, 0.62,
         0.50, 0.34, 0.48, 0.68, 0.40, 0.26, 0.36, 0.54, 0.32, 0.22, 0.18, 0.14
     ]
 
-    // --- Синхронизированные LRC-субтитры ---
+    // --- Синхронизированные LRC-субтитры (ленивая загрузка) ---
     property var lyricLines: []
     property int activeLyricIndex: -1
+    property string _loadedLyricsKey: ""
+
+    onExpandedChanged: {
+        if (expanded) {
+            if (!metaSnapshotProc.running) {
+                metaSnapshotProc.targetPlayer = root.currentPlayerName;
+                metaSnapshotProc.running = true;
+            }
+            if (activeDrawer === "lyrics") requestLyricsLoad();
+        }
+    }
+
+    onActiveDrawerChanged: {
+        if (activeDrawer === "lyrics") requestLyricsLoad();
+    }
 
     function fmtTime(sec) {
         let s = Math.max(0, Math.floor(sec || 0));
@@ -59,41 +73,46 @@ Item {
         togglePlaySmooth();
     }
 
-    function togglePlaySmooth() {
-        if (isPlaying && currentPlayerName !== "") {
-            _fadingToPause = true;
-            fadeOutPauseAnim.restart();
+    function runPlayerCtl(args) {
+        if (root.currentPlayerName !== "") {
+            Quickshell.execDetached(["playerctl", "-p", root.currentPlayerName].concat(args));
         } else {
-            Quickshell.execDetached(["sh", "-c",
-                "P=\"$1\"; [ -n \"$P\" ] && playerctl -p \"$P\" play-pause || playerctl play-pause",
-                "sh", root.currentPlayerName
-            ]);
+            Quickshell.execDetached(["playerctl"].concat(args));
         }
     }
 
-    function prevTrack() {
-        Quickshell.execDetached(["sh", "-c",
-            "P=\"$1\"; [ -n \"$P\" ] && playerctl -p \"$P\" previous || playerctl previous",
-            "sh", root.currentPlayerName
-        ]);
+    function togglePlaySmooth() {
+        if (isPlaying && currentPlayerName !== "" && !_fadingToPause) {
+            _fadingToPause = true;
+            // Выполняем плавное затухание одним фоновым процессом вместо спавна 15 процессов из QML-анимации
+            Quickshell.execDetached(["sh", "-c",
+                "P=\"$1\"; " +
+                "for v in 0.75 0.50 0.25 0.05; do playerctl -p \"$P\" volume \"$v\" 2>/dev/null || break; sleep 0.045; done; " +
+                "playerctl -p \"$P\" pause 2>/dev/null || playerctl pause; " +
+                "sleep 0.1; playerctl -p \"$P\" volume 1.0 2>/dev/null || true",
+                "sh", root.currentPlayerName
+            ]);
+            fadeResetTimer.restart();
+        } else {
+            runPlayerCtl(["play-pause"]);
+        }
     }
 
-    function nextTrack() {
-        Quickshell.execDetached(["sh", "-c",
-            "P=\"$1\"; [ -n \"$P\" ] && playerctl -p \"$P\" next || playerctl next",
-            "sh", root.currentPlayerName
-        ]);
+    Timer {
+        id: fadeResetTimer
+        interval: 350
+        onTriggered: root._fadingToPause = false
     }
+
+    function prevTrack() { runPlayerCtl(["previous"]); }
+    function nextTrack() { runPlayerCtl(["next"]); }
 
     function seekToRatio(ratio) {
         if (durationSec <= 0) return;
         let target = Math.max(0, Math.min(durationSec, ratio * durationSec));
         positionSec = target;
         updateActiveLyric();
-        Quickshell.execDetached(["sh", "-c",
-            "P=\"$1\"; POS=\"$2\"; [ -n \"$P\" ] && playerctl -p \"$P\" position \"$POS\" || playerctl position \"$POS\"",
-            "sh", root.currentPlayerName, target.toFixed(2)
-        ]);
+        runPlayerCtl(["position", target.toFixed(2)]);
     }
 
     function seekToSeconds(sec) {
@@ -103,19 +122,65 @@ Item {
 
     function cycleSpeed() {
         speedIdx = (speedIdx + 1) % speedSteps.length;
-        let rate = speedSteps[speedIdx];
-        Quickshell.execDetached(["sh", "-c",
-            "P=\"$1\"; R=\"$2\"; [ -n \"$P\" ] && playerctl -p \"$P\" rate \"$R\" 2>/dev/null || playerctl rate \"$R\" 2>/dev/null || true",
-            "sh", root.currentPlayerName, String(rate)
-        ]);
+        runPlayerCtl(["rate", String(speedSteps[speedIdx])]);
     }
 
     function cyclePlayer() {
         if (availablePlayers.length <= 1) return;
         let idx = availablePlayers.indexOf(currentPlayerName);
-        let nextIdx = (idx + 1) % availablePlayers.length;
-        currentPlayerName = availablePlayers[nextIdx];
-        if (!metaSnapshotProc.running) metaSnapshotProc.running = true;
+        currentPlayerName = availablePlayers[(idx + 1) % availablePlayers.length];
+        if (!metaSnapshotProc.running) {
+            metaSnapshotProc.targetPlayer = root.currentPlayerName;
+            metaSnapshotProc.running = true;
+        }
+    }
+
+    function adjustVolume(deltaPct) {
+        let next = Math.max(0, Math.min(150, volumePct + deltaPct));
+        volumePct = next;
+        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", (deltaPct > 0 ? "+" : "") + deltaPct + "%"]);
+    }
+
+    function toggleMute() {
+        isMuted = !isMuted;
+        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+    }
+
+    function parseLrcText(rawText) {
+        if (!rawText) {
+            root.lyricLines = [];
+            root.activeLyricIndex = -1;
+            return;
+        }
+        let lines = rawText.split(/\r?\n/);
+        let out = [];
+        let re = /^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/;
+        for (let i = 0; i < lines.length; i++) {
+            let m = re.exec(lines[i].trim());
+            if (m) {
+                let t = parseInt(m[1], 10) * 60 + parseFloat(m[2]);
+                let txt = m[3].trim();
+                if (txt.length > 0) out.push({ timeSec: t, text: txt });
+            }
+        }
+        out.sort((a, b) => a.timeSec - b.timeSec);
+        root.lyricLines = out;
+        root.updateActiveLyric();
+    }
+
+    function requestLyricsLoad() {
+        let key = root.trackUrl + "|" + root.trackTitle + "|" + root.trackArtist;
+        if (key === root._loadedLyricsKey) return;
+        root._loadedLyricsKey = key;
+        if (root.trackTitle === "No Media Playing" || root.trackTitle === "") {
+            root.lyricLines = [];
+            root.activeLyricIndex = -1;
+            return;
+        }
+        lyricsProc.mediaUrl = root.trackUrl;
+        lyricsProc.titleQuery = root.trackTitle;
+        lyricsProc.artistQuery = root.trackArtist;
+        if (!lyricsProc.running) lyricsProc.running = true;
     }
 
     function updateActiveLyric() {
@@ -134,34 +199,8 @@ Item {
         activeLyricIndex = idx;
     }
 
-    // Плавное затухание громкости активного плеера перед паузой
-    NumberAnimation {
-        id: fadeOutPauseAnim
-        property real level: 1.0
-        target: fadeOutPauseAnim
-        property: "level"
-        from: 1.0
-        to: 0.05
-        duration: 240
-        onLevelChanged: {
-            if (root._fadingToPause && root.currentPlayerName !== "") {
-                Quickshell.execDetached(["sh", "-c",
-                    "P=\"$1\"; V=\"$2\"; playerctl -p \"$P\" volume \"$V\" 2>/dev/null || true",
-                    "sh", root.currentPlayerName, level.toFixed(2)
-                ]);
-            }
-        }
-        onFinished: {
-            Quickshell.execDetached(["sh", "-c",
-                "P=\"$1\"; playerctl -p \"$P\" pause 2>/dev/null || playerctl pause; sleep 0.12; playerctl -p \"$P\" volume 1.0 2>/dev/null || true",
-                "sh", root.currentPlayerName
-            ]);
-            root._fadingToPause = false;
-        }
-    }
-
     // =========================================================================
-    // 1. ПОТОКОВЫЙ СЛУШАТЕЛЬ MPRIS (ЧЕРЕЗ EXEC БЕЗ УТЕЧКИ SHELL / DBUS-MONITOR)
+    // 1. ПОТОКОВЫЙ СЛУШАТЕЛЬ MPRIS (БЕЗ ПОЛЛИНГА)
     // =========================================================================
     Process {
         id: mprisFollowProc
@@ -194,11 +233,10 @@ Item {
                     if (url !== root.trackUrl || title !== oldTitle) {
                         root.trackUrl = url;
                         root.positionSec = 0;
-                        lyricsProc.playerName = root.currentPlayerName;
-                        lyricsProc.mediaUrl = url;
-                        lyricsProc.titleQuery = title;
-                        lyricsProc.artistQuery = artist;
-                        if (!lyricsProc.running) lyricsProc.running = true;
+                        root._loadedLyricsKey = "";
+                        if (root.activeDrawer === "lyrics") {
+                            root.requestLyricsLoad();
+                        }
                     }
                 }
             }
@@ -206,7 +244,7 @@ Item {
     }
 
     // =========================================================================
-    // 2. ПОТОКОВЫЙ CAVA VISUALIZER (ЧЕРЕЗ EXEC БЕЗ УТЕЧКИ ПРОЦЕССОВ)
+    // 2. ПОТОКОВЫЙ CAVA VISUALIZER (ТОЛЬКО КОГДА ПАНЕЛЬ ОТКРЫТА И ИГРАЕТ МУЗЫКА)
     // =========================================================================
     Process {
         id: cavaProc
@@ -219,12 +257,13 @@ Item {
         ]
         stdout: SplitParser {
             onRead: (line) => {
-                let raw = line.split(";").filter(s => s.length > 0);
+                let raw = line.split(";");
                 if (raw.length < 16) return;
-                let bars = [];
+                let bars = new Array(36);
+                let len = raw.length - (raw[raw.length - 1] === "" ? 1 : 0);
                 for (let i = 0; i < 36; i++) {
-                    let v = (parseInt(raw[i % raw.length], 10) || 0) / 100.0;
-                    bars.push(Math.max(0.08, Math.min(1.0, v)));
+                    let v = (parseInt(raw[i % len], 10) || 0) / 100.0;
+                    bars[i] = Math.max(0.08, Math.min(1.0, v));
                 }
                 root.cavaBars = bars;
             }
@@ -232,14 +271,14 @@ Item {
     }
 
     // =========================================================================
-    // 3. ОПРОС ПОЗИЦИИ, ГРОМКОСТИ И СПИСКА ПЛЕЕРОВ (РАЗ В 1 СЕК)
+    // 3. СИНХРОНИЗАЦИЯ ПОЗИЦИИ И ГРОМКОСТИ (РАЗ В 5 СЕК ВМЕСТО 1 СЕК)
     // =========================================================================
     Process {
         id: metaSnapshotProc
         property string targetPlayer: ""
         command: ["sh", "-c",
             "PL=$(playerctl -l 2>/dev/null | tr '\\n' ','); " +
-            "P=\"$1\"; [ -z \"$P\" ] && P=$(playerctl -l 2>/dev/null | head -n1); " +
+            "P=\"$1\"; [ -z \"$P\" ] && P=${PL%%,*}; " +
             "POS=$([ -n \"$P\" ] && playerctl -p \"$P\" position 2>/dev/null || echo 0); " +
             "ST=$([ -n \"$P\" ] && playerctl -p \"$P\" status 2>/dev/null || echo Stopped); " +
             "VOL=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || echo 'Volume: 0.70'); " +
@@ -267,7 +306,7 @@ Item {
                 let pos = parseFloat(p[2]);
                 if (!isNaN(pos)) {
                     root.positionSec = pos;
-                    root.updateActiveLyric();
+                    if (root.activeDrawer === "lyrics") root.updateActiveLyric();
                 }
                 root.isPlaying = (p[3].trim().toLowerCase() === "playing");
 
@@ -282,68 +321,51 @@ Item {
     }
 
     // =========================================================================
-    // 4. ПОИСК И ПАРСИНГ ЛОКАЛЬНЫХ .LRC СУБТИТРОВ (С ФЛАГОМ -p И $1..$4)
+    // 4. ЛЕНИВЫЙ ПОИСК .LRC БЕЗ PYTHON (ТОЛЬКО КОГДА ОТКРЫТА ВКЛАДКА LYRICS)
     // =========================================================================
     Process {
         id: lyricsProc
-        property string playerName: ""
         property string mediaUrl: ""
         property string titleQuery: ""
         property string artistQuery: ""
-        command: ["python3", "-c",
-            "import sys, os, re, json, subprocess, urllib.parse\n" +
-            "player, url, title, artist = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]\n" +
-            "if not url and player:\n" +
-            "    try:\n" +
-            "        url = subprocess.check_output(['playerctl', '-p', player, 'metadata', 'xesam:url'], stderr=subprocess.DEVNULL).decode().strip()\n" +
-            "    except Exception:\n" +
-            "        pass\n" +
-            "candidates = []\n" +
-            "if url.startswith('file://'):\n" +
-            "    local_path = urllib.parse.unquote(url[7:])\n" +
-            "    base, _ = os.path.splitext(local_path)\n" +
-            "    candidates.append(base + '.lrc')\n" +
-            "if title:\n" +
-            "    safe_t = re.sub(r'[\\\\/:*?\"<>|]', '', title)\n" +
-            "    safe_a = re.sub(r'[\\\\/:*?\"<>|]', '', artist)\n" +
-            "    for d in (os.path.expanduser('~/.lyrics'), os.path.expanduser('~/Music')):\n" +
-            "        if safe_a: candidates.append(os.path.join(d, f'{safe_a} - {safe_t}.lrc'))\n" +
-            "        candidates.append(os.path.join(d, f'{safe_t}.lrc'))\n" +
-            "lrc_text = ''\n" +
-            "for c in candidates:\n" +
-            "    if os.path.isfile(c):\n" +
-            "        try:\n" +
-            "            lrc_text = open(c, encoding='utf-8', errors='ignore').read()\n" +
-            "            break\n" +
-            "        except Exception:\n" +
-            "            pass\n" +
-            "out = []\n" +
-            "for line in lrc_text.splitlines():\n" +
-            "    m = re.match(r'^\\[(\\d+):(\\d+(?:\\.\\d+)?)\\](.*)$', line.strip())\n" +
-            "    if m:\n" +
-            "        t = int(m.group(1)) * 60 + float(m.group(2))\n" +
-            "        txt = m.group(3).strip()\n" +
-            "        if txt: out.append({'timeSec': round(t, 2), 'text': txt})\n" +
-            "out.sort(key=lambda x: x['timeSec'])\n" +
-            "print(json.dumps(out))\n",
-            lyricsProc.playerName, lyricsProc.mediaUrl, lyricsProc.titleQuery, lyricsProc.artistQuery
+        command: ["sh", "-c",
+            "URL=\"$1\"; TITLE=\"$2\"; ARTIST=\"$3\"; " +
+            "if [ \"${URL#file://}\" != \"$URL\" ]; then " +
+            "  P=$(printf '%b' \"$(printf '%s' \"${URL#file://}\" | sed 's/%/\\\\x/g')\"); " +
+            "  LRC=\"${P%.*}.lrc\"; " +
+            "  [ -f \"$LRC\" ] && cat \"$LRC\" && exit 0; " +
+            "fi; " +
+            "ST=$(printf '%s' \"$TITLE\" | tr -d '\\\\/:*?\"<>|'); " +
+            "SA=$(printf '%s' \"$ARTIST\" | tr -d '\\\\/:*?\"<>|'); " +
+            "for D in \"$HOME/.lyrics\" \"$HOME/Music\"; do " +
+            "  [ -n \"$SA\" ] && [ -f \"$D/$SA - $ST.lrc\" ] && cat \"$D/$SA - $ST.lrc\" && exit 0; " +
+            "  [ -f \"$D/$ST.lrc\" ] && cat \"$D/$ST.lrc\" && exit 0; " +
+            "done",
+            "sh", lyricsProc.mediaUrl, lyricsProc.titleQuery, lyricsProc.artistQuery
         ]
         stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    let arr = JSON.parse(text);
-                    root.lyricLines = Array.isArray(arr) ? arr : [];
-                    root.updateActiveLyric();
-                } catch (e) {
-                    root.lyricLines = [];
-                    root.activeLyricIndex = -1;
-                }
-            }
+            onStreamFinished: root.parseLrcText(text)
         }
     }
 
+    // Локальный тик прогресса (без спавна процессов каждую секунду)
     Timer {
         interval: 1000
+        running: root.isPlaying && (root.expanded || root.activeDrawer === "lyrics")
+        repeat: true
+        onTriggered: {
+            if (root.durationSec > 0) {
+                root.positionSec = Math.min(root.durationSec, root.positionSec + root.playbackRate);
+            } else {
+                root.positionSec += root.playbackRate;
+            }
+            if (root.activeDrawer === "lyrics") root.updateActiveLyric();
+        }
+    }
+
+    // Внешняя синхронизация с D-Bus раз в 5 секунд
+    Timer {
+        interval: 5000
         running: root.expanded || root.isPlaying
         repeat: true
         triggeredOnStart: true
@@ -356,7 +378,7 @@ Item {
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (НАЗВАНИЕ ТРЕКА + ЖИВОЙ МИНИ-ЭКВАЛАЙЗЕР)
+    // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
         spacing: 6
@@ -393,7 +415,7 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (ОБЛОЖКА / ПЛЕЕР + КЛИКАБЕЛЬНЫЙ WAVEFORM + УПРАВЛЕНИЕ + LYRICS)
+    // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
         focus: root.expanded
@@ -413,7 +435,6 @@ Item {
                 Layout.fillWidth: true
                 spacing: 8
 
-                // Анимированная пластинка / индикатор аудио
                 Rectangle {
                     Layout.preferredWidth: 34
                     Layout.preferredHeight: 34
@@ -436,7 +457,6 @@ Item {
                     }
                 }
 
-                // Название трека и исполнитель
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1
@@ -464,7 +484,6 @@ Item {
                             color: Theme.textSecondary
                         }
 
-                        // Бейдж активного плеера (клик или колесо переключает плеер)
                         Rectangle {
                             visible: root.currentPlayerName !== ""
                             height: 14
@@ -492,7 +511,6 @@ Item {
                     }
                 }
 
-                // Кнопки LYRICS и SPEED
                 ColumnLayout {
                     spacing: 3
 
@@ -598,13 +616,12 @@ Item {
             }
 
             // =================================================================
-            // РЯД 3: КНОПКИ ТРАНСПОРТА + ГРОМКОСТЬ (СКРОЛЛ / MUTE)
+            // РЯД 3: КНОПКИ ТРАНСПОРТА + ГРОМКОСТЬ
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
 
-                // Громкость (клик -> mute, колесо -> ±5%)
                 Rectangle {
                     Layout.preferredHeight: 22
                     Layout.preferredWidth: 68
@@ -621,20 +638,17 @@ Item {
                     }
 
                     WheelHandler {
-                        onWheel: (event) => {
-                            Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", event.angleDelta.y > 0 ? "5%+" : "5%-"]);
-                        }
+                        onWheel: (event) => root.adjustVolume(event.angleDelta.y > 0 ? 5 : -5)
                     }
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+                        onClicked: root.toggleMute()
                     }
                 }
 
                 Item { Layout.fillWidth: true }
 
-                // Prev
                 Rectangle {
                     Layout.preferredWidth: 32; Layout.preferredHeight: 22; radius: 6
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
@@ -642,7 +656,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.prevTrack() }
                 }
 
-                // Play / Pause
                 Rectangle {
                     Layout.preferredWidth: 46; Layout.preferredHeight: 22; radius: 6
                     color: Theme.accentPrimary
@@ -650,7 +663,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.togglePlaySmooth() }
                 }
 
-                // Next
                 Rectangle {
                     Layout.preferredWidth: 32; Layout.preferredHeight: 22; radius: 6
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
@@ -660,7 +672,6 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                // Быстрый переход -10s / +10s
                 Rectangle {
                     Layout.preferredWidth: 32; Layout.preferredHeight: 22; radius: 6
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault

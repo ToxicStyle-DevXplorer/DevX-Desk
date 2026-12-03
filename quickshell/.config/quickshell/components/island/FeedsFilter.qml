@@ -6,24 +6,53 @@ import "../../services"
 
 Item {
     id: root
-    property bool expanded: false
-    property real expandedHeight: 192
-    signal requestCollapse()
     property string filterId: "feeds"
-    property string icon: "󰖟"
+    property string icon: SystemState.torrentActiveCount > 0 ? "󰇚" : "󰖟"
     property string label: "FEEDS"
+    property bool expanded: false
+    readonly property real expandedHeight: 192
+    signal requestCollapse()
 
-    function onMiddleAction() {
-        SystemState.refreshFeeds();
-        SystemState.showHwOsd("󰖟", "FEEDS SYNC", "UPDATING FX, TORRENTS & RSS", false);
+    // --- Защита от повторного спама сетевого обновления ---
+    property bool isSyncCooldown: false
+
+    // Статичная модель ключей валют (делегаты создаются 1 раз и никогда не пересоздаются)
+    readonly property var fxDefinitions: [
+        { pair: "USD/UZS", key: "fxUsdUzs", prefix: "" },
+        { pair: "EUR/USD", key: "fxEurUsd", prefix: "$" },
+        { pair: "BTC",     key: "fxBtcUsd", prefix: "" },
+        { pair: "TON",     key: "fxTonUsd", prefix: "" }
+    ]
+
+    Timer {
+        id: syncCooldownTimer
+        interval: 4000
+        onTriggered: root.isSyncCooldown = false
     }
 
+    function triggerFeedsSync(showOsd) {
+        if (root.isSyncCooldown) return;
+        root.isSyncCooldown = true;
+        syncCooldownTimer.restart();
+        SystemState.refreshFeeds();
+        if (showOsd) {
+            SystemState.showHwOsd("󰖟", "FEEDS SYNC", "UPDATING FX, TORRENTS & RSS", false);
+        }
+    }
+
+    function onMiddleAction() {
+        triggerFeedsSync(true);
+    }
+
+    // =========================================================================
+    // КОМПАКТНЫЙ ВИД (АКТИВНЫЕ ТОРРЕНТЫ ИЛИ КУРСЫ ВАЛЮТ)
+    // =========================================================================
     property Component compactView: Row {
         spacing: 7
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: SystemState.torrentActiveCount > 0 ? "󰇚" : "󰖟"
+            text: root.icon
             font.family: Theme.fontMono
             font.pixelSize: 12
             color: SystemState.torrentActiveCount > 0 ? "#22C55E" : Theme.accentPrimary
@@ -39,27 +68,29 @@ Item {
             font.bold: true
             color: Theme.textPrimary
             elide: Text.ElideRight
-            width: Math.min(220, implicitWidth)
+            maximumLineCount: 1
+            width: implicitWidth > 220 ? 220 : implicitWidth
         }
     }
 
+    // =========================================================================
+    // РАСКРЫТЫЙ ВИД (КУРСЫ ВАЛЮТ + ТОРРЕНТЫ + GITHUB УВЕДОМЛЕНИЯ + RSS)
+    // =========================================================================
     property Component expandedView: Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 4
             spacing: 5
 
+            // =================================================================
+            // РЯД 1: ВАЛЮТЫ И КРИПТО (СТАТИЧНЫЙ REPEATER БЕЗ ПЕРЕСОЗДАНИЯ)
+            // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
 
                 Repeater {
-                    model: [
-                        { pair: "USD/UZS", val: SystemState.fxUsdUzs },
-                        { pair: "EUR/USD", val: "$" + SystemState.fxEurUsd },
-                        { pair: "BTC",     val: SystemState.fxBtcUsd },
-                        { pair: "TON",     val: SystemState.fxTonUsd }
-                    ]
+                    model: root.fxDefinitions
                     delegate: Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
@@ -81,7 +112,7 @@ Item {
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.val
+                                text: modelData.prefix + (SystemState[modelData.key] || "--")
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10
                                 font.bold: true
@@ -92,6 +123,9 @@ Item {
                 }
             }
 
+            // =================================================================
+            // РЯД 2: ТОРРЕНТ-КЛИЕНТ И GITHUB NOTIFICATIONS
+            // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 5
@@ -180,11 +214,17 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/notifications"])
+                        onClicked: {
+                            root.requestCollapse();
+                            Quickshell.execDetached(["xdg-open", "https://github.com/notifications"]);
+                        }
                     }
                 }
             }
 
+            // =================================================================
+            // РЯД 3: RSS ЗАГОЛОВОК И КНОПКА СИНХРОНИЗАЦИИ
+            // =================================================================
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -220,24 +260,24 @@ Item {
                         Layout.preferredHeight: 18
                         Layout.preferredWidth: refLbl.implicitWidth + 10
                         radius: 4
-                        color: Theme.bgCard
+                        color: root.isSyncCooldown ? Theme.accentPrimary : Theme.bgCard
                         border.width: 1
-                        border.color: Theme.borderDefault
+                        border.color: root.isSyncCooldown ? Theme.accentPrimary : Theme.borderDefault
 
                         Text {
                             id: refLbl
                             anchors.centerIn: parent
-                            text: "SYNC"
+                            text: root.isSyncCooldown ? "WAIT" : "SYNC"
                             font.family: Theme.fontMono
                             font.pixelSize: 7
                             font.bold: true
-                            color: Theme.accentPrimary
+                            color: root.isSyncCooldown ? Theme.bgBase : Theme.accentPrimary
                         }
 
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: SystemState.refreshFeeds()
+                            onClicked: root.triggerFeedsSync(false)
                         }
                     }
                 }

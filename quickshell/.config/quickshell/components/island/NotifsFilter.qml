@@ -20,8 +20,31 @@ Item {
     readonly property bool hasActiveInput: replyingNotifId !== -1
     property bool _pendingSync: false
 
-    property var notifItems: []
-    readonly property int unreadCount: notifItems.length
+    // Кэшированные данные для compactView (чтобы не дёргать ListModel на каждый биндинг)
+    property int unreadCount: 0
+    property string latestTitle: "NO NEW ALERTS"
+
+    // Модель только для видимых карточек (макс. 3) — предотвращает пересоздание делегатов
+    ListModel { id: visibleNotifsModel }
+
+    // Предкомпилированные RegExp (быстрее множества indexOf при переборе истории)
+    readonly property var _chatRegex: /telegram|discord|slack|whatsapp/i
+    readonly property var _glyphRules: [
+        { re: /telegram/i,              glyph: "󰈎" },
+        { re: /discord/i,               glyph: "󰙯" },
+        { re: /github/i,                glyph: "󰊤" },
+        { re: /spotify|music|mpv/i,     glyph: "󰎆" },
+        { re: /firefox|zen|chrom/i,     glyph: "󰖟" },
+        { re: /battery|power/i,         glyph: "󰂄" }
+    ]
+
+    onExpandedChanged: {
+        if (expanded) {
+            syncNotifs(false);
+        } else if (replyingNotifId !== -1) {
+            replyingNotifId = -1;
+        }
+    }
 
     onReplyingNotifIdChanged: {
         if (replyingNotifId === -1 && _pendingSync) {
@@ -31,22 +54,18 @@ Item {
     }
 
     function appGlyph(name) {
-        let n = (name || "").toLowerCase();
-        if (n.indexOf("telegram") !== -1) return "󰈎";
-        if (n.indexOf("discord") !== -1) return "󰙯";
-        if (n.indexOf("github") !== -1) return "󰊤";
-        if (n.indexOf("spotify") !== -1 || n.indexOf("music") !== -1 || n.indexOf("mpv") !== -1) return "󰎆";
-        if (n.indexOf("firefox") !== -1 || n.indexOf("zen") !== -1 || n.indexOf("chrom") !== -1) return "󰖟";
-        if (n.indexOf("battery") !== -1 || n.indexOf("power") !== -1) return "󰂄";
+        if (!name) return "󰂚";
+        for (let i = 0; i < _glyphRules.length; i++) {
+            if (_glyphRules[i].re.test(name)) return _glyphRules[i].glyph;
+        }
         return "󰂚";
     }
 
     function isChatApp(name) {
-        let n = (name || "").toLowerCase();
-        return n.indexOf("telegram") !== -1 || n.indexOf("discord") !== -1 || n.indexOf("slack") !== -1 || n.indexOf("whatsapp") !== -1;
+        return !!name && _chatRegex.test(name);
     }
 
-    // Синхронизирует модель без уничтожения делегатов во время активного набора ответа
+    // Синхронизирует ListModel без пересоздания делегатов и без срыва ввода
     function syncNotifs(force) {
         if (!force && root.replyingNotifId !== -1) {
             root._pendingSync = true;
@@ -54,28 +73,70 @@ Item {
         }
         let hist = NotifService.history;
         if (!hist) {
-            root.notifItems = [];
+            visibleNotifsModel.clear();
+            root.unreadCount = 0;
+            root.latestTitle = "NO NEW ALERTS";
             return;
         }
+
         let cnt = hist.count !== undefined ? hist.count : (hist.length || 0);
-        let out = [];
+        let filteredCount = 0;
+        let firstTitle = "";
+        let topItems = [];
+
         for (let i = 0; i < cnt; i++) {
             let item = hist.get ? hist.get(i) : hist[i];
             if (!item) continue;
+
             let app = item.appName || item.app || "System";
-            if (root.categoryFilter === "CHAT" && !isChatApp(app)) continue;
-            if (root.categoryFilter === "SYS" && isChatApp(app)) continue;
-            out.push({
-                nid: item.id !== undefined ? item.id : i,
-                appName: app,
-                summary: item.summary || "",
-                body: item.body || "",
-                timeStr: item.time || item.timeStr || "",
-                urgency: item.urgency !== undefined ? item.urgency : 1,
-                hasReply: !!item.hasReply
-            });
+            let chat = isChatApp(app);
+            if (root.categoryFilter === "CHAT" && !chat) continue;
+            if (root.categoryFilter === "SYS" && chat) continue;
+
+            let summary = item.summary || "";
+            let body = item.body || "";
+            if (filteredCount === 0) {
+                firstTitle = app + ": " + (summary || body);
+            }
+
+            if (topItems.length < 3) {
+                topItems.push({
+                    nid: item.id !== undefined ? item.id : i,
+                    appName: app,
+                    glyph: appGlyph(app),
+                    summary: summary,
+                    body: body,
+                    timeStr: item.time || item.timeStr || "",
+                    urgency: item.urgency !== undefined ? item.urgency : 1,
+                    hasReply: !!item.hasReply
+                });
+            }
+            filteredCount++;
         }
-        root.notifItems = out;
+
+        root.unreadCount = filteredCount;
+        root.latestTitle = filteredCount > 0 ? firstTitle : "NO NEW ALERTS";
+
+        // Точечное обновление ListModel (сохраняет существующие QML-элементы)
+        while (visibleNotifsModel.count > topItems.length) {
+            visibleNotifsModel.remove(visibleNotifsModel.count - 1);
+        }
+        for (let j = 0; j < topItems.length; j++) {
+            if (j < visibleNotifsModel.count) {
+                visibleNotifsModel.set(j, topItems[j]);
+            } else {
+                visibleNotifsModel.append(topItems[j]);
+            }
+        }
+    }
+
+    function submitReply(nid, rawText) {
+        let clean = (rawText || "").trim();
+        if (clean.length === 0) return false;
+        NotifService.sendInlineReply(nid, clean);
+        root.replyingNotifId = -1;
+        dismissItem(nid);
+        return true;
     }
 
     function dismissItem(nid) {
@@ -85,7 +146,7 @@ Item {
         } else if (NotifService.remove) {
             NotifService.remove(nid);
         }
-        root.notifItems = root.notifItems.filter(x => x.nid !== nid);
+        syncNotifs(true);
     }
 
     function clearAllNotifs() {
@@ -95,30 +156,25 @@ Item {
         } else if (NotifService.history && NotifService.history.clear) {
             NotifService.history.clear();
         }
-        root.notifItems = [];
+        visibleNotifsModel.clear();
+        root.unreadCount = 0;
+        root.latestTitle = "NO NEW ALERTS";
     }
 
     function onMiddleAction() {
         clearAllNotifs();
     }
 
+    // Реактивное обновление только по сигналу сервиса (без фонового таймера)
     Connections {
         target: NotifService
         function onLastNotifSeqChanged() { root.syncNotifs(false); }
     }
 
-    Timer {
-        interval: 2000
-        running: root.expanded
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: root.syncNotifs(false)
-    }
-
     Component.onCompleted: syncNotifs(true)
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (СЧЁТЧИК + ПОСЛЕДНИЙ ЗАГОЛОВОК / СТАТУС ЗАПИСИ)
+    // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
         spacing: 6
@@ -146,9 +202,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(136, implicitWidth)
             elide: Text.ElideRight
-            text: root.unreadCount > 0
-                  ? (root.notifItems[0].appName + ": " + (root.notifItems[0].summary || root.notifItems[0].body))
-                  : "NO NEW ALERTS"
+            text: root.latestTitle
             font.family: Theme.fontMono
             font.pixelSize: 10
             font.bold: root.unreadCount > 0
@@ -176,7 +230,7 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (ФИЛЬТРЫ КАТЕГОРИЙ + СПИСОК С INLINE REPLY)
+    // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
         ColumnLayout {
@@ -210,6 +264,7 @@ Item {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
+                                if (root.categoryFilter === modelData) return;
                                 root.replyingNotifId = -1;
                                 root.categoryFilter = modelData;
                                 root.syncNotifs(true);
@@ -249,13 +304,13 @@ Item {
                 }
             }
 
-            // Список уведомлений (показывает последние 4 без уничтожения активного поля ответа)
+            // Список уведомлений
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
                 Text {
-                    visible: root.notifItems.length === 0
+                    visible: visibleNotifsModel.count === 0
                     anchors.centerIn: parent
                     text: "󰂛 INBOX ZERO"
                     font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
@@ -263,21 +318,21 @@ Item {
                 }
 
                 ColumnLayout {
-                    visible: root.notifItems.length > 0
+                    visible: visibleNotifsModel.count > 0
                     anchors.fill: parent
                     spacing: 4
 
                     Repeater {
-                        model: root.notifItems.slice(0, 3)
+                        model: visibleNotifsModel
                         delegate: Rectangle {
                             id: notifCard
-                            property bool isReplying: root.replyingNotifId === modelData.nid
+                            property bool isReplying: root.replyingNotifId === model.nid
                             Layout.fillWidth: true
                             Layout.preferredHeight: isReplying ? 56 : 34
                             radius: 7
                             color: Theme.bgElevated
                             border.width: 1
-                            border.color: isReplying ? Theme.accentPrimary : (modelData.urgency === 2 ? "#F43F5E" : Theme.borderDefault)
+                            border.color: isReplying ? Theme.accentPrimary : (model.urgency === 2 ? "#F43F5E" : Theme.borderDefault)
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -289,9 +344,9 @@ Item {
                                     spacing: 6
 
                                     Text {
-                                        text: root.appGlyph(modelData.appName)
+                                        text: model.glyph
                                         font.family: Theme.fontMono; font.pixelSize: 12
-                                        color: modelData.urgency === 2 ? "#F43F5E" : Theme.accentPrimary
+                                        color: model.urgency === 2 ? "#F43F5E" : Theme.accentPrimary
                                     }
 
                                     ColumnLayout {
@@ -302,32 +357,38 @@ Item {
                                             Layout.fillWidth: true
                                             spacing: 4
                                             Text {
-                                                text: modelData.appName.toUpperCase()
+                                                text: model.appName.toUpperCase()
                                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                                 color: Theme.accentPrimary
                                             }
                                             Text {
                                                 Layout.fillWidth: true
                                                 elide: Text.ElideRight
-                                                text: modelData.summary
+                                                text: model.summary
                                                 font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
                                                 color: Theme.textPrimary
+                                            }
+                                            Text {
+                                                visible: model.timeStr.length > 0
+                                                text: model.timeStr
+                                                font.family: Theme.fontMono; font.pixelSize: 7
+                                                color: Theme.textSecondary
                                             }
                                         }
 
                                         Text {
-                                            visible: modelData.body.length > 0
+                                            visible: model.body.length > 0
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
-                                            text: modelData.body
+                                            text: model.body
                                             font.family: Theme.fontMono; font.pixelSize: 7
                                             color: Theme.textSecondary
                                         }
                                     }
 
-                                    // Кнопка REPLY (если уведомление поддерживает inline reply)
+                                    // Кнопка REPLY
                                     Rectangle {
-                                        visible: modelData.hasReply
+                                        visible: model.hasReply
                                         Layout.preferredHeight: 16
                                         Layout.preferredWidth: 36
                                         radius: 4
@@ -345,7 +406,7 @@ Item {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                root.replyingNotifId = notifCard.isReplying ? -1 : modelData.nid;
+                                                root.replyingNotifId = notifCard.isReplying ? -1 : model.nid;
                                             }
                                         }
                                     }
@@ -368,7 +429,7 @@ Item {
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.dismissItem(modelData.nid)
+                                            onClicked: root.dismissItem(model.nid)
                                         }
                                     }
                                 }
@@ -396,12 +457,7 @@ Item {
                                             clip: true
                                             focus: notifCard.isReplying
                                             Keys.onReturnPressed: {
-                                                if (text.trim().length > 0) {
-                                                    NotifService.sendInlineReply(modelData.nid, text.trim());
-                                                    text = "";
-                                                    root.replyingNotifId = -1;
-                                                    root.dismissItem(modelData.nid);
-                                                }
+                                                if (root.submitReply(model.nid, text)) text = "";
                                             }
                                             Keys.onEscapePressed: root.replyingNotifId = -1
 
@@ -422,11 +478,8 @@ Item {
                                                 anchors.fill: parent
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    if (inlineReplyInput.text.trim().length > 0) {
-                                                        NotifService.sendInlineReply(modelData.nid, inlineReplyInput.text.trim());
+                                                    if (root.submitReply(model.nid, inlineReplyInput.text)) {
                                                         inlineReplyInput.text = "";
-                                                        root.replyingNotifId = -1;
-                                                        root.dismissItem(modelData.nid);
                                                     }
                                                 }
                                             }

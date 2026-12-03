@@ -20,20 +20,30 @@ Item {
     property string activeDrawer: "" // "", "tasks", "notes"
     readonly property real expandedHeight: activeDrawer !== "" ? 178 : 118
 
+    // Сброс дровера и клавиатурного фокуса при сворачивании острова
+    onExpandedChanged: {
+        if (!expanded) {
+            if (activeDrawer !== "") activeDrawer = "";
+            if (hasActiveInput) hasActiveInput = false;
+        }
+    }
+
     // --- Режимы: "POMO", "STOPWATCH", "BREATH" ---
     property string activeMode: "POMO"
 
-    // --- 1. Таймер Pomodoro ---
+    // --- 1. Таймер Pomodoro (на базе timestamp без дрейфа) ---
     property bool timerRunning: false
     property int timerTotal: 1500
     property int timerLeft: 1500
+    property double _timerEndMs: 0
     property int completedSessions: 0
     readonly property real timerProgress: timerTotal > 0 ? Math.max(0, Math.min(1, (timerTotal - timerLeft) / timerTotal)) : 0
 
-    // --- 2. Секундомер (десятые доли секунды) ---
+    // --- 2. Секундомер (десятые доли секунды без дрейфа) ---
     property bool swRunning: false
     property int swDeciseconds: 0
-    property var swLaps: []
+    property double _swStartMs: 0
+    property int _swAccumulatedDs: 0
 
     // --- 3. Дыхательный тренажёр (Box Breathing 4-4-4-4) ---
     property bool breathRunning: false
@@ -41,10 +51,27 @@ Item {
     property int breathPhaseIdx: 0
     property int breathSecLeft: 4
 
-    // --- 4. Задачи Todo и быстрые заметки (без двусторонней перезаписи TextEdit) ---
+    // --- 4. Задачи Todo и быстрые заметки ---
     property var todoList: []
+    ListModel { id: visibleTodosModel }
     property string scratchNote: ""
     property bool stateLoaded: false
+    property bool _dirtyState: false
+
+    function syncVisibleTodos() {
+        let count = Math.min(3, todoList.length);
+        while (visibleTodosModel.count > count) {
+            visibleTodosModel.remove(visibleTodosModel.count - 1);
+        }
+        for (let i = 0; i < count; i++) {
+            let item = todoList[i];
+            if (i < visibleTodosModel.count) {
+                visibleTodosModel.set(i, { text: String(item.text || ""), done: !!item.done });
+            } else {
+                visibleTodosModel.append({ text: String(item.text || ""), done: !!item.done });
+            }
+        }
+    }
 
     function fmtMMSS(sec) {
         let s = Math.max(0, Math.floor(sec || 0));
@@ -63,15 +90,31 @@ Item {
 
     function setPomoPreset(minutes) {
         timerRunning = false;
+        _timerEndMs = 0;
         timerTotal = minutes * 60;
         timerLeft = minutes * 60;
     }
 
     function togglePrimaryRun() {
         if (activeMode === "POMO") {
-            timerRunning = !timerRunning;
+            if (!timerRunning) {
+                if (timerLeft <= 0) timerLeft = timerTotal;
+                _timerEndMs = Date.now() + timerLeft * 1000;
+                timerRunning = true;
+            } else {
+                timerLeft = Math.max(0, Math.ceil((_timerEndMs - Date.now()) / 1000));
+                timerRunning = false;
+            }
         } else if (activeMode === "STOPWATCH") {
-            swRunning = !swRunning;
+            if (!swRunning) {
+                _swStartMs = Date.now();
+                _swAccumulatedDs = swDeciseconds;
+                swRunning = true;
+            } else {
+                swDeciseconds = _swAccumulatedDs + Math.floor((Date.now() - _swStartMs) / 100);
+                _swAccumulatedDs = swDeciseconds;
+                swRunning = false;
+            }
         } else {
             breathRunning = !breathRunning;
             if (breathRunning) {
@@ -84,16 +127,33 @@ Item {
     function resetPrimary() {
         if (activeMode === "POMO") {
             timerRunning = false;
+            _timerEndMs = 0;
             timerLeft = timerTotal;
         } else if (activeMode === "STOPWATCH") {
             swRunning = false;
+            _swStartMs = 0;
+            _swAccumulatedDs = 0;
             swDeciseconds = 0;
-            swLaps = [];
         } else {
             breathRunning = false;
             breathPhaseIdx = 0;
             breathSecLeft = 4;
         }
+    }
+
+    function scheduleSave() {
+        _dirtyState = true;
+        saveDebounceTimer.restart();
+    }
+
+    function flushStateToDisk() {
+        if (!root.stateLoaded || !root._dirtyState) return;
+        root._dirtyState = false;
+        pomoStateFile.setText(JSON.stringify({
+            sessions: root.completedSessions,
+            todos: root.todoList,
+            note: root.scratchNote
+        }));
     }
 
     function addTodo(text) {
@@ -102,30 +162,36 @@ Item {
         let next = todoList.slice();
         next.push({ text: clean, done: false });
         todoList = next;
-        saveDebounceTimer.restart();
+        syncVisibleTodos();
+        scheduleSave();
     }
 
     function toggleTodo(idx) {
+        if (idx < 0 || idx >= todoList.length) return;
         let next = todoList.slice();
-        if (idx >= 0 && idx < next.length) {
-            next[idx] = { text: next[idx].text, done: !next[idx].done };
-            todoList = next;
-            saveDebounceTimer.restart();
+        let nextDone = !next[idx].done;
+        next[idx] = { text: next[idx].text, done: nextDone };
+        todoList = next;
+        if (idx < visibleTodosModel.count) {
+            visibleTodosModel.setProperty(idx, "done", nextDone);
         }
+        scheduleSave();
     }
 
     function removeTodo(idx) {
+        if (idx < 0 || idx >= todoList.length) return;
         let next = todoList.slice();
-        if (idx >= 0 && idx < next.length) {
-            next.splice(idx, 1);
-            todoList = next;
-            saveDebounceTimer.restart();
-        }
+        next.splice(idx, 1);
+        todoList = next;
+        syncVisibleTodos();
+        scheduleSave();
     }
 
     function onMiddleAction() {
         togglePrimaryRun();
     }
+
+    Component.onDestruction: flushStateToDisk()
 
     // =========================================================================
     // ТАЙМЕРЫ ПОМОДОРО, ДЫХАНИЯ И СЕКУНДОМЕРА
@@ -136,13 +202,15 @@ Item {
         repeat: true
         onTriggered: {
             if (root.timerRunning) {
-                if (root.timerLeft > 1) {
-                    root.timerLeft -= 1;
+                let rem = Math.ceil((root._timerEndMs - Date.now()) / 1000);
+                if (rem > 0) {
+                    root.timerLeft = rem;
                 } else {
                     root.timerRunning = false;
+                    root._timerEndMs = 0;
                     root.timerLeft = 0;
                     root.completedSessions += 1;
-                    saveDebounceTimer.restart();
+                    root.scheduleSave();
                     SystemState.showHwOsd("󰔟", "POMODORO", "SESSION COMPLETE!", false);
                 }
             }
@@ -161,57 +229,41 @@ Item {
         interval: 100
         running: root.swRunning
         repeat: true
-        onTriggered: root.swDeciseconds += 1
+        onTriggered: {
+            root.swDeciseconds = root._swAccumulatedDs + Math.floor((Date.now() - root._swStartMs) / 100);
+        }
     }
 
     Timer {
         id: saveDebounceTimer
         interval: 600
-        onTriggered: {
-            if (!root.stateLoaded || saveStateProc.running) return;
-            saveStateProc.payload = JSON.stringify({
-                sessions: root.completedSessions,
-                todos: root.todoList,
-                note: root.scratchNote
-            });
-            saveStateProc.running = true;
-        }
+        onTriggered: root.flushStateToDisk()
     }
 
     // =========================================================================
-    // ЧТЕНИЕ И СОХРАНЕНИЕ ЗАДАЧ И ЗАМЕТОК (~/.cache/devx-pomo.json)
+    // НАТИВНОЕ ЧТЕНИЕ И СОХРАНЕНИЕ БЕЗ СПАВНА PYTHON (~/.cache/devx-pomo.json)
     // =========================================================================
-    Process {
-        id: loadStateProc
-        running: true
-        command: ["python3", "-c",
-            "import os\n" +
-            "p = os.path.expanduser('~/.cache/devx-pomo.json')\n" +
-            "print(open(p).read() if os.path.isfile(p) else '{}')\n"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    let d = JSON.parse(text);
-                    if (typeof d.sessions === "number") root.completedSessions = d.sessions;
-                    if (Array.isArray(d.todos)) root.todoList = d.todos;
-                    if (typeof d.note === "string") root.scratchNote = d.note;
-                } catch (e) {}
-                root.stateLoaded = true;
-            }
-        }
-    }
+    FileView {
+        id: pomoStateFile
+        path: Quickshell.env("HOME") + "/.cache/devx-pomo.json"
+        blockLoading: false
 
-    Process {
-        id: saveStateProc
-        property string payload: "{}"
-        command: ["python3", "-c",
-            "import sys, os\n" +
-            "p = os.path.expanduser('~/.cache/devx-pomo.json')\n" +
-            "os.makedirs(os.path.dirname(p), exist_ok=True)\n" +
-            "open(p, 'w').write(sys.argv[1])\n",
-            saveStateProc.payload
-        ]
+        onLoaded: {
+            try {
+                let d = JSON.parse(text());
+                if (typeof d.sessions === "number") root.completedSessions = Math.max(0, Math.floor(d.sessions));
+                if (Array.isArray(d.todos)) {
+                    root.todoList = d.todos;
+                    root.syncVisibleTodos();
+                }
+                if (typeof d.note === "string") root.scratchNote = d.note;
+            } catch (e) {}
+            root.stateLoaded = true;
+        }
+
+        onLoadFailed: {
+            root.stateLoaded = true;
+        }
     }
 
     // =========================================================================
@@ -316,7 +368,6 @@ Item {
                         color: Theme.textPrimary
                     }
 
-                    // Полоса прогресса Pomodoro
                     Rectangle {
                         visible: root.activeMode === "POMO"
                         Layout.fillWidth: true
@@ -331,7 +382,6 @@ Item {
                         }
                     }
 
-                    // Пресеты времени для Pomodoro
                     Row {
                         visible: root.activeMode === "POMO"
                         spacing: 4
@@ -356,7 +406,6 @@ Item {
                     }
                 }
 
-                // Кнопка Start / Pause
                 Rectangle {
                     Layout.preferredWidth: 58
                     Layout.preferredHeight: 36
@@ -377,7 +426,6 @@ Item {
                     }
                 }
 
-                // Кнопка Reset
                 Rectangle {
                     Layout.preferredWidth: 44
                     Layout.preferredHeight: 36
@@ -502,7 +550,7 @@ Item {
                                 font.family: Theme.fontMono; font.pixelSize: 8
                                 color: Theme.textPrimary
                                 clip: true
-                                onActiveFocusChanged: root.hasActiveInput = activeFocus || scratchEdit.activeFocus
+                                onActiveFocusChanged: root.hasActiveInput = activeFocus
                                 Keys.onReturnPressed: {
                                     root.addTodo(text);
                                     text = "";
@@ -523,24 +571,24 @@ Item {
                     Row {
                         spacing: 4
                         Repeater {
-                            model: root.todoList.slice(0, 3)
+                            model: visibleTodosModel
                             delegate: Rectangle {
                                 height: 18
                                 width: Math.min(130, tRow.implicitWidth + 10)
                                 radius: 4
                                 color: Theme.bgCard
                                 border.width: 1
-                                border.color: modelData.done ? "#22C55E" : Theme.borderDefault
+                                border.color: model.done ? "#22C55E" : Theme.borderDefault
 
                                 Row {
                                     id: tRow
                                     anchors.centerIn: parent
                                     spacing: 4
                                     Text {
-                                        text: (modelData.done ? "✓ " : "○ ") + modelData.text
+                                        text: (model.done ? "✓ " : "○ ") + model.text
                                         font.family: Theme.fontMono; font.pixelSize: 7
-                                        font.strikeout: modelData.done
-                                        color: modelData.done ? Theme.textSecondary : Theme.textPrimary
+                                        font.strikeout: model.done
+                                        color: model.done ? Theme.textSecondary : Theme.textPrimary
                                     }
                                 }
                                 MouseArea {
@@ -572,11 +620,11 @@ Item {
                         wrapMode: TextEdit.Wrap
                         clip: true
 
-                        onActiveFocusChanged: root.hasActiveInput = activeFocus || todoInput.activeFocus
+                        onActiveFocusChanged: root.hasActiveInput = activeFocus
                         onTextChanged: {
                             if (root.stateLoaded && text !== root.scratchNote) {
                                 root.scratchNote = text;
-                                saveDebounceTimer.restart();
+                                root.scheduleSave();
                             }
                         }
 

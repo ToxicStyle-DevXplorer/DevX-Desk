@@ -21,12 +21,41 @@ Item {
     property string activeDrawer: "" // "", "world", "alarm"
     readonly property real expandedHeight: activeDrawer !== "" ? 168 : 118
 
-    // --- Кэшированные дискретные ключи (пересчитываются только при смене часа/дня) ---
+    // --- Режимы циферблата (0: ANALOG, 1: BINARY BCD, 2: RADIAL, 3: GLYPH) ---
+    property int clockFaceMode: 0
+    readonly property var clockFaceNames: ["ANALOG", "MATRIX BCD", "RADIAL ARC", "GLYPH RING"]
+
+    function cycleClockFace(step) {
+        let len = clockFaceNames.length;
+        clockFaceMode = (clockFaceMode + step + len) % len;
+        saveCacheNow();
+        root.requestBurst("󰥔", "FACE: " + clockFaceNames[clockFaceMode], Theme.accentPrimary, 1800);
+    }
+
+    // Сброс открытого дровера при сворачивании острова
+    onExpandedChanged: {
+        if (!expanded && activeDrawer !== "") {
+            activeDrawer = "";
+        }
+    }
+
+    // --- Кэшированные дискретные ключи (обновляются только при смене минуты/часа/дня) ---
     readonly property int currentHour: now.getHours()
+    readonly property int currentMinuteKey: currentHour * 60 + now.getMinutes()
     readonly property string currentDayKey: {
         let m = now.getMonth() + 1;
         let d = now.getDate();
         return now.getFullYear() + "-" + (m < 10 ? "0" + m : m) + "-" + (d < 10 ? "0" + d : d);
+    }
+
+    // Кэшированные строки дат (пересчитываются 1 раз в сутки, а не каждую секунду)
+    readonly property string compactDateStr: {
+        let _d = root.currentDayKey;
+        return Qt.formatDateTime(root.now, "ddd, dd MMM").toUpperCase();
+    }
+    readonly property string fullDateStr: {
+        let _d = root.currentDayKey;
+        return Qt.formatDateTime(root.now, "dddd, dd MMMM yyyy").toUpperCase();
     }
 
     // --- Экранное время и настройки ---
@@ -41,7 +70,7 @@ Item {
     property int alarmLeftSec: 0
     readonly property bool alarmActive: alarmEndMs > 0
 
-    // --- Фаза суток (пересчитывается 1 раз в час, а не каждую секунду) ---
+    // --- Фаза суток (пересчитывается 1 раз в час) ---
     readonly property var sunPhase: {
         let h = root.currentHour;
         if (h >= 5 && h < 8)   return { name: "DAWN",   icon: "󰖜", color: "#F59E0B" };
@@ -52,7 +81,7 @@ Item {
 
     // --- Номер недели и дня года (пересчитываются 1 раз в сутки) ---
     readonly property var calendarMeta: {
-        let _trigger = root.currentDayKey; // привязка к смене дня
+        let _trigger = root.currentDayKey;
         let d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
         let dayNum = d.getUTCDay() || 7;
         d.setUTCDate(d.getUTCDate() + 4 - dayNum);
@@ -64,7 +93,7 @@ Item {
         return { week: week, doy: doy };
     }
 
-    // --- Кэшированные форматы для IANA таймзон (с автоучётом DST) ---
+    // --- Кэшированные форматы для IANA таймзон (обновляются раз в минуту только при открытом WORLD) ---
     readonly property var worldZones: [
         { city: "TASHKENT", fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit", hour12: false }) },
         { city: "SEOUL",    fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul",    hour: "2-digit", minute: "2-digit", hour12: false }) },
@@ -87,7 +116,8 @@ Item {
         let payload = JSON.stringify({
             date: root.savedDateStr,
             screenSec: root.screenTimeSec,
-            chime: root.hourlyChime
+            chime: root.hourlyChime,
+            faceMode: root.clockFaceMode
         });
         cacheFile.setText(payload);
     }
@@ -123,7 +153,6 @@ Item {
                 root.saveCacheNow();
             } else {
                 root.screenTimeSec += 1;
-                // Сохраняем раз в 60 секунд нативным FileView без спавна процессов
                 if (root.screenTimeSec % 60 === 0) {
                     root.saveCacheNow();
                 }
@@ -149,12 +178,12 @@ Item {
     }
 
     // =========================================================================
-    // НАТИВНЫЙ I/O БЕЗ PYTHON (Quickshell.Io FileView)
+    // НАТИВНЫЙ НЕБЛОКИРУЮЩИЙ I/O БЕЗ PYTHON (Quickshell.Io FileView)
     // =========================================================================
     FileView {
         id: cacheFile
         path: Quickshell.env("HOME") + "/.cache/devx-clock.json"
-        blockLoading: true
+        blockLoading: false
 
         onLoaded: {
             try {
@@ -169,6 +198,9 @@ Item {
                 }
                 if (typeof d.chime === "boolean") {
                     root.hourlyChime = d.chime;
+                }
+                if (typeof d.faceMode === "number" && d.faceMode >= 0 && d.faceMode < root.clockFaceNames.length) {
+                    root.clockFaceMode = Math.floor(d.faceMode);
                 }
             } catch (e) {
                 root.savedDateStr = root.currentDayKey;
@@ -202,7 +234,7 @@ Item {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: Qt.formatDateTime(root.now, "ddd, dd MMM").toUpperCase()
+            text: root.compactDateStr
             font.family: Theme.fontMono
             font.pixelSize: 9
             color: Theme.textSecondary
@@ -240,86 +272,282 @@ Item {
             spacing: 5
 
             // =================================================================
-            // РЯД 1: АППАРАТНЫЙ АНАЛОГОВЫЙ ЦИФЕРБЛАТ + ЦИФРОВЫЕ ЧАСЫ + POMO
+            // РЯД 1: ПЕРЕКЛЮЧАЕМЫЙ ЦИФЕРБЛАТ (4 СТИЛЯ) + ЦИФРОВЫЕ ЧАСЫ + POMO
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
 
-                // Вместо Canvas: аппаратно-ускоренный циферблат (0 перерисовок фона)
-                Rectangle {
+                // Контейнер сменных циферблатов (клик или колесо мыши меняют стиль)
+                Item {
                     Layout.preferredWidth: 44
                     Layout.preferredHeight: 44
-                    radius: 22
-                    color: Theme.bgElevated
-                    border.width: 1.2
-                    border.color: Theme.borderActive
 
-                    // 12 меток (создаются один раз)
-                    Repeater {
-                        model: 12
-                        delegate: Item {
-                            anchors.fill: parent
-                            rotation: index * 30
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.top: parent.top
-                                anchors.topMargin: 2.5
-                                width: (index % 3 === 0) ? 1.4 : 0.8
-                                height: (index % 3 === 0) ? 4 : 2.5
-                                radius: 0.5
-                                color: (index % 3 === 0) ? Theme.accentPrimary : Theme.textSecondary
+                    // ---------------------------------------------------------
+                    // ВАРИАНТ 0: ANALOG (Аппаратный стрелочный циферблат)
+                    // ---------------------------------------------------------
+                    Rectangle {
+                        visible: root.clockFaceMode === 0
+                        anchors.fill: parent
+                        radius: 22
+                        color: Theme.bgElevated
+                        border.width: 1.2
+                        border.color: Theme.borderActive
+
+                        Repeater {
+                            model: 12
+                            delegate: Item {
+                                anchors.fill: parent
+                                rotation: index * 30
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 2.5
+                                    width: (index % 3 === 0) ? 1.4 : 0.8
+                                    height: (index % 3 === 0) ? 4 : 2.5
+                                    radius: 0.5
+                                    color: (index % 3 === 0) ? Theme.accentPrimary : Theme.textSecondary
+                                }
+                            }
+                        }
+
+                        // Часовая стрелка
+                        Rectangle {
+                            width: 2; height: 11; radius: 1
+                            color: Theme.textPrimary
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.verticalCenter
+                            transform: Rotation {
+                                origin.x: 1; origin.y: 11
+                                angle: ((root.now.getHours() % 12) + root.now.getMinutes() / 60) * 30
+                            }
+                        }
+
+                        // Минутная стрелка
+                        Rectangle {
+                            width: 1.5; height: 15; radius: 0.75
+                            color: Theme.accentPrimary
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.verticalCenter
+                            transform: Rotation {
+                                origin.x: 0.75; origin.y: 15
+                                angle: (root.now.getMinutes() + root.now.getSeconds() / 60) * 6
+                            }
+                        }
+
+                        // Секундная стрелка
+                        Rectangle {
+                            width: 1; height: 17; radius: 0.5
+                            color: "#F43F5E"
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.verticalCenter
+                            transform: Rotation {
+                                origin.x: 0.5; origin.y: 17
+                                angle: root.now.getSeconds() * 6
+                            }
+                        }
+
+                        Rectangle {
+                            width: 4; height: 4; radius: 2
+                            anchors.centerIn: parent
+                            color: Theme.accentPrimary
+                        }
+                    }
+
+                    // ---------------------------------------------------------
+                    // ВАРИАНТ 1: BINARY BCD (Dot-Matrix двоичные часы HH:MM:SS)
+                    // ---------------------------------------------------------
+                    Rectangle {
+                        visible: root.clockFaceMode === 1
+                        anchors.fill: parent
+                        radius: 10
+                        color: Theme.bgElevated
+                        border.width: 1.2
+                        border.color: Theme.borderActive
+
+                        readonly property var bcdDigits: [
+                            Math.floor(root.now.getHours() / 10),
+                            root.now.getHours() % 10,
+                            Math.floor(root.now.getMinutes() / 10),
+                            root.now.getMinutes() % 10,
+                            Math.floor(root.now.getSeconds() / 10),
+                            root.now.getSeconds() % 10
+                        ]
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 2.5
+
+                            Repeater {
+                                model: 6
+                                delegate: Column {
+                                    id: bcdCol
+                                    readonly property int colIdx: index
+                                    readonly property int digitVal: parent.parent.bcdDigits[colIdx]
+                                    spacing: 2.5
+
+                                    // 4 бита сверху вниз: 8, 4, 2, 1
+                                    Repeater {
+                                        model: 4
+                                        delegate: Rectangle {
+                                            readonly property int bitMask: 1 << (3 - index)
+                                            readonly property bool bitOn: (bcdCol.digitVal & bitMask) !== 0
+                                            width: 4.5
+                                            height: 4.5
+                                            radius: 2.25
+                                            color: bitOn
+                                                   ? (bcdCol.colIdx >= 4 ? "#F43F5E" : (bcdCol.colIdx >= 2 ? Theme.accentPrimary : Theme.textPrimary))
+                                                   : Theme.matrixOff
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Часовая стрелка
+                    // ---------------------------------------------------------
+                    // ВАРИАНТ 2: RADIAL ARC (Концентрические кольца прогресса H/M/S)
+                    // ---------------------------------------------------------
                     Rectangle {
-                        width: 2
-                        height: 11
-                        radius: 1
-                        color: Theme.textPrimary
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.verticalCenter
-                        transform: Rotation {
-                            origin.x: 1; origin.y: 11
-                            angle: ((root.now.getHours() % 12) + root.now.getMinutes() / 60) * 30
+                        visible: root.clockFaceMode === 2
+                        anchors.fill: parent
+                        radius: 22
+                        color: Theme.bgElevated
+                        border.width: 1.2
+                        border.color: Theme.borderActive
+
+                        Canvas {
+                            id: radialClockCanvas
+                            anchors.fill: parent
+                            readonly property int secTick: root.now.getSeconds()
+                            onSecTickChanged: if (visible && root.expanded) requestPaint()
+                            onVisibleChanged: if (visible && root.expanded) requestPaint()
+
+                            onPaint: {
+                                let ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                let cx = width / 2;
+                                let cy = height / 2;
+                                let startA = -Math.PI / 2;
+
+                                let hProg = ((root.now.getHours() % 12) + root.now.getMinutes() / 60) / 12;
+                                let mProg = (root.now.getMinutes() + root.now.getSeconds() / 60) / 60;
+                                let sProg = root.now.getSeconds() / 60;
+
+                                function drawRing(r, lw, prog, fgColor) {
+                                    ctx.lineWidth = lw;
+                                    ctx.lineCap = "round";
+                                    ctx.strokeStyle = Theme.matrixOff;
+                                    ctx.beginPath();
+                                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                                    ctx.stroke();
+
+                                    if (prog > 0) {
+                                        ctx.strokeStyle = fgColor;
+                                        ctx.beginPath();
+                                        ctx.arc(cx, cy, r, startA, startA + prog * Math.PI * 2);
+                                        ctx.stroke();
+                                    }
+                                }
+
+                                drawRing(17.5, 2.2, sProg, "#F43F5E");
+                                drawRing(13.5, 2.2, mProg, Theme.accentPrimary);
+                                drawRing(9.5,  2.2, hProg, Theme.textPrimary);
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.pad2(root.now.getSeconds())
+                            font.family: Theme.fontMono
+                            font.pixelSize: 7
+                            font.bold: true
+                            color: Theme.textSecondary
                         }
                     }
 
-                    // Минутная стрелка
+                    // ---------------------------------------------------------
+                    // ВАРИАНТ 3: GLYPH RING (Nothing OS сегментное кольцо LED-точек)
+                    // ---------------------------------------------------------
                     Rectangle {
-                        width: 1.5
-                        height: 15
-                        radius: 0.75
-                        color: Theme.accentPrimary
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.verticalCenter
-                        transform: Rotation {
-                            origin.x: 0.75; origin.y: 15
-                            angle: (root.now.getMinutes() + root.now.getSeconds() / 60) * 6
+                        visible: root.clockFaceMode === 3
+                        anchors.fill: parent
+                        radius: 22
+                        color: Theme.bgElevated
+                        border.width: 1.2
+                        border.color: Theme.borderActive
+
+                        // 24 светодиодные точки по окружности (шаг 2.5 сек)
+                        Repeater {
+                            model: 24
+                            delegate: Item {
+                                anchors.fill: parent
+                                rotation: index * 15
+                                readonly property int curStep: Math.floor(root.now.getSeconds() / 2.5)
+                                readonly property bool lit: index <= curStep
+
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 3
+                                    width: (index % 6 === 0) ? 2.6 : 1.8
+                                    height: (index % 6 === 0) ? 3.5 : 2.2
+                                    radius: 1
+                                    color: lit
+                                           ? (index === curStep ? "#F43F5E" : Theme.accentPrimary)
+                                           : Theme.matrixOff
+                                }
+                            }
+                        }
+
+                        // Внутренний dot-matrix круг с текущим часом
+                        Rectangle {
+                            width: 24; height: 24; radius: 12
+                            anchors.centerIn: parent
+                            color: Theme.bgCard
+                            border.width: 1
+                            border.color: Theme.borderDefault
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.pad2(root.currentHour)
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
                         }
                     }
 
-                    // Секундная стрелка
-                    Rectangle {
-                        width: 1
-                        height: 17
-                        radius: 0.5
-                        color: "#F43F5E"
+                    // Мини-индикатор активного режима внизу циферблата (4 точки Nothing style)
+                    Row {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.verticalCenter
-                        transform: Rotation {
-                            origin.x: 0.5; origin.y: 17
-                            angle: root.now.getSeconds() * 6
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: -4
+                        spacing: 2
+
+                        Repeater {
+                            model: 4
+                            delegate: Rectangle {
+                                width: root.clockFaceMode === index ? 5 : 2
+                                height: 2
+                                radius: 1
+                                color: root.clockFaceMode === index ? Theme.accentPrimary : Theme.matrixOff
+                            }
                         }
                     }
 
-                    // Центральная точка
-                    Rectangle {
-                        width: 4; height: 4; radius: 2
-                        anchors.centerIn: parent
-                        color: Theme.accentPrimary
+                    // Интерактивная область смены стиля циферблата
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: function(mouse) {
+                            root.cycleClockFace(mouse.button === Qt.RightButton ? -1 : 1);
+                        }
+                        onWheel: function(wheel) {
+                            root.cycleClockFace(wheel.angleDelta.y > 0 ? -1 : 1);
+                        }
                     }
                 }
 
@@ -342,7 +570,6 @@ Item {
                             height: 15
                             width: phaseLbl.implicitWidth + 8
                             radius: 4
-                            // Qt.alpha корректно работает и со строковыми hex-цветами, и с Theme.accentPrimary
                             color: Qt.alpha(root.sunPhase.color, 0.18)
                             border.width: 1
                             border.color: root.sunPhase.color
@@ -360,8 +587,7 @@ Item {
                     }
 
                     Text {
-                        text: Qt.formatDateTime(root.now, "dddd, dd MMMM yyyy").toUpperCase()
-                              + " • W" + root.calendarMeta.week + " (D" + root.calendarMeta.doy + ")"
+                        text: root.fullDateStr + " • W" + root.calendarMeta.week + " (D" + root.calendarMeta.doy + ")"
                         font.family: Theme.fontMono
                         font.pixelSize: 7
                         color: Theme.textSecondary
@@ -493,7 +719,7 @@ Item {
                 border.width: 1
                 border.color: Theme.accentPrimary
 
-                // 1. Мировые часовые пояса
+                // 1. Мировые часовые пояса (обновляются раз в минуту только при открытой панели)
                 RowLayout {
                     visible: root.activeDrawer === "world"
                     anchors.fill: parent
@@ -521,7 +747,11 @@ Item {
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.fmt.format(root.now)
+                                    text: {
+                                        if (root.activeDrawer !== "world") return "--:--";
+                                        let _min = root.currentMinuteKey;
+                                        return modelData.fmt.format(root.now);
+                                    }
                                     font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
                                     color: Theme.accentPrimary
                                 }
