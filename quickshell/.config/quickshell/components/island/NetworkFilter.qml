@@ -14,7 +14,7 @@ Item {
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
-    // --- Динамическая высота: 118 базовый -> 178 с выдвижной панелью ---
+    // --- Динамическая высота ---
     property string activeDrawer: "" // "", "wifi", "qr", "dev"
     readonly property real expandedHeight: activeDrawer !== "" ? 178 : 118
 
@@ -23,11 +23,12 @@ Item {
     property real txBytesPerSec: 0
     property string rxRateText: "0K"
     property string txRateText: "0K"
-    property bool hasActiveTraffic: (rxBytesPerSec + txBytesPerSec) > 102400
-    property real channelLoadRatio: Math.min(1.0, (rxBytesPerSec + txBytesPerSec) / 12500000.0)
+    readonly property bool hasActiveTraffic: (rxBytesPerSec + txBytesPerSec) > 102400
+    readonly property real channelLoadRatio: Math.min(1.0, (rxBytesPerSec + txBytesPerSec) / 12500000.0)
     property var trafficHistory: [5,8,12,10,15,22,18,14,10,8,6,12,25,30,22,15,12,10,8,9,14,18,12,10,8,7,9,11,8,6]
     property real _prevRxBytes: -1
     property real _prevTxBytes: -1
+    property double _lastSampleMs: 0
 
     property int pingMs: 18
     property int gwPingMs: 2
@@ -38,9 +39,9 @@ Item {
     readonly property color pingColor: !internetOnline ? "#F43F5E" : (pingMs < 40 ? "#22C55E" : (pingMs <= 120 ? "#F59E0B" : "#F43F5E"))
 
     property string todayRxText: "0.0G"
-    property string todayTxText: "0.0G"
+    property string todayTxText: "0M"
 
-    // --- 2. Интерфейсы, Wi-Fi эфир, USB-тетеринг, Hotspot, Roaming ---
+    // --- 2. Интерфейсы, Wi-Fi эфир, USB-тетеринг, Hotspot ---
     property bool airplaneMode: false
     property bool usbTetherActive: false
     property string usbIfaceName: ""
@@ -57,7 +58,7 @@ Item {
     property string wifiChanWidth: "CH 149 (80MHz)"
     property int rxTxDrops: 0
     property int reconnectsHour: 0
-    property bool isEduroam: ssidName.toLowerCase().indexOf("eduroam") !== -1 || ssidName.toLowerCase().indexOf("inha") !== -1
+    readonly property bool isEduroam: ssidName.toLowerCase().indexOf("eduroam") !== -1 || ssidName.toLowerCase().indexOf("inha") !== -1
 
     property bool isMetered: false
     property bool hotspotActive: false
@@ -74,7 +75,8 @@ Item {
     property string gatewayIp: "192.168.1.1"
     property string wanIpMasked: "--.--.*.*"
     property string wanCountry: "UZ"
-    property string wanIsp: "Ucell"
+    property string wanIsp: "ISP"
+    property string _lastWanFetchKey: ""
     property int ifaceMtu: 1500
 
     property bool vpnActive: false
@@ -90,6 +92,15 @@ Item {
     property bool syncthingActive: false
     property int sshSessionCount: 0
 
+    onExpandedChanged: {
+        if (expanded) {
+            if (!fastNetProc.running) fastNetProc.running = true;
+            if (!slowNetProc.running) slowNetProc.running = true;
+            if (activeDrawer === "wifi" && !wifiScanProc.running) wifiScanProc.running = true;
+            if (activeDrawer === "qr" && !qrGenProc.running) qrGenProc.running = true;
+        }
+    }
+
     function fmtBytesRate(bps) {
         if (bps >= 1048576) return (bps / 1048576).toFixed(1) + "M";
         if (bps >= 1024) return Math.round(bps / 1024) + "K";
@@ -101,9 +112,8 @@ Item {
         Quickshell.execDetached(["sh", "-c", "kitty -e bandwhich || kitty -e nmtui || foot nmtui"]);
     }
 
-    // --- Управляющие команды (все аргументы передаются безопасно через $1, $2) ---
     function copyText(txt, badge) {
-        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", String(txt)]);
+        Quickshell.execDetached(["wl-copy", String(txt)]);
         root.requestBurst("󰆏", badge, "#22C55E", 2500, "");
     }
 
@@ -142,8 +152,13 @@ Item {
     function regenHotspotPass() {
         hotspotPass = "net" + Math.floor(1000 + Math.random() * 9000);
         if (hotspotActive) {
-            toggleHotspot();
-            toggleHotspot();
+            // Последовательный перезапуск в одном shell-вызове без гонки процессов
+            Quickshell.execDetached(["sh", "-c",
+                "nmcli con down Hotspot 2>/dev/null || true; sleep 0.4; " +
+                "WIF=\"$1\"; [ -z \"$WIF\" ] && WIF=$(iw dev 2>/dev/null | awk '$1==\"Interface\"{print $2; exit}'); " +
+                "[ -n \"$WIF\" ] && nmcli dev wifi hotspot ifname \"$WIF\" ssid Arch-Node password \"$2\"",
+                "sh", root.wifiIface, root.hotspotPass
+            ]);
         }
         copyText(hotspotPass, "PASS: " + hotspotPass);
     }
@@ -151,8 +166,8 @@ Item {
     function reconnectWifi() {
         reconnectsHour++;
         Quickshell.execDetached(["sh", "-c",
-            "CON=$(nmcli -t -f NAME,TYPE con show --active | grep wireless | head -n1 | cut -d: -f1); " +
-            "[ -n \"$CON\" ] && (nmcli con down \"$CON\"; sleep 1; nmcli con up \"$CON\")"
+            "CON=$(nmcli -t -f NAME,TYPE con show --active | awk -F: '$2~/wireless/{print $1; exit}'); " +
+            "[ -n \"$CON\" ] && (nmcli con down \"$CON\"; sleep 0.8; nmcli con up \"$CON\")"
         ]);
         root.requestBurst("󰑐", "RECONNECTING", Theme.accentPrimary, 2800, "");
     }
@@ -161,9 +176,9 @@ Item {
         Quickshell.execDetached(["sh", "-c",
             "if command -v warp-cli >/dev/null && warp-cli status 2>/dev/null | grep -q Connected; then warp-cli disconnect; " +
             "elif nmcli -t -f TYPE,STATE con show --active | grep -qE '^(wireguard|vpn|tun):activated'; then " +
-            "  V=$(nmcli -t -f NAME,TYPE con show --active | grep -E ':(wireguard|vpn|tun)$' | head -n1 | cut -d: -f1); nmcli con down \"$V\"; " +
+            "  V=$(nmcli -t -f NAME,TYPE con show --active | awk -F: '$2~/^(wireguard|vpn|tun)$/{print $1; exit}'); nmcli con down \"$V\"; " +
             "else " +
-            "  V=$(nmcli -t -f NAME,TYPE con show | grep -E ':(wireguard|vpn|tun)$' | head -n1 | cut -d: -f1); " +
+            "  V=$(nmcli -t -f NAME,TYPE con show | awk -F: '$2~/^(wireguard|vpn|tun)$/{print $1; exit}'); " +
             "  [ -n \"$V\" ] && nmcli con up \"$V\" || (command -v warp-cli >/dev/null && warp-cli connect); " +
             "fi"
         ]);
@@ -175,7 +190,7 @@ Item {
         let m = dnsModes[dnsModeIdx];
         let ip = m === "1.1.1.1" ? "1.1.1.1 1.0.0.1" : (m === "AdGuard" ? "94.140.14.14 94.140.15.15" : (m === "8.8.8.8" ? "8.8.8.8 8.8.4.4" : ""));
         Quickshell.execDetached(["sh", "-c",
-            "IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") print $(i+1)}' | head -n1); " +
+            "IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") {print $(i+1); exit}}'); " +
             "[ -n \"$IF\" ] && resolvectl dns \"$IF\" $1 2>/dev/null; resolvectl flush-caches 2>/dev/null || true",
             "sh", ip
         ]);
@@ -185,7 +200,7 @@ Item {
     function runAutoHeal() {
         Quickshell.execDetached(["sh", "-c",
             "resolvectl flush-caches 2>/dev/null; ip neigh flush all 2>/dev/null; " +
-            "IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") print $(i+1)}' | head -n1); " +
+            "IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") {print $(i+1); exit}}'); " +
             "[ -n \"$IF\" ] && nmcli dev reapply \"$IF\" 2>/dev/null || true"
         ]);
         root.requestBurst("󰁨", "NET HEALED", "#22C55E", 3000, "");
@@ -231,8 +246,7 @@ Item {
 
     function toggleIpv6() {
         ipv6Disabled = !ipv6Disabled;
-        let v = ipv6Disabled ? "1" : "0";
-        Quickshell.execDetached(["pkexec", "sysctl", "-w", "net.ipv6.conf.all.disable_ipv6=" + v]);
+        Quickshell.execDetached(["pkexec", "sysctl", "-w", "net.ipv6.conf.all.disable_ipv6=" + (ipv6Disabled ? "1" : "0")]);
         root.requestBurst("󰩠", ipv6Disabled ? "IPv6 OFF" : "IPv6 ON", Theme.accentPrimary, 2500, "");
     }
 
@@ -255,7 +269,7 @@ Item {
 
     function connectAdbWifi() {
         Quickshell.execDetached(["sh", "-c",
-            "IF=\"$1\"; [ -z \"$IF\" ] && IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") print $(i+1)}' | head -n1); " +
+            "IF=\"$1\"; [ -z \"$IF\" ] && IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") {print $(i+1); exit}}'); " +
             "PHONE=$(ip neigh show dev \"$IF\" 2>/dev/null | awk '/REACHABLE|STALE/ {print $1; exit}'); " +
             "[ -n \"$PHONE\" ] && adb connect \"$PHONE:5555\" >/dev/null 2>&1 || true",
             "sh", root.activeIface
@@ -289,99 +303,85 @@ Item {
     }
 
     // =========================================================================
-    // 1. БЫСТРЫЙ ОПРОС (1.5 СЕК, ТОЛЬКО ЛОКАЛЬНО, БЕЗ БЛОКИРУЮЩЕГО PING)
+    // 1. БЫСТРЫЙ ОПРОС (ЛЁГКИЙ В ФОНЕ, ПОЛНЫЙ ТОЛЬКО КОГДА РАСКРЫТ)
     // =========================================================================
     Process {
         id: fastNetProc
         command: ["sh", "-c",
-            "IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") print $(i+1)}' | head -n1); " +
-            "[ -z \"$IF\" ] && IF=$(ls /sys/class/net | grep -Ev '^(lo|docker|br-|veth|virbr)' | head -n1); " +
+            // Определение активного интерфейса из /proc/net/route без вызова ip route
+            "IF=$(awk '$2==\"00000000\" {print $1; exit}' /proc/net/route 2>/dev/null); " +
+            "[ -z \"$IF\" ] && for d in /sys/class/net/*; do n=${d##*/}; case \"$n\" in lo|docker*|br-*|veth*|virbr*) ;; *) IF=\"$n\"; break;; esac; done; " +
+            "read -r RX < \"/sys/class/net/$IF/statistics/rx_bytes\" 2>/dev/null || RX=0; " +
+            "read -r TX < \"/sys/class/net/$IF/statistics/tx_bytes\" 2>/dev/null || TX=0; " +
+            // USB Tether check через sysfs без форков
+            "USB_IF=''; " +
+            "for d in /sys/class/net/usb* /sys/class/net/enp*u* /sys/class/net/eth1; do " +
+            "  [ -d \"$d\" ] || continue; " +
+            "  read -r CAR < \"$d/carrier\" 2>/dev/null || CAR=0; " +
+            "  read -r OP < \"$d/operstate\" 2>/dev/null || OP=down; " +
+            "  if [ \"$CAR\" = '1' ] || [ \"$OP\" = 'up' ]; then USB_IF=${d##*/}; break; fi; " +
+            "done; " +
+            // Если виджет свёрнут — отдаём только базовую строку без iw/nmcli/ss
+            "if [ \"$1\" != '1' ]; then " +
+            "  printf \"%s|%s|%s|%s\\n\" \"$IF\" \"$RX\" \"$TX\" \"$USB_IF\"; " +
+            "  exit 0; " +
+            "fi; " +
+            // Детальная телеметрия (только при expanded = true)
             "WIF=$(iw dev 2>/dev/null | awk '$1==\"Interface\"{print $2; exit}'); " +
             "[ -z \"$WIF\" ] && WIF=\"$IF\"; " +
-            "RX=$(cat /sys/class/net/$IF/statistics/rx_bytes 2>/dev/null || echo 0); " +
-            "TX=$(cat /sys/class/net/$IF/statistics/tx_bytes 2>/dev/null || echo 0); " +
             "DROPS=$(awk -v i=\"$IF:\" '$1==i {print $5+$13}' /proc/net/dev 2>/dev/null || echo 0); " +
-            "MTU=$(cat /sys/class/net/$IF/mtu 2>/dev/null || echo 1500); " +
-            // IP & Gateway
-            "IP_CIDR=$(ip -4 -o addr show dev \"$IF\" 2>/dev/null | awk '{print $4}' | head -n1); " +
+            "read -r MTU < \"/sys/class/net/$IF/mtu\" 2>/dev/null || MTU=1500; " +
+            "read -r SPD < \"/sys/class/net/$IF/speed\" 2>/dev/null || SPD=1000; " +
+            "IP_CIDR=$(ip -4 -o addr show dev \"$IF\" 2>/dev/null | awk '{print $4; exit}'); " +
             "GW=$(ip route show default dev \"$IF\" 2>/dev/null | awk '/default/ {print $3; exit}'); " +
-            // Wi-Fi link details (iw)
             "IW=$(iw dev \"$WIF\" link 2>/dev/null); " +
-            "SSID=$(echo \"$IW\" | awk -F'SSID: ' '/SSID:/ {print $2}'); " +
-            "BSSID=$(echo \"$IW\" | awk '/Connected to/ {print $3}'); " +
-            "DBM=$(echo \"$IW\" | awk '/signal:/ {print $2}'); " +
-            "FREQ=$(echo \"$IW\" | awk '/freq:/ {print $2}'); " +
+            "SSID=$(printf '%s\\n' \"$IW\" | awk -F'SSID: ' '/SSID:/ {print $2}'); " +
+            "BSSID=$(printf '%s\\n' \"$IW\" | awk '/Connected to/ {print $3}'); " +
+            "DBM=$(printf '%s\\n' \"$IW\" | awk '/signal:/ {print $2}'); " +
+            "FREQ=$(printf '%s\\n' \"$IW\" | awk '/freq:/ {print $2}'); " +
             "INFO=$(iw dev \"$WIF\" info 2>/dev/null | awk '/channel/ {print \"CH \" $2 \" (\" $6 \"MHz)\"}'); " +
-            // USB Tether check с проверкой физического линка (carrier=1 или operstate=up)
-            "USB_IF=''; " +
-            "for u in $(ls /sys/class/net 2>/dev/null | grep -E '^(usb|enp.*u|eth1)'); do " +
-            "  CAR=$(cat /sys/class/net/$u/carrier 2>/dev/null || echo 0); " +
-            "  OP=$(cat /sys/class/net/$u/operstate 2>/dev/null || echo down); " +
-            "  if [ \"$CAR\" = '1' ] || [ \"$OP\" = 'up' ]; then USB_IF=\"$u\"; break; fi; " +
-            "done; " +
-            // VPN check
-            "VPN_NM=$(nmcli -t -f NAME,TYPE con show --active 2>/dev/null | grep -E ':(wireguard|vpn|tun)$' | head -n1 | cut -d: -f1); " +
-            "WARP=$(command -v warp-cli >/dev/null && warp-cli status 2>/dev/null | grep -q Connected && echo WARP || echo ''); " +
-            // Metered & SSH
+            "VPN_NM=$(nmcli -t -f NAME,TYPE con show --active 2>/dev/null | awk -F: '$2~/^(wireguard|vpn|tun)$/{print $1; exit}'); " +
+            "WARP=''; [ -z \"$VPN_NM\" ] && command -v warp-cli >/dev/null && warp-cli status 2>/dev/null | grep -q Connected && WARP='WARP'; " +
             "MET=$(nmcli -t -f GENERAL.METERED dev show \"$IF\" 2>/dev/null | grep -q yes && echo 1 || echo 0); " +
-            "SSH_N=$(ss -tn state established '( dport = :22 or sport = :22 )' 2>/dev/null | tail -n +2 | wc -l); " +
-            "printf \"%s|%s|%s|%s|%s|%s\\n%s|%s\\n%s|%s|%s|%s|%s\\n%s|%s|%s|%s|%s\\n\" " +
-            "\"$IF\" \"$WIF\" \"$RX\" \"$TX\" \"$DROPS\" \"$MTU\" " +
+            "SSH_N=$(ss -tn state established '( dport = :22 or sport = :22 )' 2>/dev/null | awk 'NR>1{c++} END{print c+0}'); " +
+            "printf \"%s|%s|%s|%s\\n%s|%s|%s|%s\\n%s|%s\\n%s|%s|%s|%s|%s\\n%s|%s|%s\\n\" " +
+            "\"$IF\" \"$RX\" \"$TX\" \"$USB_IF\" " +
+            "\"$WIF\" \"$DROPS\" \"$MTU\" \"$SPD\" " +
             "\"${IP_CIDR:-127.0.0.1/24}\" \"${GW:-192.168.1.1}\" " +
             "\"${SSID:-}\" \"${BSSID:--}\" \"${DBM:--55}\" \"${FREQ:-5180}\" \"${INFO:-CH 36 (80MHz)}\" " +
-            "\"${USB_IF:-}\" \"${VPN_NM:-$WARP}\" \"$MET\" \"$SSH_N\" \"$(cat /sys/class/net/$IF/speed 2>/dev/null || echo 1000)\""
+            "\"${VPN_NM:-$WARP}\" \"$MET\" \"$SSH_N\"",
+            "sh", root.expanded ? "1" : "0"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 let lines = text.trim().split("\n");
-                if (lines.length < 4) return;
+                if (lines.length < 1) return;
 
+                // Базовые данные (приходят всегда)
                 let p0 = lines[0].split("|");
                 root.activeIface = p0[0] || "wlan0";
-                root.wifiIface = p0[1] || "wlan0";
-                let rx = parseFloat(p0[2]) || 0;
-                let tx = parseFloat(p0[3]) || 0;
-                root.rxTxDrops = parseInt(p0[4], 10) || 0;
-                root.ifaceMtu = parseInt(p0[5], 10) || 1500;
+                let rx = Number(p0[1]) || 0;
+                let tx = Number(p0[2]) || 0;
+                let newUsb = (p0[3] || "").length > 0;
 
-                if (root._prevRxBytes >= 0 && rx >= root._prevRxBytes) {
-                    root.rxBytesPerSec = (rx - root._prevRxBytes) / 1.5;
-                    root.txBytesPerSec = (tx - root._prevTxBytes) / 1.5;
+                let nowMs = Date.now();
+                if (root._prevRxBytes >= 0 && rx >= root._prevRxBytes && root._lastSampleMs > 0) {
+                    let dt = Math.max(0.5, (nowMs - root._lastSampleMs) / 1000.0);
+                    root.rxBytesPerSec = (rx - root._prevRxBytes) / dt;
+                    root.txBytesPerSec = (tx - root._prevTxBytes) / dt;
                     root.rxRateText = root.fmtBytesRate(root.rxBytesPerSec);
                     root.txRateText = root.fmtBytesRate(root.txBytesPerSec);
 
-                    let hist = root.trafficHistory.slice(1);
-                    hist.push(Math.min(100, Math.round((root.rxBytesPerSec + root.txBytesPerSec) / 50000)));
-                    root.trafficHistory = hist;
+                    if (root.expanded) {
+                        let hist = root.trafficHistory.slice(1);
+                        hist.push(Math.min(100, Math.round((root.rxBytesPerSec + root.txBytesPerSec) / 50000)));
+                        root.trafficHistory = hist;
+                    }
                 }
                 root._prevRxBytes = rx;
                 root._prevTxBytes = tx;
+                root._lastSampleMs = nowMs;
 
-                // IP & Gateway
-                let p1 = lines[1].split("|");
-                let cidr = (p1[0] || "127.0.0.1/24").split("/");
-                root.localIp = cidr[0];
-                root.subnetMask = "/" + (cidr[1] || "24");
-                root.gatewayIp = p1[1] || "192.168.1.1";
-
-                // Wi-Fi link details
-                let p2 = lines[2].split("|");
-                if (p2[0] && p2[0].length > 0) root.ssidName = p2[0];
-                else if (SystemState.wifiSsid) root.ssidName = SystemState.wifiSsid;
-                root.bssidAddr = p2[1] || "--";
-                let dbm = parseInt(p2[2], 10);
-                if (!isNaN(dbm) && dbm < 0) {
-                    root.signalDbm = dbm;
-                    root.signalPct = Math.max(0, Math.min(100, 2 * (dbm + 100)));
-                }
-                let freq = parseInt(p2[3], 10) || 5180;
-                root.wifiBand = freq > 5900 ? "6 GHz" : (freq > 4900 ? "5 GHz" : "2.4 GHz");
-                root.wifiStandard = freq > 5900 ? "Wi-Fi 6E" : (freq > 4900 ? "Wi-Fi 6" : "Wi-Fi 4");
-                root.wifiChanWidth = p2[4] || "CH 36 (80MHz)";
-
-                // USB tether, Ethernet, VPN, Metered, SSH
-                let p3 = lines[3].split("|");
-                let newUsb = (p3[0] || "").length > 0;
                 if (newUsb && !root.usbTetherActive) {
                     root.requestBurst("󰕓", "USB NET READY", "#06B6D4", 3500, "");
                     if (root.autoOffWifiOnCable && SystemState.wifiEnabled) {
@@ -389,35 +389,71 @@ Item {
                     }
                 }
                 root.usbTetherActive = newUsb;
-                root.usbIfaceName = p3[0] || "";
+                root.usbIfaceName = p0[3] || "";
                 root.ethActive = root.activeIface.indexOf("enp") === 0 && !newUsb;
-                root.vpnActive = (p3[1] || "").length > 0;
-                root.vpnName = root.vpnActive ? p3[1].toUpperCase() : "VPN OFF";
-                root.isMetered = p3[2] === "1";
-                root.sshSessionCount = parseInt(p3[3], 10) || 0;
-                root.ethLinkSpeed = (p3[4] || "1000") + "Mb/s";
+
+                if (lines.length < 5) return;
+
+                // Расширенные данные (приходят только при root.expanded)
+                let p1 = lines[1].split("|");
+                root.wifiIface = p1[0] || "wlan0";
+                root.rxTxDrops = parseInt(p1[1], 10) || 0;
+                root.ifaceMtu = parseInt(p1[2], 10) || 1500;
+                root.ethLinkSpeed = (p1[3] || "1000") + "Mb/s";
+
+                let p2 = lines[2].split("|");
+                let cidr = (p2[0] || "127.0.0.1/24").split("/");
+                root.localIp = cidr[0];
+                root.subnetMask = "/" + (cidr[1] || "24");
+                root.gatewayIp = p2[1] || "192.168.1.1";
+
+                let p3 = lines[3].split("|");
+                if (p3[0] && p3[0].length > 0) root.ssidName = p3[0];
+                else if (SystemState.wifiSsid) root.ssidName = SystemState.wifiSsid;
+                root.bssidAddr = p3[1] || "--";
+                let dbm = parseInt(p3[2], 10);
+                if (!isNaN(dbm) && dbm < 0) {
+                    root.signalDbm = dbm;
+                    root.signalPct = Math.max(0, Math.min(100, 2 * (dbm + 100)));
+                }
+                let freq = parseInt(p3[3], 10) || 5180;
+                root.wifiBand = freq > 5900 ? "6 GHz" : (freq > 4900 ? "5 GHz" : "2.4 GHz");
+                root.wifiStandard = freq > 5900 ? "Wi-Fi 6E" : (freq > 4900 ? "Wi-Fi 6" : "Wi-Fi 4");
+                root.wifiChanWidth = p3[4] || "CH 36 (80MHz)";
+
+                let p4 = lines[4].split("|");
+                root.vpnActive = (p4[0] || "").length > 0;
+                root.vpnName = root.vpnActive ? p4[0].toUpperCase() : "VPN OFF";
+                root.isMetered = p4[1] === "1";
+                root.sshSessionCount = parseInt(p4[2], 10) || 0;
             }
         }
     }
 
     // =========================================================================
-    // 2. ИЗОЛИРОВАННЫЙ ОПРОС ПИНГА (3 СЕК, НЕ ВЕШАЕТ СКОРОСТЬ ТРАФИКА)
+    // 2. ПАРАЛЛЕЛЬНЫЙ ОПРОС ПИНГА (НЕ БЛОКИРУЕТ НА 2 СЕК ПРИ ОБРЫВЕ)
     // =========================================================================
     Process {
         id: pingProc
         property string gw: "192.168.1.1"
+        property bool checkGw: false
         command: ["sh", "-c",
-            "P_EXT=$(ping -c 1 -W 1 1.1.1.1 2>/dev/null | awk -F'time=' '/time=/ {printf \"%d\", $2}'); " +
-            "P_GW=$([ -n \"$1\" ] && ping -c 1 -W 1 \"$1\" 2>/dev/null | awk -F'time=' '/time=/ {printf \"%d\", $2}' || echo 1); " +
-            "printf \"%s|%s\\n\" \"${P_EXT:--1}\" \"${P_GW:-1}\"",
-            "sh", pingProc.gw
+            "T=$(mktemp -d); " +
+            "(ping -c 1 -W 1 1.1.1.1 2>/dev/null | awk -F'time=' '/time=/ {printf \"%d\", $2}' > \"$T/e\") & " +
+            "if [ \"$2\" = '1' ] && [ -n \"$1\" ]; then " +
+            "  (ping -c 1 -W 1 \"$1\" 2>/dev/null | awk -F'time=' '/time=/ {printf \"%d\", $2}' > \"$T/g\") & " +
+            "fi; " +
+            "wait; " +
+            "PE=$(cat \"$T/e\" 2>/dev/null); PG=$(cat \"$T/g\" 2>/dev/null); rm -rf \"$T\"; " +
+            "printf \"%s|%s\\n\" \"${PE:--1}\" \"${PG:-1}\"",
+            "sh", pingProc.gw, pingProc.checkGw ? "1" : "0"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 let p = text.trim().split("|");
                 if (p.length < 2) return;
                 let extP = parseInt(p[0], 10);
-                root.gwPingMs = parseInt(p[1], 10) || 1;
+                if (pingProc.checkGw) root.gwPingMs = parseInt(p[1], 10) || 1;
                 if (extP >= 0) {
                     root.internetOnline = true;
                     root.jitterMs = Math.abs(extP - root.pingMs);
@@ -430,22 +466,25 @@ Item {
     }
 
     // =========================================================================
-    // 3. МЕДЛЕННЫЙ ОПРОС (25 СЕК): WAN IP, СТРАНА, VNSTAT TODAY, FIREWALL, MDNS
+    // 3. МЕДЛЕННЫЙ ОПРОС: ЛОКАЛЬНЫЕ СЕРВИСЫ + GEOIP ТОЛЬКО ПРИ ОТКРЫТИИ/СМЕНЕ СЕТИ
     // =========================================================================
     Process {
         id: slowNetProc
+        property bool fetchGeo: false
         command: ["python3", "-c",
-            "import json, subprocess, urllib.request\n" +
-            "wan_ip, cc, isp = '--.--.*.*', 'UZ', 'ISP'\n" +
-            "try:\n" +
-            "    with urllib.request.urlopen('http://ip-api.com/json/?fields=query,countryCode,isp', timeout=3) as r:\n" +
-            "        d = json.loads(r.read().decode())\n" +
-            "        parts = d.get('query','0.0.0.0').split('.')\n" +
-            "        if len(parts)==4: wan_ip = f'{parts[0]}.{parts[1]}.*.*'\n" +
-            "        cc = d.get('countryCode','UZ')\n" +
-            "        isp = d.get('isp','ISP').split()[0]\n" +
-            "except Exception:\n" +
-            "    pass\n" +
+            "import sys, json, subprocess, urllib.request\n" +
+            "do_geo = sys.argv[1] == '1'\n" +
+            "wan_ip, cc, isp = '', '', ''\n" +
+            "if do_geo:\n" +
+            "    try:\n" +
+            "        with urllib.request.urlopen('http://ip-api.com/json/?fields=query,countryCode,isp', timeout=2.5) as r:\n" +
+            "            d = json.loads(r.read().decode())\n" +
+            "            parts = d.get('query','0.0.0.0').split('.')\n" +
+            "            if len(parts)==4: wan_ip = f'{parts[0]}.{parts[1]}.*.*'\n" +
+            "            cc = d.get('countryCode','UZ')\n" +
+            "            isp = d.get('isp','ISP').split()[0]\n" +
+            "    except Exception:\n" +
+            "        pass\n" +
             "rx_t, tx_t = '0.0G', '0M'\n" +
             "try:\n" +
             "    out = subprocess.check_output(['vnstat', '--oneline', 'b'], stderr=subprocess.DEVNULL).decode().split(';')\n" +
@@ -457,15 +496,18 @@ Item {
             "fw = subprocess.call(['sh','-c','systemctl is-active --quiet ufw nftables']) == 0\n" +
             "mdns = subprocess.call(['systemctl','is-active','--quiet','avahi-daemon']) == 0\n" +
             "sync = subprocess.call(['pgrep','-x','syncthing'], stdout=subprocess.DEVNULL) == 0\n" +
-            "print(json.dumps({'wan':wan_ip,'cc':cc,'isp':isp,'rxT':rx_t,'txT':tx_t,'fw':fw,'mdns':mdns,'sync':sync}))\n"
+            "print(json.dumps({'geo':do_geo,'wan':wan_ip,'cc':cc,'isp':isp,'rxT':rx_t,'txT':tx_t,'fw':fw,'mdns':mdns,'sync':sync}))\n",
+            slowNetProc.fetchGeo ? "1" : "0"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     let d = JSON.parse(text);
-                    root.wanIpMasked = d.wan;
-                    root.wanCountry = d.cc;
-                    root.wanIsp = d.isp;
+                    if (d.geo && d.wan) {
+                        root.wanIpMasked = d.wan;
+                        root.wanCountry = d.cc;
+                        root.wanIsp = d.isp;
+                    }
                     root.todayRxText = d.rxT;
                     root.todayTxText = d.txT;
                     root.firewallActive = !!d.fw;
@@ -476,7 +518,6 @@ Item {
         }
     }
 
-    // Сканер ближайших Wi-Fi сетей
     Process {
         id: wifiScanProc
         command: ["sh", "-c", "nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list 2>/dev/null | head -n 5"]
@@ -493,7 +534,6 @@ Item {
         }
     }
 
-    // Генератор матрицы QR (без подстановки фейкового пароля для 802.1X / открытых сетей)
     Process {
         id: qrGenProc
         command: ["python3", "-c",
@@ -535,7 +575,7 @@ Item {
     }
 
     Timer {
-        interval: 1500
+        interval: root.expanded ? 1500 : 2500
         running: true
         repeat: true
         triggeredOnStart: true
@@ -543,33 +583,41 @@ Item {
     }
 
     Timer {
-        interval: 3000
+        interval: root.expanded ? 3000 : 6000
         running: !root.airplaneMode
         repeat: true
         triggeredOnStart: true
         onTriggered: {
             if (!pingProc.running) {
                 pingProc.gw = root.gatewayIp;
+                pingProc.checkGw = root.expanded;
                 pingProc.running = true;
             }
         }
     }
 
+    // Медленный опрос работает ТОЛЬКО когда виджет раскрыт (экономия трафика и CPU)
     Timer {
-        interval: 25000
-        running: true
+        interval: 30000
+        running: root.expanded
         repeat: true
         triggeredOnStart: true
-        onTriggered: { if (!slowNetProc.running) slowNetProc.running = true; }
+        onTriggered: {
+            if (!slowNetProc.running) {
+                let netKey = root.activeIface + "|" + root.localIp + "|" + root.vpnName;
+                slowNetProc.fetchGeo = (netKey !== root._lastWanFetchKey) && root.internetOnline;
+                if (slowNetProc.fetchGeo) root._lastWanFetchKey = netKey;
+                slowNetProc.running = true;
+            }
+        }
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (УМНОЕ СЖАТИЕ: SSID•PING В ПОКОЕ / ЖИВЫЕ ↓↑ ПРИ ТРАФИКЕ)
+    // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
         spacing: 6
 
-        // Индикатор потери пакетов / Captive Portal
         Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.internetOnline || root.captivePortalDetected
@@ -580,7 +628,6 @@ Item {
             color: "#F43F5E"
         }
 
-        // Режим 1: Активный трафик > 100 KB/s -> живые счётчики с пульсом пакетов
         Row {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.hasActiveTraffic && !root.airplaneMode
@@ -599,7 +646,6 @@ Item {
             }
         }
 
-        // Режим 2: Покой -> имя сети (до 12 символов с раскрытием при наведении)
         Text {
             id: cmpSsidText
             anchors.verticalCenter: parent.verticalCenter
@@ -614,14 +660,13 @@ Item {
             HoverHandler { id: cmpSsidHover }
         }
 
-        // Бейдж пинга в реальном времени
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.airplaneMode
             height: 14
             width: cmpPingTxt.implicitWidth + 6
             radius: 4
-            color: Qt.rgba(root.pingColor.r, root.pingColor.g, root.pingColor.b, 0.2)
+            color: Qt.alpha(root.pingColor, 0.2)
             border.width: 1
             border.color: root.pingColor
 
@@ -638,7 +683,7 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (WIFI/USB/VPN + ТЕЛЕМЕТРИЯ ЭФИРА + IP + ИНСТРУМЕНТЫ)
+    // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
         focus: root.expanded
@@ -661,38 +706,37 @@ Item {
                 Layout.fillWidth: true
                 spacing: 6
 
-                // 1. Кнопка Wi-Fi / USB Tether (скролл: Wi-Fi <-> Hotspot, ПКМ: список сетей)
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 34
                     radius: 8
                     property color btnAccent: root.usbTetherActive ? "#06B6D4" : Theme.accentPrimary
-                    color: (SystemState.wifiEnabled || root.usbTetherActive) ? btnAccent : Theme.bgElevated
+                    property bool isActive: SystemState.wifiEnabled || root.usbTetherActive
+                    color: isActive ? btnAccent : Theme.bgElevated
                     border.width: 1
-                    border.color: (SystemState.wifiEnabled || root.usbTetherActive) ? btnAccent : Theme.borderDefault
+                    border.color: isActive ? btnAccent : Theme.borderDefault
                     scale: wifiMa.pressed ? 0.94 : 1.0
                     Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.55 } }
 
-                    // Спарклайн сетевой активности на фоне кнопки
-                    Canvas {
+                    // GPU-ускоренный спарклайн без Canvas
+                    Row {
                         anchors.fill: parent
-                        anchors.margins: 2
-                        property var data: root.trafficHistory
-                        onDataChanged: requestPaint()
-                        onVisibleChanged: if (visible) requestPaint()
-                        onPaint: {
-                            let ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            if (!data || data.length < 2) return;
-                            ctx.strokeStyle = (SystemState.wifiEnabled || root.usbTetherActive) ? "rgba(0,0,0,0.22)" : "rgba(56,189,248,0.25)";
-                            ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            for (let i = 0; i < data.length; i++) {
-                                let x = (i / (data.length - 1)) * width;
-                                let y = height - (data[i] / 100.0) * (height - 4) - 2;
-                                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                        anchors.margins: 3
+                        spacing: 1
+                        opacity: 0.24
+                        Repeater {
+                            model: root.trafficHistory
+                            delegate: Item {
+                                width: Math.max(1, (parent.width - 29) / 30)
+                                height: parent.height
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: Math.max(2, (modelData / 100.0) * parent.height)
+                                    radius: 1
+                                    color: (SystemState.wifiEnabled || root.usbTetherActive) ? Theme.bgBase : "#38BDF8"
+                                }
                             }
-                            ctx.stroke();
                         }
                     }
 
@@ -707,10 +751,9 @@ Item {
                             text: root.usbTetherActive ? ("󰕓 USB NET (" + root.usbIfaceName + ")")
                                   : (SystemState.wifiEnabled ? ("󰤨 " + root.ssidName) : "󰤭 WI-FI OFF")
                             font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
-                            color: (SystemState.wifiEnabled || root.usbTetherActive) ? Theme.bgBase : Theme.textPrimary
+                            color: parent.parent.isActive ? Theme.bgBase : Theme.textPrimary
                         }
 
-                        // Бейдж стандарта Wi-Fi 6 / 6E или Eduroam
                         Rectangle {
                             visible: SystemState.wifiEnabled && !root.usbTetherActive
                             height: 14; width: stdLbl.implicitWidth + 6; radius: 4
@@ -748,7 +791,6 @@ Item {
                     }
                 }
 
-                // 2. Кнопка Bluetooth + AirPlane mode по правому клику
                 Rectangle {
                     Layout.preferredWidth: 88
                     Layout.preferredHeight: 34
@@ -778,7 +820,6 @@ Item {
                     }
                 }
 
-                // 3. Кнопка VPN (фиолетовая при активном туннеле + код страны)
                 Rectangle {
                     Layout.preferredWidth: 102
                     Layout.preferredHeight: 34
@@ -812,7 +853,6 @@ Item {
                 Layout.fillWidth: true
                 spacing: 6
 
-                // Блок сигнала и трафика за день
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1
@@ -842,7 +882,6 @@ Item {
                     }
                 }
 
-                // Блок IP: клик копирует LAN IP, наведение показывает Gateway (ПКМ открывает роутер)
                 Rectangle {
                     Layout.preferredHeight: 26
                     Layout.preferredWidth: ipCol.implicitWidth + 12
@@ -888,7 +927,6 @@ Item {
                 Layout.fillWidth: true
                 spacing: 3
 
-                // 1. Metered Connection (экономия мобильного трафика)
                 Rectangle {
                     Layout.preferredHeight: 18; Layout.preferredWidth: metTxt.implicitWidth + 8; radius: 4
                     color: root.isMetered ? "#F59E0B" : Theme.bgElevated
@@ -897,7 +935,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMetered() }
                 }
 
-                // 2. Hotspot
                 Rectangle {
                     Layout.preferredHeight: 18; Layout.preferredWidth: hsTxt.implicitWidth + 8; radius: 4
                     color: root.hotspotActive ? "#06B6D4" : Theme.bgElevated
@@ -906,7 +943,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleHotspot() }
                 }
 
-                // 3. QR-код пароля Wi-Fi
                 Rectangle {
                     Layout.preferredHeight: 18; Layout.preferredWidth: 24; radius: 4
                     color: root.activeDrawer === "qr" ? Theme.accentPrimary : Theme.bgElevated
@@ -921,7 +957,6 @@ Item {
                     }
                 }
 
-                // 4. Переключатель DNS (Auto / 1.1.1.1 / AdGuard / 8.8.8.8)
                 Rectangle {
                     Layout.preferredHeight: 18; Layout.preferredWidth: dnsTxt.implicitWidth + 8; radius: 4
                     color: root.dnsModeIdx > 0 ? Theme.accentPrimary : Theme.bgElevated
@@ -930,7 +965,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleDns() }
                 }
 
-                // 5. Captive Portal Login
                 Rectangle {
                     Layout.preferredHeight: 18; Layout.preferredWidth: 38; radius: 4
                     color: root.captivePortalDetected ? "#F43F5E" : Theme.bgElevated
@@ -939,7 +973,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["xdg-open", root.portalUrl]) }
                 }
 
-                // 6. Auto-Heal (починить интернет в 1 клик)
                 Rectangle {
                     Layout.preferredHeight: 18; Layout.preferredWidth: 32; radius: 4
                     color: Theme.bgElevated
@@ -950,13 +983,11 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                // Статус щита фаервола + SSH счётчик
                 Text {
                     text: (root.firewallActive ? "󰒘 " : "") + (root.sshSessionCount > 0 ? ("SSH:" + root.sshSessionCount) : "")
                     font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#22C55E"
                 }
 
-                // Кнопка расширенных DevOps-инструментов и списка Wi-Fi
                 Rectangle {
                     Layout.preferredHeight: 18; Layout.preferredWidth: 34; radius: 4
                     color: root.activeDrawer === "dev" ? Theme.accentPrimary : Theme.bgElevated
@@ -982,7 +1013,7 @@ Item {
             }
 
             // =================================================================
-            // ВЫДВИЖНЫЕ ПАНЕЛИ (WIFI СКАНЕР / QR-КОД / DEVOPS & PRIVACY)
+            // ВЫДВИЖНЫЕ ПАНЕЛИ
             // =================================================================
             Rectangle {
                 visible: root.activeDrawer !== ""
@@ -993,7 +1024,6 @@ Item {
                 border.width: 1
                 border.color: Theme.accentPrimary
 
-                // --- ПАНЕЛЬ 1: БЛИЖАЙШИЕ WI-FI СЕТИ + RECONNECT ---
                 RowLayout {
                     visible: root.activeDrawer === "wifi"
                     anchors.fill: parent
@@ -1031,7 +1061,6 @@ Item {
                     }
                 }
 
-                // --- ПАНЕЛЬ 2: ГРАФИЧЕСКИЙ QR-КОД WI-FI + ПАРОЛЬ HOTSPOT ---
                 RowLayout {
                     visible: root.activeDrawer === "qr"
                     anchors.fill: parent
@@ -1084,7 +1113,6 @@ Item {
                     }
                 }
 
-                // --- ПАНЕЛЬ 3: DEVOPS & PRIVACY (PROXY, GIT, KILLSWITCH, MAC, ADB, TUNNEL) ---
                 GridLayout {
                     visible: root.activeDrawer === "dev"
                     anchors.fill: parent

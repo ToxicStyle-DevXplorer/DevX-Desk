@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "../../theme"
@@ -26,7 +27,7 @@ Item {
     property var coreLoads: [0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1]
     property var _prevCoreTotals: []
     property var _prevCoreIdles: []
-    property string cpuFreqGhz: "2.4 GHz"
+    property string cpuFreqGhz: "2.40 GHz"
     property int igpuTemp: 44
 
     // --- 3. RAM, ZRAM и Топ-3 процесса ---
@@ -42,8 +43,9 @@ Item {
     property string homeSpace: "--"
     property real _prevReadSectors: -1
     property real _prevWriteSectors: -1
+    property double _lastIoSampleMs: 0
 
-    // --- 5. Батарея (Ватты, Прогноз, Conservation Mode 75%, Здоровье) ---
+    // --- 5. Батарея ---
     property string powerWattsText: "0.0W"
     property string batTimeLeft: "--"
     property bool conservationMode: false
@@ -51,14 +53,15 @@ Item {
     property int batCycles: 142
     property bool _lowBat25Alerted: false
 
-    // --- 6. Профили питания & Кулеры (Fan RPM + 2m Turbo Boost) ---
-    property string powerProfile: "balanced" // "power-saver", "balanced", "performance"
+    // --- 6. Профили питания & Кулеры ---
+    property string powerProfile: "balanced"
     property int fanRpm: 0
     property bool fanPwmWritable: false
-    property bool fanBoostActive: false
+    property double fanBoostEndMs: 0
     property int fanBoostLeftSec: 0
+    readonly property bool fanBoostActive: fanBoostEndMs > 0
 
-    // --- 7. Система (Ядро CachyOS/Zen, Reboot required, Pacman updates, Zombies, Failed units) ---
+    // --- 7. Система ---
     property string kernelShort: "cachyos"
     property bool kernelRebootNeeded: false
     property int pkgUpdatesCount: 0
@@ -74,7 +77,37 @@ Item {
     readonly property var monitorTools: ["BTOP", "HTOP", "NVTOP", "LOGS"]
     property int monitorToolIdx: 0
 
-    // --- Цветовая градация нагрева и нагрузки ---
+    // Реактивное отслеживание заряда батареи без лишнего поллинга
+    readonly property bool isCharging: {
+        let st = (SystemState.batteryStatus || "").toLowerCase();
+        return st.indexOf("charg") !== -1 && st.indexOf("discharg") === -1;
+    }
+
+    onExpandedChanged: {
+        if (expanded) {
+            // Сбрасываем дельту секторов, чтобы первый тик после открытия не дал скачок M/s
+            _prevReadSectors = -1;
+            _prevWriteSectors = -1;
+            if (!fastTelemetryProc.running) fastTelemetryProc.running = true;
+            if (!slowPollProc.running) slowPollProc.running = true;
+        }
+    }
+
+    Connections {
+        target: SystemState
+        function onBatteryPercentChanged() {
+            let pct = SystemState.batteryPercent;
+            if (pct > 0 && pct < 25 && !root.isCharging) {
+                if (!root._lowBat25Alerted) {
+                    root._lowBat25Alerted = true;
+                    root.requestBurst("󰂃", pct + "% LEFT", "#F43F5E", 5000, "");
+                }
+            } else if (pct >= 28 || root.isCharging) {
+                root._lowBat25Alerted = false;
+            }
+        }
+    }
+
     function thermalColor(val) {
         if (val >= 85) return "#F43F5E";
         if (val >= 60) return "#F59E0B";
@@ -90,12 +123,9 @@ Item {
         root.requestCollapse();
         if (tool === "BTOP") {
             SystemState.openTaskManager();
-        } else if (tool === "HTOP") {
-            Quickshell.execDetached(["sh", "-c", "kitty -e htop || foot htop || alacritty -e htop"]);
-        } else if (tool === "NVTOP") {
-            Quickshell.execDetached(["sh", "-c", "kitty -e nvtop || foot nvtop || alacritty -e nvtop"]);
         } else {
-            Quickshell.execDetached(["sh", "-c", "kitty -e journalctl -f || foot journalctl -f || alacritty -e journalctl -f"]);
+            let cmd = tool === "HTOP" ? "htop" : (tool === "NVTOP" ? "nvtop" : "journalctl -f");
+            Quickshell.execDetached(["sh", "-c", "kitty -e $1 || foot $1 || alacritty -e $1", "sh", cmd]);
         }
     }
 
@@ -129,12 +159,12 @@ Item {
             return;
         }
         if (fanBoostActive) {
-            fanBoostActive = false;
+            fanBoostEndMs = 0;
             fanBoostLeftSec = 0;
             Quickshell.execDetached(["sh", "-c", "for f in /sys/class/hwmon/hwmon*/pwm1_enable; do [ -w \"$f\" ] && echo 2 > \"$f\"; done"]);
             return;
         }
-        fanBoostActive = true;
+        fanBoostEndMs = Date.now() + 120000;
         fanBoostLeftSec = 120;
         Quickshell.execDetached(["sh", "-c", "for f in /sys/class/hwmon/hwmon*/pwm1_enable; do [ -w \"$f\" ] && echo 0 > \"$f\"; done"]);
         root.requestBurst("󰈐", "FAN MAX 2M", "#38BDF8", 3500, "");
@@ -147,7 +177,7 @@ Item {
 
     function copyFastfetchSummary() {
         Quickshell.execDetached(["sh", "-c",
-            "OUT=$(command -v fastfetch >/dev/null && fastfetch --logo none --pipe || uname -a); " +
+            "OUT=$(command -v fastfetch >/dev/null && fastfetch --logo none || uname -a); " +
             "printf '%s' \"$OUT\" | wl-copy"
         ]);
         root.requestBurst("󰆏", "SPECS COPIED", "#22C55E", 3000, "");
@@ -155,88 +185,99 @@ Item {
 
     function restartFailedUnit(unitName) {
         if (!unitName) return;
-        Quickshell.execDetached(["systemctl", "restart", unitName]);
-        Quickshell.execDetached(["systemctl", "--user", "restart", unitName]);
+        Quickshell.execDetached(["sh", "-c", "systemctl restart \"$1\" 2>/dev/null || systemctl --user restart \"$1\" 2>/dev/null", "sh", unitName]);
         root.requestBurst("󰑐", "RESTARTING", Theme.accentPrimary, 2500, "");
         if (!slowPollProc.running) slowPollProc.running = true;
     }
 
     // =========================================================================
-    // 1. БЫСТРЫЙ ОПРОС (1.5 СЕК): ЯДРА, ЧАСТОТА, DISK I/O, ZRAM, БАТАРЕЯ, USB
+    // 1. БЫСТРЫЙ ОПРОС (ТОЛЬКО КОГДА ВИДЖЕТ РАСКРЫТ!)
     // =========================================================================
     Process {
         id: fastTelemetryProc
         command: ["sh", "-c",
-            // 1. Поядерная статистика /proc/stat
-            "CORES=$(awk '/^cpu[0-9]+/ {tot=0; for(i=2;i<=NF;i++) tot+=$i; printf \"%s:%s \", tot, $5}' /proc/stat); " +
-            // 2. Средняя частота CPU в GHz
-            "FREQ=$(awk '/cpu MHz/ {sum+=$4; n++} END {if(n>0) printf \"%.2f GHz\", (sum/n)/1000; else print \"-- GHz\"}' /proc/cpuinfo); " +
-            // 3. ZRAM / Swap
-            "ZRAM=$(awk '/SwapTotal/ {t=$2} /SwapFree/ {f=$2} END {if(t>0) printf \"%.2f|%.1fG\", (t-f)/t, (t-f)/1048576; else print \"0.00|0G\"}' /proc/meminfo); " +
-            // 4. Сектора чтения/записи NVMe
-            "DISK=$(awk '$3 ~ /^(nvme0n1|sda|vda)$/ {r+=$6; w+=$10} END {printf \"%s|%s\", r+0, w+0}' /proc/diskstats); " +
-            // 5. Батарея (Ватты через power_now или current_now*voltage_now, минуты, Conservation mode)
-            "BAT_DIR=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -n1); " +
+            // Единый проход по /proc/stat, /proc/cpuinfo, /proc/meminfo, /proc/diskstats без лишних форков
+            "awk '" +
+            "  FILENAME==\"/proc/stat\" && $1 ~ /^cpu[0-9]+$/ { tot=0; for(i=2;i<=NF;i++) tot+=$i; cores=cores tot \":\" $5 \" \" } " +
+            "  FILENAME==\"/proc/cpuinfo\" && /^cpu MHz/ { fsum+=$4; fn++ } " +
+            "  FILENAME==\"/proc/meminfo\" && $1==\"SwapTotal:\" { st=$2 } " +
+            "  FILENAME==\"/proc/meminfo\" && $1==\"SwapFree:\" { sf=$2 } " +
+            "  FILENAME==\"/proc/diskstats\" && $3 ~ /^(nvme0n1|sda|vda)$/ { dr+=$6; dw+=$10 } " +
+            "  END { " +
+            "    printf \"%s\\n\", cores; " +
+            "    if(fn>0) printf \"%.2f GHz\\n\", (fsum/fn)/1000; else print \"-- GHz\"; " +
+            "    if(st>0) printf \"%.2f|%.1fG\\n\", (st-sf)/st, (st-sf)/1048576; else print \"0.00|0G\"; " +
+            "    printf \"%s|%s\\n\", dr+0, dw+0; " +
+            "  }' /proc/stat /proc/cpuinfo /proc/meminfo /proc/diskstats; " +
+            // Батарея
+            "BAT_DIR=$(echo /sys/class/power_supply/BAT* | awk '{print $1}'); " +
             "WATTS='0.0W'; BTIME='--'; " +
-            "if [ -n \"$BAT_DIR\" ]; then " +
-            "  PW=$(cat \"$BAT_DIR/power_now\" 2>/dev/null || echo 0); " +
-            "  if [ \"$PW\" -le 0 ] 2>/dev/null; then " +
-            "    CUR=$(cat \"$BAT_DIR/current_now\" 2>/dev/null || echo 0); " +
-            "    VOL=$(cat \"$BAT_DIR/voltage_now\" 2>/dev/null || echo 0); " +
-            "    PW=$(awk -v c=\"$CUR\" -v v=\"$VOL\" 'BEGIN {printf \"%.0f\", (c*v)/1000000}'); " +
+            "if [ -d \"$BAT_DIR\" ]; then " +
+            "  read -r PW < \"$BAT_DIR/power_now\" 2>/dev/null || PW=0; " +
+            "  if [ \"${PW:-0}\" -le 0 ] 2>/dev/null; then " +
+            "    read -r CUR < \"$BAT_DIR/current_now\" 2>/dev/null || CUR=0; " +
+            "    read -r VOL < \"$BAT_DIR/voltage_now\" 2>/dev/null || VOL=0; " +
+            "    PW=$(( (CUR * VOL) / 1000000 )); " +
             "  fi; " +
-            "  EN=$(cat \"$BAT_DIR/energy_now\" 2>/dev/null || cat \"$BAT_DIR/charge_now\" 2>/dev/null || echo 0); " +
-            "  EF=$(cat \"$BAT_DIR/energy_full\" 2>/dev/null || cat \"$BAT_DIR/charge_full\" 2>/dev/null || echo 1); " +
-            "  ST=$(cat \"$BAT_DIR/status\" 2>/dev/null); " +
-            "  if [ \"$PW\" -gt 0 ] 2>/dev/null; then " +
-            "    W_VAL=$(awk -v p=\"$PW\" 'BEGIN {printf \"%.1f\", p/1000000}'); " +
+            "  read -r EN < \"$BAT_DIR/energy_now\" 2>/dev/null || read -r EN < \"$BAT_DIR/charge_now\" 2>/dev/null || EN=0; " +
+            "  read -r EF < \"$BAT_DIR/energy_full\" 2>/dev/null || read -r EF < \"$BAT_DIR/charge_full\" 2>/dev/null || EF=1; " +
+            "  read -r ST < \"$BAT_DIR/status\" 2>/dev/null || ST=''; " +
+            "  if [ \"${PW:-0}\" -gt 0 ] 2>/dev/null; then " +
+            "    W_INT=$(( PW / 100000 )); " +
+            "    W_VAL=\"$((W_INT / 10)).$((W_INT % 10))\"; " +
             "    if [ \"$ST\" = 'Charging' ]; then " +
             "      WATTS=\"+${W_VAL}W\"; " +
-            "      MINS=$(awk -v ef=\"$EF\" -v en=\"$EN\" -v p=\"$PW\" 'BEGIN {d=ef-en; if(d<0) d=0; printf \"%d\", (d/p)*60}'); " +
+            "      DIFF=$(( EF > EN ? EF - EN : 0 )); " +
+            "      MINS=$(( (DIFF * 60) / PW )); " +
             "    else " +
             "      WATTS=\"-${W_VAL}W\"; " +
-            "      MINS=$(awk -v en=\"$EN\" -v p=\"$PW\" 'BEGIN {printf \"%d\", (en/p)*60}'); " +
+            "      MINS=$(( (EN * 60) / PW )); " +
             "    fi; " +
             "    H=$((MINS/60)); M=$((MINS%60)); " +
             "    [ $H -gt 0 ] && BTIME=\"${H}h ${M}m\" || BTIME=\"${M}m\"; " +
             "  fi; " +
             "fi; " +
-            "CONS=$(cat /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode 2>/dev/null | head -n1); " +
-            // 6. Температуры iGPU (amdgpu), NVMe, обороты кулера (Fan RPM) и доступность PWM
-            "IGPU=$(for d in /sys/class/hwmon/hwmon*; do [ \"$(cat $d/name 2>/dev/null)\" = 'amdgpu' ] && cat $d/temp1_input 2>/dev/null; done | head -n1); " +
-            "NVME=$(for d in /sys/class/hwmon/hwmon*; do [ \"$(cat $d/name 2>/dev/null)\" = 'nvme' ] && cat $d/temp1_input 2>/dev/null; done | head -n1); " +
-            "FAN=$(cat /sys/class/hwmon/hwmon*/fan1_input 2>/dev/null | head -n1); " +
-            "PWM_W=0; for f in /sys/class/hwmon/hwmon*/pwm1_enable; do [ -w \"$f\" ] && PWM_W=1; done; " +
-            // 7. Список блочных USB-устройств
-            "USBS=$(lsblk -rn -o NAME,TRAN,SIZE,MOUNTPOINT 2>/dev/null | awk '$2==\"usb\" {print $1 \":\" $3 \":\" $4}' | tr '\\n' ','); " +
-            "printf \"%s\\n%s\\n%s\\n%s\\n%s|%s|%s\\n%s|%s|%s|%s\\n%s\\n\" \"$CORES\" \"$FREQ\" \"$ZRAM\" \"$DISK\" \"$WATTS\" \"$BTIME\" \"${CONS:-0}\" \"${IGPU:-44000}\" \"${NVME:-38000}\" \"${FAN:-0}\" \"$PWM_W\" \"$USBS\""
+            "CONS=0; for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode; do [ -r \"$f\" ] && read -r CONS < \"$f\" && break; done; " +
+            // Температуры и кулер без лишних форков
+            "IGPU=44000; NVME=38000; FAN=0; PWM_W=0; " +
+            "for d in /sys/class/hwmon/hwmon*; do " +
+            "  [ -r \"$d/name\" ] || continue; " +
+            "  read -r HNAME < \"$d/name\"; " +
+            "  [ \"$HNAME\" = 'amdgpu' ] && [ -r \"$d/temp1_input\" ] && read -r IGPU < \"$d/temp1_input\"; " +
+            "  [ \"$HNAME\" = 'nvme' ] && [ -r \"$d/temp1_input\" ] && read -r NVME < \"$d/temp1_input\"; " +
+            "  [ -r \"$d/fan1_input\" ] && read -r FAN < \"$d/fan1_input\"; " +
+            "  [ -w \"$d/pwm1_enable\" ] && PWM_W=1; " +
+            "done; " +
+            "printf \"%s|%s|%s\\n%s|%s|%s|%s\\n\" \"$WATTS\" \"$BTIME\" \"$CONS\" \"$IGPU\" \"$NVME\" \"$FAN\" \"$PWM_W\""
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 let lines = text.trim().split("\n");
-                if (lines.length < 7) return;
+                if (lines.length < 6) return;
 
                 // 1. Поядерная загрузка
-                let corePairs = lines[0].trim().split(" ").filter(s => s.length > 0);
-                let newLoads = [];
-                let newTotals = [];
-                let newIdles = [];
-                for (let i = 0; i < Math.min(16, corePairs.length); i++) {
-                    let p = corePairs[i].split(":");
-                    let tot = parseFloat(p[0]) || 0;
-                    let idl = parseFloat(p[1]) || 0;
-                    newTotals.push(tot);
-                    newIdles.push(idl);
+                let corePairs = lines[0].trim().split(" ");
+                let count = Math.min(16, corePairs.length);
+                let newLoads = new Array(count);
+                let newTotals = new Array(count);
+                let newIdles = new Array(count);
+
+                for (let i = 0; i < count; i++) {
+                    let sep = corePairs[i].indexOf(":");
+                    if (sep === -1) continue;
+                    let tot = Number(corePairs[i].slice(0, sep)) || 0;
+                    let idl = Number(corePairs[i].slice(sep + 1)) || 0;
+                    newTotals[i] = tot;
+                    newIdles[i] = idl;
                     if (root._prevCoreTotals.length > i) {
                         let dTot = tot - root._prevCoreTotals[i];
                         let dIdl = idl - root._prevCoreIdles[i];
-                        let load = dTot > 0 ? Math.max(0.05, Math.min(1.0, (dTot - dIdl) / dTot)) : 0.05;
-                        newLoads.push(load);
+                        newLoads[i] = dTot > 0 ? Math.max(0.05, Math.min(1.0, (dTot - dIdl) / dTot)) : 0.05;
                     } else {
-                        newLoads.push(0.1);
+                        newLoads[i] = 0.1;
                     }
                 }
-                if (newLoads.length > 0) {
+                if (count > 0) {
                     root.coreLoads = newLoads;
                     root._prevCoreTotals = newTotals;
                     root._prevCoreIdles = newIdles;
@@ -246,29 +287,32 @@ Item {
                 root.cpuFreqGhz = lines[1].trim();
 
                 // 3. ZRAM
-                let zr = lines[2].trim().split("|");
+                let zr = lines[2].split("|");
                 if (zr.length >= 2) {
                     root.zramRatio = parseFloat(zr[0]) || 0;
                     root.zramText = zr[1];
                 }
 
-                // 4. Disk I/O (сектора по 512 байт за 1.5 сек)
-                let dk = lines[3].trim().split("|");
+                // 4. Disk I/O (точный расчёт по фактическому прошедшему времени)
+                let nowMs = Date.now();
+                let dk = lines[3].split("|");
                 if (dk.length >= 2) {
-                    let rSec = parseFloat(dk[0]) || 0;
-                    let wSec = parseFloat(dk[1]) || 0;
-                    if (root._prevReadSectors >= 0) {
-                        let rMb = Math.max(0, ((rSec - root._prevReadSectors) * 512) / (1.5 * 1048576));
-                        let wMb = Math.max(0, ((wSec - root._prevWriteSectors) * 512) / (1.5 * 1048576));
+                    let rSec = Number(dk[0]) || 0;
+                    let wSec = Number(dk[1]) || 0;
+                    if (root._prevReadSectors >= 0 && root._lastIoSampleMs > 0) {
+                        let dtSec = Math.max(0.5, (nowMs - root._lastIoSampleMs) / 1000.0);
+                        let rMb = Math.max(0, ((rSec - root._prevReadSectors) * 512) / (dtSec * 1048576));
+                        let wMb = Math.max(0, ((wSec - root._prevWriteSectors) * 512) / (dtSec * 1048576));
                         root.diskReadRate = rMb.toFixed(1) + "M/s";
                         root.diskWriteRate = wMb.toFixed(1) + "M/s";
                     }
                     root._prevReadSectors = rSec;
                     root._prevWriteSectors = wSec;
+                    root._lastIoSampleMs = nowMs;
                 }
 
                 // 5. Батарея
-                let bt = lines[4].trim().split("|");
+                let bt = lines[4].split("|");
                 if (bt.length >= 3) {
                     root.powerWattsText = bt[0];
                     root.batTimeLeft = bt[1];
@@ -276,7 +320,7 @@ Item {
                 }
 
                 // 6. Температуры и кулер
-                let th = lines[5].trim().split("|");
+                let th = lines[5].split("|");
                 if (th.length >= 4) {
                     root.igpuTemp = Math.round((parseInt(th[0], 10) || 44000) / 1000);
                     root.nvmeTemp = Math.round((parseInt(th[1], 10) || 38000) / 1000);
@@ -284,8 +328,60 @@ Item {
                     root.fanPwmWritable = (th[3].trim() === "1");
                 }
 
-                // 7. USB накопители (детект нового подключения -> DetachedPill)
-                let usbStr = lines[6].trim();
+                // 7. Обновление спарклайнов CPU и RAM
+                let cHist = root.cpuHistory.slice(1);
+                cHist.push(SystemState.cpuUsage);
+                root.cpuHistory = cHist;
+
+                let rHist = root.ramHistory.slice(1);
+                rHist.push(SystemState.ramPercent);
+                root.ramHistory = rHist;
+            }
+        }
+    }
+
+    // =========================================================================
+    // 2. ФОНОВЫЙ ОПРОС (12 СЕК): USB, SYSTEMD, ЯДРО, РАЗДЕЛЫ, ТОП RAM
+    // =========================================================================
+    Process {
+        id: slowPollProc
+        command: ["sh", "-c",
+            // 1. USB накопители (всегда проверяем для hotplug уведомлений)
+            "USBS=$(lsblk -rn -o NAME,TRAN,SIZE 2>/dev/null | awk '$2==\"usb\" {printf \"%s:%s,\", $1, $3}'); " +
+            // 2. Ядро и статус перезагрузки
+            "read -r _ _ KVER _ < /proc/version; " +
+            "REBOOT=0; [ ! -d \"/lib/modules/$KVER\" ] && REBOOT=1; " +
+            // 3. Зомби и упавшие systemd-юниты
+            "ZOMB=$(awk '$3==\"Z\"{c++} END{print c+0}' /proc/[0-9]*/stat 2>/dev/null); " +
+            "FAIL=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | head -n 3 | tr '\\n' ','); " +
+            // 4. Профиль питания и здоровье батареи
+            "PROF=$(powerprofilesctl get 2>/dev/null || echo balanced); " +
+            "BAT_DIR=$(echo /sys/class/power_supply/BAT* | awk '{print $1}'); " +
+            "HEALTH=96; CYCLES=0; " +
+            "if [ -d \"$BAT_DIR\" ]; then " +
+            "  read -r EF < \"$BAT_DIR/energy_full\" 2>/dev/null || read -r EF < \"$BAT_DIR/charge_full\" 2>/dev/null || EF=96; " +
+            "  read -r ED < \"$BAT_DIR/energy_full_design\" 2>/dev/null || read -r ED < \"$BAT_DIR/charge_full_design\" 2>/dev/null || ED=100; " +
+            "  [ \"${ED:-0}\" -gt 0 ] 2>/dev/null && HEALTH=$((EF * 100 / ED)); " +
+            "  read -r CYCLES < \"$BAT_DIR/cycle_count\" 2>/dev/null || CYCLES=0; " +
+            "fi; " +
+            // 5. Разделы и топ RAM (только если раскрыт)
+            "if [ \"$1\" = '1' ]; then " +
+            "  TOP=$(ps -eo comm,%mem --sort=-%mem --no-headers | head -n 3 | awk '{printf \"%s:%s%%|\", $1, $2}'); " +
+            "  DF_R=$(df -h / | awk 'NR==2 {print $4 \" free\"}'); " +
+            "  DF_H=$(df -h /home | awk 'NR==2 {print $4 \" free\"}'); " +
+            "else " +
+            "  TOP=''; DF_R='--'; DF_H='--'; " +
+            "fi; " +
+            "printf \"%s\\n%s|%s\\n%s|%s\\n%s|%s|%s\\n%s\\n%s|%s\\n\" \"$USBS\" \"$KVER\" \"$REBOOT\" \"$ZOMB\" \"$FAIL\" \"$PROF\" \"$HEALTH\" \"$CYCLES\" \"$TOP\" \"$DF_R\" \"$DF_H\"",
+            "sh", root.expanded ? "1" : "0"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let lines = text.trim().split("\n");
+                if (lines.length < 6) return;
+
+                // 1. USB накопители
+                let usbStr = lines[0].trim();
                 if (root._knownBlockDevs !== "" && usbStr !== "" && usbStr !== root._knownBlockDevs) {
                     let items = usbStr.split(",").filter(s => s.length > 0);
                     for (let j = 0; j < items.length; j++) {
@@ -301,108 +397,51 @@ Item {
                 }
                 root._knownBlockDevs = usbStr;
 
-                // Обновление спарклайнов CPU и RAM
-                let cHist = root.cpuHistory.slice(1);
-                cHist.push(SystemState.cpuUsage);
-                root.cpuHistory = cHist;
-
-                let rHist = root.ramHistory.slice(1);
-                rHist.push(SystemState.ramPercent);
-                root.ramHistory = rHist;
-
-                // Предупреждение при разряде ниже 25%
-                let st = (SystemState.batteryStatus || "").toLowerCase();
-                let charging = (st.indexOf("charg") !== -1 && st.indexOf("discharg") === -1);
-                if (SystemState.batteryPercent > 0 && SystemState.batteryPercent < 25 && !charging) {
-                    if (!root._lowBat25Alerted) {
-                        root._lowBat25Alerted = true;
-                        root.requestBurst("󰂃", SystemState.batteryPercent + "% LEFT", "#F43F5E", 5000, "");
-                    }
-                } else if (SystemState.batteryPercent >= 28 || charging) {
-                    root._lowBat25Alerted = false;
-                }
-            }
-        }
-    }
-
-    // =========================================================================
-    // 2. МЕДЛЕННЫЙ ОПРОС (20 СЕК): ТОП RAM, РАЗДЕЛЫ, ЯДРО, SYSTEMD (БЕЗ СЕТИ)
-    // =========================================================================
-    Process {
-        id: slowPollProc
-        command: ["sh", "-c",
-            // 1. Топ-3 процесса по RAM
-            "TOP=$(ps -eo comm,%mem --sort=-%mem --no-headers | head -n 3 | awk '{printf \"%s:%s%%|\", $1, $2}'); " +
-            // 2. Свободное место / и /home
-            "DF_R=$(df -h / | awk 'NR==2 {print $4 \" free\"}'); " +
-            "DF_H=$(df -h /home | awk 'NR==2 {print $4 \" free\"}'); " +
-            // 3. Ядро и проверка необходимости перезагрузки (Arch / CachyOS)
-            "KVER=$(uname -r); " +
-            "REBOOT=0; [ ! -d \"/lib/modules/$KVER\" ] && REBOOT=1; " +
-            // 4. Профиль питания и здоровье батареи
-            "PROF=$(powerprofilesctl get 2>/dev/null || echo balanced); " +
-            "BAT_DIR=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -n1); " +
-            "HEALTH=96; CYCLES=142; " +
-            "if [ -n \"$BAT_DIR\" ]; then " +
-            "  EF=$(cat \"$BAT_DIR/energy_full\" 2>/dev/null || cat \"$BAT_DIR/charge_full\" 2>/dev/null || echo 96); " +
-            "  ED=$(cat \"$BAT_DIR/energy_full_design\" 2>/dev/null || cat \"$BAT_DIR/charge_full_design\" 2>/dev/null || echo 100); " +
-            "  [ \"$ED\" -gt 0 ] 2>/dev/null && HEALTH=$((EF * 100 / ED)); " +
-            "  CYCLES=$(cat \"$BAT_DIR/cycle_count\" 2>/dev/null || echo 0); " +
-            "fi; " +
-            // 5. Зомби-процессы и упавшие systemd-юниты
-            "ZOMB=$(ps -eo stat --no-headers | grep -c '^Z' || true); " +
-            "FAIL=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | head -n 3 | tr '\\n' ','); " +
-            "printf \"%s\\n%s|%s\\n%s|%s\\n%s|%s|%s\\n%s|%s\\n\" \"$TOP\" \"$DF_R\" \"$DF_H\" \"$KVER\" \"$REBOOT\" \"$PROF\" \"$HEALTH\" \"$CYCLES\" \"$ZOMB\" \"$FAIL\""
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let lines = text.trim().split("\n");
-                if (lines.length < 5) return;
-
-                // 1. Топ-3 процесса RAM
-                let tList = [];
-                let tRaw = lines[0].trim().split("|").filter(s => s.length > 0);
-                for (let i = 0; i < tRaw.length; i++) {
-                    let p = tRaw[i].split(":");
-                    tList.push({ name: p[0], mem: p[1] || "" });
-                }
-                root.topRamProcs = tList;
-
-                // 2. Разделы / и /home
-                let dfs = lines[1].trim().split("|");
-                if (dfs.length >= 2) {
-                    root.rootSpace = dfs[0];
-                    root.homeSpace = dfs[1];
-                }
-
-                // 3. Ядро
-                let kv = lines[2].trim().split("|");
+                // 2. Ядро
+                let kv = lines[1].split("|");
                 if (kv.length >= 2) {
                     let fullK = kv[0];
                     root.kernelShort = fullK.indexOf("cachyos") !== -1 ? "cachyos" : (fullK.indexOf("zen") !== -1 ? "zen" : fullK.split("-")[0]);
                     root.kernelRebootNeeded = (kv[1].trim() === "1");
                 }
 
+                // 3. Зомби и упавшие сервисы
+                let sys = lines[2].split("|");
+                if (sys.length >= 2) {
+                    root.zombieCount = parseInt(sys[0], 10) || 0;
+                    root.failedUnits = sys[1].trim().split(",").filter(s => s.length > 0);
+                }
+
                 // 4. Профиль и здоровье батареи
-                let pr = lines[3].trim().split("|");
+                let pr = lines[3].split("|");
                 if (pr.length >= 3) {
                     root.powerProfile = pr[0].trim();
                     root.batHealthPct = parseInt(pr[1], 10) || 96;
                     root.batCycles = parseInt(pr[2], 10) || 0;
                 }
 
-                // 5. Зомби и упавшие сервисы
-                let sys = lines[4].trim().split("|");
-                if (sys.length >= 2) {
-                    root.zombieCount = parseInt(sys[0], 10) || 0;
-                    root.failedUnits = sys[1].trim().split(",").filter(s => s.length > 0);
+                // 5. Топ RAM и разделы (если запрашивались)
+                if (lines[4].trim().length > 0) {
+                    let tList = [];
+                    let tRaw = lines[4].trim().split("|").filter(s => s.length > 0);
+                    for (let i = 0; i < tRaw.length; i++) {
+                        let p = tRaw[i].split(":");
+                        tList.push({ name: p[0], mem: p[1] || "" });
+                    }
+                    root.topRamProcs = tList;
+                }
+
+                let dfs = lines[5].split("|");
+                if (dfs.length >= 2 && dfs[0] !== "--") {
+                    root.rootSpace = dfs[0];
+                    root.homeSpace = dfs[1];
                 }
             }
         }
     }
 
     // =========================================================================
-    // 3. РЕДКИЙ ОПРОС ОБНОВЛЕНИЙ ПАКЕТОВ (РАЗ В 45 МИНУТ, БЕЗ СПАМА ЗЕРКАЛ)
+    // 3. РЕДКИЙ ОПРОС ОБНОВЛЕНИЙ ПАКЕТОВ (РАЗ В 45 МИНУТ)
     // =========================================================================
     Process {
         id: pkgUpdatesProc
@@ -414,25 +453,30 @@ Item {
         }
     }
 
+    // Таймер быстрой телеметрии активен ТОЛЬКО когда виджет раскрыт или активен Fan Boost
     Timer {
         interval: 1500
-        running: true
+        running: root.expanded || root.fanBoostActive
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (!fastTelemetryProc.running) fastTelemetryProc.running = true;
-            if (root.fanBoostActive) {
-                if (root.fanBoostLeftSec > 1) {
-                    root.fanBoostLeftSec -= 1;
+            if (root.expanded && !fastTelemetryProc.running) {
+                fastTelemetryProc.running = true;
+            }
+            if (root.fanBoostEndMs > 0) {
+                let rem = Math.ceil((root.fanBoostEndMs - Date.now()) / 1000);
+                if (rem > 0) {
+                    root.fanBoostLeftSec = rem;
                 } else {
-                    root.triggerFanBoost(); // Автоотключение через 2 минуты
+                    root.triggerFanBoost();
                 }
             }
         }
     }
 
+    // Фоновый таймер работает реже (12 сек при раскрытии, 25 сек в фоне)
     Timer {
-        interval: 20000
+        interval: root.expanded ? 12000 : 25000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -452,12 +496,11 @@ Item {
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (С ТОЧКОЙ ОБНОВЛЕНИЙ И ГРАДАЦИЕЙ НАГРЕВА)
+    // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
         spacing: 6
 
-        // Точка уведомления об обновлениях (> 20 пакетов) или упавших сервисах
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.pkgUpdatesCount > 20 || root.failedUnits.length > 0 || root.zombieCount > 0
@@ -478,12 +521,11 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (СПАРКЛАЙНЫ, 16-CORE GRID, ZRAM, I/O, POWER & COOLING)
+    // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
         id: sysExpContainer
 
-        // Двойной клик по фону -> копирование Fastfetch в буфер обмена
         MouseArea {
             anchors.fill: parent
             z: 0
@@ -504,7 +546,7 @@ Item {
                 spacing: 6
 
                 // -------------------------------------------------------------
-                // КАРТОЧКА 1: CPU (Спарклайн + Частота + 16 потоков + iGPU hover)
+                // КАРТОЧКА 1: CPU
                 // -------------------------------------------------------------
                 Rectangle {
                     id: cpuCard
@@ -516,7 +558,6 @@ Item {
                     border.width: 1
                     border.color: (cpuHover.hovered || root.activeDrawer === "cpu") ? stateCol : Theme.borderDefault
 
-                    // Пульсация рамки при перегреве > 85°C
                     SequentialAnimation on border.color {
                         running: SystemState.cpuTemp >= 85
                         loops: Animation.Infinite
@@ -524,27 +565,25 @@ Item {
                         ColorAnimation { to: Theme.borderDefault; duration: 500 }
                     }
 
-                    // Спарклайн нагрузки CPU на фоне
-                    Canvas {
-                        id: cpuSpark
+                    // GPU-ускоренный спарклайн (без Canvas)
+                    Row {
                         anchors.fill: parent
-                        anchors.margins: 2
-                        property var data: root.cpuHistory
-                        onDataChanged: requestPaint()
-                        onVisibleChanged: if (visible) requestPaint()
-                        onPaint: {
-                            let ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            if (!data || data.length < 2) return;
-                            ctx.strokeStyle = Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.25);
-                            ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            for (let i = 0; i < data.length; i++) {
-                                let x = (i / (data.length - 1)) * width;
-                                let y = height - (Math.min(100, data[i]) / 100.0) * (height - 6) - 2;
-                                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                        anchors.margins: 3
+                        spacing: 1
+                        opacity: 0.25
+                        Repeater {
+                            model: root.cpuHistory
+                            delegate: Item {
+                                width: Math.max(1, (parent.width - 29) / 30)
+                                height: parent.height
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: Math.max(2, (Math.min(100, modelData) / 100.0) * parent.height)
+                                    radius: 1
+                                    color: Theme.accentPrimary
+                                }
                             }
-                            ctx.stroke();
                         }
                     }
 
@@ -575,7 +614,7 @@ Item {
                             font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textPrimary
                         }
 
-                        // Поядерная матрица CPU (16 точек для 8 ядер / 16 потоков)
+                        // Поядерная матрица CPU (16 точек)
                         Row {
                             spacing: 1.5
                             Repeater {
@@ -602,7 +641,7 @@ Item {
                 }
 
                 // -------------------------------------------------------------
-                // КАРТОЧКА 2: RAM (Спарклайн + ZRAM полоса + Клик -> Топ-3 процесса)
+                // КАРТОЧКА 2: RAM
                 // -------------------------------------------------------------
                 Rectangle {
                     id: ramCard
@@ -614,26 +653,24 @@ Item {
                     border.width: 1
                     border.color: root.activeDrawer === "ram" ? Theme.accentPrimary : Theme.borderDefault
 
-                    Canvas {
-                        id: ramSpark
+                    Row {
                         anchors.fill: parent
-                        anchors.margins: 2
-                        property var data: root.ramHistory
-                        onDataChanged: requestPaint()
-                        onVisibleChanged: if (visible) requestPaint()
-                        onPaint: {
-                            let ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            if (!data || data.length < 2) return;
-                            ctx.strokeStyle = Qt.rgba(0.22, 0.74, 0.97, 0.25);
-                            ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            for (let i = 0; i < data.length; i++) {
-                                let x = (i / (data.length - 1)) * width;
-                                let y = height - (Math.min(100, data[i]) / 100.0) * (height - 6) - 2;
-                                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                        anchors.margins: 3
+                        spacing: 1
+                        opacity: 0.25
+                        Repeater {
+                            model: root.ramHistory
+                            delegate: Item {
+                                width: Math.max(1, (parent.width - 29) / 30)
+                                height: parent.height
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: Math.max(2, (Math.min(100, modelData) / 100.0) * parent.height)
+                                    radius: 1
+                                    color: "#38BDF8"
+                                }
                             }
-                            ctx.stroke();
                         }
                     }
 
@@ -660,7 +697,6 @@ Item {
                             font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textPrimary
                         }
 
-                        // Тонкая полоса ZRAM под значением RAM
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 3
@@ -684,7 +720,7 @@ Item {
                 }
 
                 // -------------------------------------------------------------
-                // КАРТОЧКА 3: DISK (R/W I/O + NVMe Temp при наведении + / & /home)
+                // КАРТОЧКА 3: DISK
                 // -------------------------------------------------------------
                 Rectangle {
                     id: diskCard
@@ -737,7 +773,7 @@ Item {
                 }
 
                 // -------------------------------------------------------------
-                // КАРТОЧКА 4: BAT (Ватты + Прогноз времени + Клик/Долгий клик Health)
+                // КАРТОЧКА 4: BAT
                 // -------------------------------------------------------------
                 Rectangle {
                     id: batCard
@@ -745,9 +781,8 @@ Item {
                     Layout.preferredHeight: 62
                     radius: 8
                     color: Theme.bgElevated
-                    property bool isCharging: (SystemState.batteryStatus || "").toLowerCase().indexOf("charg") !== -1 && (SystemState.batteryStatus || "").toLowerCase().indexOf("discharg") === -1
                     border.width: 1
-                    border.color: SystemState.batteryPercent < 20 && !isCharging ? "#F43F5E" : (root.activeDrawer === "health" ? Theme.accentPrimary : Theme.borderDefault)
+                    border.color: SystemState.batteryPercent < 20 && !root.isCharging ? "#F43F5E" : (root.activeDrawer === "health" ? Theme.accentPrimary : Theme.borderDefault)
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -768,13 +803,13 @@ Item {
                         Text {
                             text: SystemState.batteryPercent + "%"
                             font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true
-                            color: batCard.isCharging ? "#22C55E" : (SystemState.batteryPercent < 20 ? "#F43F5E" : Theme.accentPrimary)
+                            color: root.isCharging ? "#22C55E" : (SystemState.batteryPercent < 20 ? "#F43F5E" : Theme.accentPrimary)
                         }
 
                         Text {
                             text: root.powerWattsText
                             font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                            color: batCard.isCharging ? "#4ADE80" : Theme.textPrimary
+                            color: root.isCharging ? "#4ADE80" : Theme.textPrimary
                         }
                         Text {
                             text: root.batTimeLeft
@@ -791,7 +826,7 @@ Item {
                 }
 
                 // -------------------------------------------------------------
-                // КНОПКА МОНИТОРИНГА (BTOP / HTOP / NVTOP / LOGS по скроллу)
+                // КНОПКА МОНИТОРИНГА
                 // -------------------------------------------------------------
                 Rectangle {
                     Layout.preferredHeight: 62
@@ -812,7 +847,6 @@ Item {
                             font.bold: true
                             color: Theme.accentPrimary
                         }
-                        // Точки индикатора выбора утилиты
                         Row {
                             anchors.horizontalCenter: parent.horizontalCenter
                             spacing: 2
@@ -842,13 +876,12 @@ Item {
             }
 
             // =================================================================
-            // НИЖНЯЯ ПАНЕЛЬ ИНСТРУМЕНТОВ: ПРОФИЛЬ, КУЛЕР, TRIM RAM, ЯДРО, АЛЕРТЫ
+            // НИЖНЯЯ ПАНЕЛЬ ИНСТРУМЕНТОВ
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
 
-                // Переключатель профиля питания (Power Saver / Balanced / Performance)
                 Rectangle {
                     id: profBtn
                     Layout.preferredHeight: 19
@@ -869,7 +902,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cyclePowerProfile() }
                 }
 
-                // Обороты кулера + Ручной буст на 2 минуты
                 Rectangle {
                     Layout.preferredHeight: 19
                     Layout.preferredWidth: fanTxt.implicitWidth + 10
@@ -888,7 +920,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.triggerFanBoost() }
                 }
 
-                // Кнопка TRIM RAM (очистка кэша страниц и сжатие ZRAM)
                 Rectangle {
                     Layout.preferredHeight: 19
                     Layout.preferredWidth: trimTxt.implicitWidth + 10
@@ -907,7 +938,6 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.trimRamCaches() }
                 }
 
-                // Индикатор зомби-процессов или упавших systemd-сервисов
                 Rectangle {
                     visible: root.zombieCount > 0 || root.failedUnits.length > 0
                     Layout.preferredHeight: 19
@@ -934,7 +964,6 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                // Счётчик обновлений пакетов (pacman)
                 Rectangle {
                     visible: root.pkgUpdatesCount > 0
                     Layout.preferredHeight: 19
@@ -953,7 +982,6 @@ Item {
                     }
                 }
 
-                // Бейдж ядра Linux (CachyOS / Zen + предупреждение о перезагрузке)
                 Rectangle {
                     Layout.preferredHeight: 19
                     Layout.preferredWidth: kernTxt.implicitWidth + 8
@@ -973,7 +1001,7 @@ Item {
             }
 
             // =================================================================
-            // ВЫДВИЖНОЙ ДЕТАЛЬНЫЙ БЛОК (ОТКРЫВАЕТСЯ ПО КЛИКУ НА КАРТОЧКУ)
+            // ВЫДВИЖНОЙ ДЕТАЛЬНЫЙ БЛОК
             // =================================================================
             Rectangle {
                 visible: root.activeDrawer !== ""
@@ -984,7 +1012,6 @@ Item {
                 border.width: 1
                 border.color: Theme.accentPrimary
 
-                // 1. Топ-3 процесса RAM (клик по RAM)
                 RowLayout {
                     visible: root.activeDrawer === "ram"
                     anchors.fill: parent
@@ -1002,7 +1029,6 @@ Item {
                     Item { Layout.fillWidth: true }
                 }
 
-                // 2. Разделы / и /home (клик по DISK)
                 RowLayout {
                     visible: root.activeDrawer === "disk"
                     anchors.fill: parent
@@ -1014,7 +1040,6 @@ Item {
                     Item { Layout.fillWidth: true }
                 }
 
-                // 3. Управление порогом зарядки 75% / 100% (клик по BAT)
                 RowLayout {
                     visible: root.activeDrawer === "bat"
                     anchors.fill: parent
@@ -1044,7 +1069,6 @@ Item {
                     }
                 }
 
-                // 4. Здоровье аккумулятора (долгий клик по BAT)
                 RowLayout {
                     visible: root.activeDrawer === "health"
                     anchors.fill: parent
