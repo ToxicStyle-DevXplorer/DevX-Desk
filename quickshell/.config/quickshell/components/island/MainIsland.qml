@@ -21,15 +21,14 @@ PanelWindow {
         right: true
     }
 
-    implicitHeight: 245
+    // Окно Wayland автоматически расширяется под самую высокую карточку без обрезки
+    implicitHeight: Math.max(260, Math.ceil(islandCard.height + 24))
     color: "transparent"
 
-    // Единые константы «шелковистой» физики ColorOS / iOS 17 без отскока
     readonly property int animDuration: 340
     readonly property int animFastDuration: 180
     readonly property int animEasing: Easing.OutQuint
 
-    // Интерактивная маска строго по видимым границам капсулы и активной капли
     mask: Region {
         item: islandCard
         regions: [
@@ -49,7 +48,6 @@ PanelWindow {
 
     readonly property bool hasActiveInput: notifsFilter.hasActiveInput || pomoFilter.hasActiveInput
 
-    // Временные системные события с очередью
     property bool transientBurstActive: false
     property string transientIcon: ""
     property string transientText: ""
@@ -72,13 +70,28 @@ PanelWindow {
 
     readonly property var activeFilter: filterItems[currentModeIndex]
 
+    // Ссылка на загруженный expandedView активного фильтра
+    readonly property Item activeExpandedItem: (expandedRepeater.count > currentModeIndex && expandedRepeater.itemAt(currentModeIndex))
+                                               ? expandedRepeater.itemAt(currentModeIndex).item
+                                               : null
+
+    // Служебная высота шапки (10 topMargin + 24 tabBar + 8 spacing + 1 divider + 8 spacing + 10 bottomMargin = 61px)
+    readonly property real expandedChromeOverhead: 61
+
     readonly property real activeExpandedHeight: {
-        if (islandWindow.liveToastActive) return islandWindow.toastReplyOpen ? 136 : 104;
-        if (activeFilter && activeFilter.expandedHeight !== undefined) return activeFilter.expandedHeight;
-        return 168;
+        if (islandWindow.liveToastActive) return islandWindow.toastReplyOpen ? 142 : 108;
+
+        // 1. Если фильтр сам отдаёт реальный implicitHeight контента — берём его + обвязку
+        if (activeExpandedItem && activeExpandedItem.implicitHeight > 20) {
+            return Math.ceil(activeExpandedItem.implicitHeight + expandedChromeOverhead);
+        }
+        // 2. Иначе берём заявленный expandedHeight фильтра И добавляем обвязку, чтобы низ не срезался
+        if (activeFilter && activeFilter.expandedHeight !== undefined) {
+            return Math.ceil(activeFilter.expandedHeight + expandedChromeOverhead);
+        }
+        return 220;
     }
 
-    // Стабилизированная ширина свёрнутой капсулы (шаг 4px убирает дрожание от секунд)
     property real _stableCompactWidth: 180
     readonly property real _rawCompactWidth: Math.max(164, Math.ceil((compactRow.implicitWidth + 32) / 4) * 4)
     on_RawCompactWidthChanged: {
@@ -420,7 +433,7 @@ PanelWindow {
     }
 
     // =========================================================================
-    // ОСНОВНАЯ КАПСУЛА ОСТРОВА (СИНХРОННАЯ КРИТИЧЕСКИ ЗАТУХАЮЩАЯ КРИВАЯ)
+    // ОСНОВНАЯ КАПСУЛА ОСТРОВА
     // =========================================================================
     Rectangle {
         id: islandCard
@@ -430,7 +443,7 @@ PanelWindow {
         anchors.topMargin: -cornerRadius
         anchors.horizontalCenter: parent.horizontalCenter
 
-        width: islandWindow.expanded ? 436 : islandWindow._stableCompactWidth
+        width: islandWindow.expanded ? 452 : islandWindow._stableCompactWidth
         height: (islandWindow.expanded ? islandWindow.activeExpandedHeight : 28) + cornerRadius
         radius: cornerRadius
         z: 5
@@ -458,7 +471,6 @@ PanelWindow {
             ColorAnimation { duration: islandWindow.animFastDuration; easing.type: Easing.OutCubic }
         }
 
-        // Мягкое внутреннее свечение по контуру
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
@@ -507,7 +519,7 @@ PanelWindow {
         }
 
         // =====================================================================
-        // ВИД 1: КОМПАКТНАЯ ПОЛОСКА (ПЛАВНЫЙ МОРФИНГ БЕЗ ОТСКОКА)
+        // ВИД 1: КОМПАКТНАЯ ПОЛОСКА
         // =====================================================================
         Row {
             id: compactRow
@@ -583,7 +595,7 @@ PanelWindow {
         }
 
         // =====================================================================
-        // ВИД 2: РАСКРЫТАЯ КАРТОЧКА (ПЛАВНОЕ ПОЯВЛЕНИЕ И БЫСТРОЕ ЗАТУХАНИЕ)
+        // ВИД 2: РАСКРЫТАЯ КАРТОЧКА (С ПОЛНОЙ ВЫСОТОЙ ПОД КАЖДЫЙ ФИЛЬТР)
         // =====================================================================
         ColumnLayout {
             id: expandedCol
@@ -667,17 +679,18 @@ PanelWindow {
                 color: Theme.bgElevated
             }
 
-            // Контейнер активного фильтра со скользящим переходом между вкладками
+            // Контейнер активного фильтра
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
 
                 Repeater {
+                    id: expandedRepeater
                     model: islandWindow.filterItems
                     delegate: Loader {
                         anchors.fill: parent
-                        active: true
+                        active: islandWindow.expanded || index === islandWindow.currentModeIndex
                         visible: opacity > 0.01
                         opacity: index === islandWindow.currentModeIndex ? 1.0 : 0.0
                         x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -14 : 14)
