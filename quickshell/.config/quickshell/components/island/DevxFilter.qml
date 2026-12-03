@@ -14,16 +14,14 @@ Item {
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
-    // --- Динамическая высота: 118 базовый -> 170 с панелью утилит / портов ---
-    property string activeDrawer: "" // "", "tools", "ports"
-    readonly property real expandedHeight: activeDrawer !== "" ? 170 : 118
+    // --- Динамическая высота: 118 базовый -> 158 с панелью портов ---
+    property string activeDrawer: "" // "", "ports"
+    readonly property real expandedHeight: activeDrawer !== "" ? 158 : 118
 
-    // Сброс выдвижной панели при сворачивании острова
     onExpandedChanged: {
         if (!expanded && activeDrawer !== "") {
             activeDrawer = "";
         }
-        // Мгновенная синхронизация при раскрытии острова
         if (expanded) {
             triggerLocalPoll(false);
         }
@@ -135,8 +133,30 @@ Item {
         if (isPushing || gitPushProc.running) return;
         isPushing = true;
         lastGitError = "";
+        gitPushProc.mode = "push";
         gitPushProc.repoPath = root.currentRepoPath;
         gitPushProc.running = true;
+    }
+
+    function pullRebaseRepo() {
+        if (isPushing || gitPushProc.running) return;
+        isPushing = true;
+        lastGitError = "";
+        gitPushProc.mode = "pull";
+        gitPushProc.repoPath = root.currentRepoPath;
+        gitPushProc.running = true;
+    }
+
+    function killDevPort(portStr) {
+        Quickshell.execDetached(["sh", "-c", "fuser -k \"$1\"/tcp >/dev/null 2>&1 || true", "sh", String(portStr)]);
+        root.requestBurst("󰅙", "KILLED :" + portStr, "#F59E0B", 2000, "");
+        portRefreshTimer.restart();
+    }
+
+    Timer {
+        id: portRefreshTimer
+        interval: 450
+        onTriggered: root.triggerLocalPoll(false)
     }
 
     // Генерация UUID v4 на чистом JS без спавна python3/sh
@@ -177,7 +197,9 @@ Item {
 
     function openQsLog() {
         root.requestCollapse();
-        Quickshell.execDetached(["sh", "-c", "kitty -e sh -c 'qs log; read -n 1' || foot sh -c 'qs log; read -n 1'"]);
+        Quickshell.execDetached(["sh", "-c",
+            "kitty -e sh -c 'qs log; read -n 1' || foot sh -c 'qs log; read -n 1' || alacritty -e sh -c 'qs log; read -n 1'"
+        ]);
     }
 
     // =========================================================================
@@ -312,22 +334,28 @@ Item {
     }
 
     // =========================================================================
-    // 3. СИНХРОНИЗАЦИЯ И PUSH С ПРОВЕРКОЙ РЕАЛЬНОГО КОДА ВЫХОДА
+    // 3. СИНХРОНИЗАЦИЯ PUSH / PULL С ПРОВЕРКОЙ РЕАЛЬНОГО КОДА ВЫХОДА
     // =========================================================================
     Process {
         id: gitPushProc
         property string repoPath: ""
+        property string mode: "push" // "push" | "pull"
         command: ["sh", "-c",
-            "DIR=\"$1\"; cd \"$DIR\" || exit 1; " +
-            "if [ -n \"$(git status --porcelain)\" ]; then " +
-            "  git add -A && git commit -m 'chore: quick sync' >/dev/null 2>&1 || exit 2; " +
+            "DIR=\"$1\"; MODE=\"$2\"; cd \"$DIR\" || exit 1; " +
+            "if [ \"$MODE\" = \"pull\" ]; then " +
+            "  OUT=$(git pull --rebase --autostash 2>&1); CODE=$?; " +
+            "else " +
+            "  if [ -n \"$(git status --porcelain)\" ]; then " +
+            "    git add -A && git commit -m 'chore: quick sync' >/dev/null 2>&1 || exit 2; " +
+            "  fi; " +
+            "  OUT=$(git push 2>&1); CODE=$?; " +
             "fi; " +
-            "OUT=$(git push 2>&1); CODE=$?; " +
             "printf \"%d|%s\\n\" \"$CODE\" \"$OUT\"",
-            "sh", gitPushProc.repoPath
+            "sh", gitPushProc.repoPath, gitPushProc.mode
         ]
         stdout: StdioCollector {
             onStreamFinished: {
+                let wasPull = (gitPushProc.mode === "pull");
                 root.isPushing = false;
                 let idx = text.indexOf("|");
                 let code = idx !== -1 ? parseInt(text.slice(0, idx), 10) : 1;
@@ -335,12 +363,12 @@ Item {
 
                 if (code === 0) {
                     root.lastGitError = "";
-                    root.requestBurst("󰊢", "PUSHED OK", "#22C55E", 3000, "");
+                    root.requestBurst("󰊢", wasPull ? "PULLED OK" : "PUSHED OK", "#22C55E", 3000, "");
                     root.triggerLocalPoll(true);
                     root.triggerCiPoll();
                 } else {
-                    root.lastGitError = msg.split("\n").slice(-1)[0] || "git push error";
-                    root.requestBurst("󰅙", "PUSH FAILED", "#F43F5E", 4000, "");
+                    root.lastGitError = msg.split("\n").slice(-1)[0] || (wasPull ? "git pull error" : "git push error");
+                    root.requestBurst("󰅙", wasPull ? "PULL FAILED" : "PUSH FAILED", "#F43F5E", 4000, "");
                 }
             }
         }
@@ -369,6 +397,10 @@ Item {
     // =========================================================================
     property Component compactView: Row {
         spacing: 6
+
+        WheelHandler {
+            onWheel: (event) => root.cycleRepo(event.angleDelta.y > 0 ? -1 : 1)
+        }
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
@@ -410,16 +442,21 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (РЕПОЗИТОРИИ + СТАТИСТИКА КОДА + PUSH + ГЕНЕРАТОРЫ + ПОРТЫ)
+    // РАСКРЫТЫЙ ВИД (РЕПОЗИТОРИИ + СТАТИСТИКА КОДА + PUSH/PULL + ГЕНЕРАТОРЫ + ПОРТЫ)
     // =========================================================================
     property Component expandedView: Item {
+        implicitHeight: mainCol.implicitHeight + 8
+
         ColumnLayout {
-            anchors.fill: parent
+            id: mainCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 4
             spacing: 5
 
             // =================================================================
-            // РЯД 1: СЕЛЕКТОР РЕПОЗИТОРИЯ + ВЕТКА + CI СТАТУС + SYNC & PUSH
+            // РЯД 1: СЕЛЕКТОР РЕПОЗИТОРИЯ + ВЕТКА + CI СТАТУС + SYNC & PUSH/PULL
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
@@ -521,6 +558,7 @@ Item {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openRepoOnGithub(root.currentRepoPath) }
                 }
 
+                // ЛКМ: Commit & Push | ПКМ: Git Pull --rebase
                 Rectangle {
                     Layout.preferredWidth: 64
                     Layout.preferredHeight: 34
@@ -531,11 +569,19 @@ Item {
 
                     Text {
                         anchors.centerIn: parent
-                        text: root.isPushing ? "PUSH..." : "󰓦 PUSH"
+                        text: root.isPushing ? "SYNC..." : (root.behindCount > 0 && root.dirtyFilesCount === 0 && root.aheadCount === 0 ? "󰓦 PULL" : "󰓦 PUSH")
                         font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
                         color: root.isPushing ? Theme.accentPrimary : Theme.bgBase
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.syncCommitAndPush() }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: (mouse) => {
+                            if (mouse.button === Qt.RightButton) root.pullRebaseRepo();
+                            else root.syncCommitAndPush();
+                        }
+                    }
                 }
             }
 
@@ -637,12 +683,12 @@ Item {
             }
 
             // =================================================================
-            // ВЫДВИЖНОЙ БЛОК: СПИСОК АКТИВНЫХ ЛОКАЛЬНЫХ ПОРТОВ (КЛИК -> БРАУЗЕР)
+            // ВЫДВИЖНОЙ БЛОК: СПИСОК АКТИВНЫХ ЛОКАЛЬНЫХ ПОРТОВ (ЛКМ -> БРАУЗЕР, ПКМ -> KILL)
             // =================================================================
             Rectangle {
                 visible: root.activeDrawer === "ports"
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: 36
                 radius: 7
                 color: Theme.bgElevated
                 border.width: 1
@@ -677,8 +723,12 @@ Item {
                             }
                             MouseArea {
                                 anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Quickshell.execDetached(["xdg-open", "http://localhost:" + model.portStr])
+                                onClicked: (mouse) => {
+                                    if (mouse.button === Qt.RightButton) root.killDevPort(model.portStr);
+                                    else Quickshell.execDetached(["xdg-open", "http://localhost:" + model.portStr]);
+                                }
                             }
                         }
                     }

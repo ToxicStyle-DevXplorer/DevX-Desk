@@ -12,14 +12,16 @@ Item {
     property string label: "WEATHER"
     property bool expanded: false
     signal requestCollapse()
+    signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
     // --- Динамическая высота: 118 базовый -> 166 с 12-часовым графиком ---
     property bool showHourlyChart: false
     readonly property real expandedHeight: showHourlyChart ? 166 : 118
 
-    // Сброс раскрытого графика при сворачивании острова
     onExpandedChanged: {
-        if (!expanded && showHourlyChart) {
+        if (expanded) {
+            root._astroTick = Date.now();
+        } else if (showHourlyChart) {
             showHourlyChart = false;
         }
     }
@@ -68,7 +70,7 @@ Item {
     property string daylightLengthText: "9h 34m (-1m today)"
     property bool isNightTime: false
 
-    // --- Почасовые данные (12ч) и 3-дневный прогноз (ListModel без пересоздания делегатов) ---
+    // --- Почасовые данные (12ч) и 3-дневный прогноз ---
     property var hourlyPoints: [
         { hr: "12:00", temp: 12, rain: 5 },
         { hr: "15:00", temp: 15, rain: 10 },
@@ -133,7 +135,6 @@ Item {
             if (!raw) return;
             try {
                 let d = JSON.parse(raw);
-                // Применяем кэш на старте только если свежие сетевые данные ещё не пришли
                 if (root.lastUpdateStr === "--:--") {
                     d.offline = true;
                     root.applyWeatherPayload(d);
@@ -172,18 +173,18 @@ Item {
 
     function weekdayShort(isoDate) {
         const wdNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-        let p = isoDate.split("-");
+        let p = String(isoDate || "").split("-");
         if (p.length !== 3) return "---";
         let dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-        return wdNames[dt.getDay()];
+        return wdNames[dt.getDay()] || "---";
     }
 
     function parseIsoLocalMs(isoStr) {
-        // Формат "YYYY-MM-DDTHH:MM"
-        let parts = isoStr.split("T");
+        let parts = String(isoStr || "").split("T");
         if (parts.length !== 2) return 0;
         let d = parts[0].split("-");
         let t = parts[1].split(":");
+        if (d.length !== 3 || t.length < 2) return 0;
         return new Date(Number(d[0]), Number(d[1]) - 1, Number(d[2]), Number(t[0]), Number(t[1]), 0).getTime();
     }
 
@@ -213,14 +214,13 @@ Item {
         if (d.sunrise) root.sunriseTime = d.sunrise;
         if (d.sunset) root.sunsetTime = d.sunset;
         if (d.sunCd) root.sunCountdownText = d.sunCd;
-        if (d.dlProg !== undefined) root.daylightProgress = d.dlProg;
+        if (d.dlProg !== undefined) root.daylightProgress = Math.max(0, Math.min(1, Number(d.dlProg) || 0));
         if (d.dlLen) root.daylightLengthText = d.dlLen;
 
         if (Array.isArray(d.hourly) && d.hourly.length > 0) {
             root.hourlyPoints = d.hourly;
         }
 
-        // Обновляем существующие элементы ListModel без пересоздания делегатов
         if (Array.isArray(d.rainBars) && d.rainBars.length > 0) {
             let count = Math.min(rainBarsModel.count, d.rainBars.length);
             for (let i = 0; i < count; i++) {
@@ -285,7 +285,6 @@ Item {
 
         let kpUrl = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json";
 
-        // Параллельный запуск всех 3 сетевых запросов
         let pending = 3;
         let wRes = null, aqRes = null, kpRes = null;
 
@@ -342,17 +341,18 @@ Item {
                     });
                 }
 
-                let srStr = dy.sunrise[1].slice(-5);
-                let ssStr = dy.sunset[1].slice(-5);
-                let dlToday = dy.daylight_duration[1];
-                let dlYest = dy.daylight_duration[0];
+                let todayDayIdx = dy.sunrise.length > 1 ? 1 : 0;
+                let srStr = dy.sunrise[todayDayIdx].slice(-5);
+                let ssStr = dy.sunset[todayDayIdx].slice(-5);
+                let dlToday = Number(dy.daylight_duration[todayDayIdx]) || 36000;
+                let dlYest = todayDayIdx > 0 ? (Number(dy.daylight_duration[0]) || dlToday) : dlToday;
                 let dlDiffM = Math.round((dlToday - dlYest) / 60);
                 let dlH = Math.floor(dlToday / 3600);
                 let dlM = Math.floor((dlToday % 3600) / 60);
                 let dlLen = dlH + "h " + pad2(dlM) + "m (" + (dlDiffM >= 0 ? "+" : "") + dlDiffM + "m today)";
 
-                let srMs = parseIsoLocalMs(dy.sunrise[1]);
-                let ssMs = parseIsoLocalMs(dy.sunset[1]);
+                let srMs = parseIsoLocalMs(dy.sunrise[todayDayIdx]);
+                let ssMs = parseIsoLocalMs(dy.sunset[todayDayIdx]);
                 let nowMs = parseIsoLocalMs(cur.time);
                 let prog = 0.5;
                 let sunCd = "";
@@ -362,7 +362,7 @@ Item {
                     sunCd = "Sunrise at " + srStr;
                 } else if (nowMs > ssMs) {
                     prog = 1.0;
-                    let nextSr = (dy.sunrise.length > 2) ? dy.sunrise[2].slice(-5) : srStr;
+                    let nextSr = (dy.sunrise.length > todayDayIdx + 1) ? dy.sunrise[todayDayIdx + 1].slice(-5) : srStr;
                     sunCd = "Sunrise at " + nextSr;
                 } else {
                     prog = (nowMs - srMs) / Math.max(1000, ssMs - srMs);
@@ -519,7 +519,6 @@ Item {
                 root.applyWeatherPayload(payload);
                 weatherCacheFile.setText(JSON.stringify(payload));
             } else {
-                // Фолбэк на дисковый кэш при отсутствии сети
                 root.isOfflineCache = true;
                 weatherCacheFile.reload();
             }
@@ -542,8 +541,8 @@ Item {
 
     function cycleProvider() {
         providerIdx = (providerIdx + 1) % providers.length;
+        root.requestBurst("󰖕", currentProvider.toUpperCase(), Theme.accentPrimary, 2000, "");
         SystemState.showHwOsd("󰖕", "WEATHER SOURCE", currentProvider.toUpperCase(), false);
-        // Отменяем текущий незавершённый запрос при принудительном переключении
         isRefreshing = false;
         refreshAllWeather();
     }
@@ -555,6 +554,14 @@ Item {
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refreshAllWeather()
+    }
+
+    // Обновление астрономического тика раз в минуту при раскрытом острове
+    Timer {
+        interval: 60000
+        running: root.expanded
+        repeat: true
+        onTriggered: root._astroTick = Date.now()
     }
 
     // =========================================================================
@@ -617,8 +624,13 @@ Item {
     // РАСКРЫТЫЙ ВИД (ПОЛНАЯ МЕТЕОСТАНЦИЯ + AQI + АСТРОНОМИЯ + 12Ч ГРАФИК)
     // =========================================================================
     property Component expandedView: Item {
+        implicitHeight: mainCol.implicitHeight + 8
+
         ColumnLayout {
-            anchors.fill: parent
+            id: mainCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 4
             spacing: 5
 
@@ -739,7 +751,7 @@ Item {
                                 model: rainBarsModel
                                 delegate: Rectangle {
                                     anchors.bottom: parent.bottom
-                                    width: 2.5
+                                    width: 2
                                     height: Math.max(2, 12 * (model.prob / 100.0))
                                     radius: 1
                                     color: model.prob >= 30 ? "#38BDF8" : Theme.matrixOff
@@ -949,7 +961,7 @@ Item {
             Rectangle {
                 visible: root.showHourlyChart
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: 42
                 radius: 7
                 color: Theme.bgElevated
                 border.width: 1
@@ -958,7 +970,7 @@ Item {
                 Canvas {
                     id: hourlyCurveCanvas
                     anchors.fill: parent
-                    anchors.margins: 6
+                    anchors.margins: 4
                     property var pts: root.hourlyPoints
                     onPtsChanged: if (visible && root.expanded) requestPaint()
                     onVisibleChanged: if (visible && root.expanded) requestPaint()
@@ -975,19 +987,31 @@ Item {
                         }
                         let span = Math.max(2, maxT - minT);
 
-                        let padX = 22;
+                        let padX = 24;
                         let usableW = width - padX * 2;
                         let coords = [];
 
                         for (let j = 0; j < pts.length; j++) {
                             let x = padX + (j / (pts.length - 1)) * usableW;
                             let norm = (pts[j].temp - minT) / span;
-                            let y = (height - 12) - norm * (height - 22);
-                            coords.push({ x: x, y: y, hr: pts[j].hr, temp: pts[j].temp });
+                            let y = (height - 11) - norm * (height - 20);
+                            coords.push({ x: x, y: y, hr: pts[j].hr, temp: pts[j].temp, rain: pts[j].rain || 0 });
                         }
 
+                        // Полупрозрачная заливка под кривой температуры
+                        let grad = ctx.createLinearGradient(0, 0, 0, height - 10);
+                        grad.addColorStop(0, Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.22));
+                        grad.addColorStop(1, Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.0));
+                        ctx.fillStyle = grad;
+                        ctx.beginPath();
+                        ctx.moveTo(coords[0].x, height - 10);
+                        for (let f = 0; f < coords.length; f++) ctx.lineTo(coords[f].x, coords[f].y);
+                        ctx.lineTo(coords[coords.length - 1].x, height - 10);
+                        ctx.closePath();
+                        ctx.fill();
+
                         ctx.strokeStyle = Theme.accentPrimary;
-                        ctx.lineWidth = 2;
+                        ctx.lineWidth = 1.6;
                         ctx.beginPath();
                         for (let k = 0; k < coords.length; k++) {
                             if (k === 0) ctx.moveTo(coords[k].x, coords[k].y);
@@ -995,20 +1019,20 @@ Item {
                         }
                         ctx.stroke();
 
-                        ctx.font = "bold 8px monospace";
+                        ctx.font = "bold 7px monospace";
                         ctx.textAlign = "center";
                         for (let m = 0; m < coords.length; m++) {
                             let c = coords[m];
                             ctx.fillStyle = Theme.accentPrimary;
                             ctx.beginPath();
-                            ctx.arc(c.x, c.y, 2.5, 0, Math.PI * 2);
+                            ctx.arc(c.x, c.y, 2, 0, Math.PI * 2);
                             ctx.fill();
 
                             ctx.fillStyle = Theme.textPrimary;
-                            ctx.fillText(c.temp + "°", c.x, Math.max(8, c.y - 5));
+                            ctx.fillText(c.temp + "°", c.x, Math.max(7, c.y - 4));
 
-                            ctx.fillStyle = Theme.textSecondary;
-                            ctx.fillText(c.hr, c.x, height - 1);
+                            ctx.fillStyle = c.rain >= 30 ? "#38BDF8" : Theme.textSecondary;
+                            ctx.fillText(c.rain >= 20 ? (c.hr + "·" + c.rain + "%") : c.hr, c.x, height - 1);
                         }
                     }
                 }

@@ -98,6 +98,8 @@ Item {
             if (!slowNetProc.running) slowNetProc.running = true;
             if (activeDrawer === "wifi" && !wifiScanProc.running) wifiScanProc.running = true;
             if (activeDrawer === "qr" && !qrGenProc.running) qrGenProc.running = true;
+        } else if (activeDrawer !== "") {
+            activeDrawer = "";
         }
     }
 
@@ -152,7 +154,6 @@ Item {
     function regenHotspotPass() {
         hotspotPass = "net" + Math.floor(1000 + Math.random() * 9000);
         if (hotspotActive) {
-            // Последовательный перезапуск в одном shell-вызове без гонки процессов
             Quickshell.execDetached(["sh", "-c",
                 "nmcli con down Hotspot 2>/dev/null || true; sleep 0.4; " +
                 "WIF=\"$1\"; [ -z \"$WIF\" ] && WIF=$(iw dev 2>/dev/null | awk '$1==\"Interface\"{print $2; exit}'); " +
@@ -191,7 +192,10 @@ Item {
         let ip = m === "1.1.1.1" ? "1.1.1.1 1.0.0.1" : (m === "AdGuard" ? "94.140.14.14 94.140.15.15" : (m === "8.8.8.8" ? "8.8.8.8 8.8.4.4" : ""));
         Quickshell.execDetached(["sh", "-c",
             "IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") {print $(i+1); exit}}'); " +
-            "[ -n \"$IF\" ] && resolvectl dns \"$IF\" $1 2>/dev/null; resolvectl flush-caches 2>/dev/null || true",
+            "if [ -n \"$IF\" ]; then " +
+            "  if [ -n \"$1\" ]; then resolvectl dns \"$IF\" $1 2>/dev/null; else resolvectl revert \"$IF\" 2>/dev/null; fi; " +
+            "fi; " +
+            "resolvectl flush-caches 2>/dev/null || true",
             "sh", ip
         ]);
         root.requestBurst("󰇖", "DNS: " + m, Theme.accentPrimary, 2500, "");
@@ -267,19 +271,30 @@ Item {
         root.requestBurst("󰌾", killSwitchActive ? "KILLSWITCH ON" : "KILLSWITCH OFF", killSwitchActive ? "#F43F5E" : "#22C55E", 3000, "");
     }
 
+    function toggleSyncthing() {
+        let nextState = !syncthingActive;
+        syncthingActive = nextState;
+        if (nextState) {
+            Quickshell.execDetached(["sh", "-c", "systemctl --user start syncthing 2>/dev/null || nohup syncthing --no-browser >/dev/null 2>&1 &"]);
+        } else {
+            Quickshell.execDetached(["sh", "-c", "systemctl --user stop syncthing 2>/dev/null || pkill -x syncthing 2>/dev/null || true"]);
+        }
+        root.requestBurst("󰓦", nextState ? "SYNCTHING ON" : "SYNCTHING OFF", nextState ? "#22C55E" : Theme.textSecondary, 2500, "");
+    }
+
     function connectAdbWifi() {
         Quickshell.execDetached(["sh", "-c",
-            "IF=\"$1\"; [ -z \"$IF\" ] && IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") {print $(i+1); exit}}'); " +
-            "PHONE=$(ip neigh show dev \"$IF\" 2>/dev/null | awk '/REACHABLE|STALE/ {print $1; exit}'); " +
+            "IF=\"$1\"; GW=\"$2\"; [ -z \"$IF\" ] && IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") {print $(i+1); exit}}'); " +
+            "PHONE=$(ip neigh show dev \"$IF\" 2>/dev/null | awk -v gw=\"$GW\" '$1 != gw && /REACHABLE|STALE/ {print $1; exit}'); " +
             "[ -n \"$PHONE\" ] && adb connect \"$PHONE:5555\" >/dev/null 2>&1 || true",
-            "sh", root.activeIface
+            "sh", root.activeIface, root.gatewayIp
         ]);
         root.requestBurst("󰀲", "ADB WIFI SENT", "#22C55E", 2500, "");
     }
 
     function sendClipboardToPhone() {
         Quickshell.execDetached(["sh", "-c",
-            "URL=$(wl-paste 2>/dev/null); " +
+            "URL=$(wl-paste 2>/dev/null); [ -z \"$URL\" ] && exit 0; " +
             "if command -v kdeconnect-cli >/dev/null; then DEV=$(kdeconnect-cli -a --id-only | head -n1); [ -n \"$DEV\" ] && kdeconnect-cli -d \"$DEV\" --share-text \"$URL\"; fi"
         ]);
         root.requestBurst("󰄜", "SENT TO PHONE", "#38BDF8", 2500, "");
@@ -287,7 +302,7 @@ Item {
 
     function startQuickTunnel() {
         Quickshell.execDetached(["sh", "-c",
-            "pkill -f 'cloudflared tunnel' 2>/dev/null || true; " +
+            "pkill -x cloudflared 2>/dev/null || true; " +
             "nohup cloudflared tunnel --url http://localhost:3000 > /tmp/devx_cf.log 2>&1 & " +
             "sleep 3; URL=$(grep -oE 'https://[a-z0-9-]+\\.trycloudflare\\.com' /tmp/devx_cf.log | head -n1); " +
             "[ -n \"$URL\" ] && printf '%s' \"$URL\" | wl-copy"
@@ -390,7 +405,7 @@ Item {
                 }
                 root.usbTetherActive = newUsb;
                 root.usbIfaceName = p0[3] || "";
-                root.ethActive = root.activeIface.indexOf("enp") === 0 && !newUsb;
+                root.ethActive = /^(en|eth)/.test(root.activeIface) && !newUsb;
 
                 if (lines.length < 5) return;
 
@@ -399,7 +414,8 @@ Item {
                 root.wifiIface = p1[0] || "wlan0";
                 root.rxTxDrops = parseInt(p1[1], 10) || 0;
                 root.ifaceMtu = parseInt(p1[2], 10) || 1500;
-                root.ethLinkSpeed = (p1[3] || "1000") + "Mb/s";
+                let spdVal = parseInt(p1[3], 10);
+                root.ethLinkSpeed = (spdVal > 0 ? spdVal : 1000) + "Mb/s";
 
                 let p2 = lines[2].split("|");
                 let cidr = (p2[0] || "127.0.0.1/24").split("/");
@@ -431,7 +447,7 @@ Item {
     }
 
     // =========================================================================
-    // 2. ПАРАЛЛЕЛЬНЫЙ ОПРОС ПИНГА (НЕ БЛОКИРУЕТ НА 2 СЕК ПРИ ОБРЫВЕ)
+    // 2. ПАРАЛЛЕЛЬНЫЙ ОПРОС ПИНГА И CAPTIVE PORTAL (БЕЗ БЛОКИРОВКИ UI)
     // =========================================================================
     Process {
         id: pingProc
@@ -445,7 +461,8 @@ Item {
             "fi; " +
             "wait; " +
             "PE=$(cat \"$T/e\" 2>/dev/null); PG=$(cat \"$T/g\" 2>/dev/null); rm -rf \"$T\"; " +
-            "printf \"%s|%s\\n\" \"${PE:--1}\" \"${PG:-1}\"",
+            "CONN=$(nmcli -t networking connectivity 2>/dev/null || echo full); " +
+            "printf \"%s|%s|%s\\n\" \"${PE:--1}\" \"${PG:-1}\" \"$CONN\"",
             "sh", pingProc.gw, pingProc.checkGw ? "1" : "0"
         ]
         stdout: StdioCollector {
@@ -454,6 +471,7 @@ Item {
                 if (p.length < 2) return;
                 let extP = parseInt(p[0], 10);
                 if (pingProc.checkGw) root.gwPingMs = parseInt(p[1], 10) || 1;
+                root.captivePortalDetected = (p[2] || "").trim() === "portal";
                 if (extP >= 0) {
                     root.internetOnline = true;
                     root.jitterMs = Math.abs(extP - root.pingMs);
@@ -526,7 +544,8 @@ Item {
                 let lines = text.trim().split("\n").filter(s => s.length > 0);
                 let nets = [];
                 for (let i = 0; i < lines.length; i++) {
-                    let p = lines[i].split(":");
+                    // Разделяем только по неэкранированным двоеточиям
+                    let p = lines[i].split(/(?<!\\):/).map(s => s.replace(/\\:/g, ":"));
                     if (p[1]) nets.push({ active: p[0] === "*", ssid: p[1], sig: p[2] || "50", sec: p[3] || "" });
                 }
                 root.nearbyNetworks = nets;
@@ -540,14 +559,13 @@ Item {
             "import subprocess, json\n" +
             "txt, no_psk = '', True\n" +
             "try:\n" +
-            "    out = subprocess.check_output(['nmcli', '-s', '-g', 'NAME,802-11-wireless-security.psk', 'con', 'show', '--active'], stderr=subprocess.DEVNULL).decode().strip().splitlines()\n" +
+            "    out = subprocess.check_output(['nmcli', '-s', '-g', 'TYPE,NAME,802-11-wireless-security.psk', 'con', 'show', '--active'], stderr=subprocess.DEVNULL).decode().strip().splitlines()\n" +
             "    for line in out:\n" +
-            "        if ':' in line:\n" +
-            "            s, p = line.split(':', 1)\n" +
-            "            if p:\n" +
-            "                txt = f'WIFI:T:WPA;S:{s};P:{p};;'\n" +
-            "                no_psk = False\n" +
-            "                break\n" +
+            "        parts = line.split(':', 2)\n" +
+            "        if len(parts) == 3 and 'wireless' in parts[0] and parts[2]:\n" +
+            "            txt = f'WIFI:T:WPA;S:{parts[1]};P:{parts[2]};;'\n" +
+            "            no_psk = False\n" +
+            "            break\n" +
             "except Exception:\n" +
             "    pass\n" +
             "if no_psk:\n" +
@@ -686,6 +704,7 @@ Item {
     // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
+        implicitHeight: mainCol.implicitHeight + 8
         focus: root.expanded
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_W) { SystemState.toggleWifi(); event.accepted = true; }
@@ -695,7 +714,10 @@ Item {
         }
 
         ColumnLayout {
-            anchors.fill: parent
+            id: mainCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 4
             spacing: 5
 
@@ -1018,7 +1040,7 @@ Item {
             Rectangle {
                 visible: root.activeDrawer !== ""
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: 46
                 radius: 7
                 color: Theme.bgElevated
                 border.width: 1
@@ -1070,11 +1092,13 @@ Item {
                     Canvas {
                         id: qrCanvas
                         visible: !root.qrNoPsk && root.qrMatrix.length > 0
-                        Layout.preferredWidth: 38
-                        Layout.preferredHeight: 38
+                        Layout.preferredWidth: 36
+                        Layout.preferredHeight: 36
                         property var mat: root.qrMatrix
                         onMatChanged: requestPaint()
                         onVisibleChanged: if (visible) requestPaint()
+                        onWidthChanged: if (visible) requestPaint()
+                        onHeightChanged: if (visible) requestPaint()
                         onPaint: {
                             let ctx = getContext("2d");
                             ctx.fillStyle = "#FFFFFF";
@@ -1133,7 +1157,7 @@ Item {
                             { lbl: "SEND URL", act: () => root.sendClipboardToPhone(), on: false },
                             { lbl: "AIRPLANE", act: () => root.toggleAirplaneMode(), on: root.airplaneMode },
                             { lbl: "MTU:" + root.ifaceMtu, act: () => root.copyText(String(root.ifaceMtu), "MTU COPIED"), on: false },
-                            { lbl: root.syncthingActive ? "SYNC:ON" : "SYNC:OFF", act: () => {}, on: root.syncthingActive },
+                            { lbl: root.syncthingActive ? "SYNC:ON" : "SYNC:OFF", act: () => root.toggleSyncthing(), on: root.syncthingActive },
                             { lbl: "DIAG COPY", act: () => root.exportDiagnostics(), on: false }
                         ]
                         delegate: Rectangle {

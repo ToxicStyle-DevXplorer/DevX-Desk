@@ -23,22 +23,22 @@ Item {
     property var cpuHistory: [20,22,25,21,24,28,30,27,25,23,22,26,29,31,28,25,24,22,20,23,25,27,24,22,21,23,25,24,22,20]
     property var ramHistory: [45,45,46,46,47,47,48,48,48,49,49,50,50,50,51,51,51,52,52,52,52,53,53,53,53,54,54,54,54,54]
 
-    // --- 2. Поядерная матрица (16 потоков для Ryzen 7 8840HS) & Частота ---
-    property var coreLoads: [0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1]
+    // --- 2. Динамическая поядерная матрица (любое число потоков CPU) & Частота ---
+    property var coreLoads: []
     property var _prevCoreTotals: []
     property var _prevCoreIdles: []
-    property string cpuFreqGhz: "2.40 GHz"
-    property int igpuTemp: 44
+    property string cpuFreqGhz: "-- GHz"
+    property int igpuTemp: -1
 
     // --- 3. RAM, ZRAM и Топ-3 процесса ---
-    property real zramRatio: 0.18
-    property string zramText: "1.4G"
+    property real zramRatio: 0.0
+    property string zramText: "0G"
     property var topRamProcs: []
 
     // --- 4. Disk I/O, NVMe Temp и разделы / и /home ---
     property string diskReadRate: "0.0M/s"
     property string diskWriteRate: "0.0M/s"
-    property int nvmeTemp: 38
+    property int nvmeTemp: -1
     property string rootSpace: "--"
     property string homeSpace: "--"
     property real _prevReadSectors: -1
@@ -49,9 +49,9 @@ Item {
     property string powerWattsText: "0.0W"
     property string batTimeLeft: "--"
     property bool conservationMode: false
-    property int batHealthPct: 96
-    property int batCycles: 142
-    property bool _lowBat25Alerted: false
+    property int batHealthPct: -1
+    property int batCycles: -1
+    property bool _lowBatAlerted: false
 
     // --- 6. Профили питания & Кулеры ---
     property string powerProfile: "balanced"
@@ -62,7 +62,7 @@ Item {
     readonly property bool fanBoostActive: fanBoostEndMs > 0
 
     // --- 7. Система ---
-    property string kernelShort: "cachyos"
+    property string kernelShort: "linux"
     property bool kernelRebootNeeded: false
     property int pkgUpdatesCount: 0
     property int zombieCount: 0
@@ -90,6 +90,8 @@ Item {
             _prevWriteSectors = -1;
             if (!fastTelemetryProc.running) fastTelemetryProc.running = true;
             if (!slowPollProc.running) slowPollProc.running = true;
+        } else if (activeDrawer !== "") {
+            activeDrawer = "";
         }
     }
 
@@ -97,13 +99,14 @@ Item {
         target: SystemState
         function onBatteryPercentChanged() {
             let pct = SystemState.batteryPercent;
-            if (pct > 0 && pct < 25 && !root.isCharging) {
-                if (!root._lowBat25Alerted) {
-                    root._lowBat25Alerted = true;
+            let lowThresh = Config.batteryLowAlertPercent;
+            if (pct > 0 && pct < lowThresh && !root.isCharging) {
+                if (!root._lowBatAlerted) {
+                    root._lowBatAlerted = true;
                     root.requestBurst("󰂃", pct + "% LEFT", "#F43F5E", 5000, "");
                 }
-            } else if (pct >= 28 || root.isCharging) {
-                root._lowBat25Alerted = false;
+            } else if (pct >= lowThresh + 3 || root.isCharging) {
+                root._lowBatAlerted = false;
             }
         }
     }
@@ -140,7 +143,7 @@ Item {
 
     function toggleConservationMode() {
         let targetVal = conservationMode ? "0" : "1";
-        let threshVal = conservationMode ? "100" : "75";
+        let threshVal = conservationMode ? "100" : String(Config.batteryConservationThreshold);
         conservationMode = !conservationMode;
         Quickshell.execDetached(["sh", "-c",
             "for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/class/power_supply/BAT*/charge_control_end_threshold; do " +
@@ -150,7 +153,7 @@ Item {
             "done",
             "sh", threshVal, targetVal
         ]);
-        root.requestBurst("󰂄", conservationMode ? "LIMIT 75%" : "LIMIT 100%", "#22C55E", 3000, "");
+        root.requestBurst("󰂄", conservationMode ? ("LIMIT " + Config.batteryConservationThreshold + "%") : "LIMIT 100%", "#22C55E", 3000, "");
     }
 
     function triggerFanBoost() {
@@ -237,9 +240,15 @@ Item {
             "    [ $H -gt 0 ] && BTIME=\"${H}h ${M}m\" || BTIME=\"${M}m\"; " +
             "  fi; " +
             "fi; " +
-            "CONS=0; for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode; do [ -r \"$f\" ] && read -r CONS < \"$f\" && break; done; " +
-            // Температуры и кулер без лишних форков
-            "IGPU=44000; NVME=38000; FAN=0; PWM_W=0; " +
+            "CONS=0; " +
+            "for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode; do [ -r \"$f\" ] && read -r CONS < \"$f\" && break; done; " +
+            "if [ \"$CONS\" = '0' ]; then " +
+            "  for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do " +
+            "    if [ -r \"$f\" ]; then read -r TH < \"$f\"; [ \"${TH:-100}\" -lt 100 ] 2>/dev/null && CONS=1; break; fi; " +
+            "  done; " +
+            "fi; " +
+            // Температуры и кулер без лишних форков (-1 если датчик отсутствует)
+            "IGPU=-1; NVME=-1; FAN=0; PWM_W=0; " +
             "for d in /sys/class/hwmon/hwmon*; do " +
             "  [ -r \"$d/name\" ] || continue; " +
             "  read -r HNAME < \"$d/name\"; " +
@@ -255,16 +264,15 @@ Item {
                 let lines = text.trim().split("\n");
                 if (lines.length < 6) return;
 
-                // 1. Поядерная загрузка
-                let corePairs = lines[0].trim().split(" ");
-                let count = Math.min(16, corePairs.length);
+                // 1. Динамическая поядерная загрузка для любого числа потоков
+                let corePairs = lines[0].trim().split(" ").filter(s => s.indexOf(":") !== -1);
+                let count = corePairs.length;
                 let newLoads = new Array(count);
                 let newTotals = new Array(count);
                 let newIdles = new Array(count);
 
                 for (let i = 0; i < count; i++) {
                     let sep = corePairs[i].indexOf(":");
-                    if (sep === -1) continue;
                     let tot = Number(corePairs[i].slice(0, sep)) || 0;
                     let idl = Number(corePairs[i].slice(sep + 1)) || 0;
                     newTotals[i] = tot;
@@ -319,11 +327,13 @@ Item {
                     root.conservationMode = (bt[2].trim() === "1");
                 }
 
-                // 6. Температуры и кулер
+                // 6. Температуры и кулер (-1 если датчик отсутствует)
                 let th = lines[5].split("|");
                 if (th.length >= 4) {
-                    root.igpuTemp = Math.round((parseInt(th[0], 10) || 44000) / 1000);
-                    root.nvmeTemp = Math.round((parseInt(th[1], 10) || 38000) / 1000);
+                    let rawIgpu = parseInt(th[0], 10);
+                    let rawNvme = parseInt(th[1], 10);
+                    root.igpuTemp = rawIgpu > 0 ? Math.round(rawIgpu / 1000) : -1;
+                    root.nvmeTemp = rawNvme > 0 ? Math.round(rawNvme / 1000) : -1;
                     root.fanRpm = parseInt(th[2], 10) || 0;
                     root.fanPwmWritable = (th[3].trim() === "1");
                 }
@@ -354,15 +364,15 @@ Item {
             // 3. Зомби и упавшие systemd-юниты
             "ZOMB=$(awk '$3==\"Z\"{c++} END{print c+0}' /proc/[0-9]*/stat 2>/dev/null); " +
             "FAIL=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | head -n 3 | tr '\\n' ','); " +
-            // 4. Профиль питания и здоровье батареи
+            // 4. Профиль питания и здоровье батареи (-1 если данных нет)
             "PROF=$(powerprofilesctl get 2>/dev/null || echo balanced); " +
             "BAT_DIR=$(echo /sys/class/power_supply/BAT* | awk '{print $1}'); " +
-            "HEALTH=96; CYCLES=0; " +
+            "HEALTH=-1; CYCLES=-1; " +
             "if [ -d \"$BAT_DIR\" ]; then " +
-            "  read -r EF < \"$BAT_DIR/energy_full\" 2>/dev/null || read -r EF < \"$BAT_DIR/charge_full\" 2>/dev/null || EF=96; " +
-            "  read -r ED < \"$BAT_DIR/energy_full_design\" 2>/dev/null || read -r ED < \"$BAT_DIR/charge_full_design\" 2>/dev/null || ED=100; " +
-            "  [ \"${ED:-0}\" -gt 0 ] 2>/dev/null && HEALTH=$((EF * 100 / ED)); " +
-            "  read -r CYCLES < \"$BAT_DIR/cycle_count\" 2>/dev/null || CYCLES=0; " +
+            "  read -r EF < \"$BAT_DIR/energy_full\" 2>/dev/null || read -r EF < \"$BAT_DIR/charge_full\" 2>/dev/null || EF=0; " +
+            "  read -r ED < \"$BAT_DIR/energy_full_design\" 2>/dev/null || read -r ED < \"$BAT_DIR/charge_full_design\" 2>/dev/null || ED=0; " +
+            "  [ \"${EF:-0}\" -gt 0 ] && [ \"${ED:-0}\" -gt 0 ] 2>/dev/null && HEALTH=$((EF * 100 / ED)); " +
+            "  [ -r \"$BAT_DIR/cycle_count\" ] && read -r CYCLES < \"$BAT_DIR/cycle_count\" 2>/dev/null; " +
             "fi; " +
             // 5. Разделы и топ RAM (только если раскрыт)
             "if [ \"$1\" = '1' ]; then " +
@@ -416,8 +426,10 @@ Item {
                 let pr = lines[3].split("|");
                 if (pr.length >= 3) {
                     root.powerProfile = pr[0].trim();
-                    root.batHealthPct = parseInt(pr[1], 10) || 96;
-                    root.batCycles = parseInt(pr[2], 10) || 0;
+                    let hVal = parseInt(pr[1], 10);
+                    let cVal = parseInt(pr[2], 10);
+                    root.batHealthPct = !isNaN(hVal) ? hVal : -1;
+                    root.batCycles = !isNaN(cVal) ? cVal : -1;
                 }
 
                 // 5. Топ RAM и разделы (если запрашивались)
@@ -525,6 +537,7 @@ Item {
     // =========================================================================
     property Component expandedView: Item {
         id: sysExpContainer
+        implicitHeight: mainCol.implicitHeight + 8
 
         MouseArea {
             anchors.fill: parent
@@ -533,7 +546,10 @@ Item {
         }
 
         ColumnLayout {
-            anchors.fill: parent
+            id: mainCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 4
             spacing: 6
             z: 5
@@ -597,7 +613,9 @@ Item {
                             Text { text: "CPU"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
                             Item { Layout.fillWidth: true }
                             Text {
-                                text: cpuHover.hovered ? ("iGPU " + root.igpuTemp + "°") : (SystemState.cpuTemp + "°C")
+                                text: cpuHover.hovered
+                                      ? ("iGPU " + (root.igpuTemp >= 0 ? (root.igpuTemp + "°") : "N/A"))
+                                      : (SystemState.cpuTemp + "°C")
                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                 color: cpuCard.stateCol
                             }
@@ -614,16 +632,19 @@ Item {
                             font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textPrimary
                         }
 
-                        // Поядерная матрица CPU (16 точек)
+                        // Динамическая поядерная матрица CPU (любое число потоков)
                         Row {
+                            id: coreMatrixRow
+                            Layout.fillWidth: true
                             spacing: 1.5
+                            readonly property int coreCount: root.coreLoads.length > 0 ? root.coreLoads.length : 8
                             Repeater {
-                                model: 16
+                                model: coreMatrixRow.coreCount
                                 delegate: Rectangle {
-                                    width: 3.2
+                                    width: Math.max(2.0, (coreMatrixRow.width - (coreMatrixRow.coreCount - 1) * 1.5) / coreMatrixRow.coreCount)
                                     height: 3.2
                                     radius: 1
-                                    property real ld: root.coreLoads[index] || 0.1
+                                    property real ld: root.coreLoads[index] !== undefined ? root.coreLoads[index] : 0.1
                                     color: ld > 0.75 ? "#F43F5E" : (ld > 0.4 ? Theme.accentPrimary : Theme.matrixOff)
                                     opacity: 0.35 + 0.65 * ld
                                 }
@@ -635,7 +656,14 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.cyclePowerProfile()
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: (mouse) => {
+                            if (mouse.button === Qt.RightButton) {
+                                root.cyclePowerProfile();
+                            } else {
+                                root.activeDrawer = (root.activeDrawer === "cpu" ? "" : "cpu");
+                            }
+                        }
                         onDoubleClicked: root.copyFastfetchSummary()
                     }
                 }
@@ -741,7 +769,9 @@ Item {
                             Text { text: "DISK"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
                             Item { Layout.fillWidth: true }
                             Text {
-                                text: diskHover.hovered ? ("NVMe " + root.nvmeTemp + "°") : "NVMe"
+                                text: diskHover.hovered
+                                      ? ("NVMe " + (root.nvmeTemp >= 0 ? (root.nvmeTemp + "°") : "N/A"))
+                                      : "NVMe"
                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                 color: diskHover.hovered ? "#F59E0B" : Theme.textSecondary
                             }
@@ -782,7 +812,7 @@ Item {
                     radius: 8
                     color: Theme.bgElevated
                     border.width: 1
-                    border.color: SystemState.batteryPercent < 20 && !root.isCharging ? "#F43F5E" : (root.activeDrawer === "health" ? Theme.accentPrimary : Theme.borderDefault)
+                    border.color: SystemState.batteryPercent < Config.batteryLowAlertPercent && !root.isCharging ? "#F43F5E" : (root.activeDrawer === "health" ? Theme.accentPrimary : Theme.borderDefault)
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -794,7 +824,7 @@ Item {
                             Text { text: "BAT"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
                             Item { Layout.fillWidth: true }
                             Text {
-                                text: root.conservationMode ? "75%" : "100%"
+                                text: root.conservationMode ? (Config.batteryConservationThreshold + "%") : "100%"
                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                 color: root.conservationMode ? "#22C55E" : Theme.textSecondary
                             }
@@ -803,7 +833,7 @@ Item {
                         Text {
                             text: SystemState.batteryPercent + "%"
                             font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true
-                            color: root.isCharging ? "#22C55E" : (SystemState.batteryPercent < 20 ? "#F43F5E" : Theme.accentPrimary)
+                            color: root.isCharging ? "#22C55E" : (SystemState.batteryPercent < Config.batteryLowAlertPercent ? "#F43F5E" : Theme.accentPrimary)
                         }
 
                         Text {
@@ -1006,11 +1036,36 @@ Item {
             Rectangle {
                 visible: root.activeDrawer !== ""
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: 40
                 radius: 7
                 color: Theme.bgElevated
                 border.width: 1
                 border.color: Theme.accentPrimary
+
+                RowLayout {
+                    visible: root.activeDrawer === "cpu"
+                    anchors.fill: parent
+                    anchors.leftMargin: 8; anchors.rightMargin: 8
+                    spacing: 8
+
+                    Text {
+                        text: "THREADS: " + (root.coreLoads.length > 0 ? root.coreLoads.length : "N/A") +
+                              "  •  iGPU: " + (root.igpuTemp >= 0 ? (root.igpuTemp + "°C") : "N/A")
+                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
+                    }
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        height: 20; width: 74; radius: 5
+                        color: Theme.bgCard
+                        border.width: 1; border.color: Theme.accentPrimary
+                        Text {
+                            anchors.centerIn: parent
+                            text: "PROFILE ↻"
+                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cyclePowerProfile() }
+                    }
+                }
 
                 RowLayout {
                     visible: root.activeDrawer === "ram"
@@ -1047,7 +1102,7 @@ Item {
                     spacing: 8
 
                     Text {
-                        text: "CONSERVATION MODE (75% LIMIT):"
+                        text: "CONSERVATION MODE (" + Config.batteryConservationThreshold + "% LIMIT):"
                         font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
                     }
                     Rectangle {
@@ -1056,7 +1111,7 @@ Item {
                         border.width: 1; border.color: root.conservationMode ? "#22C55E" : Theme.borderDefault
                         Text {
                             anchors.centerIn: parent
-                            text: root.conservationMode ? "75% ACTIVE" : "100% FULL"
+                            text: root.conservationMode ? (Config.batteryConservationThreshold + "% ACTIVE") : "100% FULL"
                             font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
                             color: root.conservationMode ? "#FFFFFF" : Theme.textPrimary
                         }
@@ -1076,7 +1131,8 @@ Item {
                     spacing: 10
 
                     Text {
-                        text: "󱟢 BATTERY HEALTH: " + root.batHealthPct + "%  •  " + root.batCycles + " CYCLES"
+                        text: "󱟢 BATTERY HEALTH: " + (root.batHealthPct >= 0 ? (root.batHealthPct + "%") : "N/A") +
+                              "  •  " + (root.batCycles >= 0 ? (root.batCycles + " CYCLES") : "CYCLES: N/A")
                         font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: "#22C55E"
                     }
                     Item { Layout.fillWidth: true }

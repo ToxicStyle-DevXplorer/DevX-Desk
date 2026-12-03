@@ -12,6 +12,7 @@ Item {
     property string label: "POMO"
     property bool expanded: false
     signal requestCollapse()
+    signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
     // --- Флаг фокуса ввода для Wayland (MainIsland.qml) ---
     property bool hasActiveInput: false
@@ -20,11 +21,12 @@ Item {
     property string activeDrawer: "" // "", "tasks", "notes"
     readonly property real expandedHeight: activeDrawer !== "" ? 178 : 118
 
-    // Сброс дровера и клавиатурного фокуса при сворачивании острова
+    // Сброс дровера, клавиатурного фокуса и сброс кэша на диск при сворачивании острова
     onExpandedChanged: {
         if (!expanded) {
             if (activeDrawer !== "") activeDrawer = "";
             if (hasActiveInput) hasActiveInput = false;
+            flushStateToDisk();
         }
     }
 
@@ -47,9 +49,15 @@ Item {
 
     // --- 3. Дыхательный тренажёр (Box Breathing 4-4-4-4) ---
     property bool breathRunning: false
-    readonly property var breathPhases: ["INHALE", "HOLD", "EXHALE", "HOLD"]
+    readonly property var breathPhases: ["INHALE", "HOLD", "EXHALE", "WAIT"]
     property int breathPhaseIdx: 0
     property int breathSecLeft: 4
+    readonly property real breathProgress: {
+        if (breathPhaseIdx === 0) return (5 - breathSecLeft) / 4.0;
+        if (breathPhaseIdx === 1) return 1.0;
+        if (breathPhaseIdx === 2) return (breathSecLeft - 1) / 4.0;
+        return 0.0;
+    }
 
     // --- 4. Задачи Todo и быстрые заметки ---
     property var todoList: []
@@ -89,10 +97,11 @@ Item {
     }
 
     function setPomoPreset(minutes) {
+        let clamped = Math.max(1, Math.min(120, minutes));
         timerRunning = false;
         _timerEndMs = 0;
-        timerTotal = minutes * 60;
-        timerLeft = minutes * 60;
+        timerTotal = clamped * 60;
+        timerLeft = clamped * 60;
     }
 
     function togglePrimaryRun() {
@@ -160,7 +169,7 @@ Item {
         let clean = (text || "").trim();
         if (clean === "") return;
         let next = todoList.slice();
-        next.push({ text: clean, done: false });
+        next.unshift({ text: clean, done: false });
         todoList = next;
         syncVisibleTodos();
         scheduleSave();
@@ -187,6 +196,15 @@ Item {
         scheduleSave();
     }
 
+    function clearDoneTodos() {
+        let next = todoList.filter(item => !item.done);
+        if (next.length === todoList.length) return;
+        todoList = next;
+        syncVisibleTodos();
+        scheduleSave();
+        root.requestBurst("󰃢", "DONE CLEARED", Theme.accentPrimary, 2000, "");
+    }
+
     function onMiddleAction() {
         togglePrimaryRun();
     }
@@ -211,6 +229,7 @@ Item {
                     root.timerLeft = 0;
                     root.completedSessions += 1;
                     root.scheduleSave();
+                    root.requestBurst("󰔟", "SESSION DONE!", "#22C55E", 4500, "");
                     SystemState.showHwOsd("󰔟", "POMODORO", "SESSION COMPLETE!", false);
                 }
             }
@@ -308,8 +327,13 @@ Item {
     // РАСКРЫТЫЙ ВИД (ТАЙМЕР + ПРЕСЕТЫ + ЗАДАЧИ TODO + ЗАМЕТКИ БЕЗ СБРОСА КУРСОРА)
     // =========================================================================
     property Component expandedView: Item {
+        implicitHeight: mainCol.implicitHeight + 8
+
         ColumnLayout {
-            anchors.fill: parent
+            id: mainCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 4
             spacing: 5
 
@@ -356,29 +380,44 @@ Item {
                     Layout.fillWidth: true
                     spacing: 2
 
-                    Text {
-                        text: root.activeMode === "STOPWATCH"
-                              ? root.fmtStopwatch(root.swDeciseconds)
-                              : (root.activeMode === "BREATH"
-                                 ? (root.breathPhases[root.breathPhaseIdx] + " • " + root.breathSecLeft + "s")
-                                 : root.fmtMMSS(root.timerLeft))
-                        font.family: Theme.fontMono
-                        font.pixelSize: 20
-                        font.bold: true
-                        color: Theme.textPrimary
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: timeReadout.implicitHeight
+
+                        Text {
+                            id: timeReadout
+                            text: root.activeMode === "STOPWATCH"
+                                  ? root.fmtStopwatch(root.swDeciseconds)
+                                  : (root.activeMode === "BREATH"
+                                     ? (root.breathPhases[root.breathPhaseIdx] + " • " + root.breathSecLeft + "s")
+                                     : root.fmtMMSS(root.timerLeft))
+                            font.family: Theme.fontMono
+                            font.pixelSize: 20
+                            font.bold: true
+                            color: Theme.textPrimary
+                        }
+
+                        WheelHandler {
+                            enabled: root.activeMode === "POMO" && !root.timerRunning
+                            onWheel: (event) => {
+                                let step = event.angleDelta.y > 0 ? 1 : -1;
+                                root.setPomoPreset(Math.round(root.timerTotal / 60) + step);
+                            }
+                        }
                     }
 
                     Rectangle {
-                        visible: root.activeMode === "POMO"
+                        visible: root.activeMode === "POMO" || root.activeMode === "BREATH"
                         Layout.fillWidth: true
                         Layout.preferredHeight: 3
                         radius: 1.5
                         color: Theme.bgElevated
                         Rectangle {
-                            width: parent.width * root.timerProgress
+                            width: parent.width * (root.activeMode === "POMO" ? root.timerProgress : root.breathProgress)
                             height: parent.height
                             radius: 1.5
                             color: Theme.accentPrimary
+                            Behavior on width { NumberAnimation { duration: 150 } }
                         }
                     }
 
@@ -520,7 +559,7 @@ Item {
             Rectangle {
                 visible: root.activeDrawer !== ""
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: 46
                 radius: 7
                 color: Theme.bgElevated
                 border.width: 1
@@ -560,7 +599,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     visible: todoInput.text.length === 0
-                                    text: "+ Add task and press Enter..."
+                                    text: "+ Add task (LMB done, RMB del)..."
                                     font.family: Theme.fontMono; font.pixelSize: 7
                                     color: Theme.textSecondary
                                 }
@@ -573,23 +612,23 @@ Item {
                         Repeater {
                             model: visibleTodosModel
                             delegate: Rectangle {
-                                height: 18
-                                width: Math.min(130, tRow.implicitWidth + 10)
+                                height: 17
+                                width: Math.min(118, tTxt.implicitWidth + 10)
                                 radius: 4
+                                clip: true
                                 color: Theme.bgCard
                                 border.width: 1
                                 border.color: model.done ? "#22C55E" : Theme.borderDefault
 
-                                Row {
-                                    id: tRow
+                                Text {
+                                    id: tTxt
                                     anchors.centerIn: parent
-                                    spacing: 4
-                                    Text {
-                                        text: (model.done ? "✓ " : "○ ") + model.text
-                                        font.family: Theme.fontMono; font.pixelSize: 7
-                                        font.strikeout: model.done
-                                        color: model.done ? Theme.textSecondary : Theme.textPrimary
-                                    }
+                                    width: Math.min(108, implicitWidth)
+                                    elide: Text.ElideRight
+                                    text: (model.done ? "✓ " : "○ ") + model.text
+                                    font.family: Theme.fontMono; font.pixelSize: 7
+                                    font.strikeout: model.done
+                                    color: model.done ? Theme.textSecondary : Theme.textPrimary
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -600,6 +639,28 @@ Item {
                                         else root.toggleTodo(index);
                                     }
                                 }
+                            }
+                        }
+
+                        Rectangle {
+                            visible: root.todoList.length > 3
+                            height: 17
+                            width: moreTxt.implicitWidth + 8
+                            radius: 4
+                            color: Theme.bgCard
+                            border.width: 1
+                            border.color: Theme.accentPrimary
+                            Text {
+                                id: moreTxt
+                                anchors.centerIn: parent
+                                text: "+" + (root.todoList.length - 3)
+                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                                color: Theme.accentPrimary
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.clearDoneTodos()
                             }
                         }
                     }
@@ -621,6 +682,7 @@ Item {
                         clip: true
 
                         onActiveFocusChanged: root.hasActiveInput = activeFocus
+                        Keys.onEscapePressed: focus = false
                         onTextChanged: {
                             if (root.stateLoaded && text !== root.scratchNote) {
                                 root.scratchNote = text;
@@ -645,7 +707,7 @@ Item {
 
                         Text {
                             visible: scratchEdit.text.length === 0
-                            text: "Quick scratchpad (auto-saved)..."
+                            text: "Quick scratchpad (Esc to unfocus, auto-saved)..."
                             font.family: Theme.fontMono; font.pixelSize: 8
                             color: Theme.textSecondary
                         }

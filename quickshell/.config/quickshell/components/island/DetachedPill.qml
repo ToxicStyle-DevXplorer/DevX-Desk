@@ -13,11 +13,19 @@ Item {
 
     property string icon: ""
     property string text: ""
+    property string hoverText: ""
     property color accentColor: Theme.accentPrimary
     property bool pulsing: false
+    property bool badgeDot: false
+    property color badgeColor: "#F43F5E"
+    property real progress: -1.0 // 0.0 .. 1.0 (отрицательное значение отключает индикатор)
+    property real maxWidth: 196
 
     signal clicked()
     signal doubleClicked()
+    signal rightClicked()
+    signal middleClicked()
+    signal longPressed()
     signal wheelDelta(real deltaY)
 
     property real splitProgress: active ? 1.0 : 0.0
@@ -31,11 +39,14 @@ Item {
 
     visible: splitProgress > 0.02
 
+    readonly property string displayText: (pillMa.containsMouse && hoverText.length > 0) ? hoverText : text
     readonly property real pillHeight: 28
     readonly property real maxGap: 10
     readonly property real currentGap: maxGap * Math.max(0, (splitProgress - 0.35) / 0.65)
+
     // Округление до 2px + табличные цифры убирают вибрацию при тике таймера/секундомера
-    readonly property real pillWidth: Math.max(pillHeight, Math.ceil((contentRow.implicitWidth + (text.length > 0 ? 18 : 12)) / 2) * 2)
+    readonly property real rawPillWidth: Math.ceil((contentRow.implicitWidth + (displayText.length > 0 ? 18 : 12)) / 2) * 2
+    readonly property real pillWidth: Math.min(maxWidth, Math.max(pillHeight, rawPillWidth))
 
     readonly property real travelOffset: (pillWidth + currentGap) * Math.min(1.0, splitProgress * 1.15)
     readonly property real gapFromCard: travelOffset - pillWidth
@@ -113,7 +124,7 @@ Item {
             }
         }
 
-        // Верхняя контурная дуга (только кривая, без вертикальных торцов, как в оригинале)
+        // Верхняя контурная дуга
         ShapePath {
             strokeWidth: 1
             strokeColor: bridgeShape.validNeck ? Theme.borderActive : "transparent"
@@ -158,8 +169,26 @@ Item {
         radius: pillRoot.pillHeight / 2
         color: Theme.bgBase
         border.width: 1
-        border.color: pillMa.containsMouse ? pillRoot.accentColor : Theme.borderActive
         antialiasing: true
+
+        // Пульсация через pulsePhase без перезаписи декларативного биндинга border.color
+        property real pulsePhase: 0.0
+        readonly property bool isPulsingNow: pillRoot.active && pillRoot.pulsing && !pillRoot.swallowing
+
+        onIsPulsingNowChanged: {
+            if (!isPulsingNow) pulsePhase = 0.0;
+        }
+
+        SequentialAnimation on pulsePhase {
+            running: bubbleBody.isPulsingNow
+            loops: Animation.Infinite
+            NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 0.0; duration: 750; easing.type: Easing.InOutSine }
+        }
+
+        border.color: pillMa.containsMouse
+                      ? pillRoot.accentColor
+                      : Qt.tint(Theme.borderActive, Qt.rgba(pillRoot.accentColor.r, pillRoot.accentColor.g, pillRoot.accentColor.b, bubbleBody.pulsePhase * 0.65))
 
         // Кэшируем в FBO только на время анимации полёта/масштабирования, в статике FBO выключен
         layer.enabled: pillRoot.splitProgress > 0.02 && pillRoot.splitProgress < 0.99
@@ -167,33 +196,36 @@ Item {
 
         transformOrigin: pillRoot.side === "right" ? Item.Left : Item.Right
         scale: (0.80 + 0.20 * Math.min(1.0, pillRoot.splitProgress * 1.2)) * (pillMa.pressed ? 0.92 : 1.0)
+        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
 
-        // Пульсация через отдельное свойство-множитель, чтобы не ломать биндинг border.color
-        property real pulsePhase: 0.0
-        readonly property bool isPulsingNow: pillRoot.active && pillRoot.pulsing && !pillRoot.swallowing
+        // Тонкий встроенный индикатор прогресса вдоль нижней кромки капли
+        Rectangle {
+            visible: pillRoot.progress >= 0.0
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 2.5
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(8, parent.width - pillRoot.pillHeight * 0.85)
+            height: 2
+            radius: 1
+            color: Theme.bgElevated
 
-        onIsPulsingNowChanged: {
-            if (!isPulsingNow) {
-                pulsePhase = 0.0;
-                border.color = Qt.binding(function() {
-                    return pillMa.containsMouse ? pillRoot.accentColor : Theme.borderActive;
-                });
+            Rectangle {
+                width: parent.width * Math.max(0.0, Math.min(1.0, pillRoot.progress))
+                height: parent.height
+                radius: 1
+                color: pillRoot.accentColor
+                Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             }
-        }
-
-        SequentialAnimation on border.color {
-            running: bubbleBody.isPulsingNow
-            loops: Animation.Infinite
-            ColorAnimation { to: pillRoot.accentColor; duration: 700; easing.type: Easing.InOutSine }
-            ColorAnimation { to: Theme.borderActive; duration: 700; easing.type: Easing.InOutSine }
         }
 
         Row {
             id: contentRow
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: pillRoot.progress >= 0.0 ? -1 : 0
             spacing: 5
 
             Text {
+                id: iconGlyph
                 anchors.verticalCenter: parent.verticalCenter
                 text: pillRoot.icon
                 font.family: Theme.fontMono
@@ -202,15 +234,33 @@ Item {
             }
 
             Text {
+                id: labelTxt
                 anchors.verticalCenter: parent.verticalCenter
-                visible: pillRoot.text.length > 0
-                text: pillRoot.text
+                visible: pillRoot.displayText.length > 0
+                width: Math.min(implicitWidth, Math.max(24, pillRoot.maxWidth - iconGlyph.implicitWidth - 26))
+                elide: Text.ElideRight
+                text: pillRoot.displayText
                 font.family: Theme.fontMono
                 font.pixelSize: 10
                 font.bold: true
                 font.features: ({ "tnum": 1 })
                 color: Theme.textPrimary
             }
+        }
+
+        // Компактная точка-индикатор внимания (например, непрочитанное / запись / ошибка)
+        Rectangle {
+            visible: pillRoot.badgeDot
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 2
+            anchors.rightMargin: 3
+            width: 5
+            height: 5
+            radius: 2.5
+            color: pillRoot.badgeColor
+            border.width: 1
+            border.color: Theme.bgBase
         }
 
         WheelHandler {
@@ -221,9 +271,29 @@ Item {
             id: pillMa
             anchors.fill: parent
             hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            pressAndHoldInterval: 450
             cursorShape: Qt.PointingHandCursor
-            onClicked: pillRoot.clicked()
-            onDoubleClicked: pillRoot.doubleClicked()
+
+            onClicked: (mouse) => {
+                if (mouse.button === Qt.RightButton) {
+                    pillRoot.rightClicked();
+                } else if (mouse.button === Qt.MiddleButton) {
+                    pillRoot.middleClicked();
+                } else {
+                    pillRoot.clicked();
+                }
+            }
+            onDoubleClicked: (mouse) => {
+                if (mouse.button === Qt.LeftButton) {
+                    pillRoot.doubleClicked();
+                }
+            }
+            onPressAndHold: (mouse) => {
+                if (mouse.button === Qt.LeftButton) {
+                    pillRoot.longPressed();
+                }
+            }
         }
     }
 }

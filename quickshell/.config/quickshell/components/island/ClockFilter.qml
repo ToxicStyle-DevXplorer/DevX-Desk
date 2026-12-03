@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "../../theme"
@@ -15,7 +16,7 @@ Item {
 
     signal requestCollapse()
     signal requestSwitchFilter(string targetId)
-    signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs)
+    signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
     // --- Состояние UI ---
     property string activeDrawer: "" // "", "world", "alarm"
@@ -29,7 +30,7 @@ Item {
         let len = clockFaceNames.length;
         clockFaceMode = (clockFaceMode + step + len) % len;
         saveCacheNow();
-        root.requestBurst("󰥔", "FACE: " + clockFaceNames[clockFaceMode], Theme.accentPrimary, 1800);
+        root.requestBurst("󰥔", "FACE: " + clockFaceNames[clockFaceMode], Theme.accentPrimary, 1800, "");
     }
 
     // Сброс открытого дровера при сворачивании острова
@@ -125,13 +126,13 @@ Item {
     function onMiddleAction() {
         let stamp = Qt.formatDateTime(now, "yyyy-MM-dd HH:mm:ss");
         Quickshell.execDetached(["wl-copy", stamp]);
-        root.requestBurst("󰆏", "TIME COPIED", "#22C55E", 2500);
+        root.requestBurst("󰆏", "TIME COPIED", "#22C55E", 2500, "");
     }
 
     function startQuickAlarm(minutes) {
         alarmEndMs = Date.now() + minutes * 60000;
         alarmLeftSec = minutes * 60;
-        root.requestBurst("󰀠", "ALARM +" + minutes + "M", "#F59E0B", 2800);
+        root.requestBurst("󰀠", "ALARM +" + minutes + "M", "#F59E0B", 2800, "");
     }
 
     function stopQuickAlarm() {
@@ -162,7 +163,7 @@ Item {
         // Почасовой сигнал
         if (root.hourlyChime && now.getMinutes() === 0 && now.getSeconds() === 0 && root._lastChimeHour !== root.currentHour) {
             root._lastChimeHour = root.currentHour;
-            root.requestBurst("󰂚", pad2(root.currentHour) + ":00 CHIME", Theme.accentPrimary, 3500);
+            root.requestBurst("󰂚", pad2(root.currentHour) + ":00 CHIME", Theme.accentPrimary, 3500, "");
         }
 
         // Быстрый будильник по реальному времени
@@ -172,7 +173,7 @@ Item {
                 root.alarmLeftSec = rem;
             } else {
                 root.stopQuickAlarm();
-                root.requestBurst("󰀠", "ALARM DONE!", "#F43F5E", 5000);
+                root.requestBurst("󰀠", "ALARM DONE!", "#F43F5E", 5000, "");
             }
         }
     }
@@ -266,8 +267,13 @@ Item {
     // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
+        implicitHeight: mainCol.implicitHeight + 8
+
         ColumnLayout {
-            anchors.fill: parent
+            id: mainCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 4
             spacing: 5
 
@@ -406,7 +412,7 @@ Item {
                     }
 
                     // ---------------------------------------------------------
-                    // ВАРИАНТ 2: RADIAL ARC (Концентрические кольца прогресса H/M/S)
+                    // ВАРИАНТ 2: RADIAL ARC (GPU QtQuick.Shapes кольца H/M/S)
                     // ---------------------------------------------------------
                     Rectangle {
                         visible: root.clockFaceMode === 2
@@ -416,43 +422,56 @@ Item {
                         border.width: 1.2
                         border.color: Theme.borderActive
 
-                        Canvas {
-                            id: radialClockCanvas
+                        readonly property real hProg: ((root.now.getHours() % 12) + root.now.getMinutes() / 60) / 12
+                        readonly property real mProg: (root.now.getMinutes() + root.now.getSeconds() / 60) / 60
+                        readonly property real sProg: root.now.getSeconds() / 60
+
+                        Shape {
                             anchors.fill: parent
-                            readonly property int secTick: root.now.getSeconds()
-                            onSecTickChanged: if (visible && root.expanded) requestPaint()
-                            onVisibleChanged: if (visible && root.expanded) requestPaint()
+                            preferredRendererType: Shape.CurveRenderer
+                            antialiasing: true
 
-                            onPaint: {
-                                let ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                let cx = width / 2;
-                                let cy = height / 2;
-                                let startA = -Math.PI / 2;
+                            // Треки всех 3 колец
+                            ShapePath {
+                                strokeWidth: 2.2
+                                strokeColor: Theme.matrixOff
+                                fillColor: "transparent"
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 17.5; radiusY: 17.5; startAngle: -90; sweepAngle: 360 }
+                            }
+                            ShapePath {
+                                strokeWidth: 2.2
+                                strokeColor: Theme.matrixOff
+                                fillColor: "transparent"
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 13.5; radiusY: 13.5; startAngle: -90; sweepAngle: 360 }
+                            }
+                            ShapePath {
+                                strokeWidth: 2.2
+                                strokeColor: Theme.matrixOff
+                                fillColor: "transparent"
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 9.5; radiusY: 9.5; startAngle: -90; sweepAngle: 360 }
+                            }
 
-                                let hProg = ((root.now.getHours() % 12) + root.now.getMinutes() / 60) / 12;
-                                let mProg = (root.now.getMinutes() + root.now.getSeconds() / 60) / 60;
-                                let sProg = root.now.getSeconds() / 60;
-
-                                function drawRing(r, lw, prog, fgColor) {
-                                    ctx.lineWidth = lw;
-                                    ctx.lineCap = "round";
-                                    ctx.strokeStyle = Theme.matrixOff;
-                                    ctx.beginPath();
-                                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                                    ctx.stroke();
-
-                                    if (prog > 0) {
-                                        ctx.strokeStyle = fgColor;
-                                        ctx.beginPath();
-                                        ctx.arc(cx, cy, r, startA, startA + prog * Math.PI * 2);
-                                        ctx.stroke();
-                                    }
-                                }
-
-                                drawRing(17.5, 2.2, sProg, "#F43F5E");
-                                drawRing(13.5, 2.2, mProg, Theme.accentPrimary);
-                                drawRing(9.5,  2.2, hProg, Theme.textPrimary);
+                            // Активные дуги: секунды, минуты, часы
+                            ShapePath {
+                                strokeWidth: 2.2
+                                strokeColor: "#F43F5E"
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 17.5; radiusY: 17.5; startAngle: -90; sweepAngle: parent.parent.sProg * 360 }
+                            }
+                            ShapePath {
+                                strokeWidth: 2.2
+                                strokeColor: Theme.accentPrimary
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 13.5; radiusY: 13.5; startAngle: -90; sweepAngle: parent.parent.mProg * 360 }
+                            }
+                            ShapePath {
+                                strokeWidth: 2.2
+                                strokeColor: Theme.textPrimary
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 9.5; radiusY: 9.5; startAngle: -90; sweepAngle: parent.parent.hProg * 360 }
                             }
                         }
 
@@ -713,7 +732,7 @@ Item {
             Rectangle {
                 visible: root.activeDrawer !== ""
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: 42
                 radius: 7
                 color: Theme.bgElevated
                 border.width: 1

@@ -11,8 +11,10 @@ Item {
     property string label: "NOTIFS"
     property bool expanded: false
     signal requestCollapse()
+    signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
-    readonly property real expandedHeight: 168
+    // --- Адаптивная высота: 146 базовый (без пустоты снизу) -> 168 при ответе ---
+    readonly property real expandedHeight: replyingNotifId !== -1 ? 168 : 146
 
     // --- Состояние вкладок и защиты поля быстрого ответа ---
     property string categoryFilter: "ALL" // "ALL", "CHAT", "SYS"
@@ -28,14 +30,16 @@ Item {
     ListModel { id: visibleNotifsModel }
 
     // Предкомпилированные RegExp (быстрее множества indexOf при переборе истории)
-    readonly property var _chatRegex: /telegram|discord|slack|whatsapp/i
+    readonly property var _chatRegex: /telegram|ayugram|discord|slack|whatsapp|thunderbird|mail/i
     readonly property var _glyphRules: [
-        { re: /telegram/i,              glyph: "󰈎" },
+        { re: /telegram|ayugram/i,      glyph: "󰈎" },
         { re: /discord/i,               glyph: "󰙯" },
         { re: /github/i,                glyph: "󰊤" },
         { re: /spotify|music|mpv/i,     glyph: "󰎆" },
         { re: /firefox|zen|chrom/i,     glyph: "󰖟" },
-        { re: /battery|power/i,         glyph: "󰂄" }
+        { re: /battery|power/i,         glyph: "󰂄" },
+        { re: /screenshot|grim|slurp/i, glyph: "󰄀" },
+        { re: /kdeconnect|phone/i,      glyph: "󰄜" }
     ]
 
     onExpandedChanged: {
@@ -133,7 +137,9 @@ Item {
     function submitReply(nid, rawText) {
         let clean = (rawText || "").trim();
         if (clean.length === 0) return false;
-        NotifService.sendInlineReply(nid, clean);
+        if (NotifService.sendInlineReply) {
+            NotifService.sendInlineReply(nid, clean);
+        }
         root.replyingNotifId = -1;
         dismissItem(nid);
         return true;
@@ -159,6 +165,7 @@ Item {
         visibleNotifsModel.clear();
         root.unreadCount = 0;
         root.latestTitle = "NO NEW ALERTS";
+        root.requestBurst("󰂛", "INBOX CLEARED", Theme.accentPrimary, 1800, "");
     }
 
     function onMiddleAction() {
@@ -233,8 +240,13 @@ Item {
     // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
+        implicitHeight: mainCol.implicitHeight + 8
+
         ColumnLayout {
-            anchors.fill: parent
+            id: mainCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 4
             spacing: 5
 
@@ -307,7 +319,7 @@ Item {
             // Список уведомлений
             Item {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.preferredHeight: visibleNotifsModel.count === 0 ? 112 : cardsCol.implicitHeight
 
                 Text {
                     visible: visibleNotifsModel.count === 0
@@ -318,8 +330,11 @@ Item {
                 }
 
                 ColumnLayout {
+                    id: cardsCol
                     visible: visibleNotifsModel.count > 0
-                    anchors.fill: parent
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                     spacing: 4
 
                     Repeater {
@@ -333,6 +348,13 @@ Item {
                             color: Theme.bgElevated
                             border.width: 1
                             border.color: isReplying ? Theme.accentPrimary : (model.urgency === 2 ? "#F43F5E" : Theme.borderDefault)
+
+                            // Правый клик по карточке быстро закрывает уведомление
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.RightButton
+                                onClicked: root.dismissItem(model.nid)
+                            }
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -456,6 +478,7 @@ Item {
                                             color: Theme.textPrimary
                                             clip: true
                                             focus: notifCard.isReplying
+                                            onVisibleChanged: if (visible) forceActiveFocus()
                                             Keys.onReturnPressed: {
                                                 if (root.submitReply(model.nid, text)) text = "";
                                             }
@@ -489,8 +512,6 @@ Item {
                             }
                         }
                     }
-
-                    Item { Layout.fillHeight: true }
                 }
             }
         }

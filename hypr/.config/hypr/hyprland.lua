@@ -6,6 +6,7 @@ if not ok then
         inactive = "rgba(4c444d88)",
     }
 end
+
 ------------------
 ---- MONITORS ----
 ------------------
@@ -154,6 +155,23 @@ hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + P",      hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J",      hl.dsp.layout("togglesplit"))
 hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))
+
+-- Dynamic Island (Quickshell IPC)
+hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("quickshell ipc call island toggle"))
+hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("quickshell ipc call island close"))
+
+-- Быстрый вызов конкретных вкладок острова
+hl.bind(mainMod .. " + ALT + M", hl.dsp.exec_cmd("quickshell ipc call island open media"))
+hl.bind(mainMod .. " + ALT + P", hl.dsp.exec_cmd("quickshell ipc call island open pomo"))
+hl.bind(mainMod .. " + ALT + N", hl.dsp.exec_cmd("quickshell ipc call island open notifs"))
+hl.bind(mainMod .. " + ALT + D", hl.dsp.exec_cmd("quickshell ipc call island open devx"))
+hl.bind(mainMod .. " + ALT + F", hl.dsp.exec_cmd("quickshell ipc call island open feeds"))
+hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("quickshell ipc call island open weather"))
+
+-- Листание вкладок и быстрое действие (onMiddleAction)
+hl.bind(mainMod .. " + ALT + bracketright", hl.dsp.exec_cmd("quickshell ipc call island next"))
+hl.bind(mainMod .. " + ALT + bracketleft",  hl.dsp.exec_cmd("quickshell ipc call island prev"))
+hl.bind(mainMod .. " + ALT + Return",       hl.dsp.exec_cmd("quickshell ipc call island action"))
 
 -- Скриншоты (область по Super+Shift+S, весь экран по Print)
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c 'AREA=$(slurp) || exit 0; mkdir -p \"$HOME/Pictures/Screenshots\" && grim -g \"$AREA\" - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy'"))
