@@ -12,54 +12,68 @@ Item {
     property string label: "CLOCK"
     property date now: new Date()
     property bool expanded: false
+
     signal requestCollapse()
     signal requestSwitchFilter(string targetId)
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs)
 
-    // --- Динамическая высота: 118 базовый -> 168 с мировыми часами / будильником ---
+    // --- Состояние UI ---
     property string activeDrawer: "" // "", "world", "alarm"
     readonly property real expandedHeight: activeDrawer !== "" ? 168 : 118
 
-    // --- Защита от гонки чтения кэша экранного времени ---
+    // --- Кэшированные дискретные ключи (пересчитываются только при смене часа/дня) ---
+    readonly property int currentHour: now.getHours()
+    readonly property string currentDayKey: {
+        let m = now.getMonth() + 1;
+        let d = now.getDate();
+        return now.getFullYear() + "-" + (m < 10 ? "0" + m : m) + "-" + (d < 10 ? "0" + d : d);
+    }
+
+    // --- Экранное время и настройки ---
     property bool cacheLoaded: false
     property string savedDateStr: ""
     property int screenTimeSec: 0
     property bool hourlyChime: false
     property int _lastChimeHour: -1
 
-    // --- Быстрый будильник (обратный отсчёт в секундах) ---
+    // --- Будильник на основе timestamp (не отстаёт при нагрузке/сне) ---
+    property double alarmEndMs: 0
     property int alarmLeftSec: 0
-    property bool alarmActive: false
+    readonly property bool alarmActive: alarmEndMs > 0
 
-    // --- Фаза суток (без неиспользуемых переменных) ---
+    // --- Фаза суток (пересчитывается 1 раз в час, а не каждую секунду) ---
     readonly property var sunPhase: {
-        let h = now.getHours();
+        let h = root.currentHour;
         if (h >= 5 && h < 8)   return { name: "DAWN",   icon: "󰖜", color: "#F59E0B" };
         if (h >= 8 && h < 17)  return { name: "DAY",    icon: "󰖙", color: Theme.accentPrimary };
         if (h >= 17 && h < 20) return { name: "GOLDEN", icon: "󰖛", color: "#FB923C" };
         return                        { name: "NIGHT",  icon: "󰖔", color: "#93C5FD" };
     }
 
-    readonly property int weekNumber: {
+    // --- Номер недели и дня года (пересчитываются 1 раз в сутки) ---
+    readonly property var calendarMeta: {
+        let _trigger = root.currentDayKey; // привязка к смене дня
         let d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
         let dayNum = d.getUTCDay() || 7;
         d.setUTCDate(d.getUTCDate() + 4 - dayNum);
         let yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+        let week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+
+        let startOfYear = new Date(now.getFullYear(), 0, 0);
+        let doy = Math.floor((now - startOfYear) / 86400000);
+        return { week: week, doy: doy };
     }
 
-    readonly property int dayOfYear: {
-        let start = new Date(now.getFullYear(), 0, 0);
-        let diff = now - start;
-        return Math.floor(diff / 86400000);
-    }
+    // --- Кэшированные форматы для IANA таймзон (с автоучётом DST) ---
+    readonly property var worldZones: [
+        { city: "TASHKENT", fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit", hour12: false }) },
+        { city: "SEOUL",    fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul",    hour: "2-digit", minute: "2-digit", hour12: false }) },
+        { city: "UTC",      fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "UTC",           hour: "2-digit", minute: "2-digit", hour12: false }) },
+        { city: "LONDON",   fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hour12: false }) }
+    ]
 
     function pad2(n) {
         return n < 10 ? ("0" + n) : String(n);
-    }
-
-    function todayKey(d) {
-        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
     }
 
     function fmtScreenTime(sec) {
@@ -68,112 +82,111 @@ Item {
         return h + "h " + pad2(m) + "m";
     }
 
-    function tzTime(offsetHours) {
-        let utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
-        let target = new Date(utcMs + offsetHours * 3600000);
-        return pad2(target.getHours()) + ":" + pad2(target.getMinutes());
+    function saveCacheNow() {
+        if (!root.cacheLoaded) return;
+        let payload = JSON.stringify({
+            date: root.savedDateStr,
+            screenSec: root.screenTimeSec,
+            chime: root.hourlyChime
+        });
+        cacheFile.setText(payload);
     }
 
     function onMiddleAction() {
         let stamp = Qt.formatDateTime(now, "yyyy-MM-dd HH:mm:ss");
-        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", stamp]);
+        Quickshell.execDetached(["wl-copy", stamp]);
         root.requestBurst("󰆏", "TIME COPIED", "#22C55E", 2500);
     }
 
     function startQuickAlarm(minutes) {
+        alarmEndMs = Date.now() + minutes * 60000;
         alarmLeftSec = minutes * 60;
-        alarmActive = true;
         root.requestBurst("󰀠", "ALARM +" + minutes + "M", "#F59E0B", 2800);
     }
 
-    // Тик каждую секунду от внешнего `now` (строго после загрузки кэша)
+    function stopQuickAlarm() {
+        alarmEndMs = 0;
+        alarmLeftSec = 0;
+    }
+
+    Component.onDestruction: saveCacheNow()
+
+    // =========================================================================
+    // ТИК РАЗ В СЕКУНДУ
+    // =========================================================================
     onNowChanged: {
         if (root.cacheLoaded) {
-            let tk = todayKey(now);
+            let tk = root.currentDayKey;
             if (root.savedDateStr !== tk) {
                 root.savedDateStr = tk;
                 root.screenTimeSec = 1;
+                root.saveCacheNow();
             } else {
                 root.screenTimeSec += 1;
-            }
-            if (root.screenTimeSec % 30 === 0 && !saveCacheProc.running) {
-                saveCacheProc.dateStr = root.savedDateStr;
-                saveCacheProc.secVal = root.screenTimeSec;
-                saveCacheProc.running = true;
+                // Сохраняем раз в 60 секунд нативным FileView без спавна процессов
+                if (root.screenTimeSec % 60 === 0) {
+                    root.saveCacheNow();
+                }
             }
         }
 
         // Почасовой сигнал
-        if (root.hourlyChime && now.getMinutes() === 0 && now.getSeconds() === 0 && root._lastChimeHour !== now.getHours()) {
-            root._lastChimeHour = now.getHours();
-            root.requestBurst("󰂚", pad2(now.getHours()) + ":00 CHIME", Theme.accentPrimary, 3500);
+        if (root.hourlyChime && now.getMinutes() === 0 && now.getSeconds() === 0 && root._lastChimeHour !== root.currentHour) {
+            root._lastChimeHour = root.currentHour;
+            root.requestBurst("󰂚", pad2(root.currentHour) + ":00 CHIME", Theme.accentPrimary, 3500);
         }
 
-        // Быстрый будильник
-        if (root.alarmActive) {
-            if (root.alarmLeftSec > 1) {
-                root.alarmLeftSec -= 1;
+        // Быстрый будильник по реальному времени
+        if (root.alarmEndMs > 0) {
+            let rem = Math.ceil((root.alarmEndMs - now.getTime()) / 1000);
+            if (rem > 0) {
+                root.alarmLeftSec = rem;
             } else {
-                root.alarmActive = false;
-                root.alarmLeftSec = 0;
+                root.stopQuickAlarm();
                 root.requestBurst("󰀠", "ALARM DONE!", "#F43F5E", 5000);
             }
         }
     }
 
     // =========================================================================
-    // ЧТЕНИЕ И СОХРАНЕНИЕ КЭША (~/.cache/devx-clock.json)
+    // НАТИВНЫЙ I/O БЕЗ PYTHON (Quickshell.Io FileView)
     // =========================================================================
-    Process {
-        id: loadCacheProc
-        running: true
-        command: ["python3", "-c",
-            "import os, json\n" +
-            "p = os.path.expanduser('~/.cache/devx-clock.json')\n" +
-            "if os.path.isfile(p):\n" +
-            "    try:\n" +
-            "        print(open(p).read())\n" +
-            "    except Exception:\n" +
-            "        print('{}')\n" +
-            "else:\n" +
-            "    print('{}')\n"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    let d = JSON.parse(text);
-                    let tk = root.todayKey(new Date());
-                    if (d.date === tk && typeof d.screenSec === "number") {
-                        root.savedDateStr = d.date;
-                        root.screenTimeSec = Math.max(0, Math.floor(d.screenSec));
-                    } else {
-                        root.savedDateStr = tk;
-                        root.screenTimeSec = 0;
-                    }
-                } catch (e) {
-                    root.savedDateStr = root.todayKey(new Date());
+    FileView {
+        id: cacheFile
+        path: Quickshell.env("HOME") + "/.cache/devx-clock.json"
+        blockLoading: true
+
+        onLoaded: {
+            try {
+                let d = JSON.parse(text());
+                let tk = root.currentDayKey;
+                if (d.date === tk && typeof d.screenSec === "number") {
+                    root.savedDateStr = d.date;
+                    root.screenTimeSec = Math.max(0, Math.floor(d.screenSec));
+                } else {
+                    root.savedDateStr = tk;
                     root.screenTimeSec = 0;
                 }
-                root.cacheLoaded = true;
+                if (typeof d.chime === "boolean") {
+                    root.hourlyChime = d.chime;
+                }
+            } catch (e) {
+                root.savedDateStr = root.currentDayKey;
+                root.screenTimeSec = 0;
             }
+            root.cacheLoaded = true;
+        }
+
+        onLoadFailed: {
+            root.savedDateStr = root.currentDayKey;
+            root.screenTimeSec = 0;
+            root.cacheLoaded = true;
+            root.saveCacheNow();
         }
     }
 
-    Process {
-        id: saveCacheProc
-        property string dateStr: ""
-        property int secVal: 0
-        command: ["python3", "-c",
-            "import sys, os, json\n" +
-            "p = os.path.expanduser('~/.cache/devx-clock.json')\n" +
-            "os.makedirs(os.path.dirname(p), exist_ok=True)\n" +
-            "open(p, 'w').write(json.dumps({'date': sys.argv[1], 'screenSec': int(sys.argv[2])}))\n",
-            saveCacheProc.dateStr, String(saveCacheProc.secVal)
-        ]
-    }
-
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (ВРЕМЯ + ДАТА + ИНДИКАТОР БУДИЛЬНИКА)
+    // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
         spacing: 6
@@ -218,7 +231,7 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (АНАЛОГОВЫЙ ЦИФЕРБЛАТ + ЦИФРОВЫЕ ЧАСЫ + SCREEN TIME + МИР)
+    // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
         ColumnLayout {
@@ -227,89 +240,90 @@ Item {
             spacing: 5
 
             // =================================================================
-            // РЯД 1: АНАЛОГОВЫЙ CANVAS-ЦИФЕРБЛАТ + ЦИФРОВЫЕ ЧАСЫ + ФАЗА ДНЯ
+            // РЯД 1: АППАРАТНЫЙ АНАЛОГОВЫЙ ЦИФЕРБЛАТ + ЦИФРОВЫЕ ЧАСЫ + POMO
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
 
-                // Аналоговый циферблат на Canvas
-                Canvas {
-                    id: analogClockCanvas
+                // Вместо Canvas: аппаратно-ускоренный циферблат (0 перерисовок фона)
+                Rectangle {
                     Layout.preferredWidth: 44
                     Layout.preferredHeight: 44
-                    property int secTick: root.now.getSeconds()
-                    onSecTickChanged: if (visible) requestPaint()
-                    onVisibleChanged: if (visible) requestPaint()
+                    radius: 22
+                    color: Theme.bgElevated
+                    border.width: 1.2
+                    border.color: Theme.borderActive
 
-                    onPaint: {
-                        let ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        let cx = width / 2;
-                        let cy = height / 2;
-                        let r = Math.min(cx, cy) - 2;
-
-                        ctx.fillStyle = Theme.bgElevated;
-                        ctx.beginPath();
-                        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                        ctx.fill();
-
-                        ctx.strokeStyle = Theme.borderActive;
-                        ctx.lineWidth = 1.2;
-                        ctx.stroke();
-
-                        // 12 часовых меток
-                        for (let i = 0; i < 12; i++) {
-                            let ang = (i * Math.PI) / 6;
-                            let inner = (i % 3 === 0) ? r - 4 : r - 2.5;
-                            ctx.strokeStyle = (i % 3 === 0) ? Theme.accentPrimary : Theme.textSecondary;
-                            ctx.lineWidth = (i % 3 === 0) ? 1.4 : 0.8;
-                            ctx.beginPath();
-                            ctx.moveTo(cx + Math.sin(ang) * inner, cy - Math.cos(ang) * inner);
-                            ctx.lineTo(cx + Math.sin(ang) * (r - 1), cy - Math.cos(ang) * (r - 1));
-                            ctx.stroke();
+                    // 12 меток (создаются один раз)
+                    Repeater {
+                        model: 12
+                        delegate: Item {
+                            anchors.fill: parent
+                            rotation: index * 30
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.top: parent.top
+                                anchors.topMargin: 2.5
+                                width: (index % 3 === 0) ? 1.4 : 0.8
+                                height: (index % 3 === 0) ? 4 : 2.5
+                                radius: 0.5
+                                color: (index % 3 === 0) ? Theme.accentPrimary : Theme.textSecondary
+                            }
                         }
+                    }
 
-                        let h = root.now.getHours() % 12;
-                        let m = root.now.getMinutes();
-                        let s = root.now.getSeconds();
+                    // Часовая стрелка
+                    Rectangle {
+                        width: 2
+                        height: 11
+                        radius: 1
+                        color: Theme.textPrimary
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.verticalCenter
+                        transform: Rotation {
+                            origin.x: 1; origin.y: 11
+                            angle: ((root.now.getHours() % 12) + root.now.getMinutes() / 60) * 30
+                        }
+                    }
 
-                        // Часовая стрелка
-                        let hAng = ((h + m / 60) * Math.PI) / 6;
-                        ctx.strokeStyle = Theme.textPrimary;
-                        ctx.lineWidth = 2;
-                        ctx.lineCap = "round";
-                        ctx.beginPath();
-                        ctx.moveTo(cx, cy);
-                        ctx.lineTo(cx + Math.sin(hAng) * (r * 0.52), cy - Math.cos(hAng) * (r * 0.52));
-                        ctx.stroke();
+                    // Минутная стрелка
+                    Rectangle {
+                        width: 1.5
+                        height: 15
+                        radius: 0.75
+                        color: Theme.accentPrimary
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.verticalCenter
+                        transform: Rotation {
+                            origin.x: 0.75; origin.y: 15
+                            angle: (root.now.getMinutes() + root.now.getSeconds() / 60) * 6
+                        }
+                    }
 
-                        // Минутная стрелка
-                        let mAng = ((m + s / 60) * Math.PI) / 30;
-                        ctx.strokeStyle = Theme.accentPrimary;
-                        ctx.lineWidth = 1.5;
-                        ctx.beginPath();
-                        ctx.moveTo(cx, cy);
-                        ctx.lineTo(cx + Math.sin(mAng) * (r * 0.76), cy - Math.cos(mAng) * (r * 0.76));
-                        ctx.stroke();
+                    // Секундная стрелка
+                    Rectangle {
+                        width: 1
+                        height: 17
+                        radius: 0.5
+                        color: "#F43F5E"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.verticalCenter
+                        transform: Rotation {
+                            origin.x: 0.5; origin.y: 17
+                            angle: root.now.getSeconds() * 6
+                        }
+                    }
 
-                        // Секундная стрелка
-                        let sAng = (s * Math.PI) / 30;
-                        ctx.strokeStyle = "#F43F5E";
-                        ctx.lineWidth = 0.9;
-                        ctx.beginPath();
-                        ctx.moveTo(cx, cy);
-                        ctx.lineTo(cx + Math.sin(sAng) * (r * 0.84), cy - Math.cos(sAng) * (r * 0.84));
-                        ctx.stroke();
-
-                        ctx.fillStyle = Theme.accentPrimary;
-                        ctx.beginPath();
-                        ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
-                        ctx.fill();
+                    // Центральная точка
+                    Rectangle {
+                        width: 4; height: 4; radius: 2
+                        anchors.centerIn: parent
+                        color: Theme.accentPrimary
                     }
                 }
 
-                // Крупные цифровые часы и дата
+                // Цифровые часы и дата
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1
@@ -328,7 +342,8 @@ Item {
                             height: 15
                             width: phaseLbl.implicitWidth + 8
                             radius: 4
-                            color: Qt.rgba(root.sunPhase.color.r, root.sunPhase.color.g, root.sunPhase.color.b, 0.18)
+                            // Qt.alpha корректно работает и со строковыми hex-цветами, и с Theme.accentPrimary
+                            color: Qt.alpha(root.sunPhase.color, 0.18)
                             border.width: 1
                             border.color: root.sunPhase.color
 
@@ -336,14 +351,17 @@ Item {
                                 id: phaseLbl
                                 anchors.centerIn: parent
                                 text: root.sunPhase.icon + " " + root.sunPhase.name
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                                font.family: Theme.fontMono
+                                font.pixelSize: 7
+                                font.bold: true
                                 color: root.sunPhase.color
                             }
                         }
                     }
 
                     Text {
-                        text: Qt.formatDateTime(root.now, "dddd, dd MMMM yyyy").toUpperCase() + " • W" + root.weekNumber + " (D" + root.dayOfYear + ")"
+                        text: Qt.formatDateTime(root.now, "dddd, dd MMMM yyyy").toUpperCase()
+                              + " • W" + root.calendarMeta.week + " (D" + root.calendarMeta.doy + ")"
                         font.family: Theme.fontMono
                         font.pixelSize: 7
                         color: Theme.textSecondary
@@ -374,13 +392,12 @@ Item {
             }
 
             // =================================================================
-            // РЯД 2: ЭКРАННОЕ ВРЕМЯ ЗА ДЕНЬ + ЧАСОВОЙ СИГНАЛ + WORLD / ALARM
+            // РЯД 2: SCREEN TIME + CHIME + WORLD / ALARM
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
 
-                // Screen Time Today
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 20
@@ -397,7 +414,6 @@ Item {
                     }
                 }
 
-                // Почасовой сигнал (Chime)
                 Rectangle {
                     Layout.preferredWidth: 58
                     Layout.preferredHeight: 20
@@ -415,11 +431,13 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.hourlyChime = !root.hourlyChime
+                        onClicked: {
+                            root.hourlyChime = !root.hourlyChime;
+                            root.saveCacheNow();
+                        }
                     }
                 }
 
-                // Кнопка мировых поясов
                 Rectangle {
                     Layout.preferredWidth: 52
                     Layout.preferredHeight: 20
@@ -441,7 +459,6 @@ Item {
                     }
                 }
 
-                // Кнопка быстрого будильника
                 Rectangle {
                     Layout.preferredWidth: 54
                     Layout.preferredHeight: 20
@@ -484,12 +501,7 @@ Item {
                     spacing: 6
 
                     Repeater {
-                        model: [
-                            { city: "TASHKENT", off: 5 },
-                            { city: "SEOUL",    off: 9 },
-                            { city: "UTC",      off: 0 },
-                            { city: "LONDON",   off: 0 }
-                        ]
+                        model: root.worldZones
                         delegate: Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -501,14 +513,24 @@ Item {
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 1
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.city; font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.tzTime(modelData.off); font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.accentPrimary }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.city
+                                    font.family: Theme.fontMono; font.pixelSize: 7
+                                    color: Theme.textSecondary
+                                }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.fmt.format(root.now)
+                                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                                    color: Theme.accentPrimary
+                                }
                             }
                         }
                     }
                 }
 
-                // 2. Быстрый будильник (+15m / +30m / +60m / STOP)
+                // 2. Быстрый будильник
                 RowLayout {
                     visible: root.activeDrawer === "alarm"
                     anchors.fill: parent
@@ -553,7 +575,7 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: { root.alarmActive = false; root.alarmLeftSec = 0; }
+                            onClicked: root.stopQuickAlarm()
                         }
                     }
                 }
