@@ -158,7 +158,7 @@ hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("quickshell ipc call devx toggle
 
 -- Dynamic Island (Quickshell IPC)
 hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("quickshell ipc call island toggle"))
-hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("quickshell ipc call island close"))
+-- hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("quickshell ipc call island close"))
 
 -- Быстрый вызов конкретных вкладок острова
 hl.bind(mainMod .. " + ALT + M", hl.dsp.exec_cmd("quickshell ipc call island open media"))
