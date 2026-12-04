@@ -14,9 +14,19 @@ Item {
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
+    // --- Единая сетка отступов и таймингов ---
+    readonly property int gridGap: 6
+    readonly property int animFast: 150
+    readonly property int animSmooth: 280
+
     // --- Динамическая высота ---
     property string activeDrawer: "" // "", "wifi", "qr", "dev"
-    readonly property real expandedHeight: activeDrawer !== "" ? 178 : 118
+    property string _lastDrawer: ""
+    readonly property real expandedHeight: activeDrawer !== "" ? 176 : 118
+
+    onActiveDrawerChanged: {
+        if (activeDrawer !== "") _lastDrawer = activeDrawer;
+    }
 
     // --- 1. Скорость трафика, пинг, джиттер, спарклайн и дневной лимит ---
     property real rxBytesPerSec: 0
@@ -323,12 +333,10 @@ Item {
     Process {
         id: fastNetProc
         command: ["sh", "-c",
-            // Определение активного интерфейса из /proc/net/route без вызова ip route
             "IF=$(awk '$2==\"00000000\" {print $1; exit}' /proc/net/route 2>/dev/null); " +
             "[ -z \"$IF\" ] && for d in /sys/class/net/*; do n=${d##*/}; case \"$n\" in lo|docker*|br-*|veth*|virbr*) ;; *) IF=\"$n\"; break;; esac; done; " +
             "read -r RX < \"/sys/class/net/$IF/statistics/rx_bytes\" 2>/dev/null || RX=0; " +
             "read -r TX < \"/sys/class/net/$IF/statistics/tx_bytes\" 2>/dev/null || TX=0; " +
-            // USB Tether check через sysfs без форков
             "USB_IF=''; " +
             "for d in /sys/class/net/usb* /sys/class/net/enp*u* /sys/class/net/eth1; do " +
             "  [ -d \"$d\" ] || continue; " +
@@ -336,12 +344,10 @@ Item {
             "  read -r OP < \"$d/operstate\" 2>/dev/null || OP=down; " +
             "  if [ \"$CAR\" = '1' ] || [ \"$OP\" = 'up' ]; then USB_IF=${d##*/}; break; fi; " +
             "done; " +
-            // Если виджет свёрнут — отдаём только базовую строку без iw/nmcli/ss
             "if [ \"$1\" != '1' ]; then " +
             "  printf \"%s|%s|%s|%s\\n\" \"$IF\" \"$RX\" \"$TX\" \"$USB_IF\"; " +
             "  exit 0; " +
             "fi; " +
-            // Детальная телеметрия (только при expanded = true)
             "WIF=$(iw dev 2>/dev/null | awk '$1==\"Interface\"{print $2; exit}'); " +
             "[ -z \"$WIF\" ] && WIF=\"$IF\"; " +
             "DROPS=$(awk -v i=\"$IF:\" '$1==i {print $5+$13}' /proc/net/dev 2>/dev/null || echo 0); " +
@@ -372,7 +378,6 @@ Item {
                 let lines = text.trim().split("\n");
                 if (lines.length < 1) return;
 
-                // Базовые данные (приходят всегда)
                 let p0 = lines[0].split("|");
                 root.activeIface = p0[0] || "wlan0";
                 let rx = Number(p0[1]) || 0;
@@ -409,7 +414,6 @@ Item {
 
                 if (lines.length < 5) return;
 
-                // Расширенные данные (приходят только при root.expanded)
                 let p1 = lines[1].split("|");
                 root.wifiIface = p1[0] || "wlan0";
                 root.rxTxDrops = parseInt(p1[1], 10) || 0;
@@ -447,7 +451,7 @@ Item {
     }
 
     // =========================================================================
-    // 2. ПАРАЛЛЕЛЬНЫЙ ОПРОС ПИНГА И CAPTIVE PORTAL (БЕЗ БЛОКИРОВКИ UI)
+    // 2. ПАРАЛЛЕЛЬНЫЙ ОПРОС ПИНГА И CAPTIVE PORTAL
     // =========================================================================
     Process {
         id: pingProc
@@ -484,7 +488,7 @@ Item {
     }
 
     // =========================================================================
-    // 3. МЕДЛЕННЫЙ ОПРОС: ЛОКАЛЬНЫЕ СЕРВИСЫ + GEOIP ТОЛЬКО ПРИ ОТКРЫТИИ/СМЕНЕ СЕТИ
+    // 3. МЕДЛЕННЫЙ ОПРОС: ЛОКАЛЬНЫЕ СЕРВИСЫ + GEOIP
     // =========================================================================
     Process {
         id: slowNetProc
@@ -544,7 +548,6 @@ Item {
                 let lines = text.trim().split("\n").filter(s => s.length > 0);
                 let nets = [];
                 for (let i = 0; i < lines.length; i++) {
-                    // Разделяем только по неэкранированным двоеточиям
                     let p = lines[i].split(/(?<!\\):/).map(s => s.replace(/\\:/g, ":"));
                     if (p[1]) nets.push({ active: p[0] === "*", ssid: p[1], sig: p[2] || "50", sec: p[3] || "" });
                 }
@@ -614,7 +617,6 @@ Item {
         }
     }
 
-    // Медленный опрос работает ТОЛЬКО когда виджет раскрыт (экономия трафика и CPU)
     Timer {
         interval: 30000
         running: root.expanded
@@ -634,7 +636,7 @@ Item {
     // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
-        spacing: 6
+        spacing: root.gridGap
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
@@ -687,6 +689,7 @@ Item {
             color: Qt.alpha(root.pingColor, 0.2)
             border.width: 1
             border.color: root.pingColor
+            Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
 
             Text {
                 id: cmpPingTxt
@@ -704,7 +707,7 @@ Item {
     // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
-        implicitHeight: mainCol.implicitHeight + 8
+        implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
         focus: root.expanded
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_W) { SystemState.toggleWifi(); event.accepted = true; }
@@ -718,15 +721,15 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 4
-            spacing: 5
+            anchors.margins: root.gridGap
+            spacing: root.gridGap
 
             // =================================================================
             // РЯД 1: 3 АДАПТИВНЫЕ КНОПКИ (WI-FI/USB, BLUETOOTH, VPN) СО СПАРКЛАЙНОМ
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: root.gridGap
 
                 Rectangle {
                     Layout.fillWidth: true
@@ -734,11 +737,14 @@ Item {
                     radius: 8
                     property color btnAccent: root.usbTetherActive ? "#06B6D4" : Theme.accentPrimary
                     property bool isActive: SystemState.wifiEnabled || root.usbTetherActive
-                    color: isActive ? btnAccent : Theme.bgElevated
+                    color: isActive ? btnAccent : (wifiHover.hovered ? Qt.alpha(btnAccent, 0.12) : Theme.bgElevated)
                     border.width: 1
-                    border.color: isActive ? btnAccent : Theme.borderDefault
-                    scale: wifiMa.pressed ? 0.94 : 1.0
-                    Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.55 } }
+                    border.color: isActive ? btnAccent : (wifiHover.hovered ? btnAccent : Theme.borderDefault)
+                    scale: wifiMa.pressed ? 0.95 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     // GPU-ускоренный спарклайн без Canvas
                     Row {
@@ -757,6 +763,7 @@ Item {
                                     height: Math.max(2, (modelData / 100.0) * parent.height)
                                     radius: 1
                                     color: (SystemState.wifiEnabled || root.usbTetherActive) ? Theme.bgBase : "#38BDF8"
+                                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
                                 }
                             }
                         }
@@ -797,6 +804,7 @@ Item {
                         }
                     }
 
+                    HoverHandler { id: wifiHover }
                     MouseArea {
                         id: wifiMa
                         anchors.fill: parent
@@ -817,11 +825,14 @@ Item {
                     Layout.preferredWidth: 88
                     Layout.preferredHeight: 34
                     radius: 8
-                    color: SystemState.btEnabled ? Theme.accentPrimary : Theme.bgElevated
+                    color: SystemState.btEnabled ? Theme.accentPrimary : (btHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated)
                     border.width: 1
-                    border.color: SystemState.btEnabled ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: SystemState.btEnabled ? Theme.accentPrimary : (btHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
                     scale: btMa.pressed ? 0.94 : 1.0
-                    Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.55 } }
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         anchors.centerIn: parent
@@ -830,6 +841,7 @@ Item {
                         color: SystemState.btEnabled ? Theme.bgBase : Theme.textPrimary
                     }
 
+                    HoverHandler { id: btHover }
                     MouseArea {
                         id: btMa
                         anchors.fill: parent
@@ -846,11 +858,14 @@ Item {
                     Layout.preferredWidth: 102
                     Layout.preferredHeight: 34
                     radius: 8
-                    color: root.vpnActive ? "#A855F7" : Theme.bgElevated
+                    color: root.vpnActive ? "#A855F7" : (vpnHover.hovered ? Qt.alpha("#A855F7", 0.14) : Theme.bgElevated)
                     border.width: 1
-                    border.color: root.vpnActive ? "#C084FC" : Theme.borderDefault
+                    border.color: root.vpnActive ? "#C084FC" : (vpnHover.hovered ? "#A855F7" : Theme.borderDefault)
                     scale: vpnMa.pressed ? 0.94 : 1.0
-                    Behavior on scale { SpringAnimation { spring: 6.5; damping: 0.55 } }
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         anchors.centerIn: parent
@@ -859,6 +874,7 @@ Item {
                         color: root.vpnActive ? "#FFFFFF" : Theme.textPrimary
                     }
 
+                    HoverHandler { id: vpnHover }
                     MouseArea {
                         id: vpnMa
                         anchors.fill: parent
@@ -873,11 +889,11 @@ Item {
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: root.gridGap
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 1
+                    spacing: 2
 
                     RowLayout {
                         spacing: 5
@@ -908,14 +924,19 @@ Item {
                     Layout.preferredHeight: 26
                     Layout.preferredWidth: ipCol.implicitWidth + 12
                     radius: 6
-                    color: Theme.bgElevated
+                    color: ipHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.1) : Theme.bgElevated
                     border.width: 1
                     border.color: ipHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                    scale: ipMa.pressed ? 0.96 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Column {
                         id: ipCol
                         anchors.centerIn: parent
-                        spacing: 0
+                        spacing: 1
                         Text {
                             text: ipHover.hovered ? ("GW: " + root.gatewayIp + " (OPEN)") : ("LAN: " + root.localIp)
                             font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.accentPrimary
@@ -928,6 +949,7 @@ Item {
 
                     HoverHandler { id: ipHover }
                     MouseArea {
+                        id: ipMa
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
@@ -947,30 +969,49 @@ Item {
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 3
+                spacing: 4
 
                 Rectangle {
-                    Layout.preferredHeight: 18; Layout.preferredWidth: metTxt.implicitWidth + 8; radius: 4
-                    color: root.isMetered ? "#F59E0B" : Theme.bgElevated
-                    border.width: 1; border.color: root.isMetered ? "#FBBF24" : Theme.borderDefault
+                    Layout.preferredHeight: 20; Layout.preferredWidth: metTxt.implicitWidth + 10; radius: 5
+                    color: root.isMetered ? "#F59E0B" : (metHover.hovered ? Qt.alpha("#F59E0B", 0.15) : Theme.bgElevated)
+                    border.width: 1; border.color: root.isMetered ? "#FBBF24" : (metHover.hovered ? "#F59E0B" : Theme.borderDefault)
+                    scale: metMa.pressed ? 0.92 : 1.0
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text { id: metTxt; anchors.centerIn: parent; text: "METER"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.isMetered ? "#000000" : Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMetered() }
+                    HoverHandler { id: metHover }
+                    MouseArea { id: metMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMetered() }
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 18; Layout.preferredWidth: hsTxt.implicitWidth + 8; radius: 4
-                    color: root.hotspotActive ? "#06B6D4" : Theme.bgElevated
-                    border.width: 1; border.color: root.hotspotActive ? "#22D3EE" : Theme.borderDefault
+                    Layout.preferredHeight: 20; Layout.preferredWidth: hsTxt.implicitWidth + 10; radius: 5
+                    color: root.hotspotActive ? "#06B6D4" : (hsHover.hovered ? Qt.alpha("#06B6D4", 0.15) : Theme.bgElevated)
+                    border.width: 1; border.color: root.hotspotActive ? "#22D3EE" : (hsHover.hovered ? "#06B6D4" : Theme.borderDefault)
+                    scale: hsMa.pressed ? 0.92 : 1.0
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text { id: hsTxt; anchors.centerIn: parent; text: "HOTSPOT"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.hotspotActive ? "#000000" : Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleHotspot() }
+                    HoverHandler { id: hsHover }
+                    MouseArea { id: hsMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleHotspot() }
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 18; Layout.preferredWidth: 24; radius: 4
-                    color: root.activeDrawer === "qr" ? Theme.accentPrimary : Theme.bgElevated
-                    border.width: 1; border.color: Theme.borderDefault
+                    Layout.preferredHeight: 20; Layout.preferredWidth: 26; radius: 5
+                    color: root.activeDrawer === "qr" ? Theme.accentPrimary : (qrHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+                    border.width: 1; border.color: (root.activeDrawer === "qr" || qrHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    scale: qrMa.pressed ? 0.92 : 1.0
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text { anchors.centerIn: parent; text: "QR"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.activeDrawer === "qr" ? Theme.bgBase : Theme.textPrimary }
+                    HoverHandler { id: qrHover }
                     MouseArea {
+                        id: qrMa
                         anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.activeDrawer = (root.activeDrawer === "qr" ? "" : "qr");
@@ -980,27 +1021,44 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 18; Layout.preferredWidth: dnsTxt.implicitWidth + 8; radius: 4
-                    color: root.dnsModeIdx > 0 ? Theme.accentPrimary : Theme.bgElevated
-                    border.width: 1; border.color: Theme.borderDefault
+                    Layout.preferredHeight: 20; Layout.preferredWidth: dnsTxt.implicitWidth + 10; radius: 5
+                    color: root.dnsModeIdx > 0 ? Theme.accentPrimary : (dnsHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+                    border.width: 1; border.color: (root.dnsModeIdx > 0 || dnsHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    scale: dnsMa.pressed ? 0.92 : 1.0
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text { id: dnsTxt; anchors.centerIn: parent; text: "DNS:" + root.dnsModes[root.dnsModeIdx]; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.dnsModeIdx > 0 ? Theme.bgBase : Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleDns() }
+                    HoverHandler { id: dnsHover }
+                    MouseArea { id: dnsMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleDns() }
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 18; Layout.preferredWidth: 38; radius: 4
-                    color: root.captivePortalDetected ? "#F43F5E" : Theme.bgElevated
-                    border.width: 1; border.color: Theme.borderDefault
+                    Layout.preferredHeight: 20; Layout.preferredWidth: 40; radius: 5
+                    color: root.captivePortalDetected ? "#F43F5E" : (portalHover.hovered ? Qt.alpha("#F43F5E", 0.15) : Theme.bgElevated)
+                    border.width: 1; border.color: (root.captivePortalDetected || portalHover.hovered) ? "#F43F5E" : Theme.borderDefault
+                    scale: portalMa.pressed ? 0.92 : 1.0
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text { anchors.centerIn: parent; text: "PORTAL"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["xdg-open", root.portalUrl]) }
+                    HoverHandler { id: portalHover }
+                    MouseArea { id: portalMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["xdg-open", root.portalUrl]) }
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 18; Layout.preferredWidth: 32; radius: 4
-                    color: Theme.bgElevated
+                    Layout.preferredHeight: 20; Layout.preferredWidth: 34; radius: 5
+                    color: healHover.hovered ? Qt.alpha("#22C55E", 0.16) : Theme.bgElevated
                     border.width: 1; border.color: "#22C55E"
+                    scale: healMa.pressed ? 0.92 : 1.0
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text { anchors.centerIn: parent; text: "HEAL"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: "#4ADE80" }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runAutoHeal() }
+                    HoverHandler { id: healHover }
+                    MouseArea { id: healMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runAutoHeal() }
                 }
 
                 Item { Layout.fillWidth: true }
@@ -1011,11 +1069,16 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 18; Layout.preferredWidth: 34; radius: 4
-                    color: root.activeDrawer === "dev" ? Theme.accentPrimary : Theme.bgElevated
+                    Layout.preferredHeight: 20; Layout.preferredWidth: 36; radius: 5
+                    color: root.activeDrawer === "dev" ? Theme.accentPrimary : (devHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
                     border.width: 1; border.color: Theme.accentPrimary
+                    scale: devMa.pressed ? 0.92 : 1.0
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text { anchors.centerIn: parent; text: "DEV+"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.activeDrawer === "dev" ? Theme.bgBase : Theme.accentPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.activeDrawer = (root.activeDrawer === "dev" ? "" : "dev") }
+                    HoverHandler { id: devHover }
+                    MouseArea { id: devMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.activeDrawer = (root.activeDrawer === "dev" ? "" : "dev") }
                 }
             }
 
@@ -1030,43 +1093,62 @@ Item {
                     height: parent.height
                     radius: 1
                     color: Theme.accentPrimary
-                    Behavior on width { NumberAnimation { duration: 250 } }
+                    Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutQuint } }
                 }
             }
 
             // =================================================================
-            // ВЫДВИЖНЫЕ ПАНЕЛИ
+            // ВЫДВИЖНЫЕ ПАНЕЛИ (С ПЛАВНЫМ РАСКРЫТИЕМ И ЧЁТКИМ QR)
             // =================================================================
             Rectangle {
-                visible: root.activeDrawer !== ""
+                id: drawerContainer
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
-                radius: 7
+                Layout.preferredHeight: root.activeDrawer !== "" ? 50 : 0
+                visible: opacity > 0.01
+                opacity: root.activeDrawer !== "" ? 1.0 : 0.0
+                radius: 8
                 color: Theme.bgElevated
                 border.width: 1
                 border.color: Theme.accentPrimary
+                clip: true
 
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+
+                readonly property string shownDrawer: root.activeDrawer !== "" ? root.activeDrawer : root._lastDrawer
+
+                // 1. Список соседних Wi-Fi сетей + Reset
                 RowLayout {
-                    visible: root.activeDrawer === "wifi"
+                    visible: drawerContainer.shownDrawer === "wifi"
                     anchors.fill: parent
                     anchors.margins: 6
-                    spacing: 6
+                    spacing: root.gridGap
 
                     Row {
                         spacing: 4
                         Repeater {
                             model: root.nearbyNetworks
                             delegate: Rectangle {
-                                height: 32; width: netCol.implicitWidth + 10; radius: 5
-                                color: modelData.active ? Theme.accentPrimary : Theme.bgCard
-                                border.width: 1; border.color: modelData.active ? Theme.accentPrimary : Theme.borderDefault
+                                height: 36; width: netCol.implicitWidth + 12; radius: 6
+                                color: modelData.active ? Theme.accentPrimary : (netItemHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgCard)
+                                border.width: 1; border.color: (modelData.active || netItemHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                                scale: netItemMa.pressed ? 0.94 : 1.0
+
+                                Behavior on color { ColorAnimation { duration: root.animFast } }
+                                Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                                Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                                 Column {
                                     id: netCol
                                     anchors.centerIn: parent
+                                    spacing: 1
                                     Text { text: modelData.ssid; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: modelData.active ? Theme.bgBase : Theme.textPrimary }
-                                    Text { text: modelData.sig + "% • " + (modelData.sec || "OPEN"); font.family: Theme.fontMono; font.pixelSize: 6; color: modelData.active ? Theme.bgBase : Theme.textSecondary }
+                                    Text { text: modelData.sig + "% • " + (modelData.sec || "OPEN"); font.family: Theme.fontMono; font.pixelSize: 7; color: modelData.active ? Theme.bgBase : Theme.textSecondary }
                                 }
+
+                                HoverHandler { id: netItemHover }
                                 MouseArea {
+                                    id: netItemMa
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                     onClicked: Quickshell.execDetached(["nmcli", "dev", "wifi", "connect", modelData.ssid])
                                 }
@@ -1077,39 +1159,60 @@ Item {
                     Item { Layout.fillWidth: true }
 
                     Rectangle {
-                        height: 32; width: 54; radius: 5; color: Theme.bgCard; border.width: 1; border.color: Theme.borderDefault
+                        height: 36; width: 58; radius: 6
+                        color: resetWifiHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgCard
+                        border.width: 1; border.color: resetWifiHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                        scale: resetWifiMa.pressed ? 0.93 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                         Text { anchors.centerIn: parent; text: "󰑐 RESET"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.accentPrimary }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.reconnectWifi() }
+                        HoverHandler { id: resetWifiHover }
+                        MouseArea { id: resetWifiMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.reconnectWifi() }
                     }
                 }
 
+                // 2. Попиксельно чёткий QR-код + пароль Hotspot
                 RowLayout {
-                    visible: root.activeDrawer === "qr"
+                    visible: drawerContainer.shownDrawer === "qr"
                     anchors.fill: parent
                     anchors.margins: 5
                     spacing: 8
 
-                    Canvas {
-                        id: qrCanvas
+                    Rectangle {
                         visible: !root.qrNoPsk && root.qrMatrix.length > 0
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 36
-                        property var mat: root.qrMatrix
-                        onMatChanged: requestPaint()
-                        onVisibleChanged: if (visible) requestPaint()
-                        onWidthChanged: if (visible) requestPaint()
-                        onHeightChanged: if (visible) requestPaint()
-                        onPaint: {
-                            let ctx = getContext("2d");
-                            ctx.fillStyle = "#FFFFFF";
-                            ctx.fillRect(0, 0, width, height);
-                            if (!mat || mat.length === 0) return;
-                            let n = mat.length;
-                            let cell = width / n;
-                            ctx.fillStyle = "#000000";
-                            for (let r = 0; r < n; r++) {
-                                for (let c = 0; c < n; c++) {
-                                    if (mat[r][c]) ctx.fillRect(c * cell, r * cell, Math.ceil(cell), Math.ceil(cell));
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
+                        radius: 4
+                        color: "#FFFFFF"
+                        clip: true
+
+                        Canvas {
+                            id: qrCanvas
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            smooth: false
+                            antialiasing: false
+                            property var mat: root.qrMatrix
+                            readonly property int n: (mat && mat.length) ? mat.length : 1
+                            canvasSize: Qt.size(n * 4, n * 4)
+
+                            onMatChanged: requestPaint()
+                            onVisibleChanged: if (visible) requestPaint()
+                            onPaint: {
+                                let ctx = getContext("2d");
+                                ctx.imageSmoothingEnabled = false;
+                                ctx.fillStyle = "#FFFFFF";
+                                ctx.fillRect(0, 0, canvasSize.width, canvasSize.height);
+                                if (!mat || mat.length === 0) return;
+                                let dim = mat.length;
+                                ctx.fillStyle = "#000000";
+                                for (let r = 0; r < dim; r++) {
+                                    for (let c = 0; c < dim; c++) {
+                                        if (mat[r][c]) ctx.fillRect(c * 4, r * 4, 4, 4);
+                                    }
                                 }
                             }
                         }
@@ -1117,7 +1220,7 @@ Item {
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 1
+                        spacing: 2
                         Text {
                             text: root.qrNoPsk
                                   ? ("NO PSK FOR " + root.ssidName + " (802.1X / OPEN)")
@@ -1131,19 +1234,28 @@ Item {
                     }
 
                     Rectangle {
-                        height: 24; width: 58; radius: 5; color: Theme.bgCard; border.width: 1; border.color: Theme.accentPrimary
+                        height: 26; width: 62; radius: 6
+                        color: newPassHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.15) : Theme.bgCard
+                        border.width: 1; border.color: Theme.accentPrimary
+                        scale: newPassMa.pressed ? 0.93 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                         Text { anchors.centerIn: parent; text: "NEW PASS"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.accentPrimary }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.regenHotspotPass() }
+                        HoverHandler { id: newPassHover }
+                        MouseArea { id: newPassMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.regenHotspotPass() }
                     }
                 }
 
+                // 3. Сетка DevOps / Network утилит
                 GridLayout {
-                    visible: root.activeDrawer === "dev"
+                    visible: drawerContainer.shownDrawer === "dev"
                     anchors.fill: parent
-                    anchors.margins: 4
+                    anchors.margins: 5
                     columns: 6
-                    rowSpacing: 3
-                    columnSpacing: 3
+                    rowSpacing: 4
+                    columnSpacing: 4
 
                     Repeater {
                         model: [
@@ -1162,18 +1274,26 @@ Item {
                         ]
                         delegate: Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 16
-                            radius: 4
-                            color: modelData.on ? Theme.accentPrimary : Theme.bgCard
+                            Layout.preferredHeight: 18
+                            radius: 5
+                            color: modelData.on ? Theme.accentPrimary : (devCellHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgCard)
                             border.width: 1
-                            border.color: modelData.on ? Theme.accentPrimary : Theme.borderDefault
+                            border.color: (modelData.on || devCellHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                            scale: devCellMa.pressed ? 0.92 : 1.0
+
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                            Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData.lbl
                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                 color: modelData.on ? Theme.bgBase : Theme.textPrimary
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modelData.act() }
+
+                            HoverHandler { id: devCellHover }
+                            MouseArea { id: devCellMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modelData.act() }
                         }
                     }
                 }

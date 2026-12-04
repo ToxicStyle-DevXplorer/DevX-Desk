@@ -14,12 +14,22 @@ Item {
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
+    // --- Единая сетка отступов и таймингов ---
+    readonly property int gridGap: 6
+    readonly property int animFast: 150
+    readonly property int animSmooth: 280
+
     // --- Флаг фокуса ввода для Wayland (MainIsland.qml) ---
     property bool hasActiveInput: false
 
-    // --- Динамическая высота: 118 базовый -> 178 с панелью задач и заметок ---
+    // --- Динамическая высота: 118 базовый -> 176 с панелью задач и заметок ---
     property string activeDrawer: "" // "", "tasks", "notes"
-    readonly property real expandedHeight: activeDrawer !== "" ? 178 : 118
+    property string _lastDrawer: ""
+    readonly property real expandedHeight: activeDrawer !== "" ? 176 : 118
+
+    onActiveDrawerChanged: {
+        if (activeDrawer !== "") _lastDrawer = activeDrawer;
+    }
 
     // Сброс дровера, клавиатурного фокуса и сброс кэша на диск при сворачивании острова
     onExpandedChanged: {
@@ -58,6 +68,7 @@ Item {
         if (breathPhaseIdx === 2) return (breathSecLeft - 1) / 4.0;
         return 0.0;
     }
+    readonly property color breathColor: (breathPhaseIdx === 0 || breathPhaseIdx === 1) ? "#38BDF8" : "#22C55E"
 
     // --- 4. Задачи Todo и быстрые заметки ---
     property var todoList: []
@@ -289,7 +300,7 @@ Item {
     // КОМПАКТНЫЙ ВИД (ТАЙМЕР / СЕКУНДОМЕР / СЧЁТЧИК СЕССИЙ)
     // =========================================================================
     property Component compactView: Row {
-        spacing: 6
+        spacing: root.gridGap
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
@@ -300,6 +311,7 @@ Item {
             font.pixelSize: 10
             font.bold: true
             color: (root.timerRunning || root.swRunning || root.breathRunning) ? Theme.accentPrimary : Theme.textPrimary
+            Behavior on color { ColorAnimation { duration: root.animFast } }
         }
 
         Rectangle {
@@ -327,15 +339,15 @@ Item {
     // РАСКРЫТЫЙ ВИД (ТАЙМЕР + ПРЕСЕТЫ + ЗАДАЧИ TODO + ЗАМЕТКИ БЕЗ СБРОСА КУРСОРА)
     // =========================================================================
     property Component expandedView: Item {
-        implicitHeight: mainCol.implicitHeight + 8
+        implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
 
         ColumnLayout {
             id: mainCol
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 4
-            spacing: 5
+            anchors.margins: root.gridGap
+            spacing: root.gridGap
 
             // =================================================================
             // РЯД 1: ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМОВ (POMO / STOPWATCH / BREATH)
@@ -348,19 +360,29 @@ Item {
                     model: ["POMO", "STOPWATCH", "BREATH"]
                     delegate: Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 19
-                        radius: 5
-                        color: root.activeMode === modelData ? Theme.accentPrimary : Theme.bgElevated
+                        Layout.preferredHeight: 20
+                        radius: 6
+                        readonly property bool isSelected: root.activeMode === modelData
+                        color: isSelected ? Theme.accentPrimary : (modeHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated)
                         border.width: 1
-                        border.color: root.activeMode === modelData ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: (isSelected || modeHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                        scale: modeMa.pressed ? 0.94 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                         Text {
                             anchors.centerIn: parent
                             text: modelData
                             font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                            color: root.activeMode === modelData ? Theme.bgBase : Theme.textPrimary
+                            color: parent.isSelected ? Theme.bgBase : Theme.textPrimary
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
                         }
+
+                        HoverHandler { id: modeHover }
                         MouseArea {
+                            id: modeMa
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: root.activeMode = modelData
@@ -378,7 +400,7 @@ Item {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    spacing: 3
 
                     Item {
                         Layout.fillWidth: true
@@ -394,7 +416,8 @@ Item {
                             font.family: Theme.fontMono
                             font.pixelSize: 20
                             font.bold: true
-                            color: Theme.textPrimary
+                            color: (root.activeMode === "BREATH" && root.breathRunning) ? root.breathColor : Theme.textPrimary
+                            Behavior on color { ColorAnimation { duration: root.animSmooth } }
                         }
 
                         WheelHandler {
@@ -410,14 +433,22 @@ Item {
                         visible: root.activeMode === "POMO" || root.activeMode === "BREATH"
                         Layout.fillWidth: true
                         Layout.preferredHeight: 3
-                        radius: 1.5
+                        radius: 2
                         color: Theme.bgElevated
+
                         Rectangle {
                             width: parent.width * (root.activeMode === "POMO" ? root.timerProgress : root.breathProgress)
                             height: parent.height
-                            radius: 1.5
-                            color: Theme.accentPrimary
-                            Behavior on width { NumberAnimation { duration: 150 } }
+                            radius: 2
+                            color: root.activeMode === "BREATH" ? root.breathColor : Theme.accentPrimary
+
+                            Behavior on width {
+                                NumberAnimation {
+                                    duration: root.activeMode === "BREATH" ? 950 : root.animFast
+                                    easing.type: root.activeMode === "BREATH" ? Easing.InOutSine : Easing.OutQuint
+                                }
+                            }
+                            Behavior on color { ColorAnimation { duration: root.animSmooth } }
                         }
                     }
 
@@ -427,15 +458,28 @@ Item {
                         Repeater {
                             model: [25, 5, 15, 45]
                             delegate: Rectangle {
-                                width: 28; height: 14; radius: 4
-                                color: root.timerTotal === modelData * 60 ? Theme.accentPrimary : Theme.bgElevated
+                                width: 30; height: 15; radius: 4
+                                readonly property bool isActivePreset: root.timerTotal === modelData * 60
+                                color: isActivePreset ? Theme.accentPrimary : (presetHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+                                border.width: 1
+                                border.color: (isActivePreset || presetHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                                scale: presetMa.pressed ? 0.92 : 1.0
+
+                                Behavior on color { ColorAnimation { duration: root.animFast } }
+                                Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                                Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                                 Text {
                                     anchors.centerIn: parent
                                     text: modelData + "m"
                                     font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                    color: root.timerTotal === modelData * 60 ? Theme.bgBase : Theme.textSecondary
+                                    color: parent.isActivePreset ? Theme.bgBase : Theme.textSecondary
+                                    Behavior on color { ColorAnimation { duration: root.animFast } }
                                 }
+
+                                HoverHandler { id: presetHover }
                                 MouseArea {
+                                    id: presetMa
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.setPomoPreset(modelData)
@@ -446,11 +490,20 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 58
-                    Layout.preferredHeight: 36
+                    Layout.preferredWidth: 60
+                    Layout.preferredHeight: 38
                     radius: 8
                     property bool runningNow: root.activeMode === "POMO" ? root.timerRunning : (root.activeMode === "STOPWATCH" ? root.swRunning : root.breathRunning)
                     color: runningNow ? "#F59E0B" : Theme.accentPrimary
+                    border.width: 1
+                    border.color: startHover.hovered ? "#FFFFFF" : (runningNow ? "#FBBF24" : Theme.accentPrimary)
+                    opacity: startHover.hovered ? 0.92 : 1.0
+                    scale: startMa.pressed ? 0.93 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on opacity { NumberAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         anchors.centerIn: parent
@@ -458,7 +511,10 @@ Item {
                         font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
                         color: Theme.bgBase
                     }
+
+                    HoverHandler { id: startHover }
                     MouseArea {
+                        id: startMa
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.togglePrimaryRun()
@@ -466,20 +522,29 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 44
-                    Layout.preferredHeight: 36
+                    Layout.preferredWidth: 46
+                    Layout.preferredHeight: 38
                     radius: 8
-                    color: Theme.bgElevated
+                    color: resetHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: resetHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                    scale: resetMa.pressed ? 0.93 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         anchors.centerIn: parent
                         text: "RESET"
                         font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: Theme.textPrimary
+                        color: resetHover.hovered ? Theme.accentPrimary : Theme.textPrimary
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
                     }
+
+                    HoverHandler { id: resetHover }
                     MouseArea {
+                        id: resetMa
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.resetPrimary()
@@ -495,21 +560,31 @@ Item {
                 spacing: 5
 
                 Rectangle {
-                    Layout.preferredHeight: 19
+                    Layout.preferredHeight: 20
                     Layout.preferredWidth: todoBtnTxt.implicitWidth + 10
                     radius: 5
-                    color: root.activeDrawer === "tasks" ? Theme.accentPrimary : Theme.bgElevated
+                    readonly property bool isOpen: root.activeDrawer === "tasks"
+                    color: isOpen ? Theme.accentPrimary : (tasksHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: (isOpen || tasksHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    scale: tasksMa.pressed ? 0.93 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         id: todoBtnTxt
                         anchors.centerIn: parent
                         text: "󰄲 TASKS (" + root.todoList.length + ")"
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: root.activeDrawer === "tasks" ? Theme.bgBase : Theme.textPrimary
+                        color: parent.isOpen ? Theme.bgBase : Theme.textPrimary
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
                     }
+
+                    HoverHandler { id: tasksHover }
                     MouseArea {
+                        id: tasksMa
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
@@ -520,21 +595,31 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 19
+                    Layout.preferredHeight: 20
                     Layout.preferredWidth: noteBtnTxt.implicitWidth + 10
                     radius: 5
-                    color: root.activeDrawer === "notes" ? Theme.accentPrimary : Theme.bgElevated
+                    readonly property bool isOpen: root.activeDrawer === "notes"
+                    color: isOpen ? Theme.accentPrimary : (notesHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: (isOpen || notesHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    scale: notesMa.pressed ? 0.93 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         id: noteBtnTxt
                         anchors.centerIn: parent
                         text: "󰎚 SCRATCHPAD"
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: root.activeDrawer === "notes" ? Theme.bgBase : Theme.textPrimary
+                        color: parent.isOpen ? Theme.bgBase : Theme.textPrimary
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
                     }
+
+                    HoverHandler { id: notesHover }
                     MouseArea {
+                        id: notesMa
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
@@ -557,37 +642,50 @@ Item {
             // ВЫДВИЖНОЙ БЛОК: TODO-СПИСОК ИЛИ ЗАМЕТКИ БЕЗ ПЕРЕЗАПИСИ КУРСОРА
             // =================================================================
             Rectangle {
-                visible: root.activeDrawer !== ""
+                id: drawerContainer
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
-                radius: 7
+                Layout.preferredHeight: root.activeDrawer !== "" ? 50 : 0
+                visible: opacity > 0.01
+                opacity: root.activeDrawer !== "" ? 1.0 : 0.0
+                radius: 8
                 color: Theme.bgElevated
                 border.width: 1
                 border.color: Theme.accentPrimary
+                clip: true
+
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+
+                readonly property string shownDrawer: root.activeDrawer !== "" ? root.activeDrawer : root._lastDrawer
 
                 // --- 1. Todo список ---
                 ColumnLayout {
-                    visible: root.activeDrawer === "tasks"
+                    visible: drawerContainer.shownDrawer === "tasks"
                     anchors.fill: parent
                     anchors.margins: 5
-                    spacing: 3
+                    spacing: 4
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 18
-                        radius: 4
+                        Layout.preferredHeight: 19
+                        radius: 5
                         color: Theme.bgCard
                         border.width: 1
                         border.color: todoInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 6; anchors.rightMargin: 4
+                            spacing: 4
+
                             TextInput {
                                 id: todoInput
                                 Layout.fillWidth: true
                                 font.family: Theme.fontMono; font.pixelSize: 8
                                 color: Theme.textPrimary
+                                selectionColor: Theme.accentPrimary
+                                selectedTextColor: Theme.bgBase
                                 clip: true
                                 onActiveFocusChanged: root.hasActiveInput = activeFocus
                                 Keys.onReturnPressed: {
@@ -599,9 +697,23 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     visible: todoInput.text.length === 0
-                                    text: "+ Add task (LMB done, RMB del)..."
+                                    text: "+ Add task (Enter to add, LMB done, RMB del)..."
                                     font.family: Theme.fontMono; font.pixelSize: 7
                                     color: Theme.textSecondary
+                                }
+                            }
+
+                            Text {
+                                visible: todoInput.text.length > 0
+                                text: "×"
+                                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                                color: clearInputHover.hovered ? "#F43F5E" : Theme.textSecondary
+                                Behavior on color { ColorAnimation { duration: root.animFast } }
+                                HoverHandler { id: clearInputHover }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: todoInput.text = ""
                                 }
                             }
                         }
@@ -616,9 +728,14 @@ Item {
                                 width: Math.min(118, tTxt.implicitWidth + 10)
                                 radius: 4
                                 clip: true
-                                color: Theme.bgCard
+                                color: todoChipHover.hovered ? Qt.alpha(model.done ? "#22C55E" : Theme.accentPrimary, 0.12) : Theme.bgCard
                                 border.width: 1
-                                border.color: model.done ? "#22C55E" : Theme.borderDefault
+                                border.color: model.done ? "#22C55E" : (todoChipHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
+                                scale: todoChipMa.pressed ? 0.94 : 1.0
+
+                                Behavior on color { ColorAnimation { duration: root.animFast } }
+                                Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                                Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                                 Text {
                                     id: tTxt
@@ -630,7 +747,10 @@ Item {
                                     font.strikeout: model.done
                                     color: model.done ? Theme.textSecondary : Theme.textPrimary
                                 }
+
+                                HoverHandler { id: todoChipHover }
                                 MouseArea {
+                                    id: todoChipMa
                                     anchors.fill: parent
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
@@ -647,9 +767,14 @@ Item {
                             height: 17
                             width: moreTxt.implicitWidth + 8
                             radius: 4
-                            color: Theme.bgCard
+                            color: moreHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard
                             border.width: 1
                             border.color: Theme.accentPrimary
+                            scale: moreMa.pressed ? 0.92 : 1.0
+
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                             Text {
                                 id: moreTxt
                                 anchors.centerIn: parent
@@ -657,7 +782,10 @@ Item {
                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                 color: Theme.accentPrimary
                             }
+
+                            HoverHandler { id: moreHover }
                             MouseArea {
+                                id: moreMa
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.clearDoneTodos()
@@ -667,17 +795,25 @@ Item {
                 }
 
                 // --- 2. Scratchpad (текст задаётся императивно, курсор никогда не прыгает) ---
-                Item {
-                    visible: root.activeDrawer === "notes"
+                Rectangle {
+                    visible: drawerContainer.shownDrawer === "notes"
                     anchors.fill: parent
-                    anchors.margins: 6
+                    anchors.margins: 5
+                    radius: 5
+                    color: Theme.bgCard
+                    border.width: 1
+                    border.color: scratchEdit.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                     TextEdit {
                         id: scratchEdit
                         anchors.fill: parent
+                        anchors.margins: 4
                         font.family: Theme.fontMono
                         font.pixelSize: 8
                         color: Theme.textPrimary
+                        selectionColor: Theme.accentPrimary
+                        selectedTextColor: Theme.bgBase
                         wrapMode: TextEdit.Wrap
                         clip: true
 

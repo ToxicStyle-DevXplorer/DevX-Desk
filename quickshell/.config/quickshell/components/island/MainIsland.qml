@@ -10,45 +10,53 @@ PanelWindow {
     id: islandWindow
 
     // =========================================================================
+    // НАСТРОЙКИ ПОВЕДЕНИЯ ТРЁХ СОСТОЯНИЙ (ПОЛОСКА -> ОСТАТОЧНАЯ КАПСУЛА -> КАРТОЧКА)
+    // =========================================================================
+    property bool autoHideStrip: true          // Сворачивать в тонкую полоску при простое
+    property int dormantTimeoutMs: 4500        // Через сколько мс бездействия уходить в полоску
+    property int hoverExpandDelayMs: 420       // Задержка удержания курсора для полного раскрытия (0 = сразу)
+
+    // =========================================================================
     // IPC-ИНТЕРФЕЙС ДЛЯ HYPRLAND / ВНЕШНИХ СКРИПТОВ
     // =========================================================================
     IpcHandler {
         target: "island"
 
-        // Переключить раскрытие/сворачивание текущего острова
         function toggle() {
             if (islandWindow.expanded) {
                 islandWindow.collapse();
             } else {
+                islandWindow.wake();
                 islandWindow.expanded = true;
             }
         }
 
-        // Открыть конкретный фильтр по filterId ("clock", "media", "system", "weather", "network", "pomo", "notifs", "devx", "feeds")
-        // Если этот фильтр уже открыт и остров раскрыт — сворачивает его
         function open(filterId: string) {
             let idx = islandWindow.filterItems.findIndex(f => f.filterId === filterId);
             if (idx === -1) return;
             if (islandWindow.expanded && islandWindow.currentModeIndex === idx) {
                 islandWindow.collapse();
             } else {
+                islandWindow.wake();
                 islandWindow.selectMode(idx);
                 islandWindow.expanded = true;
             }
         }
 
-        // Листать вкладки с клавиатуры
-        function next() { islandWindow.nextMode(); }
-        function prev() { islandWindow.prevMode(); }
+        function wake() { islandWindow.wake(); }
+        function setAutoHide(enabled: bool) {
+            islandWindow.autoHideStrip = enabled;
+            if (!enabled) islandWindow.dormant = false;
+        }
+        function next() { islandWindow.wake(); islandWindow.nextMode(); }
+        function prev() { islandWindow.wake(); islandWindow.prevMode(); }
 
-        // Выполнить среднее действие текущего фильтра (пауза, sync, очистка и т.д.)
         function action() {
             if (islandWindow.activeFilter && islandWindow.activeFilter.onMiddleAction) {
                 islandWindow.activeFilter.onMiddleAction(0);
             }
         }
 
-        // Принудительно свернуть остров и сбросить ввод
         function close() { islandWindow.collapse(); }
     }
 
@@ -65,34 +73,29 @@ PanelWindow {
         right: true
     }
 
-    // Окно Wayland динамически подстраивается под высоту раскрытого острова без обрезки
     implicitHeight: Math.max(280, Math.ceil(islandCard.height + 28))
     color: "transparent"
 
-    // Единые константы «шелковистой» физики ColorOS / iOS 17 без отскока
-    readonly property int animDuration: 340
-    readonly property int animFastDuration: 180
+    readonly property int gridGap: 6
+    readonly property int animDuration: 300
+    readonly property int animFastDuration: 150
     readonly property int animEasing: Easing.OutQuint
 
-    // Интерактивная маска строго по видимым границам капсулы и обеих активных капель
+    // Интерактивная маска по всему жизненному циклу видимости капель (включая анимацию сворачивания)
     mask: Region {
         item: islandCard
         regions: [
-            Region {
-                item: leftPill.visible ? leftPill : null
-            },
-            Region {
-                item: rightPill.visible ? rightPill : null
-            }
+            Region { item: leftPill.visible ? leftPill : islandCard },
+            Region { item: rightPill.visible ? rightPill : islandCard }
         ]
     }
 
     property int currentModeIndex: 0
+    property bool dormant: false
     property bool expanded: false
     property bool liveToastActive: false
     property bool toastReplyOpen: false
     property real toastProgress: 1.0
-    property bool switchPulse: false
     property date now: new Date()
 
     // Единый флаг активного текстового поля во всех фильтрах
@@ -102,6 +105,23 @@ PanelWindow {
         feedsFilter.hasActiveInput ||
         (weatherFilter.hasActiveInput === true)
     )
+
+    // Связанное состояние наведения (основная капсула или любая из боковых капель)
+    readonly property bool anyPillHovered: leftPill.hovered || rightPill.hovered
+    readonly property bool anySurfaceHovered: islandHover.hovered || anyPillHovered
+
+    // Вычисляемые состояния отображения
+    readonly property bool isExpanded: islandWindow.expanded || islandWindow.liveToastActive
+    readonly property bool isDormant: !isExpanded
+                                      && islandWindow.autoHideStrip
+                                      && islandWindow.dormant
+                                      && !islandWindow.hasActiveInput
+                                      && !islandWindow.transientBurstActive
+                                      && !islandWindow.anyPillHovered
+    readonly property bool isCompact: !isExpanded && !isDormant
+
+    // Есть ли фоновая активность (для микро-индикатора на тонкой полоске)
+    readonly property bool hasBackgroundActivity: leftPillState.active || rightPillState.active
 
     // Временные системные события с очередью
     property bool transientBurstActive: false
@@ -127,47 +147,74 @@ PanelWindow {
 
     readonly property var activeFilter: filterItems[currentModeIndex]
 
-    // Ссылка на загруженный expandedView активного фильтра
     readonly property Item activeExpandedItem: (expandedRepeater.count > currentModeIndex && expandedRepeater.itemAt(currentModeIndex))
                                                ? expandedRepeater.itemAt(currentModeIndex).item
                                                : null
 
-    // Высота шапки табов и отступов: 10 topMargin + 24 tabBar + 8 spacing + 1 divider + 8 spacing + 10 bottomMargin = 61px
-    readonly property real expandedChromeOverhead: 61
+    // Высота шапки табов и отступов: 10 top + 26 tabTrack + 8 spacing + 10 bottom = 54px
+    readonly property real expandedChromeOverhead: 54
 
     readonly property real activeExpandedHeight: {
         if (islandWindow.liveToastActive) return islandWindow.toastReplyOpen ? 142 : 108;
 
-        // 1. Приоритет: реальный implicitHeight содержимого фильтра + шапка
         if (activeExpandedItem && activeExpandedItem.implicitHeight > 20) {
             return Math.ceil(activeExpandedItem.implicitHeight + expandedChromeOverhead);
         }
-        // 2. Фолбэк: ручной expandedHeight фильтра + шапка (чтобы нижние кнопки не срезались)
         if (activeFilter && activeFilter.expandedHeight !== undefined) {
             return Math.ceil(activeFilter.expandedHeight + expandedChromeOverhead);
         }
         return 220;
     }
 
-    // Стабилизированная ширина свёрнутой капсулы (шаг 4px убирает дрожание от секунд)
-    property real _stableCompactWidth: 180
-    readonly property real _rawCompactWidth: Math.max(164, Math.ceil((compactRow.implicitWidth + 32) / 4) * 4)
+    // Цвет индикатора фоновой активности на вкладках раскрытого острова (связь с боковыми каплями)
+    function tabStatusColor(idx) {
+        if (idx === 1 && SystemState.activeTrackPlaying) return Theme.accentPrimary;
+        if (idx === 5 && (pomoFilter.timerRunning || pomoFilter.swRunning || pomoFilter.breathRunning)) return Theme.accentPrimary;
+        if (idx === 6) {
+            if (SystemState.isRecording || SystemState.screenShareActive || SystemState.camActive) return "#F43F5E";
+            if (notifsFilter.unreadCount > 0) return Theme.accentPrimary;
+        }
+        if (idx === 7) {
+            if (devxFilter.qsErrorCount > 0 || devxFilter.ciStatus === "failure") return "#F43F5E";
+            if (devxFilter.dirtyFilesCount > 0) return "#F59E0B";
+        }
+        if (idx === 8 && SystemState.torrentActiveCount > 0 && !feedsFilter.torrentPaused) return "#22C55E";
+        return "transparent";
+    }
+
+    // Проверка: содержит ли compactView фильтра собственную иконку в начале (защита от дублей)
+    function compactItemHasLeadingIcon(item) {
+        if (!item) return false;
+        if (item.hasOwnIcon === true) return true;
+        let first = (item.children && item.children.length > 0) ? item.children[0] : null;
+        if (first && first.text !== undefined) {
+            let t = String(first.text).trim();
+            if (t.length >= 1 && t.length <= 2 && t.charCodeAt(0) > 0x2000) return true;
+        }
+        return false;
+    }
+
+    // Стабилизированная ширина остаточной компактной капсулы
+    property real _stableCompactWidth: 168
+    readonly property real _rawCompactWidth: Math.max(148, Math.ceil((compactRow.implicitWidth + 28) / 4) * 4)
     on_RawCompactWidthChanged: {
         if (Math.abs(_rawCompactWidth - _stableCompactWidth) >= 4) {
             _stableCompactWidth = _rawCompactWidth;
         }
     }
-    Component.onCompleted: _stableCompactWidth = _rawCompactWidth
+    Component.onCompleted: {
+        _stableCompactWidth = _rawCompactWidth;
+        if (autoHideStrip) dormantTimer.restart();
+    }
 
     // =========================================================================
-    // ЛОГИКА ОТРЫВАЮЩИХСЯ КАПЕЛЬ (LEFT: АЛЕРТЫ/СТАТУСЫ, RIGHT: ТАЙМЕРЫ/МЕДИА)
+    // ЛОГИКА БОКОВЫХ КАПЕЛЬ (СКРЫВАЮТСЯ В РЕЖИМЕ ТОНКОЙ ПОЛОСКИ И РАСКРЫТОЙ КАРТОЧКИ)
     // =========================================================================
     readonly property var leftPillState: {
-        if (islandWindow.expanded || islandWindow.liveToastActive) {
+        if (islandWindow.isExpanded || islandWindow.isDormant) {
             return { active: false, icon: "", text: "", hoverText: "", color: Theme.accentPrimary, pulsing: false, badgeDot: false, badgeColor: "#F43F5E", progress: -1.0, targetIdx: -1 };
         }
 
-        // 1. Запись экрана / камеры
         if ((SystemState.isRecording || SystemState.screenShareActive || SystemState.camActive) && currentModeIndex !== 6) {
             return {
                 active: true,
@@ -183,7 +230,6 @@ PanelWindow {
             };
         }
 
-        // 2. Критические ошибки Quickshell или падение GitHub CI в DevX
         if ((devxFilter.qsErrorCount > 0 || devxFilter.ciStatus === "failure") && currentModeIndex !== 7) {
             let isQs = devxFilter.qsErrorCount > 0;
             return {
@@ -200,7 +246,6 @@ PanelWindow {
             };
         }
 
-        // 3. Непрочитанные уведомления (если открыта не вкладка Notifs)
         if (notifsFilter.unreadCount > 0 && currentModeIndex !== 6) {
             return {
                 active: true,
@@ -220,11 +265,10 @@ PanelWindow {
     }
 
     readonly property var rightPillState: {
-        if (islandWindow.expanded || islandWindow.liveToastActive) {
-            return { active: false, icon: "", text: "", hoverText: "", color: Theme.accentPrimary, pulsing: false, badgeDot: false, progress: -1.0, targetIdx: -1 };
+        if (islandWindow.isExpanded || islandWindow.isDormant) {
+            return { active: false, icon: "", text: "", hoverText: "", color: Theme.accentPrimary, pulsing: false, badgeDot: false, badgeColor: "#F43F5E", progress: -1.0, targetIdx: -1 };
         }
 
-        // 1. Временные системные всплески (копирование UUID, зарядка, SYNC и т.д.)
         if (islandWindow.transientBurstActive) {
             return {
                 active: true,
@@ -239,7 +283,6 @@ PanelWindow {
             };
         }
 
-        // 2. Активный таймер Pomo / секундомер / дыхание с нижним прогресс-баром
         if ((pomoFilter.timerRunning || pomoFilter.swRunning || pomoFilter.breathRunning) && currentModeIndex !== 5) {
             let tText = pomoFilter.timerRunning
                         ? pomoFilter.fmtMMSS(pomoFilter.timerLeft)
@@ -263,7 +306,6 @@ PanelWindow {
             };
         }
 
-        // 3. Играющий трек Media (мини-эквалайзер + название при наведении)
         if (SystemState.activeTrackPlaying && currentModeIndex !== 1) {
             let eqGlyphs = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
             let bars = mediaFilter.cavaBars || [0.2, 0.5, 0.3, 0.6];
@@ -285,7 +327,6 @@ PanelWindow {
             };
         }
 
-        // 4. Активные торренты в фоне
         if (SystemState.torrentActiveCount > 0 && !feedsFilter.torrentPaused && currentModeIndex !== 8) {
             return {
                 active: true,
@@ -303,7 +344,15 @@ PanelWindow {
         return { active: false, icon: "", text: "", hoverText: "", color: Theme.accentPrimary, pulsing: false, badgeDot: false, progress: -1.0, targetIdx: -1 };
     }
 
+    function wake() {
+        islandWindow.dormant = false;
+        if (islandWindow.autoHideStrip && !islandWindow.isExpanded) {
+            dormantTimer.restart();
+        }
+    }
+
     function _applyBurstItem(item) {
+        wake();
         transientIcon = item.icon;
         transientText = item.text;
         transientColor = item.color || Theme.accentPrimary;
@@ -335,30 +384,26 @@ PanelWindow {
     function switchToFilterId(targetId) {
         let idx = filterItems.findIndex(f => f.filterId === targetId);
         if (idx !== -1) {
+            wake();
             selectMode(idx);
             expanded = true;
         }
     }
 
-    function triggerSwitchPulse() {
-        switchPulse = true;
-        pulseResetTimer.restart();
-    }
-
     function nextMode() {
+        wake();
         currentModeIndex = (currentModeIndex + 1) % filterItems.length;
-        triggerSwitchPulse();
     }
 
     function prevMode() {
+        wake();
         currentModeIndex = (currentModeIndex - 1 + filterItems.length) % filterItems.length;
-        triggerSwitchPulse();
     }
 
     function selectMode(idx) {
         if (idx >= 0 && idx < filterItems.length && idx !== currentModeIndex) {
+            wake();
             currentModeIndex = idx;
-            triggerSwitchPulse();
         }
     }
 
@@ -370,60 +415,28 @@ PanelWindow {
             weatherFilter.hasActiveInput = false;
         }
         toastReplyOpen = false;
-        expanded = false;
+        hoverExpandTimer.stop();
+        if (expanded) {
+            expanded = false;
+            if (autoHideStrip) dormantTimer.restart();
+        } else if (autoHideStrip) {
+            dormant = true;
+        }
     }
 
     // =========================================================================
-    // ЭКЗЕМПЛЯРЫ ВСЕХ 9 ФИЛЬТРОВ + БЕЗОПАСНАЯ ПОДПИСКА НА СИГНАЛЫ
+    // ЭКЗЕМПЛЯРЫ ВСЕХ 9 ФИЛЬТРОВ
     // =========================================================================
-    ClockFilter {
-        id: clockFilter
-        now: islandWindow.now
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
-    MediaFilter {
-        id: mediaFilter
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
-    SystemFilter {
-        id: systemFilter
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
-    WeatherFilter {
-        id: weatherFilter
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
-    NetworkFilter {
-        id: networkFilter
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
-    PomoFilter {
-        id: pomoFilter
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
-    NotifsFilter {
-        id: notifsFilter
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
-    DevxFilter {
-        id: devxFilter
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
-    FeedsFilter {
-        id: feedsFilter
-        expanded: islandWindow.expanded
-        onRequestCollapse: islandWindow.collapse()
-    }
+    ClockFilter { id: clockFilter; now: islandWindow.now; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    MediaFilter { id: mediaFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    SystemFilter { id: systemFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    WeatherFilter { id: weatherFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    NetworkFilter { id: networkFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    PomoFilter { id: pomoFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    NotifsFilter { id: notifsFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    DevxFilter { id: devxFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    FeedsFilter { id: feedsFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
 
-    // Единый обработчик сигналов requestBurst и requestSwitchFilter от всех 9 фильтров
     Instantiator {
         model: islandWindow.filterItems
         delegate: Connections {
@@ -446,10 +459,40 @@ PanelWindow {
         onTriggered: islandWindow.now = new Date()
     }
 
+    // Таймер ухода в тонкую полоску при бездействии (учитывает наведение и на капли)
     Timer {
-        id: pulseResetTimer
-        interval: 220
-        onTriggered: islandWindow.switchPulse = false
+        id: dormantTimer
+        interval: islandWindow.dormantTimeoutMs
+        running: islandWindow.autoHideStrip
+                 && !islandWindow.isExpanded
+                 && !islandWindow.dormant
+                 && !islandWindow.anySurfaceHovered
+                 && !islandWindow.hasActiveInput
+                 && !islandWindow.transientBurstActive
+        onTriggered: islandWindow.dormant = true
+    }
+
+    // Задержка удержания курсора для раскрытия полной карточки
+    Timer {
+        id: hoverExpandTimer
+        interval: islandWindow.hoverExpandDelayMs
+        onTriggered: {
+            if (islandHover.hovered && !islandWindow.liveToastActive) {
+                islandWindow.expanded = true;
+            }
+        }
+    }
+
+    Timer {
+        id: hoverCloseTimer
+        interval: 320
+        onTriggered: {
+            if (islandWindow.liveToastActive || islandWindow.hasActiveInput) return;
+            if (!islandWindow.anySurfaceHovered) {
+                islandWindow.expanded = false;
+                if (islandWindow.autoHideStrip) dormantTimer.restart();
+            }
+        }
     }
 
     Timer {
@@ -462,6 +505,9 @@ PanelWindow {
                 islandWindow._applyBurstItem(nextItem);
             } else {
                 islandWindow.transientBurstActive = false;
+                if (islandWindow.autoHideStrip && !islandWindow.anySurfaceHovered && !islandWindow.isExpanded) {
+                    dormantTimer.restart();
+                }
             }
         }
     }
@@ -520,7 +566,10 @@ PanelWindow {
         onFinished: {
             if (islandWindow.liveToastActive && !islandWindow.toastReplyOpen) {
                 islandWindow.liveToastActive = false;
-                if (!islandHover.hovered) islandWindow.expanded = false;
+                if (!islandWindow.anySurfaceHovered) {
+                    islandWindow.expanded = false;
+                    if (islandWindow.autoHideStrip) dormantTimer.restart();
+                }
             }
         }
     }
@@ -528,6 +577,7 @@ PanelWindow {
     Connections {
         target: NotifService
         function onLastNotifSeqChanged() {
+            islandWindow.wake();
             islandWindow.toastReplyOpen = false;
             islandWindow.liveToastActive = true;
             islandWindow.expanded = true;
@@ -535,25 +585,15 @@ PanelWindow {
         }
     }
 
-    Timer {
-        id: hoverCloseTimer
-        interval: 320
-        onTriggered: {
-            if (islandWindow.liveToastActive || islandWindow.hasActiveInput) return;
-            if (!islandHover.hovered) {
-                islandWindow.expanded = false;
-            }
-        }
-    }
-
     // =========================================================================
-    // ЛЕВАЯ КАПЛЯ: АЛЕРТЫ DEVX (QS/CI), ЗАПИСЬ ЭКРАНА, СЧЁТЧИК УВЕДОМЛЕНИЙ
+    // ЛЕВАЯ И ПРАВАЯ БОКОВЫЕ КАПЛИ (СВЯЗАНЫ С ОСНОВНОЙ КАПСУЛОЙ)
     // =========================================================================
     DetachedPill {
         id: leftPill
         anchorCard: islandCard
+        baseBorderColor: islandCard.border.color
         side: "left"
-        swallowing: islandWindow.expanded || islandWindow.liveToastActive
+        swallowing: islandWindow.isExpanded || islandWindow.isDormant
         z: 2
 
         active: islandWindow.leftPillState.active
@@ -566,7 +606,10 @@ PanelWindow {
         badgeColor: islandWindow.leftPillState.badgeColor
         progress: islandWindow.leftPillState.progress
 
+        onHoveredChanged: if (hovered) islandWindow.wake()
+
         onClicked: {
+            islandWindow.wake();
             let idx = islandWindow.leftPillState.targetIdx;
             if (idx === 7 && devxFilter.qsErrorCount > 0) {
                 devxFilter.openQsLog();
@@ -579,20 +622,27 @@ PanelWindow {
         }
 
         onRightClicked: {
+            islandWindow.wake();
             if (islandWindow.leftPillState.targetIdx === 6) {
                 notifsFilter.clearAllNotifs();
             }
         }
+
+        onWheelDelta: (deltaY) => {
+            islandWindow.wake();
+            if (islandWindow.leftPillState.targetIdx === 6) {
+                islandWindow.selectMode(6);
+                islandWindow.expanded = true;
+            }
+        }
     }
 
-    // =========================================================================
-    // ПРАВАЯ КАПЛЯ: BURST-СОБЫТИЯ, ТАЙМЕР POMO С ПРОГРЕССОМ, МЕДИА, ТОРРЕНТЫ
-    // =========================================================================
     DetachedPill {
         id: rightPill
         anchorCard: islandCard
+        baseBorderColor: islandCard.border.color
         side: "right"
-        swallowing: islandWindow.expanded || islandWindow.liveToastActive
+        swallowing: islandWindow.isExpanded || islandWindow.isDormant
         z: 2
 
         active: islandWindow.rightPillState.active
@@ -604,7 +654,10 @@ PanelWindow {
         badgeDot: islandWindow.rightPillState.badgeDot
         progress: islandWindow.rightPillState.progress
 
+        onHoveredChanged: if (hovered) islandWindow.wake()
+
         onClicked: {
+            islandWindow.wake();
             if (islandWindow.transientBurstActive) {
                 if (islandWindow.transientActionCmd !== "") {
                     Quickshell.execDetached(["sh", "-c", islandWindow.transientActionCmd]);
@@ -620,17 +673,15 @@ PanelWindow {
         }
 
         onDoubleClicked: {
+            islandWindow.wake();
             let idx = islandWindow.rightPillState.targetIdx;
-            if (idx === 1) {
-                SystemState.nextTrack();
-            } else if (idx === 5 && pomoFilter.timerRunning) {
-                pomoFilter.timerRunning = false;
-            } else if (idx === 8) {
-                feedsFilter.toggleTorrents();
-            }
+            if (idx === 1) SystemState.nextTrack();
+            else if (idx === 5 && pomoFilter.timerRunning) pomoFilter.timerRunning = false;
+            else if (idx === 8) feedsFilter.toggleTorrents();
         }
 
         onRightClicked: {
+            islandWindow.wake();
             if (islandWindow.transientBurstActive) {
                 islandWindow.transientBurstActive = false;
             } else if (islandWindow.rightPillState.targetIdx === 1) {
@@ -639,6 +690,7 @@ PanelWindow {
         }
 
         onWheelDelta: (deltaY) => {
+            islandWindow.wake();
             let idx = islandWindow.rightPillState.targetIdx;
             if (idx === 1) {
                 Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", deltaY > 0 ? "5%+" : "5%-"]);
@@ -649,54 +701,72 @@ PanelWindow {
     }
 
     // =========================================================================
-    // ОСНОВНАЯ КАПСУЛА ОСТРОВА
+    // ОСНОВНАЯ КАПСУЛА ОСТРОВА (3 ФОРМ-ФАКТОРА)
     // =========================================================================
     Rectangle {
         id: islandCard
-        property real cornerRadius: islandWindow.expanded ? 18 : 14
+        property real cornerRadius: islandWindow.isExpanded ? 18 : (islandWindow.isDormant ? 5 : 14)
+        property real visibleHeight: islandWindow.isExpanded
+                                     ? islandWindow.activeExpandedHeight
+                                     : (islandWindow.isDormant ? 7 : 28)
 
         anchors.top: parent.top
         anchors.topMargin: -cornerRadius
         anchors.horizontalCenter: parent.horizontalCenter
 
-        width: islandWindow.expanded ? 456 : islandWindow._stableCompactWidth
-        height: (islandWindow.expanded ? islandWindow.activeExpandedHeight : 28) + cornerRadius
+        width: islandWindow.isExpanded
+               ? 456
+               : (islandWindow.isDormant ? (islandWindow.hasBackgroundActivity ? 132 : 112) : islandWindow._stableCompactWidth)
+        height: visibleHeight + cornerRadius
         radius: cornerRadius
         z: 5
 
+        // Плавная подсветка границы при наведении на остров или на связанную боковую каплю
+        readonly property color pillLinkAccent: leftPill.hovered
+                                                ? leftPill.accentColor
+                                                : (rightPill.hovered ? rightPill.accentColor : Theme.accentPrimary)
+        readonly property real surfaceHoverMix: (islandHover.hovered && !islandWindow.isExpanded)
+                                                ? 0.45
+                                                : (islandWindow.anyPillHovered ? 0.35 : 0.0)
+
         color: Theme.bgBase
         border.width: 1
-        border.color: (islandWindow.expanded || islandWindow.switchPulse)
-                      ? Theme.accentPrimary
-                      : Theme.borderActive
+        border.color: islandWindow.isExpanded
+                      ? Theme.borderActive
+                      : Qt.tint(
+                            islandWindow.isDormant ? Qt.rgba(1, 1, 1, 0.14) : Theme.borderDefault,
+                            Qt.alpha(pillLinkAccent, surfaceHoverMix)
+                        )
         clip: true
         antialiasing: true
 
+        transformOrigin: Item.Top
+        scale: (!islandWindow.isExpanded && cardMouse.pressed) ? 0.96 : 1.0
+
         Keys.onEscapePressed: islandWindow.collapse()
 
-        Behavior on width {
-            NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
-        }
-        Behavior on height {
-            NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
-        }
-        Behavior on cornerRadius {
-            NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
-        }
-        Behavior on border.color {
-            ColorAnimation { duration: islandWindow.animFastDuration; easing.type: Easing.OutCubic }
-        }
+        Behavior on width { NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing } }
+        Behavior on height { NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing } }
+        Behavior on cornerRadius { NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing } }
+        Behavior on border.color { ColorAnimation { duration: islandWindow.animFastDuration; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: islandWindow.animFastDuration; easing.type: islandWindow.animEasing } }
 
-        // Мягкое внутреннее свечение по контуру
+        // Тонкий градиентный блик со стороны наведённой капли для визуальной связки
         Rectangle {
-            anchors.fill: parent
-            anchors.margins: 1
-            radius: Math.max(0, parent.radius - 1)
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.accentPrimary
-            opacity: islandWindow.switchPulse ? 0.38 : (islandWindow.expanded ? 0.14 : 0.0)
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.left: leftPill.hovered ? parent.left : undefined
+            anchors.right: rightPill.hovered ? parent.right : undefined
+            width: 34
+            visible: opacity > 0.01
+            opacity: (islandWindow.isCompact && islandWindow.anyPillHovered) ? 0.14 : 0.0
             Behavior on opacity { NumberAnimation { duration: islandWindow.animFastDuration; easing.type: Easing.OutCubic } }
+
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: leftPill.hovered ? leftPill.accentColor : "transparent" }
+                GradientStop { position: 1.0; color: rightPill.hovered ? rightPill.accentColor : "transparent" }
+            }
         }
 
         HoverHandler {
@@ -704,16 +774,29 @@ PanelWindow {
             onHoveredChanged: {
                 if (hovered) {
                     hoverCloseTimer.stop();
-                    islandWindow.expanded = true;
+                    dormantTimer.stop();
+                    islandWindow.dormant = false;
+                    if (!islandWindow.isExpanded) {
+                        if (islandWindow.hoverExpandDelayMs <= 0) {
+                            islandWindow.expanded = true;
+                        } else {
+                            hoverExpandTimer.restart();
+                        }
+                    }
                 } else {
-                    hoverCloseTimer.restart();
+                    hoverExpandTimer.stop();
+                    if (islandWindow.expanded) {
+                        hoverCloseTimer.restart();
+                    } else if (islandWindow.autoHideStrip && !islandWindow.anyPillHovered) {
+                        dormantTimer.restart();
+                    }
                 }
             }
         }
 
         WheelHandler {
             target: islandCard
-            enabled: !islandWindow.expanded
+            enabled: !islandWindow.isExpanded
             onWheel: (event) => {
                 if (event.angleDelta.y > 0) islandWindow.prevMode();
                 else islandWindow.nextMode();
@@ -721,12 +804,23 @@ PanelWindow {
         }
 
         MouseArea {
+            id: cardMouse
             anchors.fill: parent
-            acceptedButtons: Qt.RightButton | Qt.MiddleButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            cursorShape: islandWindow.isExpanded ? Qt.ArrowCursor : Qt.PointingHandCursor
             z: 1
             onClicked: (mouse) => {
-                if (mouse.button === Qt.RightButton) {
-                    islandWindow.nextMode();
+                if (mouse.button === Qt.LeftButton) {
+                    if (islandWindow.isDormant) {
+                        islandWindow.wake();
+                    } else if (!islandWindow.expanded) {
+                        hoverExpandTimer.stop();
+                        islandWindow.expanded = true;
+                    }
+                } else if (mouse.button === Qt.RightButton) {
+                    if (!islandWindow.expanded) {
+                        islandWindow.nextMode();
+                    }
                 } else if (mouse.button === Qt.MiddleButton) {
                     if (islandWindow.activeFilter && islandWindow.activeFilter.onMiddleAction) {
                         islandWindow.activeFilter.onMiddleAction(mouse.modifiers);
@@ -736,7 +830,59 @@ PanelWindow {
         }
 
         // =====================================================================
-        // ВИД 1: КОМПАКТНАЯ ПОЛОСКА
+        // ВИД 0: ТОНКАЯ ПОЛОСОЧКА (DORMANT NOTCH)
+        // =====================================================================
+        Item {
+            id: dormantStripView
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.topMargin: islandCard.cornerRadius
+            height: 7
+            z: 6
+
+            visible: opacity > 0.02
+            opacity: islandWindow.isDormant ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            Row {
+                anchors.centerIn: parent
+                spacing: islandWindow.gridGap
+
+                // Микро-индикатор фоновой активности (таймер / музыка / уведомления)
+                Rectangle {
+                    id: dormantDot
+                    visible: islandWindow.hasBackgroundActivity
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 4
+                    height: 4
+                    radius: 2
+                    color: Theme.accentPrimary
+
+                    SequentialAnimation on opacity {
+                        running: islandWindow.isDormant && islandWindow.hasBackgroundActivity
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.35; duration: 900; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutSine }
+                    }
+                }
+
+                // Сдержанная горизонтальная насечка в стиле Nothing OS
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 2
+                    radius: 1
+                    color: islandHover.hovered ? Theme.accentPrimary : Theme.textSecondary
+                    opacity: islandHover.hovered ? 0.85 : 0.45
+                    Behavior on color { ColorAnimation { duration: islandWindow.animFastDuration } }
+                    Behavior on opacity { NumberAnimation { duration: islandWindow.animFastDuration } }
+                }
+            }
+        }
+
+        // =====================================================================
+        // ВИД 1: ОСТАТОЧНАЯ КОМПАКТНАЯ КАПСУЛА
         // =====================================================================
         Row {
             id: compactRow
@@ -744,32 +890,37 @@ PanelWindow {
             anchors.top: parent.top
             anchors.topMargin: islandCard.cornerRadius
             height: 28
-            spacing: 8
+            spacing: 7
             z: 5
 
             visible: opacity > 0.01
-            opacity: islandWindow.expanded ? 0.0 : 1.0
-            scale: islandWindow.expanded ? 0.88 : (islandWindow.switchPulse ? 1.02 : 1.0)
+            opacity: islandWindow.isCompact ? 1.0 : 0.0
+            scale: islandWindow.isExpanded ? 0.92 : (islandWindow.isDormant ? 0.85 : 1.0)
             transformOrigin: Item.Top
 
             Behavior on opacity {
-                NumberAnimation { duration: islandWindow.expanded ? 90 : 180; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: islandWindow.isCompact ? 190 : 90; easing.type: Easing.OutCubic }
             }
             Behavior on scale {
                 NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
             }
 
+            // Показываем иконку фильтра ТОЛЬКО если compactView не рисует свою собственную
             Text {
+                id: compactHeaderIcon
                 anchors.verticalCenter: parent.verticalCenter
-                width: 15
+                visible: text !== "" && !islandWindow.compactItemHasLeadingIcon(compactSlot.activeCompactItem)
+                width: visible ? 14 : 0
                 horizontalAlignment: Text.AlignHCenter
                 text: islandWindow.activeFilter ? islandWindow.activeFilter.icon : ""
                 font.family: Theme.fontMono
                 font.pixelSize: 12
                 color: Theme.accentPrimary
+                Behavior on color { ColorAnimation { duration: islandWindow.animFastDuration } }
             }
 
             Item {
+                id: compactSlot
                 anchors.verticalCenter: parent.verticalCenter
                 height: 28
                 property Item activeCompactItem: (compactRepeater.count > islandWindow.currentModeIndex && compactRepeater.itemAt(islandWindow.currentModeIndex))
@@ -785,34 +936,18 @@ PanelWindow {
                         active: true
                         visible: opacity > 0.01
                         opacity: index === islandWindow.currentModeIndex ? 1.0 : 0.0
-                        x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -6 : 6)
+                        x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -5 : 5)
                         sourceComponent: modelData.compactView
 
-                        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
-                    }
-                }
-            }
-
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 3
-                Repeater {
-                    model: islandWindow.filterItems.length
-                    delegate: Rectangle {
-                        width: index === islandWindow.currentModeIndex ? 11 : 3
-                        height: 3
-                        radius: 1.5
-                        color: index === islandWindow.currentModeIndex ? Theme.accentPrimary : Theme.matrixOff
-                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
-                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutQuint } }
                     }
                 }
             }
         }
 
         // =====================================================================
-        // ВИД 2: РАСКРЫТАЯ КАРТОЧКА
+        // ВИД 2: РАСКРЫТАЯ КАРТОЧКА (ЕДИНЫЙ СЕГМЕНТ-БАР С ИНДИКАТОРАМИ КАПЕЛЬ)
         // =====================================================================
         ColumnLayout {
             id: expandedCol
@@ -829,24 +964,27 @@ PanelWindow {
             readonly property bool showExpanded: islandWindow.expanded && !islandWindow.liveToastActive
             visible: opacity > 0.01 && !islandWindow.liveToastActive
             opacity: showExpanded ? 1.0 : 0.0
-            scale: showExpanded ? 1.0 : 0.92
+            scale: showExpanded ? 1.0 : 0.94
             anchors.topMargin: islandCard.cornerRadius + (showExpanded ? 10 : 0)
             transformOrigin: Item.Top
 
-            Behavior on opacity {
-                NumberAnimation { duration: expandedCol.showExpanded ? 220 : 95; easing.type: Easing.OutCubic }
-            }
-            Behavior on scale {
-                NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
-            }
-            Behavior on anchors.topMargin {
-                NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing }
-            }
+            Behavior on opacity { NumberAnimation { duration: expandedCol.showExpanded ? 210 : 90; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing } }
+            Behavior on anchors.topMargin { NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing } }
 
-            // Верхний селектор 9 фильтров
-            Item {
+            // Единый сегментированный переключатель со скользящим бегунком
+            Rectangle {
+                id: tabTrack
                 Layout.fillWidth: true
-                Layout.preferredHeight: 24
+                Layout.preferredHeight: 26
+                radius: 8
+                color: Theme.bgElevated
+                border.width: 1
+                border.color: Theme.borderDefault
+
+                readonly property int tabCount: islandWindow.filterItems.length
+                readonly property real innerWidth: width - 4
+                readonly property real tabWidth: tabCount > 0 ? (innerWidth / tabCount) : 0
 
                 WheelHandler {
                     onWheel: (event) => {
@@ -855,30 +993,58 @@ PanelWindow {
                     }
                 }
 
-                RowLayout {
+                // Скользящий индикатор активной вкладки
+                Rectangle {
+                    x: 2 + islandWindow.currentModeIndex * tabTrack.tabWidth
+                    y: 2
+                    width: tabTrack.tabWidth
+                    height: parent.height - 4
+                    radius: 6
+                    color: Theme.accentPrimary
+
+                    Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
+                }
+
+                Row {
                     anchors.fill: parent
-                    spacing: 4
+                    anchors.margins: 2
 
                     Repeater {
                         model: islandWindow.filterItems
-                        delegate: Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 24
-                            radius: 7
-                            color: index === islandWindow.currentModeIndex ? Theme.accentPrimary : Theme.bgElevated
-                            scale: tabMouse.pressed ? 0.94 : 1.0
+                        delegate: Item {
+                            width: tabTrack.tabWidth
+                            height: parent.height
 
-                            Behavior on color { ColorAnimation { duration: 150 } }
-                            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutQuint } }
+                            readonly property bool isCurrent: index === islandWindow.currentModeIndex
+                            readonly property color statusDotColor: islandWindow.tabStatusColor(index)
 
                             Text {
                                 anchors.centerIn: parent
+                                anchors.verticalCenterOffset: (!parent.isCurrent && parent.statusDotColor !== "transparent") ? -1 : 0
                                 text: modelData.icon
                                 font.family: Theme.fontMono
                                 font.pixelSize: 11
-                                color: index === islandWindow.currentModeIndex ? Theme.bgBase : Theme.textSecondary
+                                color: parent.isCurrent ? Theme.bgBase : Theme.textSecondary
+                                opacity: parent.isCurrent ? 1.0 : (tabHover.hovered ? 0.95 : 0.72)
+                                scale: tabMouse.pressed ? 0.88 : 1.0
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                                Behavior on opacity { NumberAnimation { duration: 120 } }
+                                Behavior on scale { NumberAnimation { duration: islandWindow.animFastDuration; easing.type: islandWindow.animEasing } }
                             }
 
+                            // Точка-индикатор поглощённой боковой капли на неактивной вкладке
+                            Rectangle {
+                                visible: !parent.isCurrent && parent.statusDotColor !== "transparent"
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 2
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 4
+                                height: 4
+                                radius: 2
+                                color: parent.statusDotColor
+                            }
+
+                            HoverHandler { id: tabHover }
                             MouseArea {
                                 id: tabMouse
                                 anchors.fill: parent
@@ -890,13 +1056,7 @@ PanelWindow {
                 }
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                color: Theme.bgElevated
-            }
-
-            // Контейнер активного фильтра со скользящим переходом между вкладками
+            // Контейнер активного фильтра
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -910,11 +1070,11 @@ PanelWindow {
                         active: islandWindow.expanded || index === islandWindow.currentModeIndex
                         visible: opacity > 0.01
                         opacity: index === islandWindow.currentModeIndex ? 1.0 : 0.0
-                        x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -14 : 14)
+                        x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -12 : 12)
                         sourceComponent: modelData.expandedView
 
-                        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-                        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutQuint } }
+                        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
                     }
                 }
             }
@@ -926,18 +1086,23 @@ PanelWindow {
         Item {
             id: liveToastCard
             anchors.fill: parent
-            anchors.topMargin: islandCard.cornerRadius + 6
+            anchors.topMargin: islandCard.cornerRadius + (islandWindow.liveToastActive ? 6 : 0)
             anchors.leftMargin: 10
             anchors.rightMargin: 10
             anchors.bottomMargin: 8
             z: 90
             opacity: islandWindow.liveToastActive ? 1.0 : 0.0
+            scale: islandWindow.liveToastActive ? 1.0 : 0.95
+            transformOrigin: Item.Top
             visible: opacity > 0.02
+
             Behavior on opacity { NumberAnimation { duration: islandWindow.liveToastActive ? 180 : 80; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing } }
+            Behavior on anchors.topMargin { NumberAnimation { duration: islandWindow.animDuration; easing.type: islandWindow.animEasing } }
 
             ColumnLayout {
                 anchors.fill: parent
-                spacing: 6
+                spacing: islandWindow.gridGap
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -968,7 +1133,7 @@ PanelWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 6
+                            spacing: islandWindow.gridGap
 
                             Text {
                                 text: (NotifService.latestAppName || "ALERT").toUpperCase()
@@ -1036,24 +1201,33 @@ PanelWindow {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
                             radius: 6
-                            color: Theme.bgElevated
+                            color: closeToastHover.hovered ? Qt.alpha("#F43F5E", 0.16) : Theme.bgElevated
                             border.width: 1
-                            border.color: Theme.borderDefault
+                            border.color: closeToastHover.hovered ? "#F43F5E" : Theme.borderDefault
+                            scale: closeToastMa.pressed ? 0.90 : 1.0
+                            Behavior on color { ColorAnimation { duration: islandWindow.animFastDuration } }
+                            Behavior on border.color { ColorAnimation { duration: islandWindow.animFastDuration } }
+                            Behavior on scale { NumberAnimation { duration: islandWindow.animFastDuration; easing.type: islandWindow.animEasing } }
+
                             Text {
                                 anchors.centerIn: parent
                                 text: "✕"
                                 font.family: Theme.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: Theme.textSecondary
+                                color: closeToastHover.hovered ? "#F43F5E" : Theme.textSecondary
+                                Behavior on color { ColorAnimation { duration: islandWindow.animFastDuration } }
                             }
+                            HoverHandler { id: closeToastHover }
                             MouseArea {
+                                id: closeToastMa
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     islandWindow.toastReplyOpen = false;
                                     islandWindow.liveToastActive = false;
                                     islandWindow.expanded = false;
+                                    if (islandWindow.autoHideStrip) dormantTimer.restart();
                                 }
                             }
                         }
@@ -1062,9 +1236,14 @@ PanelWindow {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
                             radius: 6
-                            color: Theme.bgElevated
+                            color: inboxToastHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgElevated
                             border.width: 1
-                            border.color: Theme.borderDefault
+                            border.color: inboxToastHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                            scale: inboxToastMa.pressed ? 0.90 : 1.0
+                            Behavior on color { ColorAnimation { duration: islandWindow.animFastDuration } }
+                            Behavior on border.color { ColorAnimation { duration: islandWindow.animFastDuration } }
+                            Behavior on scale { NumberAnimation { duration: islandWindow.animFastDuration; easing.type: islandWindow.animEasing } }
+
                             Text {
                                 anchors.centerIn: parent
                                 text: "󰂚"
@@ -1072,7 +1251,9 @@ PanelWindow {
                                 font.pixelSize: 10
                                 color: Theme.accentPrimary
                             }
+                            HoverHandler { id: inboxToastHover }
                             MouseArea {
+                                id: inboxToastMa
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
@@ -1088,9 +1269,15 @@ PanelWindow {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
                             radius: 6
-                            color: islandWindow.toastReplyOpen ? Theme.accentPrimary : Theme.bgElevated
+                            color: islandWindow.toastReplyOpen
+                                   ? Theme.accentPrimary
+                                   : (replyToastHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgElevated)
                             border.width: 1
                             border.color: Theme.accentPrimary
+                            scale: replyToastMa.pressed ? 0.90 : 1.0
+                            Behavior on color { ColorAnimation { duration: islandWindow.animFastDuration } }
+                            Behavior on scale { NumberAnimation { duration: islandWindow.animFastDuration; easing.type: islandWindow.animEasing } }
+
                             Text {
                                 anchors.centerIn: parent
                                 text: "󰑚"
@@ -1098,7 +1285,9 @@ PanelWindow {
                                 font.pixelSize: 10
                                 color: islandWindow.toastReplyOpen ? Theme.bgBase : Theme.accentPrimary
                             }
+                            HoverHandler { id: replyToastHover }
                             MouseArea {
+                                id: replyToastMa
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: islandWindow.toastReplyOpen = !islandWindow.toastReplyOpen
@@ -1120,7 +1309,7 @@ PanelWindow {
                         anchors.fill: parent
                         anchors.leftMargin: 8
                         anchors.rightMargin: 6
-                        spacing: 6
+                        spacing: islandWindow.gridGap
 
                         TextInput {
                             id: toastReplyField
@@ -1159,7 +1348,11 @@ PanelWindow {
                             font.pixelSize: 12
                             font.bold: true
                             color: Theme.accentPrimary
+                            scale: sendReplyMa.pressed ? 0.88 : 1.0
+                            Behavior on scale { NumberAnimation { duration: islandWindow.animFastDuration; easing.type: islandWindow.animEasing } }
+
                             MouseArea {
+                                id: sendReplyMa
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {

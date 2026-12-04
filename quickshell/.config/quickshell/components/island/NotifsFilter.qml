@@ -13,8 +13,13 @@ Item {
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
-    // --- Адаптивная высота: 146 базовый (без пустоты снизу) -> 168 при ответе ---
-    readonly property real expandedHeight: replyingNotifId !== -1 ? 168 : 146
+    // --- Единая сетка отступов и таймингов ---
+    readonly property int gridGap: 6
+    readonly property int animFast: 150
+    readonly property int animSmooth: 280
+
+    // --- Адаптивная высота: 152 базовый -> 176 при быстром ответе ---
+    readonly property real expandedHeight: replyingNotifId !== -1 ? 176 : 152
 
     // --- Состояние вкладок и защиты поля быстрого ответа ---
     property string categoryFilter: "ALL" // "ALL", "CHAT", "SYS"
@@ -184,7 +189,7 @@ Item {
     // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
-        spacing: 6
+        spacing: root.gridGap
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
@@ -214,15 +219,18 @@ Item {
             font.pixelSize: 10
             font.bold: root.unreadCount > 0
             color: root.unreadCount > 0 ? Theme.textPrimary : Theme.textSecondary
+            Behavior on color { ColorAnimation { duration: root.animFast } }
         }
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.unreadCount > 0
+            visible: opacity > 0.01
+            opacity: root.unreadCount > 0 ? 1.0 : 0.0
             height: 14
             width: cntTxt.implicitWidth + 6
             radius: 4
             color: Theme.accentPrimary
+            Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
             Text {
                 id: cntTxt
@@ -240,15 +248,15 @@ Item {
     // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
-        implicitHeight: mainCol.implicitHeight + 8
+        implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
 
         ColumnLayout {
             id: mainCol
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 4
-            spacing: 5
+            anchors.margins: root.gridGap
+            spacing: root.gridGap
 
             // Верхняя панель фильтров и очистки
             RowLayout {
@@ -258,21 +266,32 @@ Item {
                 Repeater {
                     model: ["ALL", "CHAT", "SYS"]
                     delegate: Rectangle {
-                        Layout.preferredHeight: 18
-                        Layout.preferredWidth: catTxt.implicitWidth + 10
-                        radius: 5
-                        color: root.categoryFilter === modelData ? Theme.accentPrimary : Theme.bgElevated
+                        id: catPill
+                        Layout.preferredHeight: 20
+                        Layout.preferredWidth: catTxt.implicitWidth + 12
+                        radius: 6
+                        readonly property bool isSelected: root.categoryFilter === modelData
+                        color: isSelected ? Theme.accentPrimary : (catHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated)
                         border.width: 1
-                        border.color: root.categoryFilter === modelData ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: (isSelected || catHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                        scale: catMa.pressed ? 0.93 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                         Text {
                             id: catTxt
                             anchors.centerIn: parent
                             text: modelData
                             font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                            color: root.categoryFilter === modelData ? Theme.bgBase : Theme.textPrimary
+                            color: catPill.isSelected ? Theme.bgBase : Theme.textPrimary
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
                         }
+
+                        HoverHandler { id: catHover }
                         MouseArea {
+                            id: catMa
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
@@ -293,13 +312,19 @@ Item {
                 }
 
                 Rectangle {
-                    visible: root.unreadCount > 0
-                    Layout.preferredHeight: 18
-                    Layout.preferredWidth: clrTxt.implicitWidth + 10
-                    radius: 5
-                    color: Theme.bgElevated
+                    visible: opacity > 0.01
+                    opacity: root.unreadCount > 0 ? 1.0 : 0.0
+                    Layout.preferredHeight: 20
+                    Layout.preferredWidth: clrTxt.implicitWidth + 12
+                    radius: 6
+                    color: clrHover.hovered ? Qt.alpha("#F43F5E", 0.16) : Theme.bgElevated
                     border.width: 1
                     border.color: "#F43F5E"
+                    scale: clrMa.pressed ? 0.93 : 1.0
+
+                    Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         id: clrTxt
@@ -308,7 +333,10 @@ Item {
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                         color: "#FCA5A5"
                     }
+
+                    HoverHandler { id: clrHover }
                     MouseArea {
+                        id: clrMa
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.clearAllNotifs()
@@ -319,14 +347,16 @@ Item {
             // Список уведомлений
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: visibleNotifsModel.count === 0 ? 112 : cardsCol.implicitHeight
+                Layout.preferredHeight: visibleNotifsModel.count === 0 ? 114 : cardsCol.implicitHeight
 
                 Text {
-                    visible: visibleNotifsModel.count === 0
+                    visible: opacity > 0.01
+                    opacity: visibleNotifsModel.count === 0 ? 1.0 : 0.0
                     anchors.centerIn: parent
                     text: "󰂛 INBOX ZERO"
                     font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
                     color: Theme.textSecondary
+                    Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
                 }
 
                 ColumnLayout {
@@ -343,14 +373,26 @@ Item {
                             id: notifCard
                             property bool isReplying: root.replyingNotifId === model.nid
                             Layout.fillWidth: true
-                            Layout.preferredHeight: isReplying ? 56 : 34
+                            Layout.preferredHeight: isReplying ? 59 : 35
                             radius: 7
-                            color: Theme.bgElevated
+                            color: cardHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.06) : Theme.bgElevated
                             border.width: 1
-                            border.color: isReplying ? Theme.accentPrimary : (model.urgency === 2 ? "#F43F5E" : Theme.borderDefault)
+                            border.color: isReplying ? Theme.accentPrimary
+                                          : (model.urgency === 2 ? "#F43F5E"
+                                             : (cardHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.45) : Theme.borderDefault))
+                            scale: cardDismissMa.pressed ? 0.985 : 1.0
+                            clip: true
+
+                            Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                            Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
+                            HoverHandler { id: cardHover }
 
                             // Правый клик по карточке быстро закрывает уведомление
                             MouseArea {
+                                id: cardDismissMa
                                 anchors.fill: parent
                                 acceptedButtons: Qt.RightButton
                                 onClicked: root.dismissItem(model.nid)
@@ -358,12 +400,12 @@ Item {
 
                             ColumnLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 7; anchors.rightMargin: 6; anchors.topMargin: 3; anchors.bottomMargin: 3
-                                spacing: 2
+                                anchors.leftMargin: 7; anchors.rightMargin: 6; anchors.topMargin: 4; anchors.bottomMargin: 4
+                                spacing: 4
 
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 6
+                                    spacing: root.gridGap
 
                                     Text {
                                         text: model.glyph
@@ -373,7 +415,7 @@ Item {
 
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 0
+                                        spacing: 1
 
                                         RowLayout {
                                             Layout.fillWidth: true
@@ -411,20 +453,28 @@ Item {
                                     // Кнопка REPLY
                                     Rectangle {
                                         visible: model.hasReply
-                                        Layout.preferredHeight: 16
-                                        Layout.preferredWidth: 36
-                                        radius: 4
-                                        color: notifCard.isReplying ? Theme.accentPrimary : Theme.bgCard
+                                        Layout.preferredHeight: 18
+                                        Layout.preferredWidth: 38
+                                        radius: 5
+                                        color: notifCard.isReplying ? Theme.accentPrimary : (replyHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard)
                                         border.width: 1
                                         border.color: Theme.accentPrimary
+                                        scale: replyMa.pressed ? 0.92 : 1.0
+
+                                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                                         Text {
                                             anchors.centerIn: parent
                                             text: "REPLY"
                                             font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                             color: notifCard.isReplying ? Theme.bgBase : Theme.accentPrimary
+                                            Behavior on color { ColorAnimation { duration: root.animFast } }
                                         }
+
+                                        HoverHandler { id: replyHover }
                                         MouseArea {
+                                            id: replyMa
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
@@ -435,20 +485,29 @@ Item {
 
                                     // Закрыть одно уведомление
                                     Rectangle {
-                                        Layout.preferredHeight: 16
-                                        Layout.preferredWidth: 16
-                                        radius: 4
-                                        color: Theme.bgCard
+                                        Layout.preferredHeight: 18
+                                        Layout.preferredWidth: 18
+                                        radius: 5
+                                        color: closeHover.hovered ? Qt.alpha("#F43F5E", 0.18) : Theme.bgCard
                                         border.width: 1
-                                        border.color: Theme.borderDefault
+                                        border.color: closeHover.hovered ? "#F43F5E" : Theme.borderDefault
+                                        scale: closeMa.pressed ? 0.90 : 1.0
+
+                                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                                         Text {
                                             anchors.centerIn: parent
                                             text: "✕"
                                             font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                            color: Theme.textSecondary
+                                            color: closeHover.hovered ? "#FCA5A5" : Theme.textSecondary
+                                            Behavior on color { ColorAnimation { duration: root.animFast } }
                                         }
+
+                                        HoverHandler { id: closeHover }
                                         MouseArea {
+                                            id: closeMa
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: root.dismissItem(model.nid)
@@ -458,17 +517,23 @@ Item {
 
                                 // Поле быстрого ответа
                                 Rectangle {
-                                    visible: notifCard.isReplying
+                                    visible: opacity > 0.01
+                                    opacity: notifCard.isReplying ? 1.0 : 0.0
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 20
-                                    radius: 4
+                                    Layout.preferredHeight: notifCard.isReplying ? 20 : 0
+                                    radius: 5
                                     color: Theme.bgCard
                                     border.width: 1
-                                    border.color: Theme.accentPrimary
+                                    border.color: inlineReplyInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+                                    clip: true
+
+                                    Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                                    Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                                     RowLayout {
                                         anchors.fill: parent
-                                        anchors.leftMargin: 6; anchors.rightMargin: 5
+                                        anchors.leftMargin: 6; anchors.rightMargin: 3
                                         spacing: 4
 
                                         TextInput {
@@ -476,6 +541,8 @@ Item {
                                             Layout.fillWidth: true
                                             font.family: Theme.fontMono; font.pixelSize: 8
                                             color: Theme.textPrimary
+                                            selectionColor: Theme.accentPrimary
+                                            selectedTextColor: Theme.bgBase
                                             clip: true
                                             focus: notifCard.isReplying
                                             onVisibleChanged: if (visible) forceActiveFocus()
@@ -493,11 +560,26 @@ Item {
                                             }
                                         }
 
-                                        Text {
-                                            text: "↵"
-                                            font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                                            color: Theme.accentPrimary
+                                        Rectangle {
+                                            Layout.preferredWidth: 18
+                                            Layout.preferredHeight: 15
+                                            radius: 4
+                                            color: sendHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.18) : "transparent"
+                                            scale: sendMa.pressed ? 0.90 : 1.0
+
+                                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "↵"
+                                                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                                                color: Theme.accentPrimary
+                                            }
+
+                                            HoverHandler { id: sendHover }
                                             MouseArea {
+                                                id: sendMa
                                                 anchors.fill: parent
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {

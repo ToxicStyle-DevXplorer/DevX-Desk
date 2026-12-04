@@ -14,9 +14,14 @@ Item {
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
-    // --- Динамическая высота: 118 базовый -> 158 с панелью портов ---
+    // --- Единая сетка отступов и таймингов ---
+    readonly property int gridGap: 6
+    readonly property int animFast: 150
+    readonly property int animSmooth: 280
+
+    // --- Динамическая высота: 118 базовый -> 162 с панелью портов ---
     property string activeDrawer: "" // "", "ports"
-    readonly property real expandedHeight: activeDrawer !== "" ? 158 : 118
+    readonly property real expandedHeight: activeDrawer !== "" ? 162 : 118
 
     onExpandedChanged: {
         if (!expanded && activeDrawer !== "") {
@@ -396,7 +401,7 @@ Item {
     // КОМПАКТНЫЙ ВИД (ВЕТКА + DIRTY + ДНЕВНЫЕ КОММИТЫ + ИНДИКАТОР QS / CI)
     // =========================================================================
     property Component compactView: Row {
-        spacing: 6
+        spacing: root.gridGap
 
         WheelHandler {
             onWheel: (event) => root.cycleRepo(event.angleDelta.y > 0 ? -1 : 1)
@@ -404,11 +409,13 @@ Item {
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.qsErrorCount > 0 || root.ciStatus === "failure"
+            visible: opacity > 0.01
+            opacity: (root.qsErrorCount > 0 || root.ciStatus === "failure") ? 1.0 : 0.0
             width: 6
             height: 6
             radius: 3
             color: "#F43F5E"
+            Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
         }
 
         Text {
@@ -418,6 +425,7 @@ Item {
             font.pixelSize: 10
             font.bold: true
             color: root.dirtyFilesCount > 0 ? "#F59E0B" : Theme.textPrimary
+            Behavior on color { ColorAnimation { duration: root.animFast } }
         }
 
         Rectangle {
@@ -425,7 +433,7 @@ Item {
             height: 14
             width: cmpTodayTxt.implicitWidth + 6
             radius: 4
-            color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.2)
+            color: Qt.alpha(Theme.accentPrimary, 0.2)
             border.width: 1
             border.color: Theme.accentPrimary
 
@@ -445,35 +453,40 @@ Item {
     // РАСКРЫТЫЙ ВИД (РЕПОЗИТОРИИ + СТАТИСТИКА КОДА + PUSH/PULL + ГЕНЕРАТОРЫ + ПОРТЫ)
     // =========================================================================
     property Component expandedView: Item {
-        implicitHeight: mainCol.implicitHeight + 8
+        implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
 
         ColumnLayout {
             id: mainCol
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 4
-            spacing: 5
+            anchors.margins: root.gridGap
+            spacing: root.gridGap
 
             // =================================================================
             // РЯД 1: СЕЛЕКТОР РЕПОЗИТОРИЯ + ВЕТКА + CI СТАТУС + SYNC & PUSH/PULL
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: root.gridGap
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 34
                     radius: 8
-                    color: Theme.bgElevated
+                    color: repoHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.08) : Theme.bgElevated
                     border.width: 1
-                    border.color: root.dirtyFilesCount > 0 ? "#F59E0B" : Theme.borderDefault
+                    border.color: root.dirtyFilesCount > 0 ? "#F59E0B" : (repoHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
+                    scale: repoMa.pressed ? 0.97 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 8; anchors.rightMargin: 8
-                        spacing: 6
+                        spacing: root.gridGap
 
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -507,15 +520,21 @@ Item {
                                 text: root.lastGitError !== "" ? ("ERR: " + root.lastGitError) : root.lastCommitMsg
                                 font.family: Theme.fontMono; font.pixelSize: 7
                                 color: root.lastGitError !== "" ? "#FCA5A5" : Theme.textSecondary
+                                Behavior on color { ColorAnimation { duration: root.animFast } }
                             }
                         }
 
                         Rectangle {
-                            visible: root.ciStatus !== "none"
+                            visible: opacity > 0.01
+                            opacity: root.ciStatus !== "none" ? 1.0 : 0.0
                             height: 16; width: ciTxt.implicitWidth + 8; radius: 4
                             property color ciCol: root.ciStatus === "success" ? "#22C55E" : (root.ciStatus === "failure" ? "#F43F5E" : "#F59E0B")
-                            color: Qt.rgba(ciCol.r, ciCol.g, ciCol.b, 0.2)
+                            color: Qt.alpha(ciCol, 0.2)
                             border.width: 1; border.color: ciCol
+
+                            Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: root.animSmooth } }
+                            Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
 
                             Text {
                                 id: ciTxt
@@ -523,6 +542,7 @@ Item {
                                 text: root.ciStatus === "success" ? "CI OK" : (root.ciStatus === "failure" ? "CI FAIL" : "CI RUN")
                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                 color: parent.ciCol
+                                Behavior on color { ColorAnimation { duration: root.animSmooth } }
                             }
                         }
                     }
@@ -530,7 +550,9 @@ Item {
                     WheelHandler {
                         onWheel: (event) => root.cycleRepo(event.angleDelta.y > 0 ? -1 : 1)
                     }
+                    HoverHandler { id: repoHover }
                     MouseArea {
+                        id: repoMa
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
@@ -547,33 +569,57 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 32
+                    Layout.preferredWidth: 34
                     Layout.preferredHeight: 34
                     radius: 8
-                    color: Theme.bgElevated
+                    color: ghHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: ghHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                    scale: ghMa.pressed ? 0.92 : 1.0
 
-                    Text { anchors.centerIn: parent; text: "󰊤"; font.family: Theme.fontMono; font.pixelSize: 14; color: Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openRepoOnGithub(root.currentRepoPath) }
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰊤"
+                        font.family: Theme.fontMono; font.pixelSize: 14
+                        color: ghHover.hovered ? Theme.accentPrimary : Theme.textPrimary
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                    }
+
+                    HoverHandler { id: ghHover }
+                    MouseArea { id: ghMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openRepoOnGithub(root.currentRepoPath) }
                 }
 
                 // ЛКМ: Commit & Push | ПКМ: Git Pull --rebase
                 Rectangle {
-                    Layout.preferredWidth: 64
+                    Layout.preferredWidth: 66
                     Layout.preferredHeight: 34
                     radius: 8
                     color: root.isPushing ? Theme.bgElevated : Theme.accentPrimary
                     border.width: 1
-                    border.color: Theme.accentPrimary
+                    border.color: (!root.isPushing && syncHover.hovered) ? "#FFFFFF" : Theme.accentPrimary
+                    opacity: (!root.isPushing && syncHover.hovered) ? 0.92 : 1.0
+                    scale: syncMa.pressed ? 0.93 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on opacity { NumberAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         anchors.centerIn: parent
                         text: root.isPushing ? "SYNC..." : (root.behindCount > 0 && root.dirtyFilesCount === 0 && root.aheadCount === 0 ? "󰓦 PULL" : "󰓦 PUSH")
                         font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
                         color: root.isPushing ? Theme.accentPrimary : Theme.bgBase
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
                     }
+
+                    HoverHandler { id: syncHover }
                     MouseArea {
+                        id: syncMa
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
@@ -590,10 +636,10 @@ Item {
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 5
+                spacing: root.gridGap
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
+                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 6
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
                     Text {
                         anchors.centerIn: parent
@@ -603,28 +649,39 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 5
+                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 6
                     color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
                     Row {
                         anchors.centerIn: parent
-                        spacing: 6
+                        spacing: root.gridGap
                         Text { text: "+" + root.todayAddedLines; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#22C55E" }
                         Text { text: "-" + root.todayDeletedLines; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#F43F5E" }
                     }
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 74; Layout.preferredHeight: 20; radius: 5
-                    color: root.qsErrorCount > 0 ? Qt.rgba(0.96, 0.25, 0.37, 0.22) : Theme.bgElevated
+                    Layout.preferredWidth: 76; Layout.preferredHeight: 20; radius: 6
+                    color: root.qsErrorCount > 0
+                           ? Qt.alpha("#F43F5E", qsHover.hovered ? 0.30 : 0.22)
+                           : (qsHover.hovered ? Qt.alpha("#4ADE80", 0.12) : Theme.bgElevated)
                     border.width: 1
-                    border.color: root.qsErrorCount > 0 ? "#F43F5E" : Theme.borderDefault
+                    border.color: root.qsErrorCount > 0 ? "#F43F5E" : (qsHover.hovered ? "#4ADE80" : Theme.borderDefault)
+                    scale: qsMa.pressed ? 0.93 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text {
                         anchors.centerIn: parent
                         text: root.qsErrorCount > 0 ? ("󰀦 QS:" + root.qsErrorCount) : "󰄬 QS OK"
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                         color: root.qsErrorCount > 0 ? "#FCA5A5" : "#4ADE80"
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openQsLog() }
+
+                    HoverHandler { id: qsHover }
+                    MouseArea { id: qsMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openQsLog() }
                 }
             }
 
@@ -635,46 +692,62 @@ Item {
                 Layout.fillWidth: true
                 spacing: 4
 
-                Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
-                    Text { anchors.centerIn: parent; text: "UUID"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.genUuidCopy() }
+                Repeater {
+                    model: [
+                        { lbl: "UUID",    act: () => root.genUuidCopy() },
+                        { lbl: "PASS24",  act: () => root.genSecretCopy() },
+                        { lbl: "EPOCH",   act: () => root.genTimestampCopy() },
+                        { lbl: "SSH PUB", act: () => root.copySshPubKey() }
+                    ]
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 20
+                        radius: 5
+                        color: genHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
+                        border.width: 1
+                        border.color: genHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                        scale: genMa.pressed ? 0.92 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.lbl
+                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                            color: genHover.hovered ? Theme.accentPrimary : Theme.textPrimary
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                        }
+
+                        HoverHandler { id: genHover }
+                        MouseArea { id: genMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modelData.act() }
+                    }
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
-                    Text { anchors.centerIn: parent; text: "PASS24"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.genSecretCopy() }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
-                    Text { anchors.centerIn: parent; text: "EPOCH"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.genTimestampCopy() }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 19; radius: 5
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
-                    Text { anchors.centerIn: parent; text: "SSH PUB"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.copySshPubKey() }
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 58; Layout.preferredHeight: 19; radius: 5
-                    color: root.activeDrawer === "ports" ? Theme.accentPrimary : Theme.bgElevated
+                    Layout.preferredWidth: 60; Layout.preferredHeight: 20; radius: 5
+                    readonly property bool isOpen: root.activeDrawer === "ports"
+                    color: isOpen ? Theme.accentPrimary : (portsHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
                     border.width: 1
-                    border.color: activeDevPortsModel.count > 0 ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: (isOpen || activeDevPortsModel.count > 0 || portsHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    scale: portsMa.pressed ? 0.92 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                     Text {
                         anchors.centerIn: parent
                         text: "PORTS:" + activeDevPortsModel.count
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: root.activeDrawer === "ports" ? Theme.bgBase : (activeDevPortsModel.count > 0 ? Theme.accentPrimary : Theme.textSecondary)
+                        color: parent.isOpen ? Theme.bgBase : (activeDevPortsModel.count > 0 ? Theme.accentPrimary : Theme.textSecondary)
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
                     }
+
+                    HoverHandler { id: portsHover }
                     MouseArea {
+                        id: portsMa
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.activeDrawer = (root.activeDrawer === "ports" ? "" : "ports")
@@ -686,18 +759,24 @@ Item {
             // ВЫДВИЖНОЙ БЛОК: СПИСОК АКТИВНЫХ ЛОКАЛЬНЫХ ПОРТОВ (ЛКМ -> БРАУЗЕР, ПКМ -> KILL)
             // =================================================================
             Rectangle {
-                visible: root.activeDrawer === "ports"
+                id: portsDrawer
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                radius: 7
+                Layout.preferredHeight: root.activeDrawer === "ports" ? 38 : 0
+                visible: opacity > 0.01
+                opacity: root.activeDrawer === "ports" ? 1.0 : 0.0
+                radius: 8
                 color: Theme.bgElevated
                 border.width: 1
                 border.color: Theme.accentPrimary
+                clip: true
+
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 8; anchors.rightMargin: 8
-                    spacing: 6
+                    spacing: root.gridGap
 
                     Text {
                         text: "LISTEN:"
@@ -713,15 +792,24 @@ Item {
                     Repeater {
                         model: activeDevPortsModel
                         delegate: Rectangle {
-                            height: 22; width: portLbl.implicitWidth + 10; radius: 5
-                            color: Theme.bgCard; border.width: 1; border.color: Theme.accentPrimary
+                            height: 24; width: portLbl.implicitWidth + 12; radius: 6
+                            color: portHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard
+                            border.width: 1; border.color: Theme.accentPrimary
+                            scale: portMa.pressed ? 0.92 : 1.0
+
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                             Text {
                                 id: portLbl
                                 anchors.centerIn: parent
                                 text: ":" + model.portStr
                                 font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
                             }
+
+                            HoverHandler { id: portHover }
                             MouseArea {
+                                id: portMa
                                 anchors.fill: parent
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: Qt.PointingHandCursor

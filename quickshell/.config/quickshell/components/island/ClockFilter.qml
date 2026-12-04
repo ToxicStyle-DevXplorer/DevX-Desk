@@ -18,11 +18,16 @@ Item {
     signal requestSwitchFilter(string targetId)
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
+    // --- Единая сетка отступов и длительностей ---
+    readonly property int gridGap: 6
+    readonly property int animFast: 150
+    readonly property int animSmooth: 240
+
     // --- Состояние UI ---
     property string activeDrawer: "" // "", "world", "alarm"
-    readonly property real expandedHeight: activeDrawer !== "" ? 168 : 118
+    readonly property real expandedHeight: activeDrawer !== "" ? 156 : 104
 
-    // --- Режимы циферблата (0: ANALOG, 1: BINARY BCD, 2: RADIAL, 3: GLYPH) ---
+    // --- Режимы циферблата (0: ANALOG, 1: MATRIX BCD, 2: RADIAL ARC, 3: GLYPH RING) ---
     property int clockFaceMode: 0
     readonly property var clockFaceNames: ["ANALOG", "MATRIX BCD", "RADIAL ARC", "GLYPH RING"]
 
@@ -30,17 +35,16 @@ Item {
         let len = clockFaceNames.length;
         clockFaceMode = (clockFaceMode + step + len) % len;
         saveCacheNow();
-        root.requestBurst("󰥔", "FACE: " + clockFaceNames[clockFaceMode], Theme.accentPrimary, 1800, "");
+        root.requestBurst("󰥔", clockFaceNames[clockFaceMode], Theme.accentPrimary, 1600, "");
     }
 
-    // Сброс открытого дровера при сворачивании острова
     onExpandedChanged: {
         if (!expanded && activeDrawer !== "") {
             activeDrawer = "";
         }
     }
 
-    // --- Кэшированные дискретные ключи (обновляются только при смене минуты/часа/дня) ---
+    // --- Кэшированные дискретные ключи ---
     readonly property int currentHour: now.getHours()
     readonly property int currentMinuteKey: currentHour * 60 + now.getMinutes()
     readonly property string currentDayKey: {
@@ -49,14 +53,13 @@ Item {
         return now.getFullYear() + "-" + (m < 10 ? "0" + m : m) + "-" + (d < 10 ? "0" + d : d);
     }
 
-    // Кэшированные строки дат (пересчитываются 1 раз в сутки, а не каждую секунду)
     readonly property string compactDateStr: {
         let _d = root.currentDayKey;
         return Qt.formatDateTime(root.now, "ddd, dd MMM").toUpperCase();
     }
     readonly property string fullDateStr: {
         let _d = root.currentDayKey;
-        return Qt.formatDateTime(root.now, "dddd, dd MMMM yyyy").toUpperCase();
+        return Qt.formatDateTime(root.now, "dddd, dd MMM yyyy").toUpperCase();
     }
 
     // --- Экранное время и настройки ---
@@ -66,12 +69,12 @@ Item {
     property bool hourlyChime: false
     property int _lastChimeHour: -1
 
-    // --- Будильник на основе timestamp (не отстаёт при нагрузке/сне) ---
+    // --- Быстрый будильник ---
     property double alarmEndMs: 0
     property int alarmLeftSec: 0
     readonly property bool alarmActive: alarmEndMs > 0
 
-    // --- Фаза суток (пересчитывается 1 раз в час) ---
+    // --- Фаза суток ---
     readonly property var sunPhase: {
         let h = root.currentHour;
         if (h >= 5 && h < 8)   return { name: "DAWN",   icon: "󰖜", color: "#F59E0B" };
@@ -80,27 +83,46 @@ Item {
         return                        { name: "NIGHT",  icon: "󰖔", color: "#93C5FD" };
     }
 
-    // --- Номер недели и дня года (пересчитываются 1 раз в сутки) ---
-    readonly property var calendarMeta: {
+    // --- Номер недели ---
+    readonly property int isoWeek: {
         let _trigger = root.currentDayKey;
         let d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
         let dayNum = d.getUTCDay() || 7;
         d.setUTCDate(d.getUTCDate() + 4 - dayNum);
         let yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-        let week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-
-        let startOfYear = new Date(now.getFullYear(), 0, 0);
-        let doy = Math.floor((now - startOfYear) / 86400000);
-        return { week: week, doy: doy };
+        return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
     }
 
-    // --- Кэшированные форматы для IANA таймзон (обновляются раз в минуту только при открытом WORLD) ---
+    // --- Мировые пояса ---
     readonly property var worldZones: [
-        { city: "TASHKENT", fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit", hour12: false }) },
-        { city: "SEOUL",    fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul",    hour: "2-digit", minute: "2-digit", hour12: false }) },
-        { city: "UTC",      fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "UTC",           hour: "2-digit", minute: "2-digit", hour12: false }) },
-        { city: "LONDON",   fmt: new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hour12: false }) }
+        { city: "TASHKENT", tz: "Asia/Tashkent", offset: 300 },
+        { city: "SEOUL",    tz: "Asia/Seoul",    offset: 540 },
+        { city: "UTC",      tz: "UTC",           offset: 0   },
+        { city: "LONDON",   tz: "Europe/London", offset: 0   }
     ]
+    property var _tzFormatters: ({})
+
+    function getWorldTime(tzName, fallbackOffsetMin) {
+        let _min = root.currentMinuteKey;
+        try {
+            if (!root._tzFormatters[tzName]) {
+                root._tzFormatters[tzName] = new Intl.DateTimeFormat("en-GB", {
+                    timeZone: tzName,
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false
+                });
+            }
+            let formatted = root._tzFormatters[tzName].format(root.now);
+            if (formatted && formatted.indexOf(":") !== -1) {
+                return formatted;
+            }
+        } catch (e) {}
+
+        let utcMs = root.now.getTime() + (root.now.getTimezoneOffset() * 60000);
+        let target = new Date(utcMs + fallbackOffsetMin * 60000);
+        return pad2(target.getHours()) + ":" + pad2(target.getMinutes());
+    }
 
     function pad2(n) {
         return n < 10 ? ("0" + n) : String(n);
@@ -126,13 +148,13 @@ Item {
     function onMiddleAction() {
         let stamp = Qt.formatDateTime(now, "yyyy-MM-dd HH:mm:ss");
         Quickshell.execDetached(["wl-copy", stamp]);
-        root.requestBurst("󰆏", "TIME COPIED", "#22C55E", 2500, "");
+        root.requestBurst("󰆏", "TIME COPIED", "#22C55E", 2200, "");
     }
 
     function startQuickAlarm(minutes) {
         alarmEndMs = Date.now() + minutes * 60000;
         alarmLeftSec = minutes * 60;
-        root.requestBurst("󰀠", "ALARM +" + minutes + "M", "#F59E0B", 2800, "");
+        root.requestBurst("󰀠", "ALARM +" + minutes + "M", "#F59E0B", 2400, "");
     }
 
     function stopQuickAlarm() {
@@ -160,26 +182,24 @@ Item {
             }
         }
 
-        // Почасовой сигнал
         if (root.hourlyChime && now.getMinutes() === 0 && now.getSeconds() === 0 && root._lastChimeHour !== root.currentHour) {
             root._lastChimeHour = root.currentHour;
-            root.requestBurst("󰂚", pad2(root.currentHour) + ":00 CHIME", Theme.accentPrimary, 3500, "");
+            root.requestBurst("󰂚", pad2(root.currentHour) + ":00", Theme.accentPrimary, 3000, "");
         }
 
-        // Быстрый будильник по реальному времени
         if (root.alarmEndMs > 0) {
             let rem = Math.ceil((root.alarmEndMs - now.getTime()) / 1000);
             if (rem > 0) {
                 root.alarmLeftSec = rem;
             } else {
                 root.stopQuickAlarm();
-                root.requestBurst("󰀠", "ALARM DONE!", "#F43F5E", 5000, "");
+                root.requestBurst("󰀠", "ALARM DONE", "#F43F5E", 4500, "");
             }
         }
     }
 
     // =========================================================================
-    // НАТИВНЫЙ НЕБЛОКИРУЮЩИЙ I/O БЕЗ PYTHON (Quickshell.Io FileView)
+    // НЕБЛОКИРУЮЩЕЕ ХРАНИЛИЩЕ СОСТОЯНИЯ
     // =========================================================================
     FileView {
         id: cacheFile
@@ -197,9 +217,7 @@ Item {
                     root.savedDateStr = tk;
                     root.screenTimeSec = 0;
                 }
-                if (typeof d.chime === "boolean") {
-                    root.hourlyChime = d.chime;
-                }
+                if (typeof d.chime === "boolean") root.hourlyChime = d.chime;
                 if (typeof d.faceMode === "number" && d.faceMode >= 0 && d.faceMode < root.clockFaceNames.length) {
                     root.clockFaceMode = Math.floor(d.faceMode);
                 }
@@ -219,18 +237,47 @@ Item {
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД
+    // КОМПАКТНЫЙ ВИД (БЕЗ ЛИШНЕГО ШУМА, С НЕОНОВЫМ ВРЕМЕНЕМ)
     // =========================================================================
     property Component compactView: Row {
-        spacing: 6
+        spacing: root.gridGap
 
-        Text {
+        Item {
             anchors.verticalCenter: parent.verticalCenter
-            text: Qt.formatDateTime(root.now, "HH:mm:ss")
-            font.family: Theme.fontMono
-            font.pixelSize: 10
-            font.bold: true
-            color: Theme.textPrimary
+            implicitWidth: cmpTimeCore.implicitWidth
+            implicitHeight: cmpTimeCore.implicitHeight
+
+            readonly property string timeStr: Qt.formatDateTime(root.now, "HH:mm:ss")
+
+            Text {
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: -0.7
+                anchors.verticalCenterOffset: 0.7
+                text: parent.timeStr
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                font.bold: true
+                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.24)
+            }
+            Text {
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: 0.7
+                anchors.verticalCenterOffset: -0.7
+                text: parent.timeStr
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                font.bold: true
+                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.32)
+            }
+            Text {
+                id: cmpTimeCore
+                anchors.centerIn: parent
+                text: parent.timeStr
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                font.bold: true
+                color: Theme.textPrimary
+            }
         }
 
         Text {
@@ -241,64 +288,57 @@ Item {
             color: Theme.textSecondary
         }
 
-        Rectangle {
+        Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.alarmActive
-            height: 14
-            width: cmpAlmTxt.implicitWidth + 6
-            radius: 4
-            color: Qt.rgba(0.96, 0.62, 0.04, 0.22)
-            border.width: 1
-            border.color: "#F59E0B"
-
-            Text {
-                id: cmpAlmTxt
-                anchors.centerIn: parent
-                text: "󰀠 " + Math.ceil(root.alarmLeftSec / 60) + "m"
-                font.family: Theme.fontMono
-                font.pixelSize: 7
-                font.bold: true
-                color: "#FCD34D"
-            }
+            text: "󰀠 " + Math.ceil(root.alarmLeftSec / 60) + "m"
+            font.family: Theme.fontMono
+            font.pixelSize: 8
+            font.bold: true
+            color: "#FBBF24"
         }
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД
+    // РАСКРЫТЫЙ ВИД (СТРОГАЯ СЕТКА 6PX, НЕОН, МИКРО-АНИМАЦИИ)
     // =========================================================================
     property Component expandedView: Item {
-        implicitHeight: mainCol.implicitHeight + 8
+        implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
 
         ColumnLayout {
             id: mainCol
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 4
-            spacing: 5
+            anchors.margins: root.gridGap
+            spacing: root.gridGap
 
             // =================================================================
-            // РЯД 1: ПЕРЕКЛЮЧАЕМЫЙ ЦИФЕРБЛАТ (4 СТИЛЯ) + ЦИФРОВЫЕ ЧАСЫ + POMO
+            // РЯД 1: ЦИФЕРБЛАТ + НЕОНОВЫЕ ЧАСЫ + POMO
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 10
+                spacing: root.gridGap
 
-                // Контейнер сменных циферблатов (клик или колесо мыши меняют стиль)
+                // Контейнер 4 стилей циферблата с плавным переключением
                 Item {
                     Layout.preferredWidth: 44
                     Layout.preferredHeight: 44
+                    scale: dialMouse.pressed ? 0.94 : (dialMouse.containsMouse ? 1.03 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
-                    // ---------------------------------------------------------
-                    // ВАРИАНТ 0: ANALOG (Аппаратный стрелочный циферблат)
-                    // ---------------------------------------------------------
+                    // 0: ANALOG
                     Rectangle {
-                        visible: root.clockFaceMode === 0
                         anchors.fill: parent
                         radius: 22
                         color: Theme.bgElevated
-                        border.width: 1.2
-                        border.color: Theme.borderActive
+                        border.width: 1
+                        border.color: Theme.borderDefault
+                        visible: opacity > 0.01
+                        opacity: root.clockFaceMode === 0 ? 1.0 : 0.0
+                        scale: root.clockFaceMode === 0 ? 1.0 : 0.90
+                        Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
 
                         Repeater {
                             model: 12
@@ -308,16 +348,15 @@ Item {
                                 Rectangle {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
-                                    anchors.topMargin: 2.5
+                                    anchors.topMargin: 3
                                     width: (index % 3 === 0) ? 1.4 : 0.8
-                                    height: (index % 3 === 0) ? 4 : 2.5
+                                    height: (index % 3 === 0) ? 3.5 : 2
                                     radius: 0.5
                                     color: (index % 3 === 0) ? Theme.accentPrimary : Theme.textSecondary
                                 }
                             }
                         }
 
-                        // Часовая стрелка
                         Rectangle {
                             width: 2; height: 11; radius: 1
                             color: Theme.textPrimary
@@ -329,7 +368,6 @@ Item {
                             }
                         }
 
-                        // Минутная стрелка
                         Rectangle {
                             width: 1.5; height: 15; radius: 0.75
                             color: Theme.accentPrimary
@@ -341,35 +379,36 @@ Item {
                             }
                         }
 
-                        // Секундная стрелка
                         Rectangle {
-                            width: 1; height: 17; radius: 0.5
+                            width: 1; height: 16; radius: 0.5
                             color: "#F43F5E"
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.verticalCenter
                             transform: Rotation {
-                                origin.x: 0.5; origin.y: 17
+                                origin.x: 0.5; origin.y: 16
                                 angle: root.now.getSeconds() * 6
                             }
                         }
 
                         Rectangle {
-                            width: 4; height: 4; radius: 2
+                            width: 3.5; height: 3.5; radius: 1.75
                             anchors.centerIn: parent
                             color: Theme.accentPrimary
                         }
                     }
 
-                    // ---------------------------------------------------------
-                    // ВАРИАНТ 1: BINARY BCD (Dot-Matrix двоичные часы HH:MM:SS)
-                    // ---------------------------------------------------------
+                    // 1: MATRIX BCD
                     Rectangle {
-                        visible: root.clockFaceMode === 1
                         anchors.fill: parent
                         radius: 10
                         color: Theme.bgElevated
-                        border.width: 1.2
-                        border.color: Theme.borderActive
+                        border.width: 1
+                        border.color: Theme.borderDefault
+                        visible: opacity > 0.01
+                        opacity: root.clockFaceMode === 1 ? 1.0 : 0.0
+                        scale: root.clockFaceMode === 1 ? 1.0 : 0.90
+                        Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
 
                         readonly property var bcdDigits: [
                             Math.floor(root.now.getHours() / 10),
@@ -392,18 +431,18 @@ Item {
                                     readonly property int digitVal: parent.parent.bcdDigits[colIdx]
                                     spacing: 2.5
 
-                                    // 4 бита сверху вниз: 8, 4, 2, 1
                                     Repeater {
                                         model: 4
                                         delegate: Rectangle {
                                             readonly property int bitMask: 1 << (3 - index)
                                             readonly property bool bitOn: (bcdCol.digitVal & bitMask) !== 0
-                                            width: 4.5
-                                            height: 4.5
-                                            radius: 2.25
+                                            width: 4
+                                            height: 4
+                                            radius: 2
                                             color: bitOn
                                                    ? (bcdCol.colIdx >= 4 ? "#F43F5E" : (bcdCol.colIdx >= 2 ? Theme.accentPrimary : Theme.textPrimary))
                                                    : Theme.matrixOff
+                                            Behavior on color { ColorAnimation { duration: 140 } }
                                         }
                                     }
                                 }
@@ -411,16 +450,18 @@ Item {
                         }
                     }
 
-                    // ---------------------------------------------------------
-                    // ВАРИАНТ 2: RADIAL ARC (GPU QtQuick.Shapes кольца H/M/S)
-                    // ---------------------------------------------------------
+                    // 2: RADIAL ARC
                     Rectangle {
-                        visible: root.clockFaceMode === 2
                         anchors.fill: parent
                         radius: 22
                         color: Theme.bgElevated
-                        border.width: 1.2
-                        border.color: Theme.borderActive
+                        border.width: 1
+                        border.color: Theme.borderDefault
+                        visible: opacity > 0.01
+                        opacity: root.clockFaceMode === 2 ? 1.0 : 0.0
+                        scale: root.clockFaceMode === 2 ? 1.0 : 0.90
+                        Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
 
                         readonly property real hProg: ((root.now.getHours() % 12) + root.now.getMinutes() / 60) / 12
                         readonly property real mProg: (root.now.getMinutes() + root.now.getSeconds() / 60) / 60
@@ -431,72 +472,47 @@ Item {
                             preferredRendererType: Shape.CurveRenderer
                             antialiasing: true
 
-                            // Треки всех 3 колец
                             ShapePath {
-                                strokeWidth: 2.2
-                                strokeColor: Theme.matrixOff
-                                fillColor: "transparent"
-                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 17.5; radiusY: 17.5; startAngle: -90; sweepAngle: 360 }
+                                strokeWidth: 2.2; strokeColor: Theme.matrixOff; fillColor: "transparent"
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
                             }
                             ShapePath {
-                                strokeWidth: 2.2
-                                strokeColor: Theme.matrixOff
-                                fillColor: "transparent"
-                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 13.5; radiusY: 13.5; startAngle: -90; sweepAngle: 360 }
+                                strokeWidth: 2.2; strokeColor: Theme.matrixOff; fillColor: "transparent"
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 13; radiusY: 13; startAngle: -90; sweepAngle: 360 }
                             }
                             ShapePath {
-                                strokeWidth: 2.2
-                                strokeColor: Theme.matrixOff
-                                fillColor: "transparent"
-                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 9.5; radiusY: 9.5; startAngle: -90; sweepAngle: 360 }
+                                strokeWidth: 2.2; strokeColor: Theme.matrixOff; fillColor: "transparent"
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 9; radiusY: 9; startAngle: -90; sweepAngle: 360 }
                             }
 
-                            // Активные дуги: секунды, минуты, часы
                             ShapePath {
-                                strokeWidth: 2.2
-                                strokeColor: "#F43F5E"
-                                fillColor: "transparent"
-                                capStyle: ShapePath.RoundCap
-                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 17.5; radiusY: 17.5; startAngle: -90; sweepAngle: parent.parent.sProg * 360 }
+                                strokeWidth: 2.2; strokeColor: "#F43F5E"; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: parent.parent.sProg * 360 }
                             }
                             ShapePath {
-                                strokeWidth: 2.2
-                                strokeColor: Theme.accentPrimary
-                                fillColor: "transparent"
-                                capStyle: ShapePath.RoundCap
-                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 13.5; radiusY: 13.5; startAngle: -90; sweepAngle: parent.parent.mProg * 360 }
+                                strokeWidth: 2.2; strokeColor: Theme.accentPrimary; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 13; radiusY: 13; startAngle: -90; sweepAngle: parent.parent.mProg * 360 }
                             }
                             ShapePath {
-                                strokeWidth: 2.2
-                                strokeColor: Theme.textPrimary
-                                fillColor: "transparent"
-                                capStyle: ShapePath.RoundCap
-                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 9.5; radiusY: 9.5; startAngle: -90; sweepAngle: parent.parent.hProg * 360 }
+                                strokeWidth: 2.2; strokeColor: Theme.textPrimary; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 22; centerY: 22; radiusX: 9; radiusY: 9; startAngle: -90; sweepAngle: parent.parent.hProg * 360 }
                             }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.pad2(root.now.getSeconds())
-                            font.family: Theme.fontMono
-                            font.pixelSize: 7
-                            font.bold: true
-                            color: Theme.textSecondary
                         }
                     }
 
-                    // ---------------------------------------------------------
-                    // ВАРИАНТ 3: GLYPH RING (Nothing OS сегментное кольцо LED-точек)
-                    // ---------------------------------------------------------
+                    // 3: GLYPH RING
                     Rectangle {
-                        visible: root.clockFaceMode === 3
                         anchors.fill: parent
                         radius: 22
                         color: Theme.bgElevated
-                        border.width: 1.2
-                        border.color: Theme.borderActive
+                        border.width: 1
+                        border.color: Theme.borderDefault
+                        visible: opacity > 0.01
+                        opacity: root.clockFaceMode === 3 ? 1.0 : 0.0
+                        scale: root.clockFaceMode === 3 ? 1.0 : 0.90
+                        Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
 
-                        // 24 светодиодные точки по окружности (шаг 2.5 сек)
                         Repeater {
                             model: 24
                             delegate: Item {
@@ -509,17 +525,17 @@ Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
                                     anchors.topMargin: 3
-                                    width: (index % 6 === 0) ? 2.6 : 1.8
-                                    height: (index % 6 === 0) ? 3.5 : 2.2
+                                    width: (index % 6 === 0) ? 2.4 : 1.6
+                                    height: (index % 6 === 0) ? 3.2 : 2.0
                                     radius: 1
                                     color: lit
                                            ? (index === curStep ? "#F43F5E" : Theme.accentPrimary)
                                            : Theme.matrixOff
+                                    Behavior on color { ColorAnimation { duration: 140 } }
                                 }
                             }
                         }
 
-                        // Внутренний dot-matrix круг с текущим часом
                         Rectangle {
                             width: 24; height: 24; radius: 12
                             anchors.centerIn: parent
@@ -538,27 +554,10 @@ Item {
                         }
                     }
 
-                    // Мини-индикатор активного режима внизу циферблата (4 точки Nothing style)
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: -4
-                        spacing: 2
-
-                        Repeater {
-                            model: 4
-                            delegate: Rectangle {
-                                width: root.clockFaceMode === index ? 5 : 2
-                                height: 2
-                                radius: 1
-                                color: root.clockFaceMode === index ? Theme.accentPrimary : Theme.matrixOff
-                            }
-                        }
-                    }
-
-                    // Интерактивная область смены стиля циферблата
                     MouseArea {
+                        id: dialMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: function(mouse) {
@@ -570,35 +569,63 @@ Item {
                     }
                 }
 
-                // Цифровые часы и дата
+                // Неоновые цифровые часы и чистая строка даты
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 1
+                    Layout.leftMargin: 2
+                    spacing: 2
 
                     RowLayout {
-                        spacing: 6
-                        Text {
-                            text: Qt.formatDateTime(root.now, "HH:mm:ss")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 18
-                            font.bold: true
-                            color: Theme.textPrimary
+                        spacing: root.gridGap
+
+                        Item {
+                            implicitWidth: mainTimeCore.implicitWidth
+                            implicitHeight: mainTimeCore.implicitHeight
+                            readonly property string mainTimeStr: Qt.formatDateTime(root.now, "HH:mm:ss")
+
+                            Text {
+                                anchors.centerIn: parent
+                                anchors.horizontalCenterOffset: -0.8
+                                anchors.verticalCenterOffset: 0.8
+                                text: parent.mainTimeStr
+                                font.family: Theme.fontMono
+                                font.pixelSize: 18
+                                font.bold: true
+                                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.30)
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                anchors.horizontalCenterOffset: 0.8
+                                anchors.verticalCenterOffset: -0.8
+                                text: parent.mainTimeStr
+                                font.family: Theme.fontMono
+                                font.pixelSize: 18
+                                font.bold: true
+                                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.42)
+                            }
+                            Text {
+                                id: mainTimeCore
+                                anchors.centerIn: parent
+                                text: parent.mainTimeStr
+                                font.family: Theme.fontMono
+                                font.pixelSize: 18
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
                         }
 
                         Rectangle {
-                            height: 15
-                            width: phaseLbl.implicitWidth + 8
+                            height: 16
+                            width: phaseLbl.implicitWidth + 10
                             radius: 4
-                            color: Qt.alpha(root.sunPhase.color, 0.18)
-                            border.width: 1
-                            border.color: root.sunPhase.color
+                            color: Qt.alpha(root.sunPhase.color, 0.14)
 
                             Text {
                                 id: phaseLbl
                                 anchors.centerIn: parent
                                 text: root.sunPhase.icon + " " + root.sunPhase.name
                                 font.family: Theme.fontMono
-                                font.pixelSize: 7
+                                font.pixelSize: 8
                                 font.bold: true
                                 color: root.sunPhase.color
                             }
@@ -606,30 +633,52 @@ Item {
                     }
 
                     Text {
-                        text: root.fullDateStr + " • W" + root.calendarMeta.week + " (D" + root.calendarMeta.doy + ")"
+                        text: root.fullDateStr + " • W" + root.isoWeek
                         font.family: Theme.fontMono
-                        font.pixelSize: 7
+                        font.pixelSize: 8
                         color: Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
                 }
 
                 // Кнопка быстрого перехода в Pomodoro
                 Rectangle {
-                    Layout.preferredWidth: 46
-                    Layout.preferredHeight: 38
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 44
                     radius: 8
-                    color: Theme.bgElevated
+                    color: pomoBtnMouse.containsMouse ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
                     border.width: 1
-                    border.color: Theme.accentPrimary
+                    border.color: pomoBtnMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault
+                    scale: pomoBtnMouse.pressed ? 0.95 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Column {
                         anchors.centerIn: parent
-                        spacing: 1
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "󰔟"; font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.accentPrimary }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "POMO"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
+                        spacing: 2
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "󰔟"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
+                            color: Theme.accentPrimary
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "POMO"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 8
+                            font.bold: true
+                            color: Theme.textPrimary
+                        }
                     }
                     MouseArea {
+                        id: pomoBtnMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.requestSwitchFilter("pomo")
                     }
@@ -637,43 +686,53 @@ Item {
             }
 
             // =================================================================
-            // РЯД 2: SCREEN TIME + CHIME + WORLD / ALARM
+            // РЯД 2: 4 СБАЛАНСИРОВАННЫЕ КНОПКИ С РАВНЫМИ ОТСТУПАМИ (6PX)
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 4
+                spacing: root.gridGap
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 20
-                    radius: 5
+                    Layout.preferredHeight: 24
+                    radius: 6
                     color: Theme.bgElevated
                     border.width: 1
                     border.color: Theme.borderDefault
 
                     Text {
                         anchors.centerIn: parent
-                        text: "󰍹 TODAY: " + root.fmtScreenTime(root.screenTimeSec)
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: Theme.accentPrimary
+                        text: "󰍹 " + root.fmtScreenTime(root.screenTimeSec)
+                        font.family: Theme.fontMono
+                        font.pixelSize: 8
+                        font.bold: true
+                        color: Theme.textPrimary
                     }
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 58
-                    Layout.preferredHeight: 20
-                    radius: 5
+                    Layout.preferredWidth: 66
+                    Layout.preferredHeight: 24
+                    radius: 6
                     color: root.hourlyChime ? Theme.accentPrimary : Theme.bgElevated
                     border.width: 1
                     border.color: root.hourlyChime ? Theme.accentPrimary : Theme.borderDefault
+                    scale: chimeMouse.pressed ? 0.95 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         anchors.centerIn: parent
                         text: root.hourlyChime ? "󰂚 CHIME" : "󰂛 MUTE"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        font.family: Theme.fontMono
+                        font.pixelSize: 8
+                        font.bold: true
                         color: root.hourlyChime ? Theme.bgBase : Theme.textSecondary
                     }
                     MouseArea {
+                        id: chimeMouse
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
@@ -684,20 +743,28 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 52
-                    Layout.preferredHeight: 20
-                    radius: 5
+                    Layout.preferredWidth: 66
+                    Layout.preferredHeight: 24
+                    radius: 6
                     color: root.activeDrawer === "world" ? Theme.accentPrimary : Theme.bgElevated
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: root.activeDrawer === "world" ? Theme.accentPrimary : Theme.borderDefault
+                    scale: worldMouse.pressed ? 0.95 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         anchors.centerIn: parent
                         text: "󰖈 WORLD"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        font.family: Theme.fontMono
+                        font.pixelSize: 8
+                        font.bold: true
                         color: root.activeDrawer === "world" ? Theme.bgBase : Theme.textPrimary
                     }
                     MouseArea {
+                        id: worldMouse
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.activeDrawer = (root.activeDrawer === "world" ? "" : "world")
@@ -705,20 +772,28 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 54
-                    Layout.preferredHeight: 20
-                    radius: 5
+                    Layout.preferredWidth: 68
+                    Layout.preferredHeight: 24
+                    radius: 6
                     color: root.activeDrawer === "alarm" ? Theme.accentPrimary : (root.alarmActive ? "#F59E0B" : Theme.bgElevated)
                     border.width: 1
-                    border.color: root.alarmActive ? "#FBBF24" : Theme.borderDefault
+                    border.color: root.activeDrawer === "alarm" ? Theme.accentPrimary : (root.alarmActive ? "#FBBF24" : Theme.borderDefault)
+                    scale: alarmBtnMouse.pressed ? 0.95 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         anchors.centerIn: parent
                         text: root.alarmActive ? ("󰀠 " + Math.ceil(root.alarmLeftSec / 60) + "m") : "󰀠 ALARM"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        font.family: Theme.fontMono
+                        font.pixelSize: 8
+                        font.bold: true
                         color: (root.activeDrawer === "alarm" || root.alarmActive) ? Theme.bgBase : Theme.textPrimary
                     }
                     MouseArea {
+                        id: alarmBtnMouse
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.activeDrawer = (root.activeDrawer === "alarm" ? "" : "alarm")
@@ -727,87 +802,146 @@ Item {
             }
 
             // =================================================================
-            // ВЫДВИЖНЫЕ ПАНЕЛИ: МИРОВЫЕ ПОЯСА ИЛИ БЫСТРЫЙ БУДИЛЬНИК
+            // ВЫДВИЖНАЯ ПАНЕЛЬ: МИРОВОЕ ВРЕМЯ ИЛИ БЫСТРЫЙ БУДИЛЬНИК
             // =================================================================
             Rectangle {
-                visible: root.activeDrawer !== ""
+                id: drawerBox
+                readonly property bool isOpen: root.activeDrawer !== ""
                 Layout.fillWidth: true
-                Layout.preferredHeight: 42
-                radius: 7
+                Layout.preferredHeight: isOpen ? 46 : 0
+                visible: opacity > 0.01
+                opacity: isOpen ? 1.0 : 0.0
+                radius: 8
                 color: Theme.bgElevated
                 border.width: 1
-                border.color: Theme.accentPrimary
+                border.color: Theme.borderDefault
+                clip: true
 
-                // 1. Мировые часовые пояса (обновляются раз в минуту только при открытой панели)
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+
+                // 1. Мировые часовые пояса (4 равные карточки, отступ 6px со всех сторон)
                 RowLayout {
-                    visible: root.activeDrawer === "world"
                     anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 6
+                    anchors.margins: root.gridGap
+                    spacing: root.gridGap
+                    visible: opacity > 0.01
+                    opacity: root.activeDrawer === "world" ? 1.0 : 0.0
+                    y: root.activeDrawer === "world" ? root.gridGap : root.gridGap + 4
+
+                    Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
 
                     Repeater {
                         model: root.worldZones
                         delegate: Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 5
+                            radius: 6
                             color: Theme.bgCard
-                            border.width: 1
-                            border.color: Theme.borderDefault
+
+                            readonly property string zoneTime: root.getWorldTime(modelData.tz, modelData.offset)
 
                             Column {
                                 anchors.centerIn: parent
-                                spacing: 1
+                                spacing: 2
+
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: modelData.city
-                                    font.family: Theme.fontMono; font.pixelSize: 7
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 7
                                     color: Theme.textSecondary
                                 }
-                                Text {
+
+                                Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: {
-                                        if (root.activeDrawer !== "world") return "--:--";
-                                        let _min = root.currentMinuteKey;
-                                        return modelData.fmt.format(root.now);
+                                    implicitWidth: wzCore.implicitWidth
+                                    implicitHeight: wzCore.implicitHeight
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        anchors.horizontalCenterOffset: -0.6
+                                        anchors.verticalCenterOffset: 0.6
+                                        text: zoneTime
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.28)
                                     }
-                                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                                    color: Theme.accentPrimary
+                                    Text {
+                                        anchors.centerIn: parent
+                                        anchors.horizontalCenterOffset: 0.6
+                                        anchors.verticalCenterOffset: -0.6
+                                        text: zoneTime
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.38)
+                                    }
+                                    Text {
+                                        id: wzCore
+                                        anchors.centerIn: parent
+                                        text: zoneTime
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // 2. Быстрый будильник
+                // 2. Быстрый будильник (равные отступы 6px и плавный переход)
                 RowLayout {
-                    visible: root.activeDrawer === "alarm"
                     anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 6
+                    anchors.margins: root.gridGap
+                    spacing: root.gridGap
+                    visible: opacity > 0.01
+                    opacity: root.activeDrawer === "alarm" ? 1.0 : 0.0
+                    y: root.activeDrawer === "alarm" ? root.gridGap : root.gridGap + 4
+
+                    Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
 
                     Text {
-                        text: root.alarmActive ? ("LEFT: " + Math.floor(root.alarmLeftSec / 60) + ":" + root.pad2(root.alarmLeftSec % 60)) : "QUICK ALARM:"
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: root.alarmActive ? "#FCD34D" : Theme.textPrimary
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 2
+                        text: root.alarmActive
+                              ? (Math.floor(root.alarmLeftSec / 60) + ":" + root.pad2(root.alarmLeftSec % 60))
+                              : "TIMER"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 9
+                        font.bold: true
+                        color: root.alarmActive ? "#FBBF24" : Theme.textSecondary
                     }
 
                     Repeater {
                         model: [15, 30, 60]
                         delegate: Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 24
-                            radius: 5
-                            color: Theme.bgCard
-                            border.width: 1
-                            border.color: Theme.accentPrimary
+                            Layout.fillHeight: true
+                            radius: 6
+                            color: presetMouse.containsMouse ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard
+                            scale: presetMouse.pressed ? 0.95 : 1.0
+
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
                             Text {
                                 anchors.centerIn: parent
                                 text: "+" + modelData + "m"
-                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
+                                font.family: Theme.fontMono
+                                font.pixelSize: 8
+                                font.bold: true
+                                color: Theme.accentPrimary
                             }
                             MouseArea {
+                                id: presetMouse
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.startQuickAlarm(modelData)
                             }
@@ -816,12 +950,23 @@ Item {
 
                     Rectangle {
                         visible: root.alarmActive
-                        Layout.preferredWidth: 46
-                        Layout.preferredHeight: 24
-                        radius: 5
+                        Layout.preferredWidth: 52
+                        Layout.fillHeight: true
+                        radius: 6
                         color: "#F43F5E"
-                        Text { anchors.centerIn: parent; text: "STOP"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#FFFFFF" }
+                        scale: stopMouse.pressed ? 0.95 : 1.0
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "STOP"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 8
+                            font.bold: true
+                            color: "#FFFFFF"
+                        }
                         MouseArea {
+                            id: stopMouse
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: root.stopQuickAlarm()
