@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "../../theme"
@@ -19,9 +20,9 @@ Item {
     readonly property int animFast: 150
     readonly property int animSmooth: 280
 
-    // --- Динамическая высота: 118 базовый -> 162 с панелью портов ---
+    // --- Динамическая высота: 128 базовый -> 172 с панелью портов ---
     property string activeDrawer: "" // "", "ports"
-    readonly property real expandedHeight: activeDrawer !== "" ? 162 : 118
+    readonly property real expandedHeight: activeDrawer !== "" ? 172 : 128
 
     onExpandedChanged: {
         if (!expanded && activeDrawer !== "") {
@@ -38,6 +39,8 @@ Item {
         Quickshell.env("HOME") + "/glyph-phone"
     ]
     property int activeRepoIdx: 0
+    property int _repoSlideDir: 1
+    property real logoSpinAngle: 0
     readonly property string currentRepoPath: repoList.length > 0 ? repoList[activeRepoIdx % repoList.length] : Quickshell.env("HOME")
     readonly property string currentRepoName: currentRepoPath.split("/").filter(s => s.length > 0).slice(-1)[0] || "repo"
 
@@ -63,10 +66,21 @@ Item {
     ListModel { id: activeDevPortsModel }
     property string _lastPortsSignature: ""
 
+    // --- Состояние и акцент орбитального логотипа ---
+    readonly property bool hasCritAlert: root.qsErrorCount > 0 || root.ciStatus === "failure" || root.lastGitError !== ""
+    readonly property bool hasWarnState: root.dirtyFilesCount > 0 || root.isPushing || root.ciStatus === "in_progress"
+    readonly property color logoAccent: root.hasCritAlert
+                                      ? "#F43F5E"
+                                      : (root.hasWarnState ? "#F59E0B" : Theme.accentPrimary)
+
     // --- Флаги защиты от гонок при быстром переключении репозитория ---
     property bool _pendingLocalRefresh: false
     property bool _pendingCiRefresh: false
     property double _lastHeavyStatsMs: 0
+
+    Behavior on logoSpinAngle {
+        NumberAnimation { duration: 480; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+    }
 
     function triggerLocalPoll(forceHeavy) {
         if (forceHeavy) {
@@ -105,6 +119,8 @@ Item {
 
     function cycleRepo(dir) {
         if (repoList.length <= 1) return;
+        _repoSlideDir = dir >= 0 ? 1 : -1;
+        logoSpinAngle += (dir >= 0 ? 360 : -360);
         activeRepoIdx = (activeRepoIdx + dir + repoList.length) % repoList.length;
         lastGitError = "";
         ciStatus = "none";
@@ -408,14 +424,21 @@ Item {
         }
 
         Rectangle {
+            id: cmpAlertDot
             anchors.verticalCenter: parent.verticalCenter
-            visible: opacity > 0.01
-            opacity: (root.qsErrorCount > 0 || root.ciStatus === "failure") ? 1.0 : 0.0
+            readonly property bool hasAlert: root.qsErrorCount > 0 || root.ciStatus === "failure"
+            visible: hasAlert
             width: 6
             height: 6
             radius: 3
             color: "#F43F5E"
-            Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
+
+            SequentialAnimation on opacity {
+                running: cmpAlertDot.hasAlert
+                loops: Animation.Infinite
+                NumberAnimation { to: 0.35; duration: 750; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+            }
         }
 
         Text {
@@ -450,7 +473,7 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (РЕПОЗИТОРИИ + СТАТИСТИКА КОДА + PUSH/PULL + ГЕНЕРАТОРЫ + ПОРТЫ)
+    // РАСКРЫТЫЙ ВИД (ЛОГО + РЕПОЗИТОРИИ + СТАТИСТИКА КОДА + PUSH/PULL + ПОРТЫ)
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
@@ -464,33 +487,262 @@ Item {
             spacing: root.gridGap
 
             // =================================================================
-            // РЯД 1: СЕЛЕКТОР РЕПОЗИТОРИЯ + ВЕТКА + CI СТАТУС + SYNC & PUSH/PULL
+            // РЯД 1: ОРБИТАЛЬНОЕ ЛОГО DEVX + СЕЛЕКТОР РЕПОЗИТОРИЯ + CI + PUSH/PULL
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: root.gridGap
 
+                // Фирменное орбитальное лого DEVX (44x44) в едином стиле
+                Item {
+                    id: devxLogoEmblem
+                    Layout.preferredWidth: 44
+                    Layout.preferredHeight: 44
+                    scale: logoMouse.pressed ? 0.90 : (logoMouse.containsMouse ? 1.05 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutBack } }
+
+                    readonly property real arcRatio: Math.max(0.08, Math.min(1.0, root.todayCommits / 8.0))
+
+                    // Мягкий внешний контур состояния
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 44
+                        height: 44
+                        radius: 22
+                        color: Qt.alpha(root.logoAccent, (root.hasCritAlert || root.hasWarnState) ? 0.14 : 0.04)
+                        border.width: 1
+                        border.color: root.logoAccent
+                        opacity: (root.hasCritAlert || root.hasWarnState) ? 0.65 : 0.24
+                        scale: (root.hasCritAlert || root.hasWarnState) ? 1.04 : 0.95
+                        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutQuad } }
+                        Behavior on opacity { NumberAnimation { duration: 220 } }
+                        Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
+                    }
+
+                    // Внешняя орбита с 6 маркерами
+                    Item {
+                        anchors.fill: parent
+                        RotationAnimator on rotation {
+                            running: root.expanded
+                            from: 0; to: 360
+                            duration: root.isPushing ? 2400 : (root.hasWarnState || root.hasCritAlert ? 8500 : 18000)
+                            loops: Animation.Infinite
+                        }
+
+                        Repeater {
+                            model: 6
+                            delegate: Item {
+                                anchors.fill: parent
+                                rotation: index * 60
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 1.5
+                                    width: (logoMouse.containsMouse || root.hasWarnState || root.hasCritAlert) ? 3.2 : 2.0
+                                    height: 1.5
+                                    radius: 0.75
+                                    color: (logoMouse.containsMouse || root.hasWarnState || root.hasCritAlert) ? root.logoAccent : Theme.matrixOff
+                                    Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                                }
+                            }
+                        }
+                    }
+
+                    // Внутренняя встречная орбита
+                    Item {
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        RotationAnimator on rotation {
+                            running: root.expanded
+                            from: 360; to: 0
+                            duration: root.isPushing ? 1900 : (root.hasWarnState || root.hasCritAlert ? 6200 : 13000)
+                            loops: Animation.Infinite
+                        }
+
+                        Repeater {
+                            model: 4
+                            delegate: Item {
+                                anchors.fill: parent
+                                rotation: index * 90 + 45
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.top
+                                    width: 1.5
+                                    height: 1.5
+                                    radius: 0.75
+                                    color: Theme.textSecondary
+                                    opacity: 0.65
+                                }
+                            }
+                        }
+                    }
+
+                    // Векторная дуга дневной активности коммитов
+                    Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
+                        antialiasing: true
+
+                        ShapePath {
+                            strokeWidth: 2.0
+                            strokeColor: Theme.matrixOff
+                            fillColor: "transparent"
+                            PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
+                        }
+
+                        ShapePath {
+                            strokeWidth: 2.0
+                            strokeColor: root.logoAccent
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: 22; centerY: 22; radiusX: 17; radiusY: 17
+                                startAngle: -90; sweepAngle: Math.max(16, parent.parent.arcRatio * 360)
+                            }
+                        }
+                    }
+
+                    // Центральная капсула с векторной эмблемой Git Branch Graph
+                    Rectangle {
+                        width: 28
+                        height: 28
+                        radius: 14
+                        anchors.centerIn: parent
+                        color: Theme.bgElevated
+                        border.width: 1
+                        border.color: (logoMouse.containsMouse || root.hasWarnState || root.hasCritAlert) ? root.logoAccent : Theme.borderDefault
+                        Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
+
+                        Canvas {
+                            id: devxLogoCanvas
+                            anchors.centerIn: parent
+                            width: 18
+                            height: 18
+                            antialiasing: true
+                            rotation: root.logoSpinAngle
+
+                            readonly property color accentCol: root.logoAccent
+                            readonly property bool hasDirty: root.dirtyFilesCount > 0
+
+                            onAccentColChanged: if (root.expanded) requestPaint()
+                            onHasDirtyChanged: if (root.expanded) requestPaint()
+                            onVisibleChanged: if (visible) requestPaint()
+
+                            onPaint: {
+                                let ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+
+                                let mainX = 6.2;
+                                let branchX = 12.2;
+                                let topY = 4.2;
+                                let botY = 13.8;
+                                let midY = 9.2;
+
+                                // Основной ствол ветки (main)
+                                ctx.strokeStyle = accentCol;
+                                ctx.lineWidth = 1.4;
+                                ctx.lineCap = "round";
+                                ctx.beginPath();
+                                ctx.moveTo(mainX, topY);
+                                ctx.lineTo(mainX, botY);
+                                ctx.stroke();
+
+                                // Ответвление feature-ветки
+                                ctx.strokeStyle = Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.72);
+                                ctx.lineWidth = 1.25;
+                                ctx.beginPath();
+                                ctx.moveTo(mainX, botY - 1.5);
+                                ctx.bezierCurveTo(mainX, midY + 1.2, branchX, midY + 1.8, branchX, topY + 1.5);
+                                ctx.stroke();
+
+                                // Три узла коммитов
+                                let nodes = [
+                                    { x: mainX, y: topY },
+                                    { x: mainX, y: botY },
+                                    { x: branchX, y: topY + 1.5 }
+                                ];
+
+                                for (let i = 0; i < nodes.length; i++) {
+                                    let n = nodes[i];
+                                    ctx.fillStyle = Theme.bgElevated;
+                                    ctx.beginPath();
+                                    ctx.arc(n.x, n.y, 2.1, 0, Math.PI * 2);
+                                    ctx.fill();
+
+                                    ctx.fillStyle = (i === 2 && hasDirty) ? Theme.textPrimary : accentCol;
+                                    ctx.beginPath();
+                                    ctx.arc(n.x, n.y, 1.35, 0, Math.PI * 2);
+                                    ctx.fill();
+                                }
+                            }
+                        }
+                    }
+
+                    WheelHandler {
+                        onWheel: (event) => root.cycleRepo(event.angleDelta.y > 0 ? -1 : 1)
+                    }
+
+                    MouseArea {
+                        id: logoMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: (mouse) => {
+                            if (mouse.button === Qt.RightButton) {
+                                root.cycleRepo(1);
+                            } else {
+                                root.logoSpinAngle += 360;
+                                root.triggerLocalPoll(true);
+                                root.triggerCiPoll();
+                            }
+                        }
+                    }
+                }
+
+                // Селектор репозитория и ветки
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 34
+                    Layout.preferredHeight: 42
                     radius: 8
                     color: repoHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.08) : Theme.bgElevated
                     border.width: 1
                     border.color: root.dirtyFilesCount > 0 ? "#F59E0B" : (repoHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
                     scale: repoMa.pressed ? 0.97 : 1.0
+                    clip: true
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
                     Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     RowLayout {
+                        id: repoInfoRow
                         anchors.fill: parent
                         anchors.leftMargin: 8; anchors.rightMargin: 8
                         spacing: root.gridGap
 
+                        property real slideX: 0
+                        property real textAlpha: 1.0
+                        opacity: textAlpha
+                        transform: Translate { x: repoInfoRow.slideX }
+
+                        Connections {
+                            target: root
+                            function onActiveRepoIdxChanged() {
+                                repoSwitchAnim.restart();
+                            }
+                        }
+
+                        ParallelAnimation {
+                            id: repoSwitchAnim
+                            NumberAnimation { target: repoInfoRow; property: "slideX"; from: root._repoSlideDir * 10; to: 0; duration: 220; easing.type: Easing.OutQuint }
+                            NumberAnimation { target: repoInfoRow; property: "textAlpha"; from: 0.2; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
+                        }
+
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 1
+                            spacing: 2
 
                             RowLayout {
                                 spacing: 5
@@ -569,8 +821,8 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 34
-                    Layout.preferredHeight: 34
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 42
                     radius: 8
                     color: ghHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
                     border.width: 1
@@ -586,7 +838,9 @@ Item {
                         text: "󰊤"
                         font.family: Theme.fontMono; font.pixelSize: 14
                         color: ghHover.hovered ? Theme.accentPrimary : Theme.textPrimary
+                        scale: ghHover.hovered ? 1.1 : 1.0
                         Behavior on color { ColorAnimation { duration: root.animFast } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutBack } }
                     }
 
                     HoverHandler { id: ghHover }
@@ -595,8 +849,8 @@ Item {
 
                 // ЛКМ: Commit & Push | ПКМ: Git Pull --rebase
                 Rectangle {
-                    Layout.preferredWidth: 66
-                    Layout.preferredHeight: 34
+                    Layout.preferredWidth: 64
+                    Layout.preferredHeight: 42
                     radius: 8
                     color: root.isPushing ? Theme.bgElevated : Theme.accentPrimary
                     border.width: 1
@@ -777,6 +1031,12 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 8; anchors.rightMargin: 8
                     spacing: root.gridGap
+                    opacity: root.activeDrawer === "ports" ? 1.0 : 0.0
+                    transform: Translate {
+                        y: root.activeDrawer === "ports" ? 0 : -4
+                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: root.animFast } }
 
                     Text {
                         text: "LISTEN:"

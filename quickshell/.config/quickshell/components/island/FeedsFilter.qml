@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import "../../theme"
 import "../../services"
@@ -23,6 +24,7 @@ Item {
     // --- Защита от повторного спама сетевого обновления ---
     property bool isSyncCooldown: false
     property string lastSyncStr: "--:--"
+    property real logoSpinAngle: 0
 
     // --- Интерактивные состояния ---
     property string activeFxCalc: "" // "", "USD/UZS", "EUR/USD", "BTC", "TON"
@@ -30,7 +32,13 @@ Item {
     property string fxInputAmount: "100"
     property bool torrentPaused: false
     property int rssIndex: 0
+    property int _rssSlideDir: 1
     property int compactPinMode: 0 // 0: auto (torrents/FX), 1: FX only, 2: GitHub + RSS
+
+    readonly property bool hasActiveTorrents: SystemState.torrentActiveCount > 0 && !root.torrentPaused
+    readonly property color logoAccent: root.hasActiveTorrents
+                                      ? "#22C55E"
+                                      : (SystemState.torrentActiveCount > 0 && root.torrentPaused ? "#F59E0B" : Theme.accentPrimary)
 
     onActiveFxCalcChanged: {
         if (activeFxCalc !== "") _lastFxCalc = activeFxCalc;
@@ -58,6 +66,10 @@ Item {
         if (!expanded && activeFxCalc !== "") {
             activeFxCalc = "";
         }
+    }
+
+    Behavior on logoSpinAngle {
+        NumberAnimation { duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
     }
 
     Timer {
@@ -97,7 +109,6 @@ Item {
     function toggleTorrents() {
         root.torrentPaused = !root.torrentPaused;
         let action = root.torrentPaused ? "pause" : "resume";
-        // Поддержка qBittorrent WebUI API (localhost:8080) и transmission-remote
         Quickshell.execDetached(["sh", "-c",
             "if command -v transmission-remote >/dev/null 2>&1; then " +
             "  transmission-remote -t all " + (root.torrentPaused ? "--stop" : "--start") + " >/dev/null 2>&1; " +
@@ -115,12 +126,14 @@ Item {
 
     function cycleRss(delta) {
         if (rssItems.length <= 1) return;
+        _rssSlideDir = delta >= 0 ? 1 : -1;
         rssIndex = (rssIndex + delta + rssItems.length) % rssItems.length;
     }
 
     function triggerFeedsSync(showOsd) {
         if (root.isSyncCooldown) return;
         root.isSyncCooldown = true;
+        root.logoSpinAngle += 360;
         syncCooldownTimer.restart();
         let d = new Date();
         root.lastSyncStr = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
@@ -151,7 +164,7 @@ Item {
             text: root.compactPinMode === 2 ? "󰊤" : root.icon
             font.family: Theme.fontMono
             font.pixelSize: 12
-            color: (root.compactPinMode !== 2 && SystemState.torrentActiveCount > 0 && !root.torrentPaused)
+            color: (root.compactPinMode !== 2 && root.hasActiveTorrents)
                    ? "#22C55E" : Theme.accentPrimary
             Behavior on color { ColorAnimation { duration: root.animFast } }
         }
@@ -178,7 +191,7 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (КУРСЫ + КОНВЕРТЕР + ТОРРЕНТЫ + GITHUB + RSS ЛЕНТА)
+    // РАСКРЫТЫЙ ВИД (ЛОГО + КУРСЫ + КОНВЕРТЕР + ТОРРЕНТЫ + GITHUB + RSS)
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
@@ -192,66 +205,266 @@ Item {
             spacing: root.gridGap
 
             // =================================================================
-            // РЯД 1: ВАЛЮТЫ И КРИПТО (ЛКМ: КОНВЕРТЕР, ПКМ: КОПИРОВАТЬ КУРС)
+            // РЯД 1: ОРБИТАЛЬНОЕ ЛОГО FEEDS + ВАЛЮТЫ И КРИПТО
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 4
+                spacing: 6
 
-                Repeater {
-                    model: root.fxDefinitions
-                    delegate: Rectangle {
-                        id: fxCard
-                        property bool isSelected: root.activeFxCalc === modelData.pair
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        radius: 8
-                        color: isSelected
-                               ? Qt.alpha(Theme.accentPrimary, 0.14)
-                               : (fxHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.08) : Theme.bgElevated)
+                // Фирменное орбитальное лого (44x44) в едином стиле с Media / Pomo
+                Item {
+                    id: feedsLogoEmblem
+                    Layout.preferredWidth: 44
+                    Layout.preferredHeight: 44
+                    scale: logoMouse.pressed ? 0.90 : (logoMouse.containsMouse ? 1.05 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutBack } }
+
+                    readonly property real arcRatio: SystemState.torrentActiveCount > 0
+                                                   ? Math.max(0.06, Math.min(1.0, Number(SystemState.torrentProgress) || 0.08))
+                                                   : ((root.rssIndex + 1) / Math.max(1, root.rssItems.length))
+
+                    // Мягкий внешний контур активности
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 44
+                        height: 44
+                        radius: 22
+                        color: Qt.alpha(root.logoAccent, (root.isSyncCooldown || root.hasActiveTorrents) ? 0.14 : 0.04)
                         border.width: 1
-                        border.color: isSelected
-                                      ? Theme.accentPrimary
-                                      : (fxHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.55) : Theme.borderDefault)
-                        scale: fxMa.pressed ? 0.94 : 1.0
+                        border.color: root.logoAccent
+                        opacity: (root.isSyncCooldown || root.hasActiveTorrents) ? 0.65 : 0.24
+                        scale: (root.isSyncCooldown || root.hasActiveTorrents) ? 1.04 : 0.95
+                        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutQuad } }
+                        Behavior on opacity { NumberAnimation { duration: 220 } }
+                        Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
+                    }
 
-                        Behavior on color { ColorAnimation { duration: root.animFast } }
-                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 1
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.pair
-                                font.family: Theme.fontMono
-                                font.pixelSize: 7
-                                font.bold: true
-                                color: fxCard.isSelected ? Theme.accentPrimary : Theme.textSecondary
-                                Behavior on color { ColorAnimation { duration: root.animFast } }
-                            }
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.prefix + (SystemState[modelData.key] || "--")
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.accentPrimary
-                            }
+                    // Внешняя орбита с 6 маркерами
+                    Item {
+                        anchors.fill: parent
+                        RotationAnimator on rotation {
+                            running: root.expanded
+                            from: 0; to: 360
+                            duration: root.isSyncCooldown ? 2600 : (root.hasActiveTorrents ? 7500 : 18000)
+                            loops: Animation.Infinite
                         }
 
-                        HoverHandler { id: fxHover }
-                        MouseArea {
-                            id: fxMa
-                            anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: (mouse) => {
-                                if (mouse.button === Qt.RightButton) {
-                                    root.copyText(SystemState[modelData.key], modelData.pair);
-                                } else {
-                                    root.activeFxCalc = fxCard.isSelected ? "" : modelData.pair;
+                        Repeater {
+                            model: 6
+                            delegate: Item {
+                                anchors.fill: parent
+                                rotation: index * 60
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 1.5
+                                    width: (logoMouse.containsMouse || root.isSyncCooldown || root.hasActiveTorrents) ? 3.2 : 2.0
+                                    height: 1.5
+                                    radius: 0.75
+                                    color: (logoMouse.containsMouse || root.isSyncCooldown || root.hasActiveTorrents) ? root.logoAccent : Theme.matrixOff
+                                    Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                                }
+                            }
+                        }
+                    }
+
+                    // Внутренняя встречная орбита
+                    Item {
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        RotationAnimator on rotation {
+                            running: root.expanded
+                            from: 360; to: 0
+                            duration: root.isSyncCooldown ? 2000 : (root.hasActiveTorrents ? 5400 : 13000)
+                            loops: Animation.Infinite
+                        }
+
+                        Repeater {
+                            model: 4
+                            delegate: Item {
+                                anchors.fill: parent
+                                rotation: index * 90 + 45
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.top: parent.top
+                                    width: 1.5
+                                    height: 1.5
+                                    radius: 0.75
+                                    color: Theme.textSecondary
+                                    opacity: 0.65
+                                }
+                            }
+                        }
+                    }
+
+                    // Векторная дуга прогресса торрента / позиции RSS
+                    Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
+                        antialiasing: true
+
+                        ShapePath {
+                            strokeWidth: 2.0
+                            strokeColor: Theme.matrixOff
+                            fillColor: "transparent"
+                            PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
+                        }
+
+                        ShapePath {
+                            strokeWidth: 2.0
+                            strokeColor: root.logoAccent
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: 22; centerY: 22; radiusX: 17; radiusY: 17
+                                startAngle: -90; sweepAngle: Math.max(12, parent.parent.arcRatio * 360)
+                            }
+                        }
+                    }
+
+                    // Центральная капсула с векторной эмблемой сетевого потока (Globe + Signal Node)
+                    Rectangle {
+                        width: 28
+                        height: 28
+                        radius: 14
+                        anchors.centerIn: parent
+                        color: Theme.bgElevated
+                        border.width: 1
+                        border.color: (logoMouse.containsMouse || root.isSyncCooldown) ? root.logoAccent : Theme.borderDefault
+                        Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
+
+                        Canvas {
+                            id: feedsLogoCanvas
+                            anchors.centerIn: parent
+                            width: 18
+                            height: 18
+                            antialiasing: true
+                            rotation: root.logoSpinAngle
+
+                            readonly property color accentCol: root.logoAccent
+                            readonly property bool activePulse: root.isSyncCooldown || root.hasActiveTorrents
+
+                            onAccentColChanged: if (root.expanded) requestPaint()
+                            onActivePulseChanged: if (root.expanded) requestPaint()
+                            onVisibleChanged: if (visible) requestPaint()
+
+                            onPaint: {
+                                let ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+
+                                let cx = width / 2;
+                                let cy = height / 2;
+                                let r = 6.2;
+
+                                // Внешний контур сферы
+                                ctx.strokeStyle = accentCol;
+                                ctx.lineWidth = 1.25;
+                                ctx.beginPath();
+                                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                                ctx.stroke();
+
+                                // Экватор и меридиан
+                                ctx.strokeStyle = Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.65);
+                                ctx.lineWidth = 1.0;
+                                ctx.beginPath();
+                                ctx.moveTo(cx - r, cy);
+                                ctx.lineTo(cx + r, cy);
+                                ctx.stroke();
+
+                                ctx.beginPath();
+                                ctx.ellipse(cx - r * 0.48, cy - r, r * 0.96, r * 2);
+                                ctx.stroke();
+
+                                // Узел сигнала в правом верхнем секторе
+                                let nx = cx + r * 0.68;
+                                let ny = cy - r * 0.68;
+                                ctx.fillStyle = Theme.bgElevated;
+                                ctx.beginPath();
+                                ctx.arc(nx, ny, 2.4, 0, Math.PI * 2);
+                                ctx.fill();
+
+                                ctx.fillStyle = activePulse ? Theme.textPrimary : accentCol;
+                                ctx.beginPath();
+                                ctx.arc(nx, ny, 1.5, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                        }
+                    }
+
+                    WheelHandler {
+                        onWheel: (event) => root.cycleRss(event.angleDelta.y > 0 ? -1 : 1)
+                    }
+
+                    MouseArea {
+                        id: logoMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.triggerFeedsSync(true)
+                    }
+                }
+
+                // 4 карточки валют и крипто
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Repeater {
+                        model: root.fxDefinitions
+                        delegate: Rectangle {
+                            id: fxCard
+                            property bool isSelected: root.activeFxCalc === modelData.pair
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 42
+                            radius: 8
+                            color: isSelected
+                                   ? Qt.alpha(Theme.accentPrimary, 0.14)
+                                   : (fxHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.08) : Theme.bgElevated)
+                            border.width: 1
+                            border.color: isSelected
+                                          ? Theme.accentPrimary
+                                          : (fxHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.55) : Theme.borderDefault)
+                            scale: fxMa.pressed ? 0.94 : 1.0
+
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                            Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 1
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.pair
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 7
+                                    font.bold: true
+                                    color: fxCard.isSelected ? Theme.accentPrimary : Theme.textSecondary
+                                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                                }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.prefix + (SystemState[modelData.key] || "--")
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    color: Theme.accentPrimary
+                                }
+                            }
+
+                            HoverHandler { id: fxHover }
+                            MouseArea {
+                                id: fxMa
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: (mouse) => {
+                                    if (mouse.button === Qt.RightButton) {
+                                        root.copyText(SystemState[modelData.key], modelData.pair);
+                                    } else {
+                                        root.activeFxCalc = fxCard.isSelected ? "" : modelData.pair;
+                                    }
                                 }
                             }
                         }
@@ -284,6 +497,12 @@ Item {
                     anchors.leftMargin: 8
                     anchors.rightMargin: 6
                     spacing: root.gridGap
+                    opacity: root.activeFxCalc !== "" ? 1.0 : 0.0
+                    transform: Translate {
+                        y: root.activeFxCalc !== "" ? 0 : -4
+                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: root.animFast } }
 
                     Text {
                         text: fxDrawer.shownFxCalc.split("/")[0] + ":"
@@ -382,11 +601,24 @@ Item {
                         spacing: root.gridGap
 
                         Text {
+                            id: torrentGlyph
                             text: root.torrentPaused ? "󰏤" : "󰇚"
                             font.family: Theme.fontMono
                             font.pixelSize: 14
                             color: SystemState.torrentActiveCount > 0 ? (root.torrentPaused ? "#F59E0B" : "#22C55E") : Theme.textSecondary
                             Behavior on color { ColorAnimation { duration: root.animFast } }
+
+                            // Лёгкое покачивание иконки при активном скачивании
+                            property real dlOffset: 0
+                            transform: Translate { y: torrentGlyph.dlOffset }
+
+                            SequentialAnimation on dlOffset {
+                                running: root.expanded && root.hasActiveTorrents
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 1.6; duration: 650; easing.type: Easing.InOutSine }
+                                NumberAnimation { to: -1.0; duration: 650; easing.type: Easing.InOutSine }
+                                onRunningChanged: if (!running) torrentGlyph.dlOffset = 0
+                            }
                         }
 
                         ColumnLayout {
@@ -489,7 +721,9 @@ Item {
                             font.family: Theme.fontMono
                             font.pixelSize: 14
                             color: (SystemState.ghUnreadCount > 0 || ghHover.hovered) ? Theme.accentPrimary : Theme.textSecondary
+                            scale: ghHover.hovered ? 1.1 : 1.0
                             Behavior on color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutBack } }
                         }
 
                         Column {
@@ -558,28 +792,67 @@ Item {
                         color: "#F59E0B"
                     }
 
-                    Text {
-                        id: rssTitleTxt
-                        text: (root.rssItems[root.rssIndex] && root.rssItems[root.rssIndex].title) || SystemState.rssHeadline
-                        font.family: Theme.fontMono
-                        font.pixelSize: 8
-                        color: rssTitleMa.containsMouse ? Theme.accentPrimary : Theme.textPrimary
-                        elide: Text.ElideRight
+                    Item {
                         Layout.fillWidth: true
-                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        Layout.fillHeight: true
+                        clip: true
 
-                        MouseArea {
-                            id: rssTitleMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                let targetUrl = root.rssItems[root.rssIndex]?.url || "";
-                                if (targetUrl !== "") {
-                                    root.requestCollapse();
-                                    Quickshell.execDetached(["xdg-open", targetUrl]);
-                                } else {
-                                    root.cycleRss(1);
+                        property real slideX: 0
+                        property real textAlpha: 1.0
+
+                        Connections {
+                            target: root
+                            function onRssIndexChanged() {
+                                rssSlideAnim.restart();
+                            }
+                        }
+
+                        ParallelAnimation {
+                            id: rssSlideAnim
+                            NumberAnimation {
+                                target: rssTitleTxt.parent
+                                property: "slideX"
+                                from: root._rssSlideDir * 12
+                                to: 0
+                                duration: 220
+                                easing.type: Easing.OutQuint
+                            }
+                            NumberAnimation {
+                                target: rssTitleTxt.parent
+                                property: "textAlpha"
+                                from: 0.2
+                                to: 1.0
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Text {
+                            id: rssTitleTxt
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width
+                            opacity: parent.textAlpha
+                            transform: Translate { x: parent.slideX }
+                            text: (root.rssItems[root.rssIndex] && root.rssItems[root.rssIndex].title) || SystemState.rssHeadline
+                            font.family: Theme.fontMono
+                            font.pixelSize: 8
+                            color: rssTitleMa.containsMouse ? Theme.accentPrimary : Theme.textPrimary
+                            elide: Text.ElideRight
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+
+                            MouseArea {
+                                id: rssTitleMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    let targetUrl = root.rssItems[root.rssIndex]?.url || "";
+                                    if (targetUrl !== "") {
+                                        root.requestCollapse();
+                                        Quickshell.execDetached(["xdg-open", targetUrl]);
+                                    } else {
+                                        root.cycleRss(1);
+                                    }
                                 }
                             }
                         }

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "../../theme"
@@ -15,25 +14,27 @@ Item {
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
-    // --- Единая сетка отступов и таймингов ---
+    // --- Геометрия HUD-деки (фиксированная высота без прыжков) ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: 120
+    readonly property int animSmooth: 220
+    readonly property real expandedHeight: 122
 
-    // --- Динамическая высота (118 базовый -> 168 при открытии детальных панелей) ---
-    property string activeDrawer: "" // "", "cpu", "ram", "disk", "bat", "health"
-    property string _lastDrawer: "cpu"
-    readonly property real expandedHeight: activeDrawer !== "" ? 168 : 118
+    // Активный режим левого экрана HUD:
+    // 0 = Осциллограф CPU/RAM, 1 = Top-3 RAM, 2 = Диски / и /home + NVMe, 3 = Здоровье АКБ и циклы
+    property int activeScreen: 0
 
-    onActiveDrawerChanged: {
-        if (activeDrawer !== "") _lastDrawer = activeDrawer;
-    }
+    // --- Безопасные пороги батареи ---
+    readonly property int saveThresholdPct: (typeof Config !== "undefined" && Config && typeof Config.batteryConservationThreshold === "number")
+                                            ? Config.batteryConservationThreshold : 80
+    readonly property int lowAlertPct: (typeof Config !== "undefined" && Config && typeof Config.batteryLowAlertPercent === "number")
+                                       ? Config.batteryLowAlertPercent : 20
 
-    // --- 1. Спарклайны (история 30 точек для CPU и RAM) ---
-    property var cpuHistory: [20,22,25,21,24,28,30,27,25,23,22,26,29,31,28,25,24,22,20,23,25,27,24,22,21,23,25,24,22,20]
-    property var ramHistory: [45,45,46,46,47,47,48,48,48,49,49,50,50,50,51,51,51,52,52,52,52,53,53,53,53,54,54,54,54,54]
+    // --- 1. История 32 точек для двухслойного осциллографа CPU и RAM ---
+    property var cpuHistory: [18,20,24,22,26,30,28,25,22,20,24,29,34,31,27,23,21,20,22,25,28,26,23,21,20,22,24,23,21,20,22,21]
+    property var ramHistory: [46,46,47,47,48,48,49,49,50,50,50,51,51,51,52,52,52,52,53,53,53,53,54,54,54,54,54,55,55,55,55,55]
 
-    // --- 2. Динамическая поядерная матрица (любое число потоков CPU) & Частота ---
+    // --- 2. Поядерная матрица, частота CPU и iGPU ---
     property var coreLoads: []
     property var _prevCoreTotals: []
     property var _prevCoreIdles: []
@@ -48,6 +49,8 @@ Item {
     // --- 4. Disk I/O, NVMe Temp и разделы / и /home ---
     property string diskReadRate: "0.0M/s"
     property string diskWriteRate: "0.0M/s"
+    property real diskReadActivity: 0.0
+    property real diskWriteActivity: 0.0
     property real diskActivity: 0.0
     property int nvmeTemp: -1
     property string rootSpace: "--"
@@ -88,7 +91,6 @@ Item {
     readonly property var monitorTools: ["BTOP", "HTOP", "NVTOP", "LOGS"]
     property int monitorToolIdx: 0
 
-    // Реактивное отслеживание заряда батареи без лишнего поллинга
     readonly property bool isCharging: {
         let st = (SystemState.batteryStatus || "").toLowerCase();
         return st.indexOf("charg") !== -1 && st.indexOf("discharg") === -1;
@@ -100,8 +102,6 @@ Item {
             _prevWriteSectors = -1;
             if (!fastTelemetryProc.running) fastTelemetryProc.running = true;
             if (!slowPollProc.running) slowPollProc.running = true;
-        } else if (activeDrawer !== "") {
-            activeDrawer = "";
         }
     }
 
@@ -109,7 +109,7 @@ Item {
         target: SystemState
         function onBatteryPercentChanged() {
             let pct = SystemState.batteryPercent;
-            let lowThresh = Config.batteryLowAlertPercent;
+            let lowThresh = root.lowAlertPct;
             if (pct > 0 && pct < lowThresh && !root.isCharging) {
                 if (!root._lowBatAlerted) {
                     root._lowBatAlerted = true;
@@ -127,6 +127,7 @@ Item {
         return Theme.accentPrimary;
     }
 
+    // --- Системные действия ---
     function onMiddleAction() {
         launchMonitorTool();
     }
@@ -152,18 +153,32 @@ Item {
     }
 
     function toggleConservationMode() {
-        let targetVal = conservationMode ? "0" : "1";
-        let threshVal = conservationMode ? "100" : String(Config.batteryConservationThreshold);
-        conservationMode = !conservationMode;
-        Quickshell.execDetached(["sh", "-c",
-            "for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/class/power_supply/BAT*/charge_control_end_threshold; do " +
-            "  if [ -w \"$f\" ]; then " +
-            "    case \"$f\" in *threshold) echo \"$1\" > \"$f\";; *) echo \"$2\" > \"$f\";; esac; " +
-            "  fi; " +
-            "done",
-            "sh", threshVal, targetVal
-        ]);
-        root.requestBurst("󰂄", conservationMode ? ("LIMIT " + Config.batteryConservationThreshold + "%") : "LIMIT 100%", "#22C55E", 3000, "");
+        let nextState = !conservationMode;
+        let targetVal = nextState ? "1" : "0";
+        let threshVal = nextState ? String(root.saveThresholdPct) : "100";
+        conservationMode = nextState;
+
+        let script =
+            "FOUND=0; " +
+            "for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/class/power_supply/BAT*/charge_control_end_threshold /sys/class/power_supply/BAT*/charge_stop_threshold; do " +
+            "  [ -e \"$f\" ] || continue; FOUND=1; " +
+            "  case \"$f\" in *threshold) VAL=\"$1\";; *) VAL=\"$2\";; esac; " +
+            "  if [ -w \"$f\" ]; then echo \"$VAL\" > \"$f\"; " +
+            "  else pkexec sh -c 'echo \"$1\" > \"$2\"' _ \"$VAL\" \"$f\"; fi; " +
+            "done; " +
+            "[ \"$FOUND\" = '0' ] && exit 1 || exit 0";
+
+        Quickshell.execDetached(["sh", "-c", script, "sh", threshVal, targetVal]);
+        batVerifyTimer.restart();
+        root.requestBurst("󰂄", nextState ? ("SAVE " + root.saveThresholdPct + "%") : "LIMIT 100%", "#22C55E", 3000, "");
+    }
+
+    Timer {
+        id: batVerifyTimer
+        interval: 750
+        onTriggered: {
+            if (!fastTelemetryProc.running) fastTelemetryProc.running = true;
+        }
     }
 
     function triggerFanBoost() {
@@ -203,8 +218,15 @@ Item {
         if (!slowPollProc.running) slowPollProc.running = true;
     }
 
+    function mountLastUsb() {
+        if (!lastUsbDev) return;
+        let cleanDev = lastUsbDev.replace(/[^a-zA-Z0-9/_-]/g, "");
+        Quickshell.execDetached(["sh", "-c", "udisksctl mount -b \"$1\" && xdg-open /run/media/$USER/* 2>/dev/null || true", "sh", cleanDev]);
+        root.requestBurst("󰕓", "MOUNTING USB", "#38BDF8", 3000, "");
+    }
+
     // =========================================================================
-    // 1. БЫСТРЫЙ ОПРОС (ТОЛЬКО КОГДА ВИДЖЕТ РАСКРЫТ!)
+    // 1. БЫСТРЫЙ ОПРОС (ТОЛЬКО КОГДА ВИДЖЕТ РАСКРЫТ)
     // =========================================================================
     Process {
         id: fastTelemetryProc
@@ -217,7 +239,7 @@ Item {
             "  FILENAME==\"/proc/diskstats\" && $3 ~ /^(nvme0n1|sda|vda)$/ { dr+=$6; dw+=$10 } " +
             "  END { " +
             "    printf \"%s\\n\", cores; " +
-            "    if(fn>0) printf \"%.2f GHz\\n\", (fsum/fn)/1000; else print \"-- GHz\"; " +
+            "    if(fn>0) printf \"%.2fGHz\\n\", (fsum/fn)/1000; else print \"--GHz\"; " +
             "    if(st>0) printf \"%.2f|%.1fG\\n\", (st-sf)/st, (st-sf)/1048576; else print \"0.00|0G\"; " +
             "    printf \"%s|%s\\n\", dr+0, dw+0; " +
             "  }' /proc/stat /proc/cpuinfo /proc/meminfo /proc/diskstats; " +
@@ -245,13 +267,13 @@ Item {
             "      MINS=$(( (EN * 60) / PW )); " +
             "    fi; " +
             "    H=$((MINS/60)); M=$((MINS%60)); " +
-            "    [ $H -gt 0 ] && BTIME=\"${H}h ${M}m\" || BTIME=\"${M}m\"; " +
+            "    [ $H -gt 0 ] && BTIME=\"${H}h${M}m\" || BTIME=\"${M}m\"; " +
             "  fi; " +
             "fi; " +
             "CONS=0; " +
             "for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode; do [ -r \"$f\" ] && read -r CONS < \"$f\" && break; done; " +
             "if [ \"$CONS\" = '0' ]; then " +
-            "  for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do " +
+            "  for f in /sys/class/power_supply/BAT*/charge_control_end_threshold /sys/class/power_supply/BAT*/charge_stop_threshold; do " +
             "    if [ -r \"$f\" ]; then read -r TH < \"$f\"; [ \"${TH:-100}\" -lt 100 ] 2>/dev/null && CONS=1; break; fi; " +
             "  done; " +
             "fi; " +
@@ -271,7 +293,6 @@ Item {
                 let lines = text.trim().split("\n");
                 if (lines.length < 6) return;
 
-                // 1. Динамическая поядерная загрузка для любого числа потоков
                 let corePairs = lines[0].trim().split(" ").filter(s => s.indexOf(":") !== -1);
                 let count = corePairs.length;
                 let newLoads = new Array(count);
@@ -298,17 +319,14 @@ Item {
                     root._prevCoreIdles = newIdles;
                 }
 
-                // 2. Частота CPU
                 root.cpuFreqGhz = lines[1].trim();
 
-                // 3. ZRAM
                 let zr = lines[2].split("|");
                 if (zr.length >= 2) {
                     root.zramRatio = parseFloat(zr[0]) || 0;
                     root.zramText = zr[1];
                 }
 
-                // 4. Disk I/O
                 let nowMs = Date.now();
                 let dk = lines[3].split("|");
                 if (dk.length >= 2) {
@@ -320,6 +338,8 @@ Item {
                         let wMb = Math.max(0, ((wSec - root._prevWriteSectors) * 512) / (dtSec * 1048576));
                         root.diskReadRate = rMb.toFixed(1) + "M/s";
                         root.diskWriteRate = wMb.toFixed(1) + "M/s";
+                        root.diskReadActivity = Math.min(1.0, rMb / 60.0);
+                        root.diskWriteActivity = Math.min(1.0, wMb / 60.0);
                         root.diskActivity = Math.min(1.0, (rMb + wMb) / 120.0);
                     }
                     root._prevReadSectors = rSec;
@@ -327,7 +347,6 @@ Item {
                     root._lastIoSampleMs = nowMs;
                 }
 
-                // 5. Батарея
                 let bt = lines[4].split("|");
                 if (bt.length >= 3) {
                     root.powerWattsText = bt[0];
@@ -335,7 +354,6 @@ Item {
                     root.conservationMode = (bt[2].trim() === "1");
                 }
 
-                // 6. Температуры и кулер
                 let th = lines[5].split("|");
                 if (th.length >= 4) {
                     let rawIgpu = parseInt(th[0], 10);
@@ -346,7 +364,6 @@ Item {
                     root.fanPwmWritable = (th[3].trim() === "1");
                 }
 
-                // 7. Обновление спарклайнов CPU и RAM
                 let cHist = root.cpuHistory.slice(1);
                 cHist.push(SystemState.cpuUsage);
                 root.cpuHistory = cHist;
@@ -380,8 +397,8 @@ Item {
             "fi; " +
             "if [ \"$1\" = '1' ]; then " +
             "  TOP=$(ps -eo comm,%mem --sort=-%mem --no-headers | head -n 3 | awk '{printf \"%s:%s%%|\", $1, $2}'); " +
-            "  DF_R=$(df -h / | awk 'NR==2 {print $4 \" free\"}'); " +
-            "  DF_H=$(df -h /home | awk 'NR==2 {print $4 \" free\"}'); " +
+            "  DF_R=$(df -h / | awk 'NR==2 {print $4}'); " +
+            "  DF_H=$(df -h /home | awk 'NR==2 {print $4}'); " +
             "else " +
             "  TOP=''; DF_R='--'; DF_H='--'; " +
             "fi; " +
@@ -406,6 +423,9 @@ Item {
                             root.requestBurst("󰕓", "USB " + root.lastUsbLabel, "#38BDF8", 6000, cmd);
                         }
                     }
+                } else if (usbStr === "") {
+                    root.lastUsbDev = "";
+                    root.lastUsbLabel = "";
                 }
                 root._knownBlockDevs = usbStr;
 
@@ -463,7 +483,6 @@ Item {
         }
     }
 
-    // Таймер быстрой телеметрии активен ТОЛЬКО когда виджет раскрыт или активен Fan Boost
     Timer {
         interval: 1500
         running: root.expanded || root.fanBoostActive
@@ -484,7 +503,6 @@ Item {
         }
     }
 
-    // Фоновый таймер работает реже (12 сек при раскрытии, 25 сек в фоне)
     Timer {
         interval: root.expanded ? 12000 : 25000
         running: true
@@ -496,7 +514,7 @@ Item {
     }
 
     Timer {
-        interval: 2700000 // раз в 45 минут
+        interval: 2700000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -506,922 +524,984 @@ Item {
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД
+    // КОМПАКТНЫЙ ВИД В БАРЕ
     // =========================================================================
     property Component compactView: Row {
-        spacing: root.gridGap
+        spacing: 6
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.pkgUpdatesCount > 20 || root.failedUnits.length > 0 || root.zombieCount > 0
-            width: 6
-            height: 6
-            radius: 3
+            width: 5
+            height: 5
+            radius: 2
             color: (root.failedUnits.length > 0 || root.zombieCount > 0) ? "#F43F5E" : "#38BDF8"
 
             SequentialAnimation on opacity {
                 running: root.failedUnits.length > 0 || root.zombieCount > 0
                 loops: Animation.Infinite
-                NumberAnimation { to: 0.35; duration: 600; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.25; duration: 450 }
+                NumberAnimation { to: 1.0; duration: 450 }
             }
         }
 
-        Text {
+        Row {
             anchors.verticalCenter: parent.verticalCenter
-            text: "CPU " + SystemState.cpuUsage + "% · " + SystemState.cpuTemp + "°C · RAM " + SystemState.ramPercent + "%"
-            font.family: Theme.fontMono
-            font.pixelSize: 10
-            font.bold: true
-            color: root.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
-            Behavior on color { ColorAnimation { duration: root.animSmooth } }
+            spacing: 4
+            Text {
+                text: "CPU " + SystemState.cpuUsage + "%"
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                font.bold: true
+                color: root.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
+            }
+            Text {
+                text: "·"
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                color: Theme.textSecondary
+            }
+            Text {
+                text: SystemState.cpuTemp + "°C"
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                font.bold: true
+                color: root.thermalColor(SystemState.cpuTemp)
+            }
+            Text {
+                text: "·"
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                color: Theme.textSecondary
+            }
+            Text {
+                text: "RAM " + SystemState.ramPercent + "%"
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                font.bold: true
+                color: "#38BDF8"
+            }
         }
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД
+    // РАСКРЫТЫЙ ВИД: АВИАЦИОННЫЙ HUD / ОСЦИЛЛОГРАФ (SPLIT TELEMETRY DECK 60/40)
     // =========================================================================
     property Component expandedView: Item {
-        id: sysExpContainer
-        implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
+        id: hudRoot
+        implicitHeight: root.expandedHeight
+        focus: root.expanded
 
+        Keys.onDigit1Pressed: root.activeScreen = 0
+        Keys.onDigit2Pressed: root.activeScreen = 1
+        Keys.onDigit3Pressed: root.activeScreen = 2
+        Keys.onDigit4Pressed: root.activeScreen = 3
+        Keys.onLeftPressed: root.activeScreen = (root.activeScreen + 3) % 4
+        Keys.onRightPressed: root.activeScreen = (root.activeScreen + 1) % 4
+
+        // Фоновые действия: двойной клик копирует fastfetch, ПКМ меняет профиль питания
         MouseArea {
             anchors.fill: parent
             z: 0
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: (mouse) => {
+                if (mouse.button === Qt.RightButton) root.cyclePowerProfile();
+            }
             onDoubleClicked: root.copyFastfetchSummary()
         }
 
-        ColumnLayout {
-            id: mainCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
+        RowLayout {
+            anchors.fill: parent
             anchors.margins: root.gridGap
-            spacing: root.gridGap
+            spacing: 6
             z: 5
 
             // =================================================================
-            // ВЕРХНИЙ РЯД: 4 ИНТЕРАКТИВНЫЕ КАРТОЧКИ + КНОПКА МОНИТОРИНГА
+            // ЛЕВАЯ ЗОНА (60%): ЕДИНЫЙ МНОГОСЛОЙНЫЙ ОСЦИЛЛОГРАФ + 4 ЭКРАНА HUD
             // =================================================================
-            RowLayout {
+            Rectangle {
+                id: leftDeck
                 Layout.fillWidth: true
-                spacing: root.gridGap
+                Layout.preferredWidth: 6
+                Layout.fillHeight: true
+                radius: 4
+                color: Qt.rgba(0.03, 0.05, 0.08, 0.62)
+                border.width: 1
+                border.color: deckHover.hovered ? Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.45)
+                                                : Qt.rgba(1, 1, 1, 0.12)
+                clip: true
 
-                // -------------------------------------------------------------
-                // КАРТОЧКА 1: CPU (С ПЛАЗМЕННЫМ СПАРКЛАЙНОМ И ПОЯДЕРНОЙ МАТРИЦЕЙ)
-                // -------------------------------------------------------------
-                Rectangle {
-                    id: cpuCard
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 62
-                    radius: 8
-                    color: Theme.bgElevated
-                    property color stateCol: root.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
-                    border.width: 1
-                    border.color: (cpuHover.hovered || root.activeDrawer === "cpu") ? stateCol : Theme.borderDefault
-                    scale: cpuMa.pressed ? 0.96 : 1.0
+                Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                HoverHandler { id: deckHover }
 
-                    SequentialAnimation on border.color {
-                        running: SystemState.cpuTemp >= 85
-                        loops: Animation.Infinite
-                        ColorAnimation { to: "#F43F5E"; duration: 500 }
-                        ColorAnimation { to: Theme.borderDefault; duration: 500 }
+                // Прокрутка колеса мыши циклически меняет 4 экрана осциллографа
+                WheelHandler {
+                    onWheel: (event) => {
+                        let dir = event.angleDelta.y > 0 ? -1 : 1;
+                        root.activeScreen = (root.activeScreen + dir + 4) % 4;
                     }
+                }
 
-                    // Сглаженный плазменный спарклайн CPU
-                    Canvas {
-                        id: cpuSparkCanvas
-                        anchors.fill: parent
-                        anchors.margins: 3
-                        antialiasing: true
-                        opacity: 0.42
+                // Клик по левому экрану переключает режим без изменения высоты
+                MouseArea {
+                    anchors.fill: parent
+                    z: 1
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.activeScreen = (root.activeScreen + 1) % 4
+                }
 
-                        property var historyData: root.cpuHistory
-                        property color lineCol: cpuCard.stateCol
-                        onHistoryDataChanged: requestPaint()
-                        onLineColChanged: requestPaint()
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
+                // Угловые авиационные видоискатели HUD
+                Rectangle { anchors.top: parent.top; anchors.left: parent.left; width: 7; height: 1; color: Theme.accentPrimary; opacity: 0.7 }
+                Rectangle { anchors.top: parent.top; anchors.left: parent.left; width: 1; height: 7; color: Theme.accentPrimary; opacity: 0.7 }
+                Rectangle { anchors.top: parent.top; anchors.right: parent.right; width: 7; height: 1; color: Theme.accentPrimary; opacity: 0.7 }
+                Rectangle { anchors.top: parent.top; anchors.right: parent.right; width: 1; height: 7; color: Theme.accentPrimary; opacity: 0.7 }
+                Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; width: 7; height: 1; color: Theme.accentPrimary; opacity: 0.7 }
+                Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; width: 1; height: 7; color: Theme.accentPrimary; opacity: 0.7 }
+                Rectangle { anchors.bottom: parent.bottom; anchors.right: parent.right; width: 7; height: 1; color: Theme.accentPrimary; opacity: 0.7 }
+                Rectangle { anchors.bottom: parent.bottom; anchors.right: parent.right; width: 1; height: 7; color: Theme.accentPrimary; opacity: 0.7 }
 
-                        onPaint: {
-                            let ctx = getContext("2d");
-                            let w = width, h = height;
-                            ctx.clearRect(0, 0, w, h);
-                            let pts = historyData;
-                            if (!pts || pts.length < 2 || w <= 4 || h <= 4) return;
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    spacing: 3
+                    z: 2
 
-                            let stepX = w / (pts.length - 1);
-                            function ptY(v) {
-                                return h - 2 - (Math.max(0, Math.min(100, v)) / 100.0) * (h - 6);
-                            }
+                    // ---------------------------------------------------------
+                    // ВЕРХНЯЯ ПАНЕЛЬ ТЕЛЕМЕТРИИ HUD (ИНДИКАТОР РЕЖИМА + ДАННЫЕ)
+                    // ---------------------------------------------------------
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 15
+                        spacing: 5
 
-                            let grad = ctx.createLinearGradient(0, 0, 0, h);
-                            grad.addColorStop(0.0, Qt.rgba(lineCol.r, lineCol.g, lineCol.b, 0.35));
-                            grad.addColorStop(1.0, Qt.rgba(lineCol.r, lineCol.g, lineCol.b, 0.0));
+                        readonly property var modeTitles: ["01·SCOPE", "02·PROCS", "03·DISKS", "04·POWER"]
 
-                            ctx.beginPath();
-                            ctx.moveTo(0, h);
-                            ctx.lineTo(0, ptY(pts[0]));
-                            for (let i = 1; i < pts.length; i++) {
-                                let x0 = (i - 1) * stepX, y0 = ptY(pts[i - 1]);
-                                let x1 = i * stepX, y1 = ptY(pts[i]);
-                                let cx = (x0 + x1) * 0.5;
-                                ctx.bezierCurveTo(cx, y0, cx, y1, x1, y1);
-                            }
-                            ctx.lineTo(w, h);
-                            ctx.closePath();
-                            ctx.fillStyle = grad;
-                            ctx.fill();
+                        Rectangle {
+                            radius: 2
+                            implicitWidth: modeBadgeTxt.implicitWidth + 8
+                            implicitHeight: 14
+                            color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.16)
+                            border.width: 1
+                            border.color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.4)
 
-                            ctx.beginPath();
-                            ctx.moveTo(0, ptY(pts[0]));
-                            for (let i = 1; i < pts.length; i++) {
-                                let x0 = (i - 1) * stepX, y0 = ptY(pts[i - 1]);
-                                let x1 = i * stepX, y1 = ptY(pts[i]);
-                                let cx = (x0 + x1) * 0.5;
-                                ctx.bezierCurveTo(cx, y0, cx, y1, x1, y1);
-                            }
-                            ctx.strokeStyle = lineCol;
-                            ctx.lineWidth = 1.4;
-                            ctx.stroke();
-
-                            let lastY = ptY(pts[pts.length - 1]);
-                            ctx.beginPath();
-                            ctx.arc(w - 1.5, lastY, 2.0, 0, Math.PI * 2);
-                            ctx.fillStyle = lineCol;
-                            ctx.fill();
-                        }
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        spacing: 1
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { text: "CPU"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
-                            Item { Layout.fillWidth: true }
                             Text {
-                                text: cpuHover.hovered
-                                      ? ("iGPU " + (root.igpuTemp >= 0 ? (root.igpuTemp + "°") : "N/A"))
-                                      : (SystemState.cpuTemp + "°C")
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                color: cpuCard.stateCol
-                                Behavior on color { ColorAnimation { duration: root.animFast } }
+                                id: modeBadgeTxt
+                                anchors.centerIn: parent
+                                text: parent.parent.modeTitles[root.activeScreen]
+                                font.family: Theme.fontMono
+                                font.pixelSize: 8
+                                font.bold: true
+                                color: Theme.accentPrimary
                             }
                         }
 
-                        Text {
-                            text: SystemState.cpuUsage + "%"
-                            font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true
-                            color: cpuCard.stateCol
-                            Behavior on color { ColorAnimation { duration: root.animFast } }
-                        }
-
-                        Text {
-                            text: root.cpuFreqGhz
-                            font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textPrimary
-                        }
-
-                        // Динамическая поядерная матрица CPU с плавной анимацией нагрузки
+                        // Сводка справа в шапке в зависимости от выбранного экрана
                         Row {
-                            id: coreMatrixRow
-                            Layout.fillWidth: true
-                            spacing: 1.5
-                            readonly property int coreCount: root.coreLoads.length > 0 ? root.coreLoads.length : 8
-                            Repeater {
-                                model: coreMatrixRow.coreCount
-                                delegate: Rectangle {
-                                    width: Math.max(2.0, (coreMatrixRow.width - (coreMatrixRow.coreCount - 1) * 1.5) / coreMatrixRow.coreCount)
-                                    height: 3.4
-                                    radius: 1.0
-                                    property real ld: root.coreLoads[index] !== undefined ? root.coreLoads[index] : 0.1
-                                    color: ld > 0.75 ? "#F43F5E" : (ld > 0.4 ? Theme.accentPrimary : Theme.matrixOff)
-                                    opacity: 0.35 + 0.65 * ld
+                            visible: root.activeScreen === 0
+                            spacing: 6
+                            Text {
+                                text: "CPU " + SystemState.cpuUsage + "%"
+                                font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                color: root.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
+                            }
+                            Text {
+                                text: root.cpuFreqGhz
+                                font.family: Theme.fontMono; font.pixelSize: 8
+                                color: Theme.textSecondary
+                            }
+                            Text {
+                                text: "RAM " + SystemState.ramPercent + "%"
+                                font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                color: "#38BDF8"
+                            }
+                        }
 
-                                    Behavior on color { ColorAnimation { duration: 180 } }
-                                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
+                        Row {
+                            visible: root.activeScreen === 1
+                            spacing: 6
+                            Text {
+                                text: "TOP-3 MEM"
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                color: "#38BDF8"
+                            }
+                            Text {
+                                text: "ZRAM " + root.zramText
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                color: Theme.accentPrimary
+                            }
+                        }
+
+                        Row {
+                            visible: root.activeScreen === 2
+                            spacing: 6
+                            Text {
+                                text: "DISK " + SystemState.diskPercent + "%"
+                                font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                color: SystemState.diskPercent >= 90 ? "#F43F5E" : Theme.accentPrimary
+                            }
+                            Text {
+                                text: "NVMe " + (root.nvmeTemp >= 0 ? (root.nvmeTemp + "°C") : "N/A")
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                color: root.nvmeTemp >= 70 ? "#F43F5E" : (root.nvmeTemp >= 55 ? "#F59E0B" : Theme.textPrimary)
+                            }
+                        }
+
+                        Row {
+                            visible: root.activeScreen === 3
+                            spacing: 6
+                            Text {
+                                text: "HEALTH " + (root.batHealthPct >= 0 ? (root.batHealthPct + "%") : "N/A")
+                                font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                color: root.batHealthPct >= 80 ? "#22C55E" : (root.batHealthPct >= 0 ? "#F59E0B" : Theme.textSecondary)
+                            }
+                            Text {
+                                text: root.batCycles >= 0 ? (root.batCycles + " CYCLES") : ""
+                                font.family: Theme.fontMono; font.pixelSize: 8
+                                color: Theme.textSecondary
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        // 4 индикаторные точки экранов
+                        Row {
+                            spacing: 3
+                            Repeater {
+                                model: 4
+                                delegate: Rectangle {
+                                    width: root.activeScreen === index ? 9 : 4
+                                    height: 4
+                                    radius: 1
+                                    color: root.activeScreen === index ? Theme.accentPrimary : Qt.rgba(1, 1, 1, 0.22)
+                                    Behavior on width { NumberAnimation { duration: root.animFast } }
                                 }
                             }
                         }
                     }
 
-                    HoverHandler { id: cpuHover }
-                    MouseArea {
-                        id: cpuMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton) {
-                                root.cyclePowerProfile();
-                            } else {
-                                root.activeDrawer = (root.activeDrawer === "cpu" ? "" : "cpu");
+                    // ---------------------------------------------------------
+                    // ЦЕНТРАЛЬНАЯ ОБЛАСТЬ ЭКРАНА HUD (4 РЕЖИМА БЕЗ ИЗМЕНЕНИЯ ВЫСОТЫ)
+                    // ---------------------------------------------------------
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        // === ЭКРАН 0: МНОГОСЛОЙНЫЙ ОСЦИЛЛОГРАФ (CPU + RAM) ===
+                        Item {
+                            anchors.fill: parent
+                            visible: root.activeScreen === 0
+
+                            Canvas {
+                                id: dualScopeCanvas
+                                anchors.fill: parent
+                                antialiasing: true
+
+                                readonly property color cpuCol: root.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
+                                readonly property color ramCol: "#38BDF8"
+
+                                onWidthChanged: requestPaint()
+                                onHeightChanged: requestPaint()
+
+                                Connections {
+                                    target: root
+                                    function onCpuHistoryChanged() { if (root.expanded && root.activeScreen === 0) dualScopeCanvas.requestPaint(); }
+                                    function onRamHistoryChanged() { if (root.expanded && root.activeScreen === 0) dualScopeCanvas.requestPaint(); }
+                                    function onActiveScreenChanged() { if (root.activeScreen === 0) dualScopeCanvas.requestPaint(); }
+                                    function onExpandedChanged() { if (root.expanded && root.activeScreen === 0) dualScopeCanvas.requestPaint(); }
+                                }
+
+                                onPaint: {
+                                    var w = width;
+                                    var h = height;
+                                    if (w <= 4 || h <= 4) return;
+                                    var ctx = getContext("2d");
+                                    ctx.clearRect(0, 0, w, h);
+
+                                    // 1. Координатная сетка HUD
+                                    ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+                                    ctx.lineWidth = 1;
+                                    var rows = 4;
+                                    for (var r = 1; r < rows; r++) {
+                                        var gy = Math.round((h / rows) * r) + 0.5;
+                                        ctx.beginPath();
+                                        ctx.moveTo(0, gy);
+                                        ctx.lineTo(w, gy);
+                                        ctx.stroke();
+                                    }
+                                    var cols = 8;
+                                    for (var c = 1; c < cols; c++) {
+                                        var gx = Math.round((w / cols) * c) + 0.5;
+                                        ctx.beginPath();
+                                        ctx.moveTo(gx, 0);
+                                        ctx.lineTo(gx, h);
+                                        ctx.stroke();
+                                    }
+
+                                    // Центральная ось прицела
+                                    ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+                                    ctx.beginPath();
+                                    ctx.moveTo(0, Math.round(h * 0.5) + 0.5);
+                                    ctx.lineTo(w, Math.round(h * 0.5) + 0.5);
+                                    ctx.stroke();
+
+                                    function drawTrace(pts, col, lineWidth, fillAlpha) {
+                                        if (!pts || pts.length < 2) return;
+                                        var count = pts.length;
+                                        var stepX = w / (count - 1);
+
+                                        // Заливка под кривой
+                                        ctx.beginPath();
+                                        ctx.moveTo(0, h);
+                                        for (var i = 0; i < count; i++) {
+                                            var val = Math.max(0, Math.min(100, pts[i] || 0));
+                                            var px = i * stepX;
+                                            var py = h - (val / 100.0) * (h - 6) - 3;
+                                            ctx.lineTo(px, py);
+                                        }
+                                        ctx.lineTo(w, h);
+                                        ctx.closePath();
+                                        ctx.fillStyle = Qt.rgba(col.r, col.g, col.b, fillAlpha);
+                                        ctx.fill();
+
+                                        // Основная линия осциллографа
+                                        ctx.beginPath();
+                                        var lastX = 0;
+                                        var lastY = h;
+                                        for (var j = 0; j < count; j++) {
+                                            var v = Math.max(0, Math.min(100, pts[j] || 0));
+                                            var x = j * stepX;
+                                            var y = h - (v / 100.0) * (h - 6) - 3;
+                                            if (j === 0) ctx.moveTo(x, y);
+                                            else ctx.lineTo(x, y);
+                                            lastX = x;
+                                            lastY = y;
+                                        }
+                                        ctx.strokeStyle = col;
+                                        ctx.lineWidth = lineWidth;
+                                        ctx.lineJoin = "round";
+                                        ctx.stroke();
+
+                                        // Светящаяся точка луча на правом крае
+                                        ctx.beginPath();
+                                        ctx.arc(lastX - 1.5, lastY, 2.5, 0, Math.PI * 2);
+                                        ctx.fillStyle = col;
+                                        ctx.fill();
+                                    }
+
+                                    // Сначала рисуем RAM (голубой фон), поверх — CPU (акцентный луч)
+                                    drawTrace(root.ramHistory, ramCol, 1.4, 0.12);
+                                    drawTrace(root.cpuHistory, cpuCol, 1.8, 0.18);
+                                }
                             }
-                        }
-                        onDoubleClicked: root.copyFastfetchSummary()
-                    }
-                }
 
-                // -------------------------------------------------------------
-                // КАРТОЧКА 2: RAM (С ПЛАЗМЕННЫМ СПАРКЛАЙНОМ И ШКАЛОЙ ZRAM)
-                // -------------------------------------------------------------
-                Rectangle {
-                    id: ramCard
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 62
-                    radius: 8
-                    color: Theme.bgElevated
-                    property color stateCol: root.thermalColor(SystemState.ramPercent)
-                    border.width: 1
-                    border.color: (ramHover.hovered || root.activeDrawer === "ram") ? Theme.accentPrimary : Theme.borderDefault
-                    scale: ramMa.pressed ? 0.96 : 1.0
-
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    // Сглаженный плазменный спарклайн RAM
-                    Canvas {
-                        id: ramSparkCanvas
-                        anchors.fill: parent
-                        anchors.margins: 3
-                        antialiasing: true
-                        opacity: 0.42
-
-                        property var historyData: root.ramHistory
-                        property color lineCol: "#38BDF8"
-                        onHistoryDataChanged: requestPaint()
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-
-                        onPaint: {
-                            let ctx = getContext("2d");
-                            let w = width, h = height;
-                            ctx.clearRect(0, 0, w, h);
-                            let pts = historyData;
-                            if (!pts || pts.length < 2 || w <= 4 || h <= 4) return;
-
-                            let stepX = w / (pts.length - 1);
-                            function ptY(v) {
-                                return h - 2 - (Math.max(0, Math.min(100, v)) / 100.0) * (h - 6);
-                            }
-
-                            let grad = ctx.createLinearGradient(0, 0, 0, h);
-                            grad.addColorStop(0.0, Qt.rgba(lineCol.r, lineCol.g, lineCol.b, 0.35));
-                            grad.addColorStop(1.0, Qt.rgba(lineCol.r, lineCol.g, lineCol.b, 0.0));
-
-                            ctx.beginPath();
-                            ctx.moveTo(0, h);
-                            ctx.lineTo(0, ptY(pts[0]));
-                            for (let i = 1; i < pts.length; i++) {
-                                let x0 = (i - 1) * stepX, y0 = ptY(pts[i - 1]);
-                                let x1 = i * stepX, y1 = ptY(pts[i]);
-                                let cx = (x0 + x1) * 0.5;
-                                ctx.bezierCurveTo(cx, y0, cx, y1, x1, y1);
-                            }
-                            ctx.lineTo(w, h);
-                            ctx.closePath();
-                            ctx.fillStyle = grad;
-                            ctx.fill();
-
-                            ctx.beginPath();
-                            ctx.moveTo(0, ptY(pts[0]));
-                            for (let i = 1; i < pts.length; i++) {
-                                let x0 = (i - 1) * stepX, y0 = ptY(pts[i - 1]);
-                                let x1 = i * stepX, y1 = ptY(pts[i]);
-                                let cx = (x0 + x1) * 0.5;
-                                ctx.bezierCurveTo(cx, y0, cx, y1, x1, y1);
-                            }
-                            ctx.strokeStyle = lineCol;
-                            ctx.lineWidth = 1.4;
-                            ctx.stroke();
-
-                            let lastY = ptY(pts[pts.length - 1]);
-                            ctx.beginPath();
-                            ctx.arc(w - 1.5, lastY, 2.0, 0, Math.PI * 2);
-                            ctx.fillStyle = lineCol;
-                            ctx.fill();
-                        }
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        spacing: 1
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { text: "RAM"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
-                            Item { Layout.fillWidth: true }
-                            Text { text: "Z:" + root.zramText; font.family: Theme.fontMono; font.pixelSize: 7; color: "#38BDF8" }
-                        }
-
-                        Text {
-                            text: SystemState.ramPercent + "%"
-                            font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true
-                            color: ramCard.stateCol
-                            Behavior on color { ColorAnimation { duration: root.animFast } }
-                        }
-
-                        Text {
-                            text: SystemState.ramUsedGb + " GB"
-                            font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textPrimary
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 3.4
-                            radius: 1.7
-                            color: Theme.bgBase
-                            Rectangle {
-                                width: parent.width * Math.min(1, root.zramRatio)
-                                height: parent.height
-                                radius: 1.7
-                                color: "#38BDF8"
-                                Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
-                            }
-                        }
-                    }
-
-                    HoverHandler { id: ramHover }
-                    MouseArea {
-                        id: ramMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeDrawer = (root.activeDrawer === "ram" ? "" : "ram")
-                        onDoubleClicked: root.copyFastfetchSummary()
-                    }
-                }
-
-                // -------------------------------------------------------------
-                // КАРТОЧКА 3: DISK (С ЖИВЫМ ИНДИКАТОРОМ I/O И ЗАПОЛНЕНИЯ)
-                // -------------------------------------------------------------
-                Rectangle {
-                    id: diskCard
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 62
-                    radius: 8
-                    color: Theme.bgElevated
-                    border.width: 1
-                    border.color: (diskHover.hovered || root.activeDrawer === "disk") ? Theme.accentPrimary : Theme.borderDefault
-                    scale: diskMa.pressed ? 0.96 : 1.0
-
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        spacing: 1
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { text: "DISK"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
-                            Item { Layout.fillWidth: true }
+                            // Метки шкалы HUD поверх сетки
                             Text {
-                                text: diskHover.hovered
-                                      ? ("NVMe " + (root.nvmeTemp >= 0 ? (root.nvmeTemp + "°") : "N/A"))
-                                      : "NVMe"
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                color: diskHover.hovered ? "#F59E0B" : Theme.textSecondary
-                                Behavior on color { ColorAnimation { duration: root.animFast } }
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.margins: 2
+                                text: "100%"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 8
+                                color: Qt.rgba(1, 1, 1, 0.32)
+                            }
+                            Text {
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.margins: 2
+                                text: "0%"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 8
+                                color: Qt.rgba(1, 1, 1, 0.32)
                             }
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
+                        // === ЭКРАН 1: TOP-3 ПРОЦЕССА ПО ПОТРЕБЛЕНИЮ RAM ===
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 2
+                            visible: root.activeScreen === 1
+
+                            Repeater {
+                                model: root.topRamProcs
+                                delegate: Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    readonly property real memVal: parseFloat(modelData.mem) || 0
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 2
+                                        color: Qt.rgba(1, 1, 1, 0.04)
+                                    }
+
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        width: Math.max(4, parent.width * Math.min(1.0, memVal / 35.0))
+                                        radius: 2
+                                        color: index === 0 ? Qt.rgba(0.22, 0.74, 0.97, 0.24) : Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.14)
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 5
+                                        anchors.rightMargin: 5
+                                        Text {
+                                            text: "0" + (index + 1) + "  " + modelData.name
+                                            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: index === 0
+                                            color: index === 0 ? Theme.textPrimary : Theme.textSecondary
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            text: modelData.mem
+                                            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                            color: index === 0 ? "#38BDF8" : Theme.textPrimary
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: root.topRamProcs.length === 0
+                                text: "SCANNING MEMORY TABLE..."
+                                font.family: Theme.fontMono; font.pixelSize: 9
+                                color: Theme.textSecondary
+                                Layout.alignment: Qt.AlignCenter
+                            }
+                        }
+
+                        // === ЭКРАН 2: ДИСКИ / И /home + NVMe °C + USB ===
+                        ColumnLayout {
+                            anchors.fill: parent
                             spacing: 4
-                            Text {
-                                text: SystemState.diskPercent + "%"
-                                font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true
-                                color: Theme.accentPrimary
-                            }
-                            Item { Layout.fillWidth: true }
-                            // Пульсирующий индикатор активности I/O
-                            Rectangle {
-                                width: 5
-                                height: 5
-                                radius: 2.5
-                                color: root.diskActivity > 0.05 ? "#22C55E" : Theme.matrixOff
-                                opacity: root.diskActivity > 0.05 ? (0.45 + root.diskActivity * 0.55) : 0.35
-                                scale: root.diskActivity > 0.05 ? (0.9 + root.diskActivity * 0.3) : 0.85
-                                Behavior on opacity { NumberAnimation { duration: 180 } }
-                                Behavior on scale { NumberAnimation { duration: 180 } }
-                                Behavior on color { ColorAnimation { duration: 180 } }
-                            }
-                        }
+                            visible: root.activeScreen === 2
 
-                        Text {
-                            text: "R:" + root.diskReadRate + " W:" + root.diskWriteRate
-                            font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textPrimary
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
+                            // Полоса заполнения основного раздела
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 16
 
-                        // Шкала заполнения диска
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 3.4
-                            radius: 1.7
-                            color: Theme.bgBase
-                            Rectangle {
-                                width: parent.width * Math.max(0.04, Math.min(1.0, SystemState.diskPercent / 100.0))
-                                height: parent.height
-                                radius: 1.7
-                                color: SystemState.diskPercent >= 90 ? "#F43F5E" : Theme.accentPrimary
-                                Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
-                            }
-                        }
-                    }
-
-                    HoverHandler { id: diskHover }
-                    MouseArea {
-                        id: diskMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeDrawer = (root.activeDrawer === "disk" ? "" : "disk")
-                        onDoubleClicked: root.copyFastfetchSummary()
-                    }
-                }
-
-                // -------------------------------------------------------------
-                // КАРТОЧКА 4: BAT (С АНИМИРОВАННОЙ ШКАЛОЙ ЗАРЯДА)
-                // -------------------------------------------------------------
-                Rectangle {
-                    id: batCard
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 62
-                    radius: 8
-                    color: Theme.bgElevated
-                    property color batCol: root.isCharging ? "#22C55E" : (SystemState.batteryPercent < Config.batteryLowAlertPercent ? "#F43F5E" : Theme.accentPrimary)
-                    border.width: 1
-                    border.color: (batHover.hovered || root.activeDrawer === "bat" || root.activeDrawer === "health")
-                                  ? batCol
-                                  : (SystemState.batteryPercent < Config.batteryLowAlertPercent && !root.isCharging ? "#F43F5E" : Theme.borderDefault)
-                    scale: batMa.pressed ? 0.96 : 1.0
-
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        spacing: 1
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { text: "BAT"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: root.conservationMode ? (Config.batteryConservationThreshold + "%") : "100%"
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                color: root.conservationMode ? "#22C55E" : Theme.textSecondary
-                                Behavior on color { ColorAnimation { duration: root.animFast } }
-                            }
-                        }
-
-                        Text {
-                            text: SystemState.batteryPercent + "%"
-                            font.family: Theme.fontMono; font.pixelSize: 13; font.bold: true
-                            color: batCard.batCol
-                            Behavior on color { ColorAnimation { duration: root.animFast } }
-                        }
-
-                        Text {
-                            text: root.powerWattsText + " · " + root.batTimeLeft
-                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                            color: root.isCharging ? "#4ADE80" : Theme.textPrimary
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-
-                        // Живая полоса заряда батареи
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 3.4
-                            radius: 1.7
-                            color: Theme.bgBase
-                            clip: true
-
-                            Rectangle {
-                                id: batFillBar
-                                width: parent.width * Math.max(0.04, Math.min(1.0, SystemState.batteryPercent / 100.0))
-                                height: parent.height
-                                radius: 1.7
-                                color: batCard.batCol
-                                Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
-                                Behavior on color { ColorAnimation { duration: root.animFast } }
-
-                                // Бегущий блик при зарядке
                                 Rectangle {
-                                    visible: root.isCharging
-                                    width: 14
-                                    height: parent.height
-                                    radius: 1.7
-                                    color: Qt.rgba(1, 1, 1, 0.55)
-                                    x: -14
-                                    NumberAnimation on x {
-                                        running: root.isCharging && root.expanded
-                                        from: -14
-                                        to: Math.max(14, batFillBar.width)
-                                        duration: 1400
-                                        loops: Animation.Infinite
-                                        easing.type: Easing.InOutQuad
+                                    anchors.fill: parent
+                                    radius: 2
+                                    color: Qt.rgba(1, 1, 1, 0.06)
+                                }
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width * Math.max(0.02, Math.min(1.0, SystemState.diskPercent / 100.0))
+                                    radius: 2
+                                    color: SystemState.diskPercent >= 90 ? "#F43F5E" : Theme.accentPrimary
+                                    opacity: 0.35
+                                }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 6
+                                    Text {
+                                        text: "ROOT FREE: " + root.rootSpace
+                                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    Text {
+                                        text: "HOME FREE: " + root.homeSpace
+                                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                        color: Theme.accentPrimary
+                                    }
+                                }
+                            }
+
+                            // Статус USB накопителя с кнопкой монтирования
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                spacing: 6
+
+                                Text {
+                                    text: root.lastUsbDev !== ""
+                                          ? ("USB: " + root.lastUsbDev.replace("/dev/", "") + " [" + root.lastUsbLabel + "]")
+                                          : "USB BUS: NO EXTERNAL MEDIA"
+                                    font.family: Theme.fontMono; font.pixelSize: 9
+                                    color: root.lastUsbDev !== "" ? "#38BDF8" : Theme.textSecondary
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+
+                                Rectangle {
+                                    visible: root.lastUsbDev !== ""
+                                    z: 10
+                                    radius: 2
+                                    implicitWidth: usbBtnTxt.implicitWidth + 8
+                                    implicitHeight: 16
+                                    color: usbBtnHover.hovered ? "#38BDF8" : Qt.rgba(0.22, 0.74, 0.97, 0.2)
+                                    border.width: 1
+                                    border.color: "#38BDF8"
+                                    Text {
+                                        id: usbBtnTxt
+                                        anchors.centerIn: parent
+                                        text: "MOUNT"
+                                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                        color: usbBtnHover.hovered ? Theme.bgBase : "#38BDF8"
+                                    }
+                                    HoverHandler { id: usbBtnHover }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.mountLastUsb()
+                                    }
+                                }
+                            }
+                        }
+
+                        // === ЭКРАН 3: ЗДОРОВЬЕ АКБ, ЦИКЛЫ И АВТОНОМНОСТЬ ===
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 4
+                            visible: root.activeScreen === 3
+
+                            // Полоса износа / здоровья аккумулятора
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 16
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 2
+                                    color: Qt.rgba(1, 1, 1, 0.06)
+                                }
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width * Math.max(0.05, Math.min(1.0, (root.batHealthPct >= 0 ? root.batHealthPct : 100) / 100.0))
+                                    radius: 2
+                                    color: root.batHealthPct >= 80 ? "#22C55E" : "#F59E0B"
+                                    opacity: 0.35
+                                }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 6
+                                    Text {
+                                        text: "CELL CAPACITY: " + (root.batHealthPct >= 0 ? (root.batHealthPct + "%") : "N/A")
+                                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                        color: root.batHealthPct >= 80 ? "#22C55E" : "#F59E0B"
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    Text {
+                                        text: root.batCycles >= 0 ? ("CYCLES: " + root.batCycles) : "CYCLES: --"
+                                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                spacing: 8
+
+                                Text {
+                                    text: (root.isCharging ? "CHG ETA: " : "REM TIME: ") + root.batTimeLeft
+                                    font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                    color: root.isCharging ? "#22C55E" : Theme.textPrimary
+                                }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    text: "DRAW: " + root.powerWattsText
+                                    font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                    color: root.isCharging ? "#22C55E" : "#38BDF8"
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------
+                    // НИЖНЯЯ ПОЛОСА HUD: ДВУХСТОРОННИЙ ЭКВАЛАЙЗЕР DISK R/W + МАТРИЦА ПОТОКОВ CPU
+                    // ---------------------------------------------------------
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 16
+                        spacing: 6
+
+                        // Скорость чтения R:
+                        Text {
+                            text: "R:" + root.diskReadRate
+                            font.family: Theme.fontMono
+                            font.pixelSize: 8
+                            font.bold: true
+                            color: root.diskReadActivity > 0.03 ? "#38BDF8" : Theme.textSecondary
+                        }
+
+                        // Двухсторонний эквалайзер Disk R/W (от центра влево = Read, вправо = Write)
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 8
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 1
+                                color: Qt.rgba(1, 1, 1, 0.06)
+                            }
+                            // Центральная разделительная риска
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 1
+                                height: 10
+                                color: Qt.rgba(1, 1, 1, 0.35)
+                            }
+                            // Левое плечо (Read)
+                            Rectangle {
+                                anchors.right: parent.horizontalCenter
+                                anchors.rightMargin: 1
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 5
+                                width: Math.max(2, (parent.width * 0.5 - 2) * root.diskReadActivity)
+                                color: "#38BDF8"
+                                Behavior on width { NumberAnimation { duration: 180 } }
+                            }
+                            // Правое плечо (Write)
+                            Rectangle {
+                                anchors.left: parent.horizontalCenter
+                                anchors.leftMargin: 1
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 5
+                                width: Math.max(2, (parent.width * 0.5 - 2) * root.diskWriteActivity)
+                                color: "#22C55E"
+                                Behavior on width { NumberAnimation { duration: 180 } }
+                            }
+                        }
+
+                        // Скорость записи W:
+                        Text {
+                            text: "W:" + root.diskWriteRate
+                            font.family: Theme.fontMono
+                            font.pixelSize: 8
+                            font.bold: true
+                            color: root.diskWriteActivity > 0.03 ? "#22C55E" : Theme.textSecondary
+                        }
+
+                        Rectangle { width: 1; height: 10; color: Qt.rgba(1, 1, 1, 0.16) }
+
+                        // Матрица потоков CPU (живые вертикальные микро-столбики для каждого потока)
+                        Row {
+                            spacing: 2
+                            Layout.alignment: Qt.AlignVCenter
+
+                            Repeater {
+                                model: root.coreLoads
+                                delegate: Item {
+                                    width: 3
+                                    height: 12
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: Qt.rgba(1, 1, 1, 0.08)
+                                    }
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        height: Math.max(2, Math.round(parent.height * Math.max(0.08, Math.min(1.0, modelData))))
+                                        color: modelData >= 0.85 ? "#F43F5E" : (modelData >= 0.6 ? "#F59E0B" : Theme.accentPrimary)
+                                        Behavior on height { NumberAnimation { duration: 160 } }
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
 
-                    HoverHandler { id: batHover }
-                    MouseArea {
-                        id: batMa
+            // =================================================================
+            // ПРАВАЯ ЗОНА (40%): ТАКТИЧЕСКИЙ ПУЛЬТ (СТЕК ИЗ 3 ТУМБЛЕРОВ)
+            // =================================================================
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 4
+                Layout.fillHeight: true
+                spacing: 4
+
+                // -------------------------------------------------------------
+                // ТУМБЛЕР 1: ПИТАНИЕ (BAT %, ВАТТЫ, SAVE 80%, ПРОФИЛЬ BAL/PERF/SAVER)
+                // -------------------------------------------------------------
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 4
+                    color: Qt.rgba(1, 1, 1, 0.04)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.10)
+
+                    RowLayout {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.activeDrawer = (root.activeDrawer === "bat" ? "" : "bat")
-                        onPressAndHold: root.activeDrawer = "health"
+                        anchors.leftMargin: 7
+                        anchors.rightMargin: 6
+                        spacing: 4
+
+                        Column {
+                            spacing: 1
+                            Layout.fillWidth: true
+                            Text {
+                                text: "BAT " + SystemState.batteryPercent + "%"
+                                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                                color: root.isCharging ? "#22C55E" : (SystemState.batteryPercent < root.lowAlertPct ? "#F43F5E" : Theme.textPrimary)
+                            }
+                            Text {
+                                text: root.powerWattsText + " · " + root.batTimeLeft
+                                font.family: Theme.fontMono; font.pixelSize: 8
+                                color: Theme.textSecondary
+                            }
+                        }
+
+                        // Тумблер SAVE 80%
+                        Rectangle {
+                            radius: 3
+                            implicitWidth: saveBtnTxt.implicitWidth + 8
+                            implicitHeight: 20
+                            color: root.conservationMode ? "#22C55E" : (saveHover.hovered ? Qt.rgba(0.13, 0.77, 0.37, 0.25) : Qt.rgba(1, 1, 1, 0.06))
+                            border.width: 1
+                            border.color: root.conservationMode ? "#22C55E" : Qt.rgba(1, 1, 1, 0.16)
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+
+                            Text {
+                                id: saveBtnTxt
+                                anchors.centerIn: parent
+                                text: root.conservationMode ? ("SAVE " + root.saveThresholdPct + "%") : "100%"
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                color: root.conservationMode ? Theme.bgBase : Theme.textPrimary
+                            }
+                            HoverHandler { id: saveHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.toggleConservationMode()
+                            }
+                        }
+
+                        // Тумблер профиля питания BAL / PERF / SAVER
+                        Rectangle {
+                            readonly property color pCol: root.powerProfile === "power-saver" ? "#38BDF8" : (root.powerProfile === "performance" ? "#F43F5E" : Theme.accentPrimary)
+                            radius: 3
+                            implicitWidth: profBtnTxt.implicitWidth + 8
+                            implicitHeight: 20
+                            color: profHover.hovered ? pCol : Qt.rgba(pCol.r, pCol.g, pCol.b, 0.16)
+                            border.width: 1
+                            border.color: pCol
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+
+                            Text {
+                                id: profBtnTxt
+                                anchors.centerIn: parent
+                                text: root.powerProfile === "power-saver" ? "SAVER" : (root.powerProfile === "performance" ? "PERF" : "BAL")
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                color: profHover.hovered ? Theme.bgBase : parent.pCol
+                            }
+                            HoverHandler { id: profHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.cyclePowerProfile()
+                            }
+                        }
                     }
                 }
 
                 // -------------------------------------------------------------
-                // КНОПКА МОНИТОРИНГА (С МОРФИНГОМ ИНДИКАТОРОВ)
+                // ТУМБЛЕР 2: ОХЛАЖДЕНИЕ (CPU/iGPU °C, КРЫЛЬЧАТКА RPM, FAN MAX 2M)
                 // -------------------------------------------------------------
                 Rectangle {
-                    Layout.preferredHeight: 62
-                    Layout.preferredWidth: 46
-                    radius: 8
-                    color: monHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 4
+                    color: Qt.rgba(1, 1, 1, 0.04)
                     border.width: 1
-                    border.color: Theme.accentPrimary
-                    scale: monMa.pressed ? 0.92 : (monHover.hovered ? 1.03 : 1.0)
+                    border.color: root.fanBoostActive ? "#38BDF8" : Qt.rgba(1, 1, 1, 0.10)
 
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutBack } }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 7
+                        anchors.rightMargin: 6
+                        spacing: 5
 
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: root.monitorTools[root.monitorToolIdx]
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: Theme.accentPrimary
-                        }
-                        Row {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 2.5
-                            Repeater {
-                                model: root.monitorTools.length
-                                delegate: Rectangle {
-                                    readonly property bool activeTool: index === root.monitorToolIdx
-                                    width: activeTool ? 8 : 3
-                                    height: 3
-                                    radius: 1.5
-                                    color: activeTool ? Theme.accentPrimary : Theme.matrixOff
+                        Column {
+                            spacing: 1
+                            Layout.fillWidth: true
+                            Row {
+                                spacing: 5
+                                Text {
+                                    text: "CPU " + SystemState.cpuTemp + "°"
+                                    font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                    color: root.thermalColor(SystemState.cpuTemp)
+                                }
+                                Text {
+                                    text: "GPU " + (root.igpuTemp >= 0 ? (root.igpuTemp + "°") : "--")
+                                    font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                    color: root.igpuTemp >= 0 ? root.thermalColor(root.igpuTemp) : Theme.textSecondary
+                                }
+                            }
+                            Row {
+                                spacing: 4
+                                Text {
+                                    id: fanBladeIcon
+                                    text: "󰈐"
+                                    font.family: Theme.fontMono; font.pixelSize: 9
+                                    color: root.fanBoostActive ? "#38BDF8" : Theme.textSecondary
 
-                                    Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutQuint } }
-                                    Behavior on color { ColorAnimation { duration: 160 } }
+                                    RotationAnimator on rotation {
+                                        from: 0
+                                        to: 360
+                                        duration: root.fanBoostActive ? 450 : 1600
+                                        loops: Animation.Infinite
+                                        running: root.expanded && (root.fanRpm > 0 || root.fanBoostActive)
+                                    }
+                                }
+                                Text {
+                                    text: root.fanRpm > 0 ? (root.fanRpm + " RPM") : "AUTO"
+                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                    color: root.fanBoostActive ? "#38BDF8" : Theme.textSecondary
                                 }
                             }
                         }
-                    }
 
-                    WheelHandler {
-                        onWheel: (event) => {
-                            let dir = event.angleDelta.y > 0 ? -1 : 1;
-                            root.monitorToolIdx = (root.monitorToolIdx + dir + root.monitorTools.length) % root.monitorTools.length;
+                        // Тумблер FAN MAX 2M
+                        Rectangle {
+                            radius: 3
+                            implicitWidth: fanBtnTxt.implicitWidth + 8
+                            implicitHeight: 20
+                            color: root.fanBoostActive ? "#38BDF8" : (fanHover.hovered ? Qt.rgba(0.22, 0.74, 0.97, 0.25) : Qt.rgba(1, 1, 1, 0.06))
+                            border.width: 1
+                            border.color: root.fanBoostActive ? "#38BDF8" : Qt.rgba(1, 1, 1, 0.16)
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+
+                            Text {
+                                id: fanBtnTxt
+                                anchors.centerIn: parent
+                                text: root.fanBoostActive ? ("MAX " + root.fanBoostLeftSec + "s") : "FAN MAX"
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                color: root.fanBoostActive ? Theme.bgBase : "#38BDF8"
+                            }
+                            HoverHandler { id: fanHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.triggerFanBoost()
+                            }
                         }
                     }
+                }
 
-                    HoverHandler { id: monHover }
-                    MouseArea {
-                        id: monMa
+                // -------------------------------------------------------------
+                // ТУМБЛЕР 3: УТИЛИТЫ (BTOP/HTOP/NVTOP/LOGS, TRIM, ЯДРО, SYSTEMD)
+                // -------------------------------------------------------------
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 4
+                    color: Qt.rgba(1, 1, 1, 0.04)
+                    border.width: 1
+                    border.color: root.failedUnits.length > 0 ? "#F43F5E" : Qt.rgba(1, 1, 1, 0.10)
+
+                    RowLayout {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.launchMonitorTool()
-                    }
-                }
-            }
+                        anchors.leftMargin: 7
+                        anchors.rightMargin: 6
+                        spacing: 4
 
-            // =================================================================
-            // НИЖНЯЯ ПАНЕЛЬ ИНСТРУМЕНТОВ (С ТАКТИЛЬНЫМИ АНИМАЦИЯМИ)
-            // =================================================================
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 4
+                        // Левая часть: Ядро + статус systemd (кликабельно для фикса упавшего юнита)
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
 
-                // Профиль питания
-                Rectangle {
-                    id: profBtn
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: profTxt.implicitWidth + 10
-                    radius: 6
-                    property color profCol: root.powerProfile === "power-saver" ? "#38BDF8" : (root.powerProfile === "performance" ? "#F43F5E" : Theme.accentPrimary)
-                    color: Theme.bgElevated
-                    border.width: 1
-                    border.color: profCol
-                    scale: profMa.pressed ? 0.92 : 1.0
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 1
+                                Text {
+                                    text: (root.kernelRebootNeeded ? "REBOOT " : "") + root.kernelShort
+                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                    color: root.kernelRebootNeeded ? "#F59E0B" : Theme.textPrimary
+                                }
+                                Text {
+                                    text: root.failedUnits.length > 0
+                                          ? ("FIX: " + root.failedUnits[0])
+                                          : (root.zombieCount > 0 ? ("ZOMB: " + root.zombieCount) : ("UPD:" + root.pkgUpdatesCount + " · OK"))
+                                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: root.failedUnits.length > 0
+                                    color: root.failedUnits.length > 0 ? "#F43F5E" : (root.zombieCount > 0 ? "#F59E0B" : "#22C55E")
+                                    elide: Text.ElideRight
+                                    width: parent.parent.width
+                                }
+                            }
 
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text {
-                        id: profTxt
-                        anchors.centerIn: parent
-                        text: root.powerProfile === "power-saver" ? "󰌪 SAVER" : (root.powerProfile === "performance" ? "󱐋 PERF" : "󰗑 BAL")
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: profBtn.profCol
-                        Behavior on color { ColorAnimation { duration: root.animFast } }
-                    }
-                    MouseArea { id: profMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cyclePowerProfile() }
-                }
-
-                // Кулер с живым вращением крыльчатки
-                Rectangle {
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: fanRow.implicitWidth + 10
-                    radius: 6
-                    color: root.fanBoostActive ? "#0284C7" : Theme.bgElevated
-                    border.width: 1
-                    border.color: root.fanBoostActive ? "#38BDF8" : Theme.borderDefault
-                    scale: fanMa.pressed ? 0.92 : 1.0
-
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Row {
-                        id: fanRow
-                        anchors.centerIn: parent
-                        spacing: 3
-
-                        Text {
-                            id: fanGlyph
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "󰈐"
-                            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
-                            color: root.fanBoostActive ? "#FFFFFF" : (root.fanRpm > 0 ? Theme.accentPrimary : Theme.textPrimary)
-
-                            RotationAnimator on rotation {
-                                running: root.expanded && (root.fanBoostActive || root.fanRpm > 0)
-                                from: 0; to: 360
-                                duration: root.fanBoostActive ? 650 : 2200
-                                loops: Animation.Infinite
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: root.failedUnits.length > 0
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: root.restartFailedUnit(root.failedUnits[0])
                             }
                         }
 
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.fanBoostActive ? ("MAX " + root.fanBoostLeftSec + "s") : (root.fanRpm > 0 ? String(root.fanRpm) : "AUTO")
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                            color: root.fanBoostActive ? "#FFFFFF" : Theme.textPrimary
+                        // Тумблер TRIM (сброс кэшей RAM)
+                        Rectangle {
+                            radius: 3
+                            implicitWidth: trimBtnTxt.implicitWidth + 8
+                            implicitHeight: 20
+                            color: trimHover.hovered ? Theme.accentPrimary : Qt.rgba(1, 1, 1, 0.06)
+                            border.width: 1
+                            border.color: trimHover.hovered ? Theme.accentPrimary : Qt.rgba(1, 1, 1, 0.16)
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+
+                            Text {
+                                id: trimBtnTxt
+                                anchors.centerIn: parent
+                                text: "TRIM"
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                color: trimHover.hovered ? Theme.bgBase : Theme.textPrimary
+                            }
+                            HoverHandler { id: trimHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.trimRamCaches()
+                            }
+                        }
+
+                        // Тумблер BTOP / HTOP / NVTOP / LOGS (колесо меняет утилиту)
+                        Rectangle {
+                            radius: 3
+                            implicitWidth: toolBtnTxt.implicitWidth + 8
+                            implicitHeight: 20
+                            color: toolHover.hovered ? Theme.accentPrimary : Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.16)
+                            border.width: 1
+                            border.color: Theme.accentPrimary
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+
+                            Text {
+                                id: toolBtnTxt
+                                anchors.centerIn: parent
+                                text: root.monitorTools[root.monitorToolIdx] + " ↻"
+                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                color: toolHover.hovered ? Theme.bgBase : Theme.accentPrimary
+                            }
+                            HoverHandler { id: toolHover }
+                            WheelHandler {
+                                onWheel: (event) => {
+                                    let dir = event.angleDelta.y > 0 ? -1 : 1;
+                                    root.monitorToolIdx = (root.monitorToolIdx + dir + root.monitorTools.length) % root.monitorTools.length;
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.launchMonitorTool()
+                            }
                         }
                     }
-                    MouseArea { id: fanMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.triggerFanBoost() }
-                }
-
-                // Очистка кэша RAM
-                Rectangle {
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: trimTxt.implicitWidth + 10
-                    radius: 6
-                    color: Theme.bgElevated
-                    border.width: 1
-                    border.color: trimMa.containsMouse ? Theme.accentPrimary : Theme.borderDefault
-                    scale: trimMa.pressed ? 0.92 : 1.0
-
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text {
-                        id: trimTxt
-                        anchors.centerIn: parent
-                        text: "󰃢 TRIM"
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: Theme.textPrimary
-                    }
-                    MouseArea { id: trimMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.trimRamCaches() }
-                }
-
-                // Зомби / упавшие systemd-юниты
-                Rectangle {
-                    visible: root.zombieCount > 0 || root.failedUnits.length > 0
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: errTxt.implicitWidth + 10
-                    radius: 6
-                    color: Qt.rgba(0.96, 0.25, 0.37, 0.22)
-                    border.width: 1
-                    border.color: "#F43F5E"
-                    scale: errMa.pressed ? 0.92 : 1.0
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text {
-                        id: errTxt
-                        anchors.centerIn: parent
-                        text: root.failedUnits.length > 0 ? ("󰀦 UNIT:" + root.failedUnits.length) : ("󰮣 ZOMB:" + root.zombieCount)
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: "#FCA5A5"
-                    }
-                    MouseArea {
-                        id: errMa
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (root.failedUnits.length > 0) root.restartFailedUnit(root.failedUnits[0]);
-                        }
-                    }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                // Обновления пакетов
-                Rectangle {
-                    visible: root.pkgUpdatesCount > 0
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: updTxt.implicitWidth + 8
-                    radius: 6
-                    color: Theme.bgElevated
-                    border.width: 1
-                    border.color: root.pkgUpdatesCount > 20 ? "#38BDF8" : Theme.borderDefault
-
-                    Text {
-                        id: updTxt
-                        anchors.centerIn: parent
-                        text: "󰏔 " + root.pkgUpdatesCount
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: root.pkgUpdatesCount > 20 ? "#38BDF8" : Theme.textSecondary
-                    }
-                }
-
-                // Версия ядра
-                Rectangle {
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: kernTxt.implicitWidth + 8
-                    radius: 6
-                    color: root.kernelRebootNeeded ? Qt.rgba(0.96, 0.62, 0.04, 0.22) : Theme.bgElevated
-                    border.width: 1
-                    border.color: root.kernelRebootNeeded ? "#F59E0B" : Theme.borderDefault
-
-                    Text {
-                        id: kernTxt
-                        anchors.centerIn: parent
-                        text: (root.kernelRebootNeeded ? "󰜉 " : "󰌽 ") + root.kernelShort
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: root.kernelRebootNeeded ? "#FCD34D" : Theme.textSecondary
-                    }
-                }
-            }
-
-            // =================================================================
-            // ВЫДВИЖНОЙ ДЕТАЛЬНЫЙ БЛОК С ПЛАВНЫМ РАСКРЫТИЕМ И КРОССФЕЙДОМ
-            // =================================================================
-            Rectangle {
-                id: sysDrawerBox
-                readonly property bool isOpen: root.activeDrawer !== ""
-                readonly property string shownDrawer: isOpen ? root.activeDrawer : root._lastDrawer
-
-                Layout.fillWidth: true
-                Layout.preferredHeight: isOpen ? 42 : 0
-                visible: opacity > 0.01
-                opacity: isOpen ? 1.0 : 0.0
-                radius: 8
-                color: Theme.bgElevated
-                border.width: 1
-                border.color: Theme.accentPrimary
-                clip: true
-
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
-                Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
-
-                // CPU детали
-                RowLayout {
-                    readonly property bool active: sysDrawerBox.shownDrawer === "cpu"
-                    anchors.fill: parent
-                    anchors.leftMargin: 8; anchors.rightMargin: 8
-                    spacing: 8
-                    visible: opacity > 0.01
-                    opacity: active ? 1.0 : 0.0
-                    transform: Translate { y: active ? 0 : 6; Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } } }
-                    Behavior on opacity { NumberAnimation { duration: 180 } }
-
-                    Text {
-                        text: "THREADS: " + (root.coreLoads.length > 0 ? root.coreLoads.length : "N/A") +
-                              "  •  iGPU: " + (root.igpuTemp >= 0 ? (root.igpuTemp + "°C") : "N/A")
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
-                    }
-                    Item { Layout.fillWidth: true }
-                    Rectangle {
-                        height: 22; width: 76; radius: 6
-                        color: Theme.bgCard
-                        border.width: 1; border.color: Theme.accentPrimary
-                        scale: profDrawerMa.pressed ? 0.92 : 1.0
-                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-                        Text {
-                            anchors.centerIn: parent
-                            text: "PROFILE ↻"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
-                        }
-                        MouseArea { id: profDrawerMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cyclePowerProfile() }
-                    }
-                }
-
-                // RAM детали
-                RowLayout {
-                    readonly property bool active: sysDrawerBox.shownDrawer === "ram"
-                    anchors.fill: parent
-                    anchors.leftMargin: 8; anchors.rightMargin: 8
-                    spacing: 8
-                    visible: opacity > 0.01
-                    opacity: active ? 1.0 : 0.0
-                    transform: Translate { y: active ? 0 : 6; Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } } }
-                    Behavior on opacity { NumberAnimation { duration: 180 } }
-
-                    Text { text: "TOP RAM:"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary }
-                    Repeater {
-                        model: root.topRamProcs
-                        delegate: Text {
-                            text: modelData.name + " (" + modelData.mem + ")"
-                            font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textPrimary
-                        }
-                    }
-                    Item { Layout.fillWidth: true }
-                }
-
-                // DISK детали
-                RowLayout {
-                    readonly property bool active: sysDrawerBox.shownDrawer === "disk"
-                    anchors.fill: parent
-                    anchors.leftMargin: 8; anchors.rightMargin: 8
-                    spacing: 12
-                    visible: opacity > 0.01
-                    opacity: active ? 1.0 : 0.0
-                    transform: Translate { y: active ? 0 : 6; Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } } }
-                    Behavior on opacity { NumberAnimation { duration: 180 } }
-
-                    Text { text: "󰋊 ROOT (/): " + root.rootSpace; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.textPrimary }
-                    Text { text: "󰋜 HOME (/home): " + root.homeSpace; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.accentPrimary }
-                    Item { Layout.fillWidth: true }
-                }
-
-                // BAT Conservation Mode
-                RowLayout {
-                    readonly property bool active: sysDrawerBox.shownDrawer === "bat"
-                    anchors.fill: parent
-                    anchors.leftMargin: 8; anchors.rightMargin: 8
-                    spacing: 8
-                    visible: opacity > 0.01
-                    opacity: active ? 1.0 : 0.0
-                    transform: Translate { y: active ? 0 : 6; Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } } }
-                    Behavior on opacity { NumberAnimation { duration: 180 } }
-
-                    Text {
-                        text: "CONSERVATION MODE (" + Config.batteryConservationThreshold + "% LIMIT):"
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
-                    }
-                    Rectangle {
-                        height: 22; width: 80; radius: 6
-                        color: root.conservationMode ? "#22C55E" : Theme.bgCard
-                        border.width: 1; border.color: root.conservationMode ? "#22C55E" : Theme.borderDefault
-                        scale: consMa.pressed ? 0.92 : 1.0
-                        Behavior on color { ColorAnimation { duration: root.animFast } }
-                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.conservationMode ? (Config.batteryConservationThreshold + "% ACTIVE") : "100% FULL"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                            color: root.conservationMode ? "#FFFFFF" : Theme.textPrimary
-                        }
-                        MouseArea { id: consMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleConservationMode() }
-                    }
-                    Item { Layout.fillWidth: true }
-                    Text {
-                        text: "HOLD BAT FOR HEALTH"
-                        font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
-                    }
-                }
-
-                // BAT Health
-                RowLayout {
-                    readonly property bool active: sysDrawerBox.shownDrawer === "health"
-                    anchors.fill: parent
-                    anchors.leftMargin: 8; anchors.rightMargin: 8
-                    spacing: 10
-                    visible: opacity > 0.01
-                    opacity: active ? 1.0 : 0.0
-                    transform: Translate { y: active ? 0 : 6; Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } } }
-                    Behavior on opacity { NumberAnimation { duration: 180 } }
-
-                    Text {
-                        text: "󱟢 BATTERY HEALTH: " + (root.batHealthPct >= 0 ? (root.batHealthPct + "%") : "N/A") +
-                              "  •  " + (root.batCycles >= 0 ? (root.batCycles + " CYCLES") : "CYCLES: N/A")
-                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: "#22C55E"
-                    }
-                    Item { Layout.fillWidth: true }
                 }
             }
         }

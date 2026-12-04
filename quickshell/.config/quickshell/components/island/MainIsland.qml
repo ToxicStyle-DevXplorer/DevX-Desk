@@ -578,10 +578,23 @@ PanelWindow {
         target: NotifService
         function onLastNotifSeqChanged() {
             islandWindow.wake();
+            islandWindow.selectMode(6); // Индекс notifsFilter в filterItems
+            islandWindow.liveToastActive = false;
             islandWindow.toastReplyOpen = false;
-            islandWindow.liveToastActive = true;
             islandWindow.expanded = true;
-            toastProgressAnim.restart();
+            autoCollapseNotifTimer.restart();
+        }
+    }
+
+    // Автосворачивание через 5 секунд, если пользователь не навёл курсор и не пишет ответ
+    Timer {
+        id: autoCollapseNotifTimer
+        interval: 5000
+        onTriggered: {
+            if (!islandWindow.anySurfaceHovered && !islandWindow.hasActiveInput) {
+                islandWindow.expanded = false;
+                if (islandWindow.autoHideStrip) dormantTimer.restart();
+            }
         }
     }
 
