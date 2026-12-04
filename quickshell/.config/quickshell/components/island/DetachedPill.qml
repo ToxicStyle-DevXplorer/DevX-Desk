@@ -7,7 +7,7 @@ Item {
 
     required property Item anchorCard
     property color baseBorderColor: Theme.borderDefault
-    property string side: "left" // "right" или "left"
+    property string side: "right" // "right" или "left"
     property bool active: false
     // Когда основной остров раскрывается, капля мгновенно поглощается, не улетая вбок
     property bool swallowing: false
@@ -288,8 +288,8 @@ Item {
             scale: pillRoot.badgeDot ? 1.0 : 0.5
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 1.5
-            anchors.rightMargin: 2.5
+            anchors.topMargin: 2
+            anchors.rightMargin: 3
             width: 5
             height: 5
             radius: 2.5
