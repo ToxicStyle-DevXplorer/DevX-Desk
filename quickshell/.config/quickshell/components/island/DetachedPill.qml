@@ -7,7 +7,7 @@ Item {
 
     required property Item anchorCard
     property color baseBorderColor: Theme.borderDefault
-    property string side: "right" // "right" или "left"
+    property string side: "left" // "right" или "left"
     property bool active: false
     // Когда основной остров раскрывается, капля мгновенно поглощается, не улетая вбок
     property bool swallowing: false
