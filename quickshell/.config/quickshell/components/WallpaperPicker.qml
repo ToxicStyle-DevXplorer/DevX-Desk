@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -22,18 +23,52 @@ PanelWindow {
         right: true
     }
 
-    color: "#99000000"
+    color: peekMode ? "#14000000" : "#A604060A"
+    Behavior on color { ColorAnimation { duration: 150 } }
 
-    // Данные обоев и фильтрации
+    // =========================================================================
+    // СОСТОЯНИЕ И ДАННЫЕ
+    // =========================================================================
     property var allWallpapers: []
     property var wallpapers: []
+    property var filterClusters: []
     property int currentIndex: 0
     property int hoveredIndex: -1
-    property string selectedColorFilter: ""
+    property string selectedClusterHex: ""
+    property string searchQuery: ""
+    property bool searchOpen: false
+    property bool peekMode: false
     property bool isScanning: false
     property bool isCropping: false
 
-    // Информация о мониторе и активном воркспейсе
+    // Выбор акцента и параметров Matugen ("" = AUTO по палитре обоев)
+    property string selectedAccentHex: ""
+    readonly property var matugenSchemes: [
+        { label: "TONAL",      value: "scheme-tonal-spot" },
+        { label: "VIBRANT",    value: "scheme-vibrant" },
+        { label: "EXPRESSIVE", value: "scheme-expressive" },
+        { label: "FIDELITY",   value: "scheme-fidelity" },
+        { label: "MONOCHROME", value: "scheme-monochrome" }
+    ]
+    property int schemeIndex: 0
+    property bool userOverrodeScheme: false
+    property string matugenMode: "dark"
+
+    function isAchromaticHex(hex) {
+        if (!hex || hex.length < 7) return false;
+        let h = hex.charAt(0) === "#" ? hex.slice(1) : hex;
+        let r = parseInt(h.slice(0, 2), 16) / 255.0;
+        let g = parseInt(h.slice(2, 4), 16) / 255.0;
+        let b = parseInt(h.slice(4, 6), 16) / 255.0;
+        let maxC = Math.max(r, g, b);
+        let minC = Math.min(r, g, b);
+        let sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+        return sat < 0.15;
+    }
+
+    readonly property int effectiveSchemeIndex: (!userOverrodeScheme && isAchromaticHex(previewAccent)) ? 4 : schemeIndex
+
+    // Информация о мониторе и воркспейсах
     readonly property string monitorName: (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name)
                                           ? Hyprland.focusedMonitor.name
                                           : ((wallWindow.screen && wallWindow.screen.name) ? wallWindow.screen.name : "eDP-1")
@@ -46,204 +81,121 @@ PanelWindow {
                                          ? Hyprland.focusedMonitor.height
                                          : ((wallWindow.screen && wallWindow.screen.height > 0)
                                             ? Math.round(wallWindow.screen.height * (wallWindow.screen.devicePixelRatio || 1))
-                                            : 1080)
+                                            : 1200)
 
-    // Настройки перехода swww / hyprpaper и привязки к воркспейсу
     readonly property var transitionEffects: ["grow", "wipe", "fade", "outer", "wave"]
     property int transitionIndex: 0
     readonly property string currentTransition: transitionEffects[transitionIndex]
-    property int targetWorkspace: 0 // 0 = ALL WS, 1..9 = конкретный воркспейс
+    property int targetWorkspace: 0
     property var wsWallpaperMap: ({})
     property string defaultGlobalWallpaper: ""
 
-    // Live-палитра Matugen для карточки под курсором
-    property var hoveredPalette: []
-    property string hoveredPalettePath: ""
+    readonly property string analyzerScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/wall_analyzer.py"
+    readonly property var activeItem: (currentIndex >= 0 && currentIndex < wallpapers.length) ? wallpapers[currentIndex] : null
+    readonly property var activePalette: (activeItem && Array.isArray(activeItem.palette)) ? activeItem.palette : []
+    readonly property string previewAccent: selectedAccentHex !== ""
+                                            ? selectedAccentHex
+                                            : (activePalette.length > 0 ? String(activePalette[0]) : Theme.accentPrimary)
 
-    // 8 базовых цветов для фильтра в шапке
-    readonly property var colorFilterItems: [
-        { id: "red",    label: "RED",    hex: "#EF4444" },
-        { id: "orange", label: "ORANGE", hex: "#F97316" },
-        { id: "green",  label: "GREEN",  hex: "#22C55E" },
-        { id: "cyan",   label: "CYAN",   hex: "#06B6D4" },
-        { id: "blue",   label: "BLUE",   hex: "#3B82F6" },
-        { id: "purple", label: "PURPLE", hex: "#A855F7" },
-        { id: "dark",   label: "DARK",   hex: "#18181B" },
-        { id: "light",  label: "LIGHT",  hex: "#F4F4F5" }
-    ]
+    // =========================================================================
+    // ПЕРЦЕПТИВНАЯ МАТЕМАТИКА CIELAB ДЛЯ ФИЛЬТРАЦИИ ПО ЦВЕТУ
+    // =========================================================================
+    function hexToLab(hex) {
+        if (!hex || hex.length < 7) return [0, 0, 0];
+        let h = hex.charAt(0) === "#" ? hex.slice(1) : hex;
+        let r = parseInt(h.slice(0, 2), 16) / 255.0;
+        let g = parseInt(h.slice(2, 4), 16) / 255.0;
+        let b = parseInt(h.slice(4, 6), 16) / 255.0;
+
+        let rl = r <= 0.04045 ? r / 12.92 : Math.pow((r + 0.055) / 1.055, 2.4);
+        let gl = g <= 0.04045 ? g / 12.92 : Math.pow((g + 0.055) / 1.055, 2.4);
+        let bl = b <= 0.04045 ? b / 12.92 : Math.pow((b + 0.055) / 1.055, 2.4);
+
+        let x = (rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375) / 0.95047;
+        let y = (rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750) / 1.00000;
+        let z = (rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041) / 1.08883;
+
+        let fx = x > 0.008856 ? Math.cbrt(x) : (7.787 * x + 16.0 / 116.0);
+        let fy = y > 0.008856 ? Math.cbrt(y) : (7.787 * y + 16.0 / 116.0);
+        let fz = z > 0.008856 ? Math.cbrt(z) : (7.787 * z + 16.0 / 116.0);
+
+        return [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)];
+    }
+
+    function labDistance(lab1, lab2) {
+        let dl = lab1[0] - lab2[0];
+        let da = lab1[1] - lab2[1];
+        let db = lab1[2] - lab2[2];
+        return Math.sqrt(dl * dl + da * da + db * db);
+    }
 
     function rebuildFilteredList() {
-        if (selectedColorFilter === "") {
-            wallpapers = allWallpapers.slice();
-        } else {
-            wallpapers = allWallpapers.filter(item => item.color === selectedColorFilter);
-        }
+        let q = searchQuery.trim().toLowerCase();
+        let hasCluster = selectedClusterHex !== "";
+        let targetLab = hasCluster ? hexToLab(selectedClusterHex) : null;
+
+        wallpapers = allWallpapers.filter(item => {
+            if (q !== "") {
+                let fname = (item.path || "").split("/").pop().toLowerCase();
+                if (fname.indexOf(q) === -1) return false;
+            }
+            if (hasCluster) {
+                if (item.broken) return false;
+                let pal = item.palette || [];
+                let matched = false;
+                for (let i = 0; i < pal.length; i++) {
+                    if (labDistance(targetLab, hexToLab(pal[i])) <= 32.0) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) return false;
+            }
+            return true;
+        });
+
         if (currentIndex >= wallpapers.length) {
             currentIndex = Math.max(0, wallpapers.length - 1);
         }
         grid.positionViewAtIndex(currentIndex, GridView.Contain);
     }
 
-    onSelectedColorFilterChanged: rebuildFilteredList()
-
-    onCurrentIndexChanged: {
-        grid.positionViewAtIndex(currentIndex, GridView.Contain);
+    onSelectedClusterHexChanged: {
+        selectedAccentHex = "";
+        rebuildFilteredList();
     }
-
-    onHoveredIndexChanged: {
-        if (hoveredIndex >= 0 && hoveredIndex < wallpapers.length) {
-            paletteDebounce.restart();
-        } else {
-            paletteDebounce.stop();
-            hoveredPalette = [];
-            hoveredPalettePath = "";
+    onSearchQueryChanged: rebuildFilteredList()
+    onCurrentIndexChanged: {
+        if (activeItem && selectedAccentHex !== "") {
+            let pal = activeItem.palette || [];
+            if (pal.indexOf(selectedAccentHex) === -1) {
+                selectedAccentHex = "";
+            }
         }
+        grid.positionViewAtIndex(currentIndex, GridView.Contain);
     }
 
     onVisibleChanged: {
         if (visible) {
+            peekMode = false;
+            selectedAccentHex = "";
+            userOverrodeScheme = false;
             loadWsBindings();
             startScan();
             keyScope.forceActiveFocus();
         } else {
             hoveredIndex = -1;
-            paletteDebounce.stop();
+            peekMode = false;
+            searchOpen = false;
         }
     }
 
-    // Встроенный Python-воркер для кэша превью (~/.cache/devx-wall-thumbs),
-    // извлечения размеров, пропорций, доминирующего цвета и кадров видео через ffmpegthumbnailer
-    readonly property string pythonIndexerScript:
-        "import os, sys, json, hashlib, subprocess, colorsys\n" +
-        "from concurrent.futures import ThreadPoolExecutor\n" +
-        "try:\n" +
-        "    from PIL import Image\n" +
-        "    HAS_PIL = True\n" +
-        "except Exception:\n" +
-        "    HAS_PIL = False\n" +
-        "wall_dir = os.path.expanduser(sys.argv[1])\n" +
-        "cache_dir = os.path.expanduser('~/.cache/devx-wall-thumbs')\n" +
-        "os.makedirs(cache_dir, exist_ok=True)\n" +
-        "img_exts = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}\n" +
-        "vid_exts = {'.mp4', '.mkv', '.webm', '.mov'}\n" +
-        "files = []\n" +
-        "if os.path.isdir(wall_dir):\n" +
-        "    for root, dirs, fnames in os.walk(wall_dir):\n" +
-        "        rel = os.path.relpath(root, wall_dir)\n" +
-        "        depth = 0 if rel == '.' else rel.count(os.sep) + 1\n" +
-        "        if depth >= 2:\n" +
-        "            dirs[:] = []\n" +
-        "        for fn in fnames:\n" +
-        "            ext = os.path.splitext(fn)[1].lower()\n" +
-        "            if ext in img_exts or ext in vid_exts:\n" +
-        "                files.append(os.path.join(root, fn))\n" +
-        "files.sort()\n" +
-        "def classify_rgb(r, g, b):\n" +
-        "    h, s, v = colorsys.rgb_to_hsv(r/255.0, g/255.0, b/255.0)\n" +
-        "    deg = h * 360.0\n" +
-        "    if v < 0.22: return 'dark'\n" +
-        "    if v > 0.80 and s < 0.22: return 'light'\n" +
-        "    if s < 0.14: return 'dark' if v < 0.5 else 'light'\n" +
-        "    if deg < 22 or deg >= 338: return 'red'\n" +
-        "    if deg < 55: return 'orange'\n" +
-        "    if deg < 165: return 'green'\n" +
-        "    if deg < 205: return 'cyan'\n" +
-        "    if deg < 265: return 'blue'\n" +
-        "    return 'purple'\n" +
-        "def analyze_thumb(tpath):\n" +
-        "    if not HAS_PIL or not os.path.exists(tpath): return 'dark'\n" +
-        "    try:\n" +
-        "        with Image.open(tpath) as im:\n" +
-        "            sm = im.convert('RGB').resize((24, 24))\n" +
-        "            px = list(sm.getdata())\n" +
-        "            counts = {}\n" +
-        "            for r, g, b in px:\n" +
-        "                c = classify_rgb(r, g, b)\n" +
-        "                counts[c] = counts.get(c, 0) + 1\n" +
-        "            return max(counts.items(), key=lambda x: x[1])[0]\n" +
-        "    except Exception:\n" +
-        "        return 'dark'\n" +
-        "def process_one(p):\n" +
-        "    try:\n" +
-        "        st = os.stat(p)\n" +
-        "        key = hashlib.md5(f'{p}:{st.st_mtime_ns}:{st.st_size}'.encode()).hexdigest()\n" +
-        "    except Exception:\n" +
-        "        return None\n" +
-        "    meta_p = os.path.join(cache_dir, key + '.json')\n" +
-        "    thumb_p = os.path.join(cache_dir, key + '.webp')\n" +
-        "    if os.path.exists(meta_p) and os.path.exists(thumb_p):\n" +
-        "        try:\n" +
-        "            with open(meta_p, 'r') as f:\n" +
-        "                d = json.load(f)\n" +
-        "                d['path'] = p\n" +
-        "                d['thumbPath'] = thumb_p\n" +
-        "                return d\n" +
-        "        except Exception:\n" +
-        "            pass\n" +
-        "    ext = os.path.splitext(p)[1].lower()\n" +
-        "    is_vid = ext in vid_exts\n" +
-        "    is_anim = False\n" +
-        "    broken = False\n" +
-        "    w, h = 0, 0\n" +
-        "    if is_vid:\n" +
-        "        try:\n" +
-        "            out = subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', p], timeout=3).decode().strip()\n" +
-        "            if 'x' in out:\n" +
-        "                w, h = map(int, out.split('x')[:2])\n" +
-        "        except Exception:\n" +
-        "            pass\n" +
-        "        ok = False\n" +
-        "        try:\n" +
-        "            subprocess.run(['ffmpegthumbnailer', '-i', p, '-o', thumb_p, '-s', '400', '-q', '8'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=True)\n" +
-        "            ok = os.path.exists(thumb_p)\n" +
-        "        except Exception:\n" +
-        "            pass\n" +
-        "        if not ok:\n" +
-        "            try:\n" +
-        "                subprocess.run(['ffmpeg', '-y', '-ss', '00:00:01', '-i', p, '-vframes', '1', '-vf', 'scale=400:250:force_original_aspect_ratio=increase,crop=400:250', thumb_p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6)\n" +
-        "                ok = os.path.exists(thumb_p)\n" +
-        "            except Exception:\n" +
-        "                pass\n" +
-        "        if not ok:\n" +
-        "            broken = True\n" +
-        "    else:\n" +
-        "        if HAS_PIL:\n" +
-        "            try:\n" +
-        "                with Image.open(p) as im:\n" +
-        "                    w, h = im.size\n" +
-        "                    is_anim = bool(getattr(im, 'is_animated', False) and getattr(im, 'n_frames', 1) > 1)\n" +
-        "                    frame = im.convert('RGB')\n" +
-        "                    tw, th = 400, 250\n" +
-        "                    scale = max(tw / max(1, w), th / max(1, h))\n" +
-        "                    nw, nh = max(1, int(w * scale)), max(1, int(h * scale))\n" +
-        "                    frame = frame.resize((nw, nh), Image.Resampling.LANCZOS)\n" +
-        "                    left, top = (nw - tw) // 2, (nh - th) // 2\n" +
-        "                    frame = frame.crop((left, top, left + tw, top + th))\n" +
-        "                    frame.save(thumb_p, 'WEBP', quality=82)\n" +
-        "            except Exception:\n" +
-        "                broken = True\n" +
-        "        else:\n" +
-        "            try:\n" +
-        "                subprocess.run(['magick', p + '[0]', '-thumbnail', '400x250^', '-gravity', 'center', '-extent', '400x250', thumb_p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=True)\n" +
-        "            except Exception:\n" +
-        "                thumb_p = p\n" +
-        "    color = analyze_thumb(thumb_p) if not broken else 'dark'\n" +
-        "    meta = {'w': w, 'h': h, 'color': color, 'isVideo': is_vid, 'isAnimated': is_anim, 'broken': broken}\n" +
-        "    try:\n" +
-        "        with open(meta_p, 'w') as f:\n" +
-        "            json.dump(meta, f)\n" +
-        "    except Exception:\n" +
-        "        pass\n" +
-        "    meta['path'] = p\n" +
-        "    meta['thumbPath'] = thumb_p if os.path.exists(thumb_p) else p\n" +
-        "    return meta\n" +
-        "with ThreadPoolExecutor(max_workers=8) as ex:\n" +
-        "    res = [x for x in ex.map(process_one, files) if x is not None]\n" +
-        "print(json.dumps(res))\n"
-
+    // =========================================================================
+    // ВНЕШНИЙ PYTHON-АНАЛИЗАТОР И КРОП
+    // =========================================================================
     function startScan() {
         isScanning = true;
-        scanProc.command = ["python3", "-c", pythonIndexerScript, SystemState.cfgWallpaperDir];
+        scanProc.command = ["python3", analyzerScript, SystemState.cfgWallpaperDir];
         scanProc.running = true;
     }
 
@@ -253,112 +205,30 @@ PanelWindow {
             onStreamFinished: {
                 wallWindow.isScanning = false;
                 try {
-                    let parsed = JSON.parse(text.trim() || "[]");
-                    wallWindow.allWallpapers = parsed;
+                    let parsed = JSON.parse(text.trim() || "{}");
+                    wallWindow.allWallpapers = Array.isArray(parsed.wallpapers) ? parsed.wallpapers : [];
+                    wallWindow.filterClusters = Array.isArray(parsed.filterClusters) ? parsed.filterClusters : [];
                     wallWindow.rebuildFilteredList();
                 } catch (e) {
                     wallWindow.allWallpapers = [];
+                    wallWindow.filterClusters = [];
                     wallWindow.wallpapers = [];
                 }
             }
         }
     }
 
-    // Генерация Live-палитры Matugen на лету при наведении на картинку
-    Timer {
-        id: paletteDebounce
-        interval: 150
-        onTriggered: {
-            if (wallWindow.hoveredIndex < 0 || wallWindow.hoveredIndex >= wallWindow.wallpapers.length) return;
-            let item = wallWindow.wallpapers[wallWindow.hoveredIndex];
-            if (!item || item.broken) return;
-            wallWindow.hoveredPalettePath = item.path;
-            let pyPal =
-                "import os, sys, json, hashlib, subprocess, colorsys\n" +
-                "src, thumb = sys.argv[1], sys.argv[2]\n" +
-                "cdir = os.path.expanduser('~/.cache/devx-wall-thumbs')\n" +
-                "key = hashlib.md5(src.encode()).hexdigest()\n" +
-                "pfile = os.path.join(cdir, key + '.pal.json')\n" +
-                "if os.path.exists(pfile):\n" +
-                "    print(open(pfile).read().strip())\n" +
-                "    sys.exit(0)\n" +
-                "cols = []\n" +
-                "try:\n" +
-                "    target = thumb if os.path.exists(thumb) else src\n" +
-                "    out = subprocess.check_output(['matugen', 'image', target, '--json', 'hex', '--dry-run'], stderr=subprocess.DEVNULL, timeout=3).decode()\n" +
-                "    data = json.loads(out)\n" +
-                "    cobj = data.get('colors', {}).get('dark', data.get('colors', {}))\n" +
-                "    for k in ['primary', 'secondary', 'tertiary', 'surface_container_high', 'on_primary_container']:\n" +
-                "        v = cobj.get(k)\n" +
-                "        if isinstance(v, dict): v = v.get('default') or v.get('dark')\n" +
-                "        if isinstance(v, str) and v.startswith('#'): cols.append(v)\n" +
-                "except Exception:\n" +
-                "    pass\n" +
-                "if len(cols) < 4:\n" +
-                "    try:\n" +
-                "        from PIL import Image\n" +
-                "        target = thumb if os.path.exists(thumb) else src\n" +
-                "        with Image.open(target) as im:\n" +
-                "            q = im.convert('RGB').resize((64, 64)).quantize(colors=5, method=2).convert('RGB')\n" +
-                "            pal = sorted(set(q.getdata()), key=lambda rgb: colorsys.rgb_to_hsv(rgb[0]/255., rgb[1]/255., rgb[2]/255.)[1], reverse=True)\n" +
-                "            cols = [f'#{r:02x}{g:02x}{b:02x}' for r, g, b in pal[:5]]\n" +
-                "    except Exception:\n" +
-                "        cols = ['#7AA2F7', '#BB9AF7', '#7DCFFF', '#1A1B26', '#C0CAF5']\n" +
-                "while len(cols) < 5: cols.append(cols[-1])\n" +
-                "res = json.dumps(cols[:5])\n" +
-                "try: open(pfile, 'w').write(res)\n" +
-                "except Exception: pass\n" +
-                "print(res)\n";
-            paletteProc.command = ["python3", "-c", pyPal, item.path, item.thumbPath || item.path];
-            paletteProc.running = true;
-        }
-    }
-
-    Process {
-        id: paletteProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    let arr = JSON.parse(text.trim() || "[]");
-                    if (Array.isArray(arr) && arr.length > 0) {
-                        wallWindow.hoveredPalette = arr;
-                    }
-                } catch (e) {
-                    wallWindow.hoveredPalette = [];
-                }
-            }
-        }
-    }
-
-    // Авто-кроп / апскейл под точное соотношение сторон и разрешение монитора
     function cropToMonitor(item) {
         if (!item || !item.path || item.isVideo || isCropping) return;
         isCropping = true;
-        let pyCrop =
-            "import os, sys\n" +
-            "from PIL import Image\n" +
-            "src, tw, th = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])\n" +
-            "base, ext = os.path.splitext(src)\n" +
-            "if ext.lower() == '.gif': ext = '.png'\n" +
-            "dst = f'{base}_{tw}x{th}{ext}'\n" +
-            "with Image.open(src) as im:\n" +
-            "    rgb = im.convert('RGB')\n" +
-            "    w, h = rgb.size\n" +
-            "    target_ratio = tw / max(1, th)\n" +
-            "    src_ratio = w / max(1, h)\n" +
-            "    if src_ratio > target_ratio:\n" +
-            "        nw = int(h * target_ratio)\n" +
-            "        left = (w - nw) // 2\n" +
-            "        cropped = rgb.crop((left, 0, left + nw, h))\n" +
-            "    else:\n" +
-            "        nh = int(w / target_ratio)\n" +
-            "        top = (h - nh) // 2\n" +
-            "        cropped = rgb.crop((0, top, w, top + nh))\n" +
-            "    if cropped.width < tw or cropped.height < th:\n" +
-            "        cropped = cropped.resize((tw, th), Image.Resampling.LANCZOS)\n" +
-            "    cropped.save(dst, quality=95)\n" +
-            "print(dst)\n";
-        cropProc.command = ["python3", "-c", pyCrop, item.path, String(monitorWidth), String(monitorHeight)];
+        cropProc.command = [
+            "python3",
+            analyzerScript,
+            "--crop",
+            item.path,
+            String(monitorWidth),
+            String(monitorHeight)
+        ];
         cropProc.running = true;
     }
 
@@ -367,15 +237,13 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 wallWindow.isCropping = false;
-                let outPath = text.trim();
-                if (outPath !== "") {
+                if (text.trim() !== "") {
                     wallWindow.startScan();
                 }
             }
         }
     }
 
-    // Удаление битого файла
     function deleteBrokenFile(item) {
         if (!item || !item.path) return;
         Quickshell.execDetached(["sh", "-c", "gio trash \"$1\" 2>/dev/null || rm -f \"$1\"", "sh", item.path]);
@@ -383,7 +251,9 @@ PanelWindow {
         rebuildFilteredList();
     }
 
-    // Сохранение и загрузка per-workspace привязок
+    // =========================================================================
+    // ПРИВЯЗКИ К ВОРКСПЕЙСАМ И ЗАПУСК DEVX-WALL
+    // =========================================================================
     function loadWsBindings() {
         wsLoadProc.command = ["sh", "-c", "cat \"$HOME/.cache/devx-wall-ws.json\" 2>/dev/null || echo '{}'"];
         wsLoadProc.running = true;
@@ -394,7 +264,13 @@ PanelWindow {
             defaultWall: defaultGlobalWallpaper,
             workspaces: wsWallpaperMap
         });
-        Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.cache\" && printf '%s' \"$1\" > \"$HOME/.cache/devx-wall-ws.json\"", "sh", payload]);
+        Quickshell.execDetached([
+            "sh",
+            "-c",
+            "mkdir -p \"$HOME/.cache\" && printf '%s' \"$1\" > \"$HOME/.cache/devx-wall-ws.json\"",
+            "sh",
+            payload
+        ]);
     }
 
     Process {
@@ -412,7 +288,6 @@ PanelWindow {
         }
     }
 
-    // Автоматическое переключение обоев при смене воркспейса Hyprland (для per-workspace привязок)
     Connections {
         target: Hyprland
         function onFocusedWorkspaceChanged() {
@@ -420,33 +295,54 @@ PanelWindow {
             let wsKey = String(Hyprland.focusedWorkspace.id);
             let boundPath = wallWindow.wsWallpaperMap[wsKey];
             if (boundPath && boundPath !== "") {
-                wallWindow.dispatchWallpaperBackend(boundPath, "0.5,0.5", "960,540", true);
+                wallWindow.dispatchWallpaperBackend(boundPath, "0.5,0.5", true);
             } else if (wallWindow.defaultGlobalWallpaper !== "" && Object.keys(wallWindow.wsWallpaperMap).length > 0) {
-                wallWindow.dispatchWallpaperBackend(wallWindow.defaultGlobalWallpaper, "0.5,0.5", "960,540", true);
+                wallWindow.dispatchWallpaperBackend(wallWindow.defaultGlobalWallpaper, "0.5,0.5", true);
             }
         }
     }
 
-    function dispatchWallpaperBackend(path, normPos, pxPos, skipMatugen) {
+    function dispatchWallpaperBackend(path, normPos, skipMatugen) {
         let script = Quickshell.env("HOME") + "/.local/bin/devx-wall";
+        let scheme = matugenSchemes[effectiveSchemeIndex].value;
+        let effectiveHex = selectedAccentHex !== "" ? selectedAccentHex : previewAccent;
         Quickshell.execDetached([
             "env",
             "DEVX_TRANSITION_TYPE=" + currentTransition,
             "DEVX_TRANSITION_POS=" + normPos,
-            "DEVX_TRANSITION_POS_PX=" + pxPos,
             "DEVX_MONITOR=" + monitorName,
             "DEVX_SKIP_MATUGEN=" + (skipMatugen ? "1" : "0"),
+            "DEVX_ACCENT_HEX=" + effectiveHex,
+            "DEVX_MATUGEN_TYPE=" + scheme,
+            "DEVX_MATUGEN_MODE=" + matugenMode,
             script,
             path
         ]);
     }
 
-    function applyWallpaper(itemOrPath, normPos, pxPos) {
+    function previewColorLive(hex) {
+        selectedAccentHex = hex;
+        if (!activeItem || !activeItem.path) return;
+        let script = Quickshell.env("HOME") + "/.local/bin/devx-wall";
+        let scheme = matugenSchemes[effectiveSchemeIndex].value;
+        let effectiveHex = hex !== "" ? hex : previewAccent;
+        Quickshell.execDetached([
+            "env",
+            "DEVX_TRANSITION_TYPE=none",
+            "DEVX_MONITOR=" + monitorName,
+            "DEVX_SKIP_MATUGEN=0",
+            "DEVX_ACCENT_HEX=" + effectiveHex,
+            "DEVX_MATUGEN_TYPE=" + scheme,
+            "DEVX_MATUGEN_MODE=" + matugenMode,
+            script,
+            activeItem.path
+        ]);
+    }
+
+    function applyWallpaper(itemOrPath, normPos) {
         let path = (typeof itemOrPath === "string") ? itemOrPath : (itemOrPath ? itemOrPath.path : "");
         if (!path) return;
-
         let nPos = normPos || "0.50,0.50";
-        let pPos = pxPos || (Math.round(monitorWidth / 2) + "," + Math.round(monitorHeight / 2));
 
         if (targetWorkspace > 0) {
             let nextMap = Object.assign({}, wsWallpaperMap);
@@ -456,12 +352,12 @@ PanelWindow {
 
             let activeWs = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : targetWorkspace;
             if (activeWs === targetWorkspace) {
-                dispatchWallpaperBackend(path, nPos, pPos, false);
+                dispatchWallpaperBackend(path, nPos, false);
             }
         } else {
             defaultGlobalWallpaper = path;
             saveWsBindings();
-            dispatchWallpaperBackend(path, nPos, pPos, false);
+            dispatchWallpaperBackend(path, nPos, false);
         }
 
         SystemState.wallpaperPickerOpen = false;
@@ -474,7 +370,8 @@ PanelWindow {
             idx = (idx + 1) % wallpapers.length;
         }
         currentIndex = idx;
-        applyWallpaper(wallpapers[idx], "0.50,0.50", Math.round(monitorWidth / 2) + "," + Math.round(monitorHeight / 2));
+        selectedAccentHex = "";
+        applyWallpaper(wallpapers[idx], "0.50,0.50");
     }
 
     function resolutionMeta(w, h) {
@@ -487,18 +384,6 @@ PanelWindow {
         return { tag: "LOW", color: "#FACC15" };
     }
 
-    function aspectMeta(w, h) {
-        if (!w || !h) return "";
-        if (h > w) return "VERTICAL";
-        let r = w / h;
-        if (Math.abs(r - 32 / 9) < 0.2) return "32:9";
-        if (Math.abs(r - 21 / 9) < 0.15) return "21:9";
-        if (Math.abs(r - 16 / 9) < 0.08) return "16:9";
-        if (Math.abs(r - 16 / 10) < 0.06) return "16:10";
-        if (Math.abs(r - 4 / 3) < 0.06) return "4:3";
-        return (Math.round(r * 10) / 10) + ":1";
-    }
-
     function workspaceForPath(p) {
         for (let k in wsWallpaperMap) {
             if (wsWallpaperMap[k] === p) return k;
@@ -506,20 +391,36 @@ PanelWindow {
         return "";
     }
 
+    function closeSearchOrPicker() {
+        if (searchOpen || searchQuery !== "") {
+            searchOpen = false;
+            searchQuery = "";
+            keyScope.forceActiveFocus();
+        } else {
+            SystemState.wallpaperPickerOpen = false;
+        }
+    }
+
     MouseArea {
         anchors.fill: parent
         onClicked: SystemState.wallpaperPickerOpen = false
     }
 
+    // =========================================================================
+    // ОСНОВНОЕ ОКНО (SPLIT HERO + GALLERY В СТИЛЕ DEVX-DESK)
+    // =========================================================================
     Rectangle {
         id: modalBox
         anchors.centerIn: parent
-        width: Math.min(parent.width - 64, 980)
-        height: Math.min(parent.height - 96, 610)
-        radius: Theme.radiusOuter
+        width: Math.min(parent.width - 72, 1080)
+        height: Math.min(parent.height - 110, 620)
+        radius: 24
         color: Theme.bgBase
         border.width: 1
         border.color: Theme.borderActive
+        opacity: wallWindow.peekMode ? 0.10 : 1.0
+
+        Behavior on opacity { NumberAnimation { duration: 140 } }
 
         MouseArea { anchors.fill: parent }
 
@@ -528,104 +429,292 @@ PanelWindow {
             anchors.fill: parent
             focus: true
 
-            Keys.onEscapePressed: SystemState.wallpaperPickerOpen = false
-            Keys.onReturnPressed: wallWindow.applyWallpaper(wallWindow.wallpapers[wallWindow.currentIndex])
+            Keys.onEscapePressed: wallWindow.closeSearchOrPicker()
+            Keys.onReturnPressed: wallWindow.applyWallpaper(wallWindow.activeItem)
             Keys.onLeftPressed: if (wallWindow.currentIndex > 0) wallWindow.currentIndex--
             Keys.onRightPressed: if (wallWindow.currentIndex < wallWindow.wallpapers.length - 1) wallWindow.currentIndex++
-            Keys.onUpPressed: if (wallWindow.currentIndex >= 3) wallWindow.currentIndex -= 3
-            Keys.onDownPressed: if (wallWindow.currentIndex + 3 < wallWindow.wallpapers.length) wallWindow.currentIndex += 3
+            Keys.onUpPressed: if (wallWindow.currentIndex >= 2) wallWindow.currentIndex -= 2
+            Keys.onDownPressed: if (wallWindow.currentIndex + 2 < wallWindow.wallpapers.length) wallWindow.currentIndex += 2
+
             Keys.onPressed: (event) => {
-                if (event.key === Qt.Key_R) {
+                if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+                    wallWindow.peekMode = true;
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Slash) {
+                    wallWindow.searchOpen = true;
+                    searchInput.forceActiveFocus();
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_H) {
+                    if (wallWindow.currentIndex > 0) wallWindow.currentIndex--;
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_L) {
+                    if (wallWindow.currentIndex < wallWindow.wallpapers.length - 1) wallWindow.currentIndex++;
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_K) {
+                    if (wallWindow.currentIndex >= 2) wallWindow.currentIndex -= 2;
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_J) {
+                    if (wallWindow.currentIndex + 2 < wallWindow.wallpapers.length) wallWindow.currentIndex += 2;
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_R) {
                     wallWindow.applyRandomWallpaper();
                     event.accepted = true;
                 } else if (event.key === Qt.Key_T) {
                     wallWindow.transitionIndex = (wallWindow.transitionIndex + 1) % wallWindow.transitionEffects.length;
                     event.accepted = true;
                 } else if (event.key === Qt.Key_C) {
-                    wallWindow.cropToMonitor(wallWindow.wallpapers[wallWindow.currentIndex]);
+                    wallWindow.cropToMonitor(wallWindow.activeItem);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_A) {
+                    wallWindow.selectedAccentHex = "";
+                    event.accepted = true;
+                }
+            }
+
+            Keys.onReleased: (event) => {
+                if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+                    wallWindow.peekMode = false;
                     event.accepted = true;
                 }
             }
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 18
-                spacing: 10
+                anchors.margins: 20
+                spacing: 14
 
                 // =============================================================
-                // ВЕРХНЯЯ СТРОКА: ЗАГОЛОВОК, СЧЁТЧИК, МОНИТОР, RANDOM
+                // ВЕРХНЯЯ ПАНЕЛЬ: ЗАГОЛОВОК + АДАПТИВНАЯ ПАЛИТРА + ПОИСК/RANDOM
                 // =============================================================
                 RowLayout {
+                    id: topBarRow
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 10
 
-                    Text {
-                        text: "WALLPAPER SELECTOR // MATUGEN SYNC"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 12
-                        font.bold: true
-                        color: Theme.accentPrimary
-                    }
-
-                    // Счётчик найденных обоев (42 / 180)
+                    // Левый бейдж-пилюля в стиле ControlCenter
                     Rectangle {
-                        height: 20
-                        width: countTxt.implicitWidth + 12
-                        radius: 6
-                        color: Theme.bgElevated
-                        border.width: 1
-                        border.color: Theme.borderDefault
+                        id: titlePill
+                        Layout.preferredWidth: titlePillRow.implicitWidth + 24
+                        Layout.minimumWidth: titlePillRow.implicitWidth + 24
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: Theme.accentPrimary
 
-                        Text {
-                            id: countTxt
+                        Row {
+                            id: titlePillRow
                             anchors.centerIn: parent
-                            text: wallWindow.isScanning
-                                  ? "INDEXING..."
-                                  : (wallWindow.wallpapers.length + " / " + wallWindow.allWallpapers.length)
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: Theme.textPrimary
+                            spacing: 8
+
+                            Text {
+                                text: "󰸉 WALLPAPERS"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.bgBase
+                            }
+
+                            Text {
+                                text: wallWindow.isScanning
+                                      ? "..."
+                                      : (wallWindow.wallpapers.length + "/" + wallWindow.allWallpapers.length)
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.bgBase
+                            }
                         }
                     }
 
-                    // Подсказка имени и разрешения активного монитора
+                    // Адаптивный цветовой фильтр по реальной палитре коллекции
                     Rectangle {
-                        height: 20
-                        width: monTxt.implicitWidth + 12
-                        radius: 6
+                        id: filterPill
+                        readonly property int naturalWidth: allBtn.width + 8 + dotsRow.implicitWidth + 16
+                        readonly property int maxAllowedWidth: Math.max(120, topBarRow.width - titlePill.width - searchPill.width - rndPill.width - closePill.width - 40)
+
+                        Layout.preferredWidth: Math.min(naturalWidth, maxAllowedWidth)
+                        Layout.minimumWidth: Math.min(naturalWidth, 120)
+                        Layout.preferredHeight: 30
+                        radius: 15
                         color: Theme.bgCard
                         border.width: 1
-                        border.color: Theme.borderDefault
+                        border.color: wallWindow.selectedClusterHex !== "" ? Theme.accentPrimary : Theme.borderDefault
 
-                        Text {
-                            id: monTxt
-                            anchors.centerIn: parent
-                            text: "󰍹 " + wallWindow.monitorName + " • " + wallWindow.monitorWidth + "x" + wallWindow.monitorHeight
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            color: Theme.textSecondary
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 8
+                            spacing: 6
+
+                            Rectangle {
+                                id: allBtn
+                                Layout.preferredWidth: allTxt.implicitWidth + 12
+                                Layout.minimumWidth: allTxt.implicitWidth + 12
+                                Layout.preferredHeight: 20
+                                radius: 10
+                                color: wallWindow.selectedClusterHex === "" ? Theme.accentPrimary : Theme.bgElevated
+
+                                Text {
+                                    id: allTxt
+                                    anchors.centerIn: parent
+                                    text: "ALL"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                    color: wallWindow.selectedClusterHex === "" ? Theme.bgBase : Theme.textSecondary
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: wallWindow.selectedClusterHex = ""
+                                }
+                            }
+
+                            Flickable {
+                                id: clusterFlick
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 22
+                                contentWidth: dotsRow.implicitWidth
+                                contentHeight: 22
+                                clip: true
+                                interactive: contentWidth > width
+                                boundsBehavior: Flickable.StopAtBounds
+
+                                WheelHandler {
+                                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                    onWheel: (event) => {
+                                        if (clusterFlick.contentWidth <= clusterFlick.width) return;
+                                        let delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                                        let nextX = clusterFlick.contentX - delta * 0.4;
+                                        clusterFlick.contentX = Math.max(0, Math.min(clusterFlick.contentWidth - clusterFlick.width, nextX));
+                                    }
+                                }
+
+                                Row {
+                                    id: dotsRow
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 6
+
+                                    Repeater {
+                                        model: wallWindow.filterClusters
+
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            readonly property bool active: wallWindow.selectedClusterHex === modelData.hex
+
+                                            width: 16
+                                            height: 16
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            radius: 8
+                                            color: modelData.hex
+                                            border.width: active ? 2 : 1
+                                            border.color: active ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.25)
+                                            scale: active ? 1.15 : (cDotMouse.containsMouse ? 1.10 : 1.0)
+
+                                            Behavior on scale { NumberAnimation { duration: 110 } }
+
+                                            MouseArea {
+                                                id: cDotMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: wallWindow.selectedClusterHex = active ? "" : modelData.hex
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
                     Item { Layout.fillWidth: true }
 
+                    // Поиск по имени файла
                     Rectangle {
-                        height: 22
-                        width: rndTxt.implicitWidth + 14
-                        radius: 6
-                        color: rndMouse.containsMouse ? Theme.accentPrimary : Theme.bgCard
+                        id: searchPill
+                        Layout.preferredWidth: (wallWindow.searchOpen || wallWindow.searchQuery !== "") ? 190 : (searchIconTxt.implicitWidth + 20)
+                        Layout.minimumWidth: (wallWindow.searchOpen || wallWindow.searchQuery !== "") ? 190 : (searchIconTxt.implicitWidth + 20)
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: Theme.bgCard
                         border.width: 1
-                        border.color: Theme.accentPrimary
+                        border.color: searchInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+
+                        Behavior on Layout.preferredWidth { NumberAnimation { duration: 150 } }
+
+                        Text {
+                            id: searchIconTxt
+                            anchors.centerIn: parent
+                            visible: !wallWindow.searchOpen && wallWindow.searchQuery === ""
+                            text: "󰍉 SEARCH"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 9
+                            font.bold: true
+                            color: Theme.textSecondary
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            visible: !wallWindow.searchOpen && wallWindow.searchQuery === ""
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                wallWindow.searchOpen = true;
+                                searchInput.forceActiveFocus();
+                            }
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 8
+                            spacing: 6
+                            visible: wallWindow.searchOpen || wallWindow.searchQuery !== ""
+
+                            Text {
+                                text: "󰍉"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.accentPrimary
+                            }
+
+                            TextInput {
+                                id: searchInput
+                                Layout.fillWidth: true
+                                text: wallWindow.searchQuery
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.textPrimary
+                                clip: true
+                                selectByMouse: true
+                                onTextChanged: wallWindow.searchQuery = text
+                                Keys.onEscapePressed: wallWindow.closeSearchOrPicker()
+                                Keys.onReturnPressed: {
+                                    keyScope.forceActiveFocus();
+                                    wallWindow.applyWallpaper(wallWindow.activeItem);
+                                }
+                            }
+                        }
+                    }
+
+                    // Random кнопка
+                    Rectangle {
+                        id: rndPill
+                        Layout.preferredWidth: rndTxt.implicitWidth + 20
+                        Layout.minimumWidth: rndTxt.implicitWidth + 20
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: rndMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
+                        border.width: 1
+                        border.color: rndMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault
 
                         Text {
                             id: rndTxt
                             anchors.centerIn: parent
-                            text: "󰒟 RANDOM [R]"
+                            text: "󰒟 RANDOM"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
                             font.bold: true
-                            color: rndMouse.containsMouse ? Theme.bgBase : Theme.accentPrimary
+                            color: Theme.textPrimary
                         }
 
                         MouseArea {
@@ -637,529 +726,687 @@ PanelWindow {
                         }
                     }
 
-                    Text {
-                        text: "[←↑↓→] [ENTER] [ESC]"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        color: Theme.textSecondary
+                    // Кнопка закрытия
+                    Rectangle {
+                        id: closePill
+                        Layout.preferredWidth: 30
+                        Layout.minimumWidth: 30
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: closeMouse.containsMouse ? "#33F43F5E" : Theme.bgCard
+                        border.width: 1
+                        border.color: closeMouse.containsMouse ? "#F43F5E" : Theme.borderDefault
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "✕"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            font.bold: true
+                            color: closeMouse.containsMouse ? "#F43F5E" : Theme.textSecondary
+                        }
+
+                        MouseArea {
+                            id: closeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: SystemState.wallpaperPickerOpen = false
+                        }
                     }
                 }
 
                 // =============================================================
-                // ВТОРАЯ СТРОКА: 8-ЦВЕТОВОЙ ФИЛЬТР, ЭФФЕКТ ПЕРЕХОДА, ВОРКСПЕЙС, КРОП
+                // ОСНОВНАЯ ОБЛАСТЬ: СЛЕВА HERO PREVIEW, СПРАВА СЕТКА ОБОЕВ
                 // =============================================================
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    Layout.fillHeight: true
+                    spacing: 16
 
-                    // Палитра из 8 базовых цветов для фильтрации
+                    // ---------------------------------------------------------
+                    // ЛЕВАЯ КОЛОНКА: HERO PREVIEW И НАСТРОЙКИ ТЕМЫ
+                    // ---------------------------------------------------------
                     Rectangle {
-                        height: 26
-                        width: colorRow.implicitWidth + 14
-                        radius: 8
+                        Layout.preferredWidth: 380
+                        Layout.fillHeight: true
+                        radius: 18
                         color: Theme.bgCard
                         border.width: 1
-                        border.color: wallWindow.selectedColorFilter !== "" ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: Theme.borderDefault
 
-                        Row {
-                            id: colorRow
-                            anchors.centerIn: parent
-                            spacing: 6
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 12
 
-                            // Кнопка сброса фильтра
-                            Rectangle {
-                                width: 14
-                                height: 14
-                                radius: 7
-                                color: wallWindow.selectedColorFilter === "" ? Theme.accentPrimary : Theme.bgElevated
-                                border.width: 1
-                                border.color: Theme.borderActive
+                            // Крупное превью с шейдерной маской внутри скруглённой рамки
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 220
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 14
+                                    color: Theme.bgBase
+                                }
+
+                                Item {
+                                    id: heroSource
+                                    anchors.fill: parent
+                                    anchors.margins: 1.5
+                                    visible: false
+
+                                    Image {
+                                        anchors.fill: parent
+                                        source: (wallWindow.activeItem && !wallWindow.activeItem.broken && wallWindow.activeItem.thumbPath)
+                                                ? ("file://" + wallWindow.activeItem.thumbPath)
+                                                : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                    }
+
+                                    Loader {
+                                        anchors.fill: parent
+                                        active: Boolean(wallWindow.activeItem && wallWindow.activeItem.isAnimated && !wallWindow.activeItem.broken)
+                                        sourceComponent: AnimatedImage {
+                                            source: "file://" + wallWindow.activeItem.path
+                                            fillMode: Image.PreserveAspectCrop
+                                            playing: true
+                                            cache: false
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    id: heroMask
+                                    anchors.fill: heroSource
+                                    radius: 12.5
+                                    visible: false
+                                    layer.enabled: true
+                                }
+
+                                MultiEffect {
+                                    anchors.fill: heroSource
+                                    source: heroSource
+                                    maskEnabled: true
+                                    maskSource: heroMask
+                                    maskThresholdMin: 0.5
+                                    maskSpreadAtMin: 1.0
+                                }
+
+                                // Бейдж разрешения поверх превью
+                                Rectangle {
+                                    visible: wallWindow.activeItem !== null
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.margins: 10
+                                    height: 20
+                                    width: heroMetaTxt.implicitWidth + 12
+                                    radius: 6
+                                    color: "#CC070A0F"
+                                    border.width: 1
+                                    border.color: Theme.borderActive
+                                    z: 5
+
+                                    Text {
+                                        id: heroMetaTxt
+                                        anchors.centerIn: parent
+                                        text: wallWindow.activeItem
+                                              ? ((wallWindow.activeItem.w || 0) + "×" + (wallWindow.activeItem.h || 0)
+                                                 + (wallWindow.activeItem.isVideo ? " • VIDEO" : ""))
+                                              : ""
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                }
+
+                                // Внешняя рамка поверх скруглённой маски
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 14
+                                    color: "transparent"
+                                    border.width: 1.5
+                                    border.color: wallWindow.previewAccent
+                                    z: 10
+                                }
+                            }
+
+                            // Имя файла и статус
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
 
                                 Text {
-                                    anchors.centerIn: parent
-                                    text: "✦"
-                                    font.pixelSize: 8
-                                    color: wallWindow.selectedColorFilter === "" ? Theme.bgBase : Theme.textSecondary
+                                    Layout.fillWidth: true
+                                    text: wallWindow.activeItem
+                                          ? (wallWindow.activeItem.path || "").split("/").pop()
+                                          : "NO WALLPAPER"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                    elide: Text.ElideMiddle
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: wallWindow.selectedAccentHex === ""
+                                          ? ("AUTO ACCENT // " + wallWindow.previewAccent)
+                                          : ("CUSTOM ACCENT // " + wallWindow.selectedAccentHex)
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                    color: wallWindow.previewAccent
+                                }
+                            }
+
+                            // Интерактивная палитра из выраженных цветов выбранных обоев
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 48
+                                radius: 12
+                                color: Theme.bgBase
+                                border.width: 1
+                                border.color: Theme.borderDefault
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 8
+
+                                    Rectangle {
+                                        Layout.preferredWidth: autoBtnTxt.implicitWidth + 16
+                                        Layout.preferredHeight: 26
+                                        radius: 8
+                                        color: wallWindow.selectedAccentHex === "" ? Theme.accentPrimary : Theme.bgElevated
+                                        border.width: 1
+                                        border.color: wallWindow.selectedAccentHex === "" ? Theme.accentPrimary : Theme.borderDefault
+
+                                        Text {
+                                            id: autoBtnTxt
+                                            anchors.centerIn: parent
+                                            text: "AUTO"
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                            color: wallWindow.selectedAccentHex === "" ? Theme.bgBase : Theme.textSecondary
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: wallWindow.previewColorLive("")
+                                        }
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    Repeater {
+                                        model: wallWindow.activePalette
+
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            readonly property string hexStr: String(modelData)
+                                            readonly property bool isChosen: wallWindow.selectedAccentHex === hexStr
+
+                                            width: 24
+                                            height: 24
+                                            radius: 12
+                                            color: hexStr
+                                            border.width: isChosen ? 2.5 : 1
+                                            border.color: isChosen ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.3)
+                                            scale: isChosen ? 1.12 : (heroSwMouse.containsMouse ? 1.08 : 1.0)
+
+                                            Behavior on scale { NumberAnimation { duration: 100 } }
+
+                                            MouseArea {
+                                                id: heroSwMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: wallWindow.previewColorLive(isChosen ? "" : hexStr)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Сетка параметров: Схема Matugen, Тема Dark/Light, Переход, Воркспейс
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 8
+                                rowSpacing: 8
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 32
+                                    radius: 10
+                                    color: schMa.containsMouse ? Theme.bgElevated : Theme.bgBase
+                                    border.width: 1
+                                    border.color: schMa.containsMouse ? Theme.accentPrimary : Theme.borderDefault
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰏘 " + wallWindow.matugenSchemes[wallWindow.effectiveSchemeIndex].label
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    MouseArea {
+                                        id: schMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: { wallWindow.userOverrodeScheme = true; wallWindow.schemeIndex = (wallWindow.effectiveSchemeIndex + 1) % wallWindow.matugenSchemes.length; wallWindow.previewColorLive(wallWindow.selectedAccentHex); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 32
+                                    radius: 10
+                                    color: wallWindow.matugenMode === "light" ? Qt.alpha(Theme.accentPrimary, 0.18) : Theme.bgBase
+                                    border.width: 1
+                                    border.color: wallWindow.matugenMode === "light" ? Theme.accentPrimary : Theme.borderDefault
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: wallWindow.matugenMode === "dark" ? "󰖔 DARK" : "󰖨 LIGHT"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: wallWindow.matugenMode = (wallWindow.matugenMode === "dark") ? "light" : "dark"
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 32
+                                    radius: 10
+                                    color: trMa.containsMouse ? Theme.bgElevated : Theme.bgBase
+                                    border.width: 1
+                                    border.color: Theme.borderDefault
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰿣 " + wallWindow.currentTransition.toUpperCase()
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        color: Theme.textSecondary
+                                    }
+
+                                    MouseArea {
+                                        id: trMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: wallWindow.transitionIndex = (wallWindow.transitionIndex + 1) % wallWindow.transitionEffects.length
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 32
+                                    radius: 10
+                                    color: wallWindow.targetWorkspace > 0 ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgBase
+                                    border.width: 1
+                                    border.color: wallWindow.targetWorkspace > 0 ? Theme.accentPrimary : Theme.borderDefault
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: wallWindow.targetWorkspace === 0 ? "WS: ALL" : ("WS: 0" + wallWindow.targetWorkspace)
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: wallWindow.targetWorkspace > 0 ? Theme.accentPrimary : Theme.textSecondary
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        onClicked: (m) => {
+                                            wallWindow.targetWorkspace = (m.button === Qt.RightButton) ? 0 : ((wallWindow.targetWorkspace + 1) % 10);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillHeight: true }
+
+                            // Кнопки действия: FIT MONITOR и APPLY
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    Layout.preferredWidth: 112
+                                    height: 38
+                                    radius: 11
+                                    color: fitMa.containsMouse ? Theme.bgElevated : Theme.bgBase
+                                    border.width: 1
+                                    border.color: fitMa.containsMouse ? Theme.accentPrimary : Theme.borderDefault
+                                    opacity: wallWindow.activeItem && !wallWindow.activeItem.isVideo ? 1.0 : 0.45
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: wallWindow.isCropping ? "CROPPING..." : "󰆞 FIT [C]"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    MouseArea {
+                                        id: fitMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: wallWindow.cropToMonitor(wallWindow.activeItem)
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 38
+                                    radius: 11
+                                    color: applyMa.containsMouse ? Qt.lighter(Theme.accentPrimary, 1.1) : Theme.accentPrimary
+                                    opacity: wallWindow.activeItem ? 1.0 : 0.45
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "APPLY THEME & WALLPAPER"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: Theme.bgBase
+                                    }
+
+                                    MouseArea {
+                                        id: applyMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: wallWindow.applyWallpaper(wallWindow.activeItem)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------
+                    // ПРАВАЯ КОЛОНКА: ГАЛЕРЕЯ ОБОЕВ (2 КОЛОНКИ, ПРОПОРЦИИ 16:10)
+                    // ---------------------------------------------------------
+                    GridView {
+                        id: grid
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        cacheBuffer: 480
+                        cellWidth: Math.floor(width / 2)
+                        cellHeight: Math.max(165, Math.round(cellWidth * 0.60))
+                        model: wallWindow.wallpapers
+                        currentIndex: wallWindow.currentIndex
+
+                        delegate: Item {
+                            id: cardItem
+                            required property var modelData
+                            required property int index
+
+                            width: grid.cellWidth
+                            height: grid.cellHeight
+
+                            readonly property bool isSelected: index === wallWindow.currentIndex
+                            readonly property bool isHovered: index === wallWindow.hoveredIndex
+                            readonly property string fileName: (modelData.path || "").split("/").pop()
+                            readonly property var resInfo: wallWindow.resolutionMeta(modelData.w, modelData.h)
+                            readonly property string boundWs: wallWindow.workspaceForPath(modelData.path)
+                            readonly property bool isBroken: Boolean(modelData.broken) || thumbImg.status === Image.Error
+                            readonly property var itemPalette: Array.isArray(modelData.palette) ? modelData.palette : []
+
+                            Item {
+                                anchors.fill: parent
+                                anchors.margins: 5
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 14
+                                    color: Theme.bgCard
+                                }
+
+                                // Контент карточки, обрезанный шейдерной маской по скруглённым углам
+                                Item {
+                                    id: cardSource
+                                    anchors.fill: parent
+                                    anchors.margins: 1.5
+                                    visible: false
+
+                                    Image {
+                                        id: thumbImg
+                                        anchors.fill: parent
+                                        source: (!modelData.broken && modelData.thumbPath) ? ("file://" + modelData.thumbPath) : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                        sourceSize: Qt.size(400, 250)
+                                        visible: !cardItem.isBroken && status === Image.Ready
+                                        opacity: status === Image.Ready ? 1.0 : 0.0
+                                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                                    }
+
+                                    Loader {
+                                        anchors.fill: parent
+                                        active: Boolean(modelData.isAnimated) && (cardItem.isHovered || cardItem.isSelected) && !cardItem.isBroken
+                                        sourceComponent: AnimatedImage {
+                                            source: "file://" + modelData.path
+                                            fillMode: Image.PreserveAspectCrop
+                                            playing: true
+                                            cache: false
+                                        }
+                                    }
+
+                                    // Нижняя подпись с именем файла внутри маски
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        height: 24
+                                        color: "#D905070B"
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            width: parent.width - 14
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: cardItem.fileName
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            font.bold: cardItem.isSelected
+                                            color: cardItem.isSelected ? Theme.accentPrimary : Theme.textPrimary
+                                            elide: Text.ElideMiddle
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    id: cardMask
+                                    anchors.fill: cardSource
+                                    radius: 12.5
+                                    visible: false
+                                    layer.enabled: true
+                                }
+
+                                MultiEffect {
+                                    anchors.fill: cardSource
+                                    source: cardSource
+                                    maskEnabled: true
+                                    maskSource: cardMask
+                                    maskThresholdMin: 0.5
+                                    maskSpreadAtMin: 1.0
+                                }
+
+                                // Верхние бейджи (4K/2K/FHD, VIDEO/GIF)
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.margins: 8
+                                    spacing: 4
+                                    visible: !cardItem.isBroken
+                                    z: 5
+
+                                    Rectangle {
+                                        visible: cardItem.resInfo.tag !== ""
+                                        height: 16
+                                        width: resTagTxt.implicitWidth + 8
+                                        radius: 5
+                                        color: "#CC070A0F"
+                                        border.width: 1
+                                        border.color: cardItem.resInfo.color
+
+                                        Text {
+                                            id: resTagTxt
+                                            anchors.centerIn: parent
+                                            text: cardItem.resInfo.tag
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 8
+                                            font.bold: true
+                                            color: cardItem.resInfo.color
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: Boolean(modelData.isVideo || modelData.isAnimated)
+                                        height: 16
+                                        width: mediaTagTxt.implicitWidth + 8
+                                        radius: 5
+                                        color: "#CC070A0F"
+                                        border.width: 1
+                                        border.color: Theme.accentPrimary
+
+                                        Text {
+                                            id: mediaTagTxt
+                                            anchors.centerIn: parent
+                                            text: modelData.isVideo ? "VIDEO" : "GIF"
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 8
+                                            font.bold: true
+                                            color: Theme.accentPrimary
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: cardItem.boundWs !== "" && !cardItem.isBroken
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 8
+                                    height: 16
+                                    width: wsPinTxt.implicitWidth + 8
+                                    radius: 5
+                                    color: Theme.accentPrimary
+                                    z: 5
+
+                                    Text {
+                                        id: wsPinTxt
+                                        anchors.centerIn: parent
+                                        text: "WS 0" + cardItem.boundWs
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 8
+                                        font.bold: true
+                                        color: Theme.bgBase
+                                    }
+                                }
+
+                                // Кликабельная пилюля с выраженными цветами карточки
+                                Rectangle {
+                                    visible: !cardItem.isBroken && cardItem.itemPalette.length > 0
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 30
+                                    height: 22
+                                    width: cardItem.itemPalette.length * 18 + 8
+                                    radius: 11
+                                    color: "#D9070A0F"
+                                    border.width: 1
+                                    border.color: cardItem.isSelected ? Theme.accentPrimary : Qt.rgba(1, 1, 1, 0.16)
+                                    z: 7
+
+                                    Row {
+                                        anchors.centerIn: parent
+                                        spacing: 5
+
+                                        Repeater {
+                                            model: cardItem.itemPalette
+
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                readonly property string hexStr: String(modelData)
+                                                readonly property bool isChosen: wallWindow.selectedAccentHex === hexStr
+
+                                                width: 13
+                                                height: 13
+                                                radius: 6.5
+                                                color: hexStr
+                                                border.width: isChosen ? 2 : 1
+                                                border.color: isChosen ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.35)
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        wallWindow.currentIndex = cardItem.index;
+                                                        wallWindow.selectedAccentHex = isChosen ? "" : hexStr;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: wallWindow.selectedColorFilter = ""
-                                }
-                            }
+                                    hoverEnabled: true
+                                    visible: !cardItem.isBroken
+                                    z: 4
 
-                            Repeater {
-                                model: wallWindow.colorFilterItems
-
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool active: wallWindow.selectedColorFilter === modelData.id
-
-                                    width: 14
-                                    height: 14
-                                    radius: 7
-                                    color: modelData.hex
-                                    border.width: active ? 2 : 1
-                                    border.color: active ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.25)
-                                    scale: active ? 1.18 : (cDotMouse.containsMouse ? 1.12 : 1.0)
-
-                                    Behavior on scale { NumberAnimation { duration: 110 } }
-
-                                    MouseArea {
-                                        id: cDotMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            wallWindow.selectedColorFilter = active ? "" : modelData.id;
-                                        }
+                                    onEntered: wallWindow.hoveredIndex = index
+                                    onExited: if (wallWindow.hoveredIndex === index) wallWindow.hoveredIndex = -1
+                                    onClicked: {
+                                        wallWindow.currentIndex = index;
+                                        keyScope.forceActiveFocus();
+                                    }
+                                    onDoubleClicked: (mouse) => {
+                                        let winPt = mapToItem(null, mouse.x, mouse.y);
+                                        let nx = Math.max(0.0, Math.min(1.0, winPt.x / Math.max(1, wallWindow.width))).toFixed(2);
+                                        let ny = Math.max(0.0, Math.min(1.0, winPt.y / Math.max(1, wallWindow.height))).toFixed(2);
+                                        wallWindow.applyWallpaper(modelData, nx + "," + ny);
                                     }
                                 }
-                            }
-                        }
-                    }
 
-                    Item { Layout.fillWidth: true }
-
-                    // Выбор типа анимации перехода (grow, wipe, fade, outer, wave)
-                    Rectangle {
-                        height: 26
-                        width: fxTxt.implicitWidth + 14
-                        radius: 8
-                        color: fxMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
-                        border.width: 1
-                        border.color: fxMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault
-
-                        Text {
-                            id: fxTxt
-                            anchors.centerIn: parent
-                            text: "󰿣 FX: " + wallWindow.currentTransition.toUpperCase() + " [T]"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-
-                        MouseArea {
-                            id: fxMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: (mouse) => {
-                                let len = wallWindow.transitionEffects.length;
-                                if (mouse.button === Qt.RightButton) {
-                                    wallWindow.transitionIndex = (wallWindow.transitionIndex - 1 + len) % len;
-                                } else {
-                                    wallWindow.transitionIndex = (wallWindow.transitionIndex + 1) % len;
-                                }
-                            }
-                        }
-                    }
-
-                    // Привязка обоев к конкретному воркспейсу Hyprland
-                    Rectangle {
-                        height: 26
-                        width: wsTargetTxt.implicitWidth + 14
-                        radius: 8
-                        color: wallWindow.targetWorkspace > 0 ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard
-                        border.width: 1
-                        border.color: wallWindow.targetWorkspace > 0 ? Theme.accentPrimary : Theme.borderDefault
-
-                        Text {
-                            id: wsTargetTxt
-                            anchors.centerIn: parent
-                            text: wallWindow.targetWorkspace === 0
-                                  ? "󰖯 TARGET: ALL WS"
-                                  : ("󰖯 BIND: WS 0" + wallWindow.targetWorkspace)
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: wallWindow.targetWorkspace > 0 ? Theme.accentPrimary : Theme.textPrimary
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: (mouse) => {
-                                if (mouse.button === Qt.RightButton) {
-                                    wallWindow.targetWorkspace = 0;
-                                } else {
-                                    wallWindow.targetWorkspace = (wallWindow.targetWorkspace + 1) % 10;
-                                }
-                            }
-                        }
-                    }
-
-                    // Кнопка авто-кропа/апскейла выбранных обоев под разрешение монитора
-                    Rectangle {
-                        height: 26
-                        width: cropBtnTxt.implicitWidth + 14
-                        radius: 8
-                        color: cropBtnMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
-                        border.width: 1
-                        border.color: cropBtnMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault
-                        opacity: wallWindow.wallpapers.length > 0 ? 1.0 : 0.45
-
-                        Text {
-                            id: cropBtnTxt
-                            anchors.centerIn: parent
-                            text: wallWindow.isCropping ? "󰆞 CROPPING..." : "󰆞 FIT MONITOR [C]"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            color: cropBtnMouse.containsMouse ? Theme.accentPrimary : Theme.textPrimary
-                        }
-
-                        MouseArea {
-                            id: cropBtnMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (wallWindow.wallpapers.length > 0) {
-                                    wallWindow.cropToMonitor(wallWindow.wallpapers[wallWindow.currentIndex]);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // =============================================================
-                // СЕТКА ОБОЕВ (3 КОЛОНКИ)
-                // =============================================================
-                GridView {
-                    id: grid
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    cacheBuffer: 480
-                    cellWidth: Math.floor(width / 3)
-                    cellHeight: 162
-                    model: wallWindow.wallpapers
-                    currentIndex: wallWindow.currentIndex
-
-                    delegate: Item {
-                        id: cardItem
-                        required property var modelData
-                        required property int index
-
-                        width: grid.cellWidth
-                        height: grid.cellHeight
-
-                        readonly property bool isSelected: index === wallWindow.currentIndex
-                        readonly property bool isHovered: index === wallWindow.hoveredIndex
-                        readonly property string fileName: (modelData.path || "").split("/").pop()
-                        readonly property var resInfo: wallWindow.resolutionMeta(modelData.w, modelData.h)
-                        readonly property string aspectTag: wallWindow.aspectMeta(modelData.w, modelData.h)
-                        readonly property string boundWs: wallWindow.workspaceForPath(modelData.path)
-                        readonly property bool isBroken: Boolean(modelData.broken) || thumbImg.status === Image.Error
-
-                        Rectangle {
-                            id: cardBox
-                            anchors.fill: parent
-                            anchors.margins: 5
-                            radius: Theme.radiusInner
-                            color: Theme.bgCard
-                            border.width: isSelected ? 2 : 1
-                            border.color: isBroken
-                                          ? "#F43F5E"
-                                          : (isSelected ? Theme.accentPrimary : Theme.borderDefault)
-                            clip: true
-
-                            // 1. Пульсирующий скелетон при декодировании (Image.Loading)
-                            Rectangle {
-                                id: skeletonBox
-                                anchors.fill: parent
-                                anchors.margins: 3
-                                radius: Math.max(4, Theme.radiusInner - 2)
-                                visible: thumbImg.status === Image.Loading
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.0; color: Theme.bgCard }
-                                    GradientStop { position: 0.5; color: Theme.bgElevated }
-                                    GradientStop { position: 1.0; color: Theme.bgCard }
-                                }
-
-                                SequentialAnimation on opacity {
-                                    running: skeletonBox.visible
-                                    loops: Animation.Infinite
-                                    NumberAnimation { to: 0.35; duration: 650; easing.type: Easing.InOutSine }
-                                    NumberAnimation { to: 1.0; duration: 650; easing.type: Easing.InOutSine }
-                                }
-                            }
-
-                            // 2. Статичное кэшированное превью из ~/.cache/devx-wall-thumbs
-                            Image {
-                                id: thumbImg
-                                anchors.fill: parent
-                                anchors.margins: 3
-                                source: (!modelData.broken && modelData.thumbPath) ? ("file://" + modelData.thumbPath) : ""
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                cache: true
-                                sourceSize: Qt.size(320, 200)
-                                visible: !cardItem.isBroken && status === Image.Ready
-                                opacity: status === Image.Ready ? 1.0 : 0.0
-                                Behavior on opacity { NumberAnimation { duration: 180 } }
-                            }
-
-                            // 3. Живое воспроизведение GIF / WebP при наведении
-                            Loader {
-                                anchors.fill: parent
-                                anchors.margins: 3
-                                active: Boolean(modelData.isAnimated) && (cardItem.isHovered || cardItem.isSelected) && !cardItem.isBroken
-                                sourceComponent: AnimatedImage {
-                                    source: "file://" + modelData.path
-                                    fillMode: Image.PreserveAspectCrop
-                                    playing: true
-                                    cache: false
-                                }
-                            }
-
-                            // 4. Заглушка для битых файлов с кнопкой удаления
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: 3
-                                color: "#1A0B10"
-                                visible: cardItem.isBroken
-                                z: 8
-
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 6
-
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: "󰀦"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 22
-                                        color: "#F43F5E"
-                                    }
-
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: "CORRUPT FILE"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 8
-                                        font.bold: true
-                                        color: "#FDA4AF"
-                                    }
-
-                                    Rectangle {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        height: 20
-                                        width: delTxt.implicitWidth + 12
-                                        radius: 5
-                                        color: delMouse.containsMouse ? "#F43F5E" : Qt.alpha("#F43F5E", 0.22)
-                                        border.width: 1
-                                        border.color: "#F43F5E"
-
-                                        Text {
-                                            id: delTxt
-                                            anchors.centerIn: parent
-                                            text: "󰆴 DELETE"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            font.bold: true
-                                            color: "#FFFFFF"
-                                        }
-
-                                        MouseArea {
-                                            id: delMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: wallWindow.deleteBrokenFile(modelData)
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 5. Верхние бейджи: Разрешение (4K/2K/FHD/LOW), Пропорции (16:9/21:9/VERTICAL), GIF/MP4
-                            Row {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.margins: 7
-                                spacing: 4
-                                visible: !cardItem.isBroken
-                                z: 5
-
-                                // Бейдж качества разрешения
+                                // Внешняя рамка карточки поверх маски
                                 Rectangle {
-                                    visible: cardItem.resInfo.tag !== ""
-                                    height: 15
-                                    width: resTagTxt.implicitWidth + 8
-                                    radius: 4
-                                    color: "#CC0B0D12"
-                                    border.width: 1
-                                    border.color: cardItem.resInfo.color
-
-                                    Text {
-                                        id: resTagTxt
-                                        anchors.centerIn: parent
-                                        text: cardItem.resInfo.tag
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 7
-                                        font.bold: true
-                                        color: cardItem.resInfo.color
-                                    }
-                                }
-
-                                // Бейдж соотношения сторон
-                                Rectangle {
-                                    visible: cardItem.aspectTag !== ""
-                                    height: 15
-                                    width: aspTagTxt.implicitWidth + 8
-                                    radius: 4
-                                    color: "#CC0B0D12"
-                                    border.width: 1
-                                    border.color: cardItem.aspectTag === "VERTICAL" ? "#C084FC" : Theme.borderDefault
-
-                                    Text {
-                                        id: aspTagTxt
-                                        anchors.centerIn: parent
-                                        text: cardItem.aspectTag
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 7
-                                        font.bold: true
-                                        color: cardItem.aspectTag === "VERTICAL" ? "#C084FC" : Theme.textSecondary
-                                    }
-                                }
-
-                                // Бейдж анимированных или видео-обоев
-                                Rectangle {
-                                    visible: Boolean(modelData.isVideo || modelData.isAnimated)
-                                    height: 15
-                                    width: mediaTagTxt.implicitWidth + 8
-                                    radius: 4
-                                    color: "#CC0B0D12"
-                                    border.width: 1
-                                    border.color: Theme.accentPrimary
-
-                                    Text {
-                                        id: mediaTagTxt
-                                        anchors.centerIn: parent
-                                        text: modelData.isVideo ? "󰕧 MP4" : "GIF"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 7
-                                        font.bold: true
-                                        color: Theme.accentPrimary
-                                    }
-                                }
-                            }
-
-                            // Бейдж привязанного воркспейса в правом верхнем углу
-                            Rectangle {
-                                visible: cardItem.boundWs !== "" && !cardItem.isBroken
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 7
-                                height: 15
-                                width: wsPinTxt.implicitWidth + 8
-                                radius: 4
-                                color: Theme.accentPrimary
-                                z: 5
-
-                                Text {
-                                    id: wsPinTxt
-                                    anchors.centerIn: parent
-                                    text: "WS 0" + cardItem.boundWs
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 7
-                                    font.bold: true
-                                    color: Theme.bgBase
-                                }
-                            }
-
-                            // 6. Live-превью палитры Matugen (5 цветовых кружков при наведении)
-                            Rectangle {
-                                id: palettePill
-                                visible: cardItem.isHovered
-                                         && !cardItem.isBroken
-                                         && wallWindow.hoveredPalettePath === modelData.path
-                                         && wallWindow.hoveredPalette.length > 0
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: titleBar.top
-                                anchors.bottomMargin: 5
-                                height: 22
-                                width: swatchRow.implicitWidth + 12
-                                radius: 11
-                                color: "#D90B0D12"
-                                border.width: 1
-                                border.color: Theme.borderActive
-                                z: 6
-
-                                Row {
-                                    id: swatchRow
-                                    anchors.centerIn: parent
-                                    spacing: 5
-
-                                    Repeater {
-                                        model: wallWindow.hoveredPalette
-
-                                        delegate: Rectangle {
-                                            required property string modelData
-                                            width: 12
-                                            height: 12
-                                            radius: 6
-                                            color: modelData
-                                            border.width: 1
-                                            border.color: Qt.rgba(1, 1, 1, 0.35)
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 7. Нижняя полоса с именем файла
-                            Rectangle {
-                                id: titleBar
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.margins: 3
-                                height: 22
-                                color: "#CC000000"
-                                z: 5
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 12
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: cardItem.fileName
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: cardItem.isSelected
-                                    color: cardItem.isSelected ? Theme.accentPrimary : Theme.textPrimary
-                                    elide: Text.ElideMiddle
-                                }
-                            }
-
-                            // Клик по карточке (с расчётом позиции курсора для анимации перехода swww)
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                hoverEnabled: true
-                                visible: !cardItem.isBroken
-                                z: 4
-
-                                onEntered: {
-                                    wallWindow.currentIndex = index;
-                                    wallWindow.hoveredIndex = index;
-                                }
-                                onExited: {
-                                    if (wallWindow.hoveredIndex === index) {
-                                        wallWindow.hoveredIndex = -1;
-                                    }
-                                }
-                                onClicked: (mouse) => {
-                                    let winPt = mapToItem(null, mouse.x, mouse.y);
-                                    let nx = Math.max(0.0, Math.min(1.0, winPt.x / Math.max(1, wallWindow.width))).toFixed(2);
-                                    let ny = Math.max(0.0, Math.min(1.0, winPt.y / Math.max(1, wallWindow.height))).toFixed(2);
-                                    let px = Math.round(nx * wallWindow.monitorWidth) + "," + Math.round(ny * wallWindow.monitorHeight);
-                                    wallWindow.applyWallpaper(modelData, nx + "," + ny, px);
+                                    anchors.fill: parent
+                                    radius: 14
+                                    color: "transparent"
+                                    border.width: isSelected ? 2 : 1
+                                    border.color: isBroken
+                                                  ? "#F43F5E"
+                                                  : (isSelected ? Theme.accentPrimary : (isHovered ? Theme.borderActive : Theme.borderDefault))
+                                    z: 10
                                 }
                             }
                         }

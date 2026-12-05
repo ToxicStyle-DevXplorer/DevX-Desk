@@ -2,46 +2,104 @@
 WALL="$1"
 [ -z "$WALL" ] || [ ! -f "$WALL" ] && exit 1
 
-mkdir -p ~/.config/kitty ~/.config/fuzzel ~/.cache
+mkdir -p ~/.config/kitty ~/.config/fuzzel ~/.cache ~/.cache/devx-wall-thumbs
 echo "$WALL" > ~/.cache/devx-current-wall
-ln -sf "$WALL" ~/.cache/devx-current-wall.img
 
-# 1. Установка обоев через awww / swww / swaybg / hyprpaper
-if command -v awww >/dev/null 2>&1; then
+TRANSITION="${DEVX_TRANSITION_TYPE:-grow}"
+POS="${DEVX_TRANSITION_POS:-0.5,0.5}"
+OUT_FLAG=()
+[ -n "$DEVX_MONITOR" ] && OUT_FLAG=(-o "$DEVX_MONITOR")
+
+SCHEME="${DEVX_MATUGEN_TYPE:-scheme-tonal-spot}"
+MODE="${DEVX_MATUGEN_MODE:-dark}"
+ACCENT_HEX="${DEVX_ACCENT_HEX:-}"
+
+EXT="${WALL##*.}"
+EXT_LOWER=$(printf '%s' "$EXT" | tr '[:upper:]' '[:lower:]')
+IS_VIDEO=0
+if [[ "$EXT_LOWER" =~ ^(mp4|mkv|webm|mov)$ ]]; then
+    IS_VIDEO=1
+fi
+
+# 0. Подготовка статичного изображения (для видео-обоев, LockScreen и matugen)
+STATIC_IMG="$WALL"
+if [ "$IS_VIDEO" -eq 1 ]; then
+    CACHED_THUMB=""
+    if command -v stat >/dev/null 2>&1 && command -v md5sum >/dev/null 2>&1; then
+        STAT_KEY=$(stat -c '%Y000000000:%s' "$WALL" 2>/dev/null)
+        # Exact mtime_ns if python3 is available to match wall_analyzer.py cache key
+        if command -v python3 >/dev/null 2>&1; then
+            CACHED_THUMB=$(python3 -c 'import os,hashlib,sys; p=sys.argv[1]; st=os.stat(p); k=hashlib.md5(f"{p}:{st.st_mtime_ns}:{st.st_size}".encode()).hexdigest(); tp=os.path.expanduser(f"~/.cache/devx-wall-thumbs/{k}.webp"); print(tp if os.path.exists(tp) else "")' "$WALL" 2>/dev/null)
+        fi
+    fi
+
+    if [ -n "$CACHED_THUMB" ] && [ -f "$CACHED_THUMB" ]; then
+        STATIC_IMG="$CACHED_THUMB"
+    else
+        FALLBACK_FRAME="$HOME/.cache/devx-current-wall.webp"
+        if command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -y -ss 00:00:01 -i "$WALL" -vframes 1 "$FALLBACK_FRAME" >/dev/null 2>&1 || true
+        fi
+        if [ -f "$FALLBACK_FRAME" ]; then
+            STATIC_IMG="$FALLBACK_FRAME"
+        fi
+    fi
+fi
+
+ln -sf "$STATIC_IMG" ~/.cache/devx-current-wall.img
+
+# 1. Установка видео-обоев или статичных/GIF обоев через awww / swww / swaybg / hyprpaper
+if [ "$IS_VIDEO" -eq 1 ] && command -v mpvpaper >/dev/null 2>&1; then
+    pkill -x mpvpaper 2>/dev/null || true
+    TARGET_MON="${DEVX_MONITOR:-ALL}"
+    mpvpaper -o "no-audio --loop-playlist" "$TARGET_MON" "$WALL" >/dev/null 2>&1 &
+elif command -v awww >/dev/null 2>&1; then
+    pkill -x mpvpaper 2>/dev/null || true
     if ! pgrep -x awww-daemon >/dev/null; then
         awww-daemon >/dev/null 2>&1 &
         for _ in $(seq 1 25); do awww query >/dev/null 2>&1 && break; sleep 0.1; done
     fi
-    awww img "$WALL" \
-        --transition-type grow \
-        --transition-pos center \
+    awww img "$WALL" "${OUT_FLAG[@]}" \
+        --transition-type "$TRANSITION" \
+        --transition-pos "$POS" \
         --transition-duration 0.7 \
         --transition-fps 60
 elif command -v swww >/dev/null 2>&1; then
+    pkill -x mpvpaper 2>/dev/null || true
     if ! pgrep -x swww-daemon >/dev/null; then
         swww-daemon >/dev/null 2>&1 &
         for _ in $(seq 1 25); do swww query >/dev/null 2>&1 && break; sleep 0.1; done
     fi
-    swww img "$WALL" \
-        --transition-type grow \
-        --transition-pos center \
+    swww img "$WALL" "${OUT_FLAG[@]}" \
+        --transition-type "$TRANSITION" \
+        --transition-pos "$POS" \
         --transition-duration 0.7 \
         --transition-fps 60
 elif command -v swaybg >/dev/null 2>&1; then
     OLD_PIDS=$(pgrep -x swaybg)
-    swaybg -i "$WALL" -m fill >/dev/null 2>&1 &
+    swaybg -i "$STATIC_IMG" -m fill >/dev/null 2>&1 &
     sleep 0.25
     [ -n "$OLD_PIDS" ] && kill $OLD_PIDS 2>/dev/null || true
 elif command -v hyprpaper >/dev/null 2>&1; then
     mkdir -p ~/.config/hypr
-    printf "preload = %s\nwallpaper = ,%s\n" "$WALL" "$WALL" > ~/.config/hypr/hyprpaper.conf
+    if [ -n "$DEVX_MONITOR" ]; then
+        printf "preload = %s\nwallpaper = %s,%s\n" "$STATIC_IMG" "$DEVX_MONITOR" "$STATIC_IMG" > ~/.config/hypr/hyprpaper.conf
+    else
+        printf "preload = %s\nwallpaper = ,%s\n" "$STATIC_IMG" "$STATIC_IMG" > ~/.config/hypr/hyprpaper.conf
+    fi
     pkill -x hyprpaper 2>/dev/null || true
     hyprpaper >/dev/null 2>&1 &
 fi
 
-# 2. Генерация цветов через Matugen
+# 2. Генерация цветов через Matugen (если не включён авто-переключатель воркспейсов)
 if command -v matugen >/dev/null 2>&1; then
-    matugen image "$WALL" --source-color-index 0
+    if [ "${DEVX_SKIP_MATUGEN:-0}" != "1" ]; then
+        if [ -n "$ACCENT_HEX" ]; then
+            matugen color hex "$ACCENT_HEX" -t "$SCHEME" -m "$MODE"
+        else
+            matugen image "$STATIC_IMG" --source-color-index 0 -t "$SCHEME" -m "$MODE"
+        fi
+    fi
 else
     echo "WARNING: matugen not found in PATH" >&2
 fi
