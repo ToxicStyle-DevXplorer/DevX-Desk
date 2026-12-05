@@ -48,8 +48,8 @@ Item {
     readonly property var fxDefinitions: [
         { pair: "USD/UZS", key: "fxUsdUzs", prefix: "",  unit: "UZS" },
         { pair: "EUR/USD", key: "fxEurUsd", prefix: "$", unit: "USD" },
-        { pair: "BTC",     key: "fxBtcUsd", prefix: "$", unit: "USD" },
-        { pair: "TON",     key: "fxTonUsd", prefix: "$", unit: "USD" }
+        { pair: "BTC",     key: "fxBtcUsd", prefix: "", unit: "USD" },
+        { pair: "TON",     key: "fxTonUsd", prefix: "", unit: "USD" }
     ]
 
     readonly property var rssItems: {

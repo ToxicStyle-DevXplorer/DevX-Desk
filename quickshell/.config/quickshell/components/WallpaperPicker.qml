@@ -27,11 +27,23 @@ PanelWindow {
     Behavior on color { ColorAnimation { duration: 150 } }
 
     // =========================================================================
+    // ТОЛЬКО ЭТИ ДВЕ ДИРЕКТОРИИ СКАНИРУЮТСЯ ПИКЕРОМ
+    // =========================================================================
+    readonly property var wallpaperDirs: [
+        Quickshell.env("HOME") + "/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers",
+        Quickshell.env("HOME") + "/Projects/DevX-Desk/wallpapers/Pictures/LiveWallpapers"
+    ]
+
+    // =========================================================================
     // СОСТОЯНИЕ И ДАННЫЕ
     // =========================================================================
     property var allWallpapers: []
     property var wallpapers: []
     property var filterClusters: []
+    property var pendingWallpapers: []
+    property var pendingClusters: []
+    property int scanQueueIndex: 0
+
     property int currentIndex: 0
     property int hoveredIndex: -1
     property string selectedClusterHex: ""
@@ -41,32 +53,33 @@ PanelWindow {
     property bool isScanning: false
     property bool isCropping: false
 
-    // Выбор акцента и параметров Matugen ("" = AUTO по палитре обоев)
+    // Состояние удаления, избранного и фильтрации
+    property bool confirmDelete: false
+    property string deleteTargetPath: ""
+    property var favoritePaths: ({})
+    property bool onlyFavorites: false
+    property string mediaFilter: "all" // "all" | "static" | "live"
+    property string statusFlashText: ""
+
+    // Состояние плавного перехода в Hero Preview
+    property string heroPrevThumb: ""
+    property string heroCurrThumb: ""
+    property string heroCurrAnimPath: ""
+    property bool heroCurrIsAnim: false
+    property real heroTransitionProgress: 1.0
+
+    // Выбор акцента и параметров Matugen ("" = AUTO по первому цвету обоев)
     property string selectedAccentHex: ""
     readonly property var matugenSchemes: [
-        { label: "TONAL",      value: "scheme-tonal-spot" },
+        { label: "FIDELITY",   value: "scheme-fidelity" },
         { label: "VIBRANT",    value: "scheme-vibrant" },
         { label: "EXPRESSIVE", value: "scheme-expressive" },
-        { label: "FIDELITY",   value: "scheme-fidelity" },
+        { label: "TONAL",      value: "scheme-tonal-spot" },
         { label: "MONOCHROME", value: "scheme-monochrome" }
     ]
     property int schemeIndex: 0
     property bool userOverrodeScheme: false
     property string matugenMode: "dark"
-
-    function isAchromaticHex(hex) {
-        if (!hex || hex.length < 7) return false;
-        let h = hex.charAt(0) === "#" ? hex.slice(1) : hex;
-        let r = parseInt(h.slice(0, 2), 16) / 255.0;
-        let g = parseInt(h.slice(2, 4), 16) / 255.0;
-        let b = parseInt(h.slice(4, 6), 16) / 255.0;
-        let maxC = Math.max(r, g, b);
-        let minC = Math.min(r, g, b);
-        let sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
-        return sat < 0.15;
-    }
-
-    readonly property int effectiveSchemeIndex: (!userOverrodeScheme && isAchromaticHex(previewAccent)) ? 4 : schemeIndex
 
     // Информация о мониторе и воркспейсах
     readonly property string monitorName: (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name)
@@ -92,10 +105,86 @@ PanelWindow {
 
     readonly property string analyzerScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/wall_analyzer.py"
     readonly property var activeItem: (currentIndex >= 0 && currentIndex < wallpapers.length) ? wallpapers[currentIndex] : null
-    readonly property var activePalette: (activeItem && Array.isArray(activeItem.palette)) ? activeItem.palette : []
+    readonly property var activePalette: (activeItem && activeItem.palette) ? activeItem.palette : []
     readonly property string previewAccent: selectedAccentHex !== ""
                                             ? selectedAccentHex
                                             : (activePalette.length > 0 ? String(activePalette[0]) : Theme.accentPrimary)
+    readonly property bool isActiveFavorite: Boolean(activeItem && activeItem.path && favoritePaths[activeItem.path])
+
+    function syncHeroPreview() {
+        let nextThumb = (activeItem && !activeItem.broken && activeItem.thumbPath)
+                        ? ("file://" + activeItem.thumbPath)
+                        : "";
+        let nextIsAnim = Boolean(activeItem && activeItem.isAnimated && !activeItem.broken);
+        let nextAnimPath = nextIsAnim ? ("file://" + activeItem.path) : "";
+
+        if (nextThumb === heroCurrThumb && nextAnimPath === heroCurrAnimPath) return;
+
+        heroPrevThumb = heroCurrThumb;
+        heroCurrThumb = nextThumb;
+        heroCurrIsAnim = nextIsAnim;
+        heroCurrAnimPath = nextAnimPath;
+
+        if (heroPrevThumb !== "" && heroCurrThumb !== "") {
+            heroFadeAnim.stop();
+            heroTransitionProgress = 0.0;
+            heroFadeAnim.start();
+        } else {
+            heroTransitionProgress = 1.0;
+        }
+    }
+
+    onActiveItemChanged: syncHeroPreview()
+
+    NumberAnimation {
+        id: heroFadeAnim
+        target: wallWindow
+        property: "heroTransitionProgress"
+        from: 0.0
+        to: 1.0
+        duration: 220
+        easing.type: Easing.OutCubic
+    }
+
+    function flashStatus(msg) {
+        statusFlashText = msg;
+        statusFlashTimer.restart();
+    }
+
+    Timer {
+        id: statusFlashTimer
+        interval: 1800
+        onTriggered: wallWindow.statusFlashText = ""
+    }
+
+    Timer {
+        id: deleteConfirmTimer
+        interval: 3500
+        onTriggered: {
+            wallWindow.confirmDelete = false;
+            wallWindow.deleteTargetPath = "";
+        }
+    }
+
+    Timer {
+        id: rescanTimer
+        interval: 250
+        onTriggered: wallWindow.startScan()
+    }
+
+    function isAchromaticHex(hex) {
+        if (!hex || hex.length < 7) return false;
+        let h = hex.charAt(0) === "#" ? hex.slice(1) : hex;
+        let r = parseInt(h.slice(0, 2), 16) / 255.0;
+        let g = parseInt(h.slice(2, 4), 16) / 255.0;
+        let b = parseInt(h.slice(4, 6), 16) / 255.0;
+        let maxC = Math.max(r, g, b);
+        let minC = Math.min(r, g, b);
+        let sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+        return sat < 0.15;
+    }
+
+    readonly property int effectiveSchemeIndex: (!userOverrodeScheme && isAchromaticHex(previewAccent)) ? 4 : schemeIndex
 
     // =========================================================================
     // ПЕРЦЕПТИВНАЯ МАТЕМАТИКА CIELAB ДЛЯ ФИЛЬТРАЦИИ ПО ЦВЕТУ
@@ -129,12 +218,29 @@ PanelWindow {
         return Math.sqrt(dl * dl + da * da + db * db);
     }
 
+    function isAllowedPath(filePath) {
+        if (!filePath) return false;
+        for (let i = 0; i < wallpaperDirs.length; i++) {
+            let dir = wallpaperDirs[i].replace(/\/+$/, "");
+            let prefix = dir + "/";
+            if (filePath.indexOf(prefix) === 0) return true;
+        }
+        return false;
+    }
+
     function rebuildFilteredList() {
         let q = searchQuery.trim().toLowerCase();
         let hasCluster = selectedClusterHex !== "";
         let targetLab = hasCluster ? hexToLab(selectedClusterHex) : null;
 
         wallpapers = allWallpapers.filter(item => {
+            if (!isAllowedPath(item.path)) return false;
+
+            if (onlyFavorites && !favoritePaths[item.path]) return false;
+
+            if (mediaFilter === "static" && (item.isVideo || item.isAnimated)) return false;
+            if (mediaFilter === "live" && !item.isVideo && !item.isAnimated) return false;
+
             if (q !== "") {
                 let fname = (item.path || "").split("/").pop().toLowerCase();
                 if (fname.indexOf(q) === -1) return false;
@@ -157,6 +263,7 @@ PanelWindow {
         if (currentIndex >= wallpapers.length) {
             currentIndex = Math.max(0, wallpapers.length - 1);
         }
+        syncHeroPreview();
         grid.positionViewAtIndex(currentIndex, GridView.Contain);
     }
 
@@ -165,7 +272,12 @@ PanelWindow {
         rebuildFilteredList();
     }
     onSearchQueryChanged: rebuildFilteredList()
+    onOnlyFavoritesChanged: rebuildFilteredList()
+    onMediaFilterChanged: rebuildFilteredList()
+
     onCurrentIndexChanged: {
+        confirmDelete = false;
+        deleteTargetPath = "";
         if (activeItem && selectedAccentHex !== "") {
             let pal = activeItem.palette || [];
             if (pal.indexOf(selectedAccentHex) === -1) {
@@ -178,6 +290,8 @@ PanelWindow {
     onVisibleChanged: {
         if (visible) {
             peekMode = false;
+            confirmDelete = false;
+            deleteTargetPath = "";
             selectedAccentHex = "";
             userOverrodeScheme = false;
             loadWsBindings();
@@ -186,16 +300,54 @@ PanelWindow {
         } else {
             hoveredIndex = -1;
             peekMode = false;
+            confirmDelete = false;
             searchOpen = false;
         }
     }
 
     // =========================================================================
-    // ВНЕШНИЙ PYTHON-АНАЛИЗАТОР И КРОП
+    // ВНЕШНИЙ PYTHON-АНАЛИЗАТОР (СКАНИРУЕТ ПО ОЧЕРЕДИ ТОЛЬКО 2 ПАПКИ), КРОП И УДАЛЕНИЕ
     // =========================================================================
     function startScan() {
+        scanProc.running = false;
         isScanning = true;
-        scanProc.command = ["python3", analyzerScript, SystemState.cfgWallpaperDir];
+        pendingWallpapers = [];
+        pendingClusters = [];
+        scanQueueIndex = 0;
+        scanNextDir();
+    }
+
+    function scanNextDir() {
+        if (scanQueueIndex >= wallpaperDirs.length) {
+            let seenPaths = {};
+            let mergedWalls = [];
+            for (let i = 0; i < pendingWallpapers.length; i++) {
+                let item = pendingWallpapers[i];
+                if (item && item.path && isAllowedPath(item.path) && !seenPaths[item.path]) {
+                    seenPaths[item.path] = true;
+                    mergedWalls.push(item);
+                }
+            }
+
+            let seenHex = {};
+            let mergedClusters = [];
+            for (let j = 0; j < pendingClusters.length; j++) {
+                let c = pendingClusters[j];
+                if (c && c.hex && !seenHex[c.hex]) {
+                    seenHex[c.hex] = true;
+                    mergedClusters.push(c);
+                }
+            }
+
+            allWallpapers = mergedWalls;
+            filterClusters = mergedClusters;
+            isScanning = false;
+            rebuildFilteredList();
+            return;
+        }
+
+        let targetDir = wallpaperDirs[scanQueueIndex].replace(/\/+$/, "");
+        scanProc.command = ["python3", analyzerScript, targetDir];
         scanProc.running = true;
     }
 
@@ -203,17 +355,16 @@ PanelWindow {
         id: scanProc
         stdout: StdioCollector {
             onStreamFinished: {
-                wallWindow.isScanning = false;
                 try {
                     let parsed = JSON.parse(text.trim() || "{}");
-                    wallWindow.allWallpapers = Array.isArray(parsed.wallpapers) ? parsed.wallpapers : [];
-                    wallWindow.filterClusters = Array.isArray(parsed.filterClusters) ? parsed.filterClusters : [];
-                    wallWindow.rebuildFilteredList();
-                } catch (e) {
-                    wallWindow.allWallpapers = [];
-                    wallWindow.filterClusters = [];
-                    wallWindow.wallpapers = [];
-                }
+                    let walls = Array.isArray(parsed.wallpapers) ? parsed.wallpapers : [];
+                    let clusters = Array.isArray(parsed.filterClusters) ? parsed.filterClusters : [];
+                    wallWindow.pendingWallpapers = wallWindow.pendingWallpapers.concat(walls);
+                    wallWindow.pendingClusters = wallWindow.pendingClusters.concat(clusters);
+                } catch (e) {}
+
+                wallWindow.scanQueueIndex += 1;
+                wallWindow.scanNextDir();
             }
         }
     }
@@ -244,15 +395,87 @@ PanelWindow {
         }
     }
 
-    function deleteBrokenFile(item) {
+    function requestDeleteWallpaper(item) {
         if (!item || !item.path) return;
-        Quickshell.execDetached(["sh", "-c", "gio trash \"$1\" 2>/dev/null || rm -f \"$1\"", "sh", item.path]);
-        allWallpapers = allWallpapers.filter(w => w.path !== item.path);
+        if (confirmDelete && deleteTargetPath === item.path) {
+            deleteConfirmTimer.stop();
+            confirmDelete = false;
+            deleteTargetPath = "";
+            executeDeleteWallpaper(item);
+        } else {
+            deleteTargetPath = item.path;
+            confirmDelete = true;
+            deleteConfirmTimer.restart();
+        }
+    }
+
+    function executeDeleteWallpaper(item) {
+        if (!item || !item.path) return;
+        let targetPath = item.path;
+        let thumbPath = item.thumbPath || "";
+
+        Quickshell.execDetached([
+            "sh",
+            "-c",
+            "if command -v gio >/dev/null 2>&1; then gio trash \"$1\" 2>/dev/null || rm -f \"$1\"; else rm -f \"$1\"; fi; [ -n \"$2\" ] && rm -f \"$2\"",
+            "sh",
+            targetPath,
+            thumbPath
+        ]);
+
+        let nextMap = Object.assign({}, wsWallpaperMap);
+        let stateChanged = false;
+        for (let k in nextMap) {
+            if (nextMap[k] === targetPath) {
+                delete nextMap[k];
+                stateChanged = true;
+            }
+        }
+        if (stateChanged) wsWallpaperMap = nextMap;
+
+        if (defaultGlobalWallpaper === targetPath) {
+            defaultGlobalWallpaper = "";
+            stateChanged = true;
+        }
+
+        if (favoritePaths[targetPath]) {
+            let nextFavs = Object.assign({}, favoritePaths);
+            delete nextFavs[targetPath];
+            favoritePaths = nextFavs;
+            stateChanged = true;
+        }
+
+        if (stateChanged) saveWsBindings();
+
+        allWallpapers = allWallpapers.filter(w => w.path !== targetPath);
         rebuildFilteredList();
+        flashStatus("DELETED // " + targetPath.split("/").pop());
+        rescanTimer.restart();
+    }
+
+    function toggleFavorite(item) {
+        if (!item || !item.path) return;
+        let nextFavs = Object.assign({}, favoritePaths);
+        if (nextFavs[item.path]) {
+            delete nextFavs[item.path];
+            flashStatus("REMOVED FROM FAVORITES");
+        } else {
+            nextFavs[item.path] = true;
+            flashStatus("ADDED TO FAVORITES ★");
+        }
+        favoritePaths = nextFavs;
+        saveWsBindings();
+        if (onlyFavorites) rebuildFilteredList();
+    }
+
+    function copyWallpaperPath(item) {
+        if (!item || !item.path) return;
+        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", item.path]);
+        flashStatus("PATH COPIED TO CLIPBOARD");
     }
 
     // =========================================================================
-    // ПРИВЯЗКИ К ВОРКСПЕЙСАМ И ЗАПУСК DEVX-WALL
+    // ПРИВЯЗКИ К ВОРКСПЕЙСАМ И ЗАПУСК DEVX-WALL НА ВСЮ СИСТЕМУ
     // =========================================================================
     function loadWsBindings() {
         wsLoadProc.command = ["sh", "-c", "cat \"$HOME/.cache/devx-wall-ws.json\" 2>/dev/null || echo '{}'"];
@@ -262,7 +485,8 @@ PanelWindow {
     function saveWsBindings() {
         let payload = JSON.stringify({
             defaultWall: defaultGlobalWallpaper,
-            workspaces: wsWallpaperMap
+            workspaces: wsWallpaperMap,
+            favorites: favoritePaths
         });
         Quickshell.execDetached([
             "sh",
@@ -273,6 +497,15 @@ PanelWindow {
         ]);
     }
 
+    function unbindWorkspace(wsKey) {
+        if (!wsKey || !wsWallpaperMap[wsKey]) return;
+        let nextMap = Object.assign({}, wsWallpaperMap);
+        delete nextMap[wsKey];
+        wsWallpaperMap = nextMap;
+        saveWsBindings();
+        flashStatus("UNBOUND WS 0" + wsKey);
+    }
+
     Process {
         id: wsLoadProc
         stdout: StdioCollector {
@@ -281,8 +514,11 @@ PanelWindow {
                     let parsed = JSON.parse(text.trim() || "{}");
                     wallWindow.defaultGlobalWallpaper = parsed.defaultWall || "";
                     wallWindow.wsWallpaperMap = parsed.workspaces || {};
+                    wallWindow.favoritePaths = parsed.favorites || {};
+                    wallWindow.rebuildFilteredList();
                 } catch (e) {
                     wallWindow.wsWallpaperMap = {};
+                    wallWindow.favoritePaths = {};
                 }
             }
         }
@@ -295,23 +531,28 @@ PanelWindow {
             let wsKey = String(Hyprland.focusedWorkspace.id);
             let boundPath = wallWindow.wsWallpaperMap[wsKey];
             if (boundPath && boundPath !== "") {
-                wallWindow.dispatchWallpaperBackend(boundPath, "0.5,0.5", true);
+                wallWindow.dispatchWallpaperBackend(boundPath, "0.50,0.50", true, currentTransition, false);
             } else if (wallWindow.defaultGlobalWallpaper !== "" && Object.keys(wallWindow.wsWallpaperMap).length > 0) {
-                wallWindow.dispatchWallpaperBackend(wallWindow.defaultGlobalWallpaper, "0.5,0.5", true);
+                wallWindow.dispatchWallpaperBackend(wallWindow.defaultGlobalWallpaper, "0.50,0.50", true, currentTransition, false);
             }
         }
     }
 
-    function dispatchWallpaperBackend(path, normPos, skipMatugen) {
+    function dispatchWallpaperBackend(path, normPos, skipMatugen, transitionOverride, onlyMatugen) {
         let script = Quickshell.env("HOME") + "/.local/bin/devx-wall";
         let scheme = matugenSchemes[effectiveSchemeIndex].value;
         let effectiveHex = selectedAccentHex !== "" ? selectedAccentHex : previewAccent;
+        let trType = transitionOverride || currentTransition;
+
         Quickshell.execDetached([
             "env",
-            "DEVX_TRANSITION_TYPE=" + currentTransition,
+            "DEVX_TRANSITION_TYPE=" + trType,
             "DEVX_TRANSITION_POS=" + normPos,
+            "DEVX_TRANSITION_DURATION=0.7",
+            "DEVX_TRANSITION_FPS=60",
             "DEVX_MONITOR=" + monitorName,
             "DEVX_SKIP_MATUGEN=" + (skipMatugen ? "1" : "0"),
+            "DEVX_ONLY_MATUGEN=" + (onlyMatugen ? "1" : "0"),
             "DEVX_ACCENT_HEX=" + effectiveHex,
             "DEVX_MATUGEN_TYPE=" + scheme,
             "DEVX_MATUGEN_MODE=" + matugenMode,
@@ -320,23 +561,11 @@ PanelWindow {
         ]);
     }
 
-    function previewColorLive(hex) {
+    // Мгновенное применение выбранного цвета палитры без перезапуска видеообоев
+    function applySystemPalette(hex) {
         selectedAccentHex = hex;
         if (!activeItem || !activeItem.path) return;
-        let script = Quickshell.env("HOME") + "/.local/bin/devx-wall";
-        let scheme = matugenSchemes[effectiveSchemeIndex].value;
-        let effectiveHex = hex !== "" ? hex : previewAccent;
-        Quickshell.execDetached([
-            "env",
-            "DEVX_TRANSITION_TYPE=none",
-            "DEVX_MONITOR=" + monitorName,
-            "DEVX_SKIP_MATUGEN=0",
-            "DEVX_ACCENT_HEX=" + effectiveHex,
-            "DEVX_MATUGEN_TYPE=" + scheme,
-            "DEVX_MATUGEN_MODE=" + matugenMode,
-            script,
-            activeItem.path
-        ]);
+        dispatchWallpaperBackend(activeItem.path, "0.50,0.50", false, "none", true);
     }
 
     function applyWallpaper(itemOrPath, normPos) {
@@ -352,12 +581,12 @@ PanelWindow {
 
             let activeWs = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : targetWorkspace;
             if (activeWs === targetWorkspace) {
-                dispatchWallpaperBackend(path, nPos, false);
+                dispatchWallpaperBackend(path, nPos, false, currentTransition, false);
             }
         } else {
             defaultGlobalWallpaper = path;
             saveWsBindings();
-            dispatchWallpaperBackend(path, nPos, false);
+            dispatchWallpaperBackend(path, nPos, false, currentTransition, false);
         }
 
         SystemState.wallpaperPickerOpen = false;
@@ -392,6 +621,12 @@ PanelWindow {
     }
 
     function closeSearchOrPicker() {
+        if (confirmDelete) {
+            deleteConfirmTimer.stop();
+            confirmDelete = false;
+            deleteTargetPath = "";
+            return;
+        }
         if (searchOpen || searchQuery !== "") {
             searchOpen = false;
             searchQuery = "";
@@ -437,6 +672,8 @@ PanelWindow {
             Keys.onDownPressed: if (wallWindow.currentIndex + 2 < wallWindow.wallpapers.length) wallWindow.currentIndex += 2
 
             Keys.onPressed: (event) => {
+                if (searchInput.activeFocus) return;
+
                 if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
                     wallWindow.peekMode = true;
                     event.accepted = true;
@@ -466,7 +703,16 @@ PanelWindow {
                     wallWindow.cropToMonitor(wallWindow.activeItem);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_A) {
-                    wallWindow.selectedAccentHex = "";
+                    wallWindow.applySystemPalette("");
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_F) {
+                    wallWindow.toggleFavorite(wallWindow.activeItem);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Y) {
+                    wallWindow.copyWallpaperPath(wallWindow.activeItem);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_X) {
+                    wallWindow.requestDeleteWallpaper(wallWindow.activeItem);
                     event.accepted = true;
                 }
             }
@@ -484,14 +730,13 @@ PanelWindow {
                 spacing: 14
 
                 // =============================================================
-                // ВЕРХНЯЯ ПАНЕЛЬ: ЗАГОЛОВОК + АДАПТИВНАЯ ПАЛИТРА + ПОИСК/RANDOM
+                // ВЕРХНЯЯ ПАНЕЛЬ: ЗАГОЛОВОК + ПАЛИТРА + ФИЛЬТРЫ + ПОИСК/RANDOM
                 // =============================================================
                 RowLayout {
                     id: topBarRow
                     Layout.fillWidth: true
-                    spacing: 10
+                    spacing: 8
 
-                    // Левый бейдж-пилюля в стиле ControlCenter
                     Rectangle {
                         id: titlePill
                         Layout.preferredWidth: titlePillRow.implicitWidth + 24
@@ -525,14 +770,16 @@ PanelWindow {
                         }
                     }
 
-                    // Адаптивный цветовой фильтр по реальной палитре коллекции
                     Rectangle {
                         id: filterPill
                         readonly property int naturalWidth: allBtn.width + 8 + dotsRow.implicitWidth + 16
-                        readonly property int maxAllowedWidth: Math.max(120, topBarRow.width - titlePill.width - searchPill.width - rndPill.width - closePill.width - 40)
+                        readonly property int maxAllowedWidth: Math.max(
+                            110,
+                            topBarRow.width - titlePill.width - favPill.width - mediaPill.width - searchPill.width - rndPill.width - closePill.width - 56
+                        )
 
                         Layout.preferredWidth: Math.min(naturalWidth, maxAllowedWidth)
-                        Layout.minimumWidth: Math.min(naturalWidth, 120)
+                        Layout.minimumWidth: Math.min(naturalWidth, 110)
                         Layout.preferredHeight: 30
                         radius: 15
                         color: Theme.bgCard
@@ -627,13 +874,70 @@ PanelWindow {
                         }
                     }
 
+                    // Фильтр избранного ★
+                    Rectangle {
+                        id: favPill
+                        Layout.preferredWidth: 30
+                        Layout.minimumWidth: 30
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: wallWindow.onlyFavorites ? Qt.alpha("#FACC15", 0.20) : Theme.bgCard
+                        border.width: 1
+                        border.color: wallWindow.onlyFavorites ? "#FACC15" : Theme.borderDefault
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "★"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
+                            color: wallWindow.onlyFavorites ? "#FACC15" : Theme.textSecondary
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: wallWindow.onlyFavorites = !wallWindow.onlyFavorites
+                        }
+                    }
+
+                    // Фильтр типа медиа (ALL / STATIC / LIVE)
+                    Rectangle {
+                        id: mediaPill
+                        Layout.preferredWidth: mediaTypeTxt.implicitWidth + 18
+                        Layout.minimumWidth: mediaTypeTxt.implicitWidth + 18
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: wallWindow.mediaFilter !== "all" ? Qt.alpha(Theme.accentPrimary, 0.18) : Theme.bgCard
+                        border.width: 1
+                        border.color: wallWindow.mediaFilter !== "all" ? Theme.accentPrimary : Theme.borderDefault
+
+                        Text {
+                            id: mediaTypeTxt
+                            anchors.centerIn: parent
+                            text: wallWindow.mediaFilter === "all" ? "TYPE" : wallWindow.mediaFilter.toUpperCase()
+                            font.family: Theme.fontMono
+                            font.pixelSize: 9
+                            font.bold: true
+                            color: wallWindow.mediaFilter !== "all" ? Theme.accentPrimary : Theme.textSecondary
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (wallWindow.mediaFilter === "all") wallWindow.mediaFilter = "static";
+                                else if (wallWindow.mediaFilter === "static") wallWindow.mediaFilter = "live";
+                                else wallWindow.mediaFilter = "all";
+                            }
+                        }
+                    }
+
                     Item { Layout.fillWidth: true }
 
-                    // Поиск по имени файла
                     Rectangle {
                         id: searchPill
-                        Layout.preferredWidth: (wallWindow.searchOpen || wallWindow.searchQuery !== "") ? 190 : (searchIconTxt.implicitWidth + 20)
-                        Layout.minimumWidth: (wallWindow.searchOpen || wallWindow.searchQuery !== "") ? 190 : (searchIconTxt.implicitWidth + 20)
+                        Layout.preferredWidth: (wallWindow.searchOpen || wallWindow.searchQuery !== "") ? 175 : (searchIconTxt.implicitWidth + 18)
+                        Layout.minimumWidth: (wallWindow.searchOpen || wallWindow.searchQuery !== "") ? 175 : (searchIconTxt.implicitWidth + 18)
                         Layout.preferredHeight: 30
                         radius: 15
                         color: Theme.bgCard
@@ -696,11 +1000,10 @@ PanelWindow {
                         }
                     }
 
-                    // Random кнопка
                     Rectangle {
                         id: rndPill
-                        Layout.preferredWidth: rndTxt.implicitWidth + 20
-                        Layout.minimumWidth: rndTxt.implicitWidth + 20
+                        Layout.preferredWidth: rndTxt.implicitWidth + 18
+                        Layout.minimumWidth: rndTxt.implicitWidth + 18
                         Layout.preferredHeight: 30
                         radius: 15
                         color: rndMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
@@ -726,7 +1029,6 @@ PanelWindow {
                         }
                     }
 
-                    // Кнопка закрытия
                     Rectangle {
                         id: closePill
                         Layout.preferredWidth: 30
@@ -765,7 +1067,7 @@ PanelWindow {
                     spacing: 16
 
                     // ---------------------------------------------------------
-                    // ЛЕВАЯ КОЛОНКА: HERO PREVIEW И НАСТРОЙКИ ТЕМЫ
+                    // ЛЕВАЯ КОЛОНКА: HERO PREVIEW И МИКРО-ПАЛИТРА
                     // ---------------------------------------------------------
                     Rectangle {
                         Layout.preferredWidth: 380
@@ -780,7 +1082,7 @@ PanelWindow {
                             anchors.margins: 14
                             spacing: 12
 
-                            // Крупное превью с шейдерной маской внутри скруглённой рамки
+                            // Крупное превью с плавным переходом между статичными и живыми обоями
                             Item {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 220
@@ -799,22 +1101,36 @@ PanelWindow {
 
                                     Image {
                                         anchors.fill: parent
-                                        source: (wallWindow.activeItem && !wallWindow.activeItem.broken && wallWindow.activeItem.thumbPath)
-                                                ? ("file://" + wallWindow.activeItem.thumbPath)
-                                                : ""
+                                        source: wallWindow.heroPrevThumb
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         cache: true
+                                        visible: wallWindow.heroTransitionProgress < 1.0 && wallWindow.heroPrevThumb !== ""
+                                        opacity: 1.0 - wallWindow.heroTransitionProgress
                                     }
 
-                                    Loader {
+                                    Item {
                                         anchors.fill: parent
-                                        active: Boolean(wallWindow.activeItem && wallWindow.activeItem.isAnimated && !wallWindow.activeItem.broken)
-                                        sourceComponent: AnimatedImage {
-                                            source: "file://" + wallWindow.activeItem.path
+                                        opacity: wallWindow.heroTransitionProgress
+                                        scale: 0.96 + 0.04 * wallWindow.heroTransitionProgress
+
+                                        Image {
+                                            anchors.fill: parent
+                                            source: wallWindow.heroCurrThumb
                                             fillMode: Image.PreserveAspectCrop
-                                            playing: true
-                                            cache: false
+                                            asynchronous: true
+                                            cache: true
+                                        }
+
+                                        Loader {
+                                            anchors.fill: parent
+                                            active: wallWindow.heroCurrIsAnim && wallWindow.heroCurrAnimPath !== ""
+                                            sourceComponent: AnimatedImage {
+                                                source: wallWindow.heroCurrAnimPath
+                                                fillMode: Image.PreserveAspectCrop
+                                                playing: true
+                                                cache: false
+                                            }
                                         }
                                     }
                                 }
@@ -836,7 +1152,6 @@ PanelWindow {
                                     maskSpreadAtMin: 1.0
                                 }
 
-                                // Бейдж разрешения поверх превью
                                 Rectangle {
                                     visible: wallWindow.activeItem !== null
                                     anchors.left: parent.left
@@ -864,18 +1179,46 @@ PanelWindow {
                                     }
                                 }
 
-                                // Внешняя рамка поверх скруглённой маски
+                                // Кнопка избранного ★ прямо в углу превью
+                                Rectangle {
+                                    visible: wallWindow.activeItem !== null
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 10
+                                    width: 24
+                                    height: 24
+                                    radius: 8
+                                    color: "#CC070A0F"
+                                    border.width: 1
+                                    border.color: wallWindow.isActiveFavorite ? "#FACC15" : Theme.borderActive
+                                    z: 11
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: wallWindow.isActiveFavorite ? "★" : "☆"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 12
+                                        color: wallWindow.isActiveFavorite ? "#FACC15" : Theme.textSecondary
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: wallWindow.toggleFavorite(wallWindow.activeItem)
+                                    }
+                                }
+
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: 14
                                     color: "transparent"
                                     border.width: 1.5
-                                    border.color: wallWindow.previewAccent
+                                    border.color: wallWindow.confirmDelete ? "#F43F5E" : wallWindow.previewAccent
                                     z: 10
                                 }
                             }
 
-                            // Имя файла и статус
+                            // Имя файла и текущий активный акцент / статус
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2
@@ -894,17 +1237,22 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: wallWindow.selectedAccentHex === ""
-                                          ? ("AUTO ACCENT // " + wallWindow.previewAccent)
-                                          : ("CUSTOM ACCENT // " + wallWindow.selectedAccentHex)
+                                    text: wallWindow.confirmDelete
+                                          ? "PRESS DEL/X AGAIN TO TRASH FILE (ESC TO CANCEL)"
+                                          : (wallWindow.statusFlashText !== ""
+                                             ? wallWindow.statusFlashText
+                                             : (wallWindow.selectedAccentHex === ""
+                                                ? ("AUTO ACCENT // " + wallWindow.previewAccent)
+                                                : ("SYSTEM ACCENT // " + wallWindow.selectedAccentHex)))
                                     font.family: Theme.fontMono
                                     font.pixelSize: 9
                                     font.bold: true
-                                    color: wallWindow.previewAccent
+                                    color: wallWindow.confirmDelete ? "#F43F5E" : wallWindow.previewAccent
+                                    elide: Text.ElideRight
                                 }
                             }
 
-                            // Интерактивная палитра из выраженных цветов выбранных обоев
+                            // Микро-палитра: клик по любому кружку сразу применяет цвет во всей системе
                             Rectangle {
                                 Layout.fillWidth: true
                                 height: 48
@@ -940,36 +1288,41 @@ PanelWindow {
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: wallWindow.previewColorLive("")
+                                            onClicked: wallWindow.applySystemPalette("")
                                         }
                                     }
 
                                     Item { Layout.fillWidth: true }
 
-                                    Repeater {
-                                        model: wallWindow.activePalette
+                                    Row {
+                                        spacing: 8
+                                        Layout.alignment: Qt.AlignVCenter
 
-                                        delegate: Rectangle {
-                                            required property var modelData
-                                            readonly property string hexStr: String(modelData)
-                                            readonly property bool isChosen: wallWindow.selectedAccentHex === hexStr
+                                        Repeater {
+                                            model: wallWindow.activePalette
 
-                                            width: 24
-                                            height: 24
-                                            radius: 12
-                                            color: hexStr
-                                            border.width: isChosen ? 2.5 : 1
-                                            border.color: isChosen ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.3)
-                                            scale: isChosen ? 1.12 : (heroSwMouse.containsMouse ? 1.08 : 1.0)
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                readonly property string hexStr: String(modelData)
+                                                readonly property bool isChosen: wallWindow.selectedAccentHex === hexStr
 
-                                            Behavior on scale { NumberAnimation { duration: 100 } }
+                                                width: 24
+                                                height: 24
+                                                radius: 12
+                                                color: hexStr
+                                                border.width: isChosen ? 2.5 : 1
+                                                border.color: isChosen ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.35)
+                                                scale: isChosen ? 1.15 : (heroSwMouse.containsMouse ? 1.08 : 1.0)
 
-                                            MouseArea {
-                                                id: heroSwMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: wallWindow.previewColorLive(isChosen ? "" : hexStr)
+                                                Behavior on scale { NumberAnimation { duration: 100 } }
+
+                                                MouseArea {
+                                                    id: heroSwMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: wallWindow.applySystemPalette(isChosen ? "" : hexStr)
+                                                }
                                             }
                                         }
                                     }
@@ -1005,7 +1358,11 @@ PanelWindow {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: { wallWindow.userOverrodeScheme = true; wallWindow.schemeIndex = (wallWindow.effectiveSchemeIndex + 1) % wallWindow.matugenSchemes.length; wallWindow.previewColorLive(wallWindow.selectedAccentHex); }
+                                        onClicked: {
+                                            wallWindow.userOverrodeScheme = true;
+                                            wallWindow.schemeIndex = (wallWindow.effectiveSchemeIndex + 1) % wallWindow.matugenSchemes.length;
+                                            wallWindow.applySystemPalette(wallWindow.selectedAccentHex);
+                                        }
                                     }
                                 }
 
@@ -1029,7 +1386,10 @@ PanelWindow {
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: wallWindow.matugenMode = (wallWindow.matugenMode === "dark") ? "light" : "dark"
+                                        onClicked: {
+                                            wallWindow.matugenMode = (wallWindow.matugenMode === "dark") ? "light" : "dark";
+                                            wallWindow.applySystemPalette(wallWindow.selectedAccentHex);
+                                        }
                                     }
                                 }
 
@@ -1080,7 +1440,14 @@ PanelWindow {
                                         cursorShape: Qt.PointingHandCursor
                                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         onClicked: (m) => {
-                                            wallWindow.targetWorkspace = (m.button === Qt.RightButton) ? 0 : ((wallWindow.targetWorkspace + 1) % 10);
+                                            if (m.button === Qt.RightButton) {
+                                                if (wallWindow.targetWorkspace > 0) {
+                                                    wallWindow.unbindWorkspace(String(wallWindow.targetWorkspace));
+                                                }
+                                                wallWindow.targetWorkspace = 0;
+                                            } else {
+                                                wallWindow.targetWorkspace = (wallWindow.targetWorkspace + 1) % 10;
+                                            }
                                         }
                                     }
                                 }
@@ -1088,13 +1455,46 @@ PanelWindow {
 
                             Item { Layout.fillHeight: true }
 
-                            // Кнопки действия: FIT MONITOR и APPLY
+                            // Кнопки действия: DEL [X], FIT [C] и APPLY
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
 
                                 Rectangle {
-                                    Layout.preferredWidth: 112
+                                    Layout.preferredWidth: wallWindow.confirmDelete ? 88 : 74
+                                    height: 38
+                                    radius: 11
+                                    color: wallWindow.confirmDelete
+                                           ? "#F43F5E"
+                                           : (delMa.containsMouse ? "#33F43F5E" : Theme.bgBase)
+                                    border.width: 1
+                                    border.color: (wallWindow.confirmDelete || delMa.containsMouse) ? "#F43F5E" : Theme.borderDefault
+                                    opacity: wallWindow.activeItem ? 1.0 : 0.45
+
+                                    Behavior on Layout.preferredWidth { NumberAnimation { duration: 120 } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: wallWindow.confirmDelete ? "CONFIRM?" : "󰆴 DEL [X]"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: wallWindow.confirmDelete
+                                               ? "#FFFFFF"
+                                               : (delMa.containsMouse ? "#F43F5E" : Theme.textSecondary)
+                                    }
+
+                                    MouseArea {
+                                        id: delMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: wallWindow.requestDeleteWallpaper(wallWindow.activeItem)
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.preferredWidth: 86
                                     height: 38
                                     radius: 11
                                     color: fitMa.containsMouse ? Theme.bgElevated : Theme.bgBase
@@ -1104,9 +1504,9 @@ PanelWindow {
 
                                     Text {
                                         anchors.centerIn: parent
-                                        text: wallWindow.isCropping ? "CROPPING..." : "󰆞 FIT [C]"
+                                        text: wallWindow.isCropping ? "CROP..." : "󰆞 FIT [C]"
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 10
+                                        font.pixelSize: 9
                                         font.bold: true
                                         color: Theme.textPrimary
                                     }
@@ -1129,7 +1529,7 @@ PanelWindow {
 
                                     Text {
                                         anchors.centerIn: parent
-                                        text: "APPLY THEME & WALLPAPER"
+                                        text: "APPLY"
                                         font.family: Theme.fontMono
                                         font.pixelSize: 10
                                         font.bold: true
@@ -1175,8 +1575,9 @@ PanelWindow {
                             readonly property string fileName: (modelData.path || "").split("/").pop()
                             readonly property var resInfo: wallWindow.resolutionMeta(modelData.w, modelData.h)
                             readonly property string boundWs: wallWindow.workspaceForPath(modelData.path)
+                            readonly property bool isFav: Boolean(modelData.path && wallWindow.favoritePaths[modelData.path])
                             readonly property bool isBroken: Boolean(modelData.broken) || thumbImg.status === Image.Error
-                            readonly property var itemPalette: Array.isArray(modelData.palette) ? modelData.palette : []
+                            readonly property var itemPalette: (modelData && modelData.palette) ? modelData.palette : []
 
                             Item {
                                 anchors.fill: parent
@@ -1188,7 +1589,6 @@ PanelWindow {
                                     color: Theme.bgCard
                                 }
 
-                                // Контент карточки, обрезанный шейдерной маской по скруглённым углам
                                 Item {
                                     id: cardSource
                                     anchors.fill: parent
@@ -1219,7 +1619,6 @@ PanelWindow {
                                         }
                                     }
 
-                                    // Нижняя подпись с именем файла внутри маски
                                     Rectangle {
                                         anchors.left: parent.left
                                         anchors.right: parent.right
@@ -1231,7 +1630,7 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             width: parent.width - 14
                                             horizontalAlignment: Text.AlignHCenter
-                                            text: cardItem.fileName
+                                            text: (cardItem.isFav ? "★ " : "") + cardItem.fileName
                                             font.family: Theme.fontMono
                                             font.pixelSize: 9
                                             font.bold: cardItem.isSelected
@@ -1258,7 +1657,6 @@ PanelWindow {
                                     maskSpreadAtMin: 1.0
                                 }
 
-                                // Верхние бейджи (4K/2K/FHD, VIDEO/GIF)
                                 Row {
                                     anchors.left: parent.left
                                     anchors.top: parent.top
@@ -1308,6 +1706,7 @@ PanelWindow {
                                     }
                                 }
 
+                                // Бейдж воркспейса (клик снимает привязку)
                                 Rectangle {
                                     visible: cardItem.boundWs !== "" && !cardItem.isBroken
                                     anchors.right: parent.right
@@ -1316,21 +1715,29 @@ PanelWindow {
                                     height: 16
                                     width: wsPinTxt.implicitWidth + 8
                                     radius: 5
-                                    color: Theme.accentPrimary
-                                    z: 5
+                                    color: wsPinMa.containsMouse ? "#F43F5E" : Theme.accentPrimary
+                                    z: 6
 
                                     Text {
                                         id: wsPinTxt
                                         anchors.centerIn: parent
-                                        text: "WS 0" + cardItem.boundWs
+                                        text: wsPinMa.containsMouse ? "✕ WS 0" + cardItem.boundWs : "WS 0" + cardItem.boundWs
                                         font.family: Theme.fontMono
                                         font.pixelSize: 8
                                         font.bold: true
                                         color: Theme.bgBase
                                     }
+
+                                    MouseArea {
+                                        id: wsPinMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: wallWindow.unbindWorkspace(cardItem.boundWs)
+                                    }
                                 }
 
-                                // Кликабельная пилюля с выраженными цветами карточки
+                                // Кликабельная мини-палитра на карточке
                                 Rectangle {
                                     visible: !cardItem.isBroken && cardItem.itemPalette.length > 0
                                     anchors.horizontalCenter: parent.horizontalCenter
@@ -1368,7 +1775,7 @@ PanelWindow {
                                                     cursorShape: Qt.PointingHandCursor
                                                     onClicked: {
                                                         wallWindow.currentIndex = cardItem.index;
-                                                        wallWindow.selectedAccentHex = isChosen ? "" : hexStr;
+                                                        wallWindow.applySystemPalette(isChosen ? "" : hexStr);
                                                     }
                                                 }
                                             }
@@ -1397,7 +1804,6 @@ PanelWindow {
                                     }
                                 }
 
-                                // Внешняя рамка карточки поверх маски
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: 14

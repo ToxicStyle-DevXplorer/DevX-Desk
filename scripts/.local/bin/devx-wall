@@ -94,7 +94,9 @@ fi
 # 2. Генерация цветов через Matugen (если не включён авто-переключатель воркспейсов)
 if command -v matugen >/dev/null 2>&1; then
     if [ "${DEVX_SKIP_MATUGEN:-0}" != "1" ]; then
-        if [ -n "$ACCENT_HEX" ]; then
+        if [ "${DEVX_MONOCHROME:-0}" = "1" ]; then
+            matugen color hex "#808080" -t "scheme-monochrome" -m "$MODE"
+        elif [ -n "$ACCENT_HEX" ]; then
             matugen color hex "$ACCENT_HEX" -t "$SCHEME" -m "$MODE"
         else
             matugen image "$STATIC_IMG" --source-color-index 0 -t "$SCHEME" -m "$MODE"
