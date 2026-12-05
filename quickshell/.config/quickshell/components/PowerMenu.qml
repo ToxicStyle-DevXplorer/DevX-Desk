@@ -1,1613 +1,4536 @@
 import QtQuick
+
 import QtQuick.Layouts
-import QtQuick.Shapes
+
+import QtQuick.Effects
+
 import Quickshell
+
 import Quickshell.Io
+
 import Quickshell.Wayland
-import Quickshell.Hyprland
+
 import "../theme"
+
 import "../services"
 
+
+
 PanelWindow {
+
     id: powerWindow
 
-    readonly property bool isFullOpen: SystemState.powerMenuOpen
-    readonly property bool isMiniBadge: !SystemState.powerMenuOpen && timerArmed
-    readonly property bool isAnimatingDeck: deckFlipAnim.running || stageFadeAnim.running || isDraggingCard
 
-    visible: isFullOpen || isMiniBadge || deckStage.opacity > 0.01
+
+    // Окно остаётся в памяти при закрытии, чтобы таймеры и вотчеры работали в фоне
+
+    visible: SystemState.powerMenuOpen
+
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: isFullOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
+
+
     anchors {
+
         top: true
+
         bottom: true
+
         left: true
+
         right: true
+
     }
 
-    color: "transparent"
 
-    mask: Region {
-        item: powerWindow.isFullOpen ? fullHitbox : miniPill
-    }
+
+    color: peekMode ? "#14000000" : "#A604060A"
+
+    Behavior on color { ColorAnimation { duration: 150 } }
+
+
 
     // =========================================================================
-    // СОСТОЯНИЕ КОЛОДЫ И ТАЙМЕРОВ
+
+    // КОНФИГУРАЦИЯ МОДУЛЯ
+
     // =========================================================================
-    property int actionIndex: 0
-    property int timerIndex: 0
 
-    property int outgoingActionIndex: 0
-    property int flipDirection: 1
+    readonly property string statusScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/power_status.py"
 
-    property bool timerArmed: false
-    property int armedActionIndex: 0
-    property int armedTimerIndex: 0
-    property int totalSeconds: 0
-    property int remainingSeconds: 0
-    property bool finalTenTriggered: false
-    property bool waitingForDownloads: false
+    readonly property string fallbackWallPath: Quickshell.env("HOME") + "/.cache/devx-current-wall.img"
 
-    property real logoSpinAngle: 0
-    property real dragOffsetX: 0
-    property bool isDraggingCard: false
-    property int clockTick: 0
+    readonly property int confirmTimeoutMs: 3500
 
-    // Статическая телеметрия (читается один раз при старте и по клику на реактор)
-    property string hostKernelInfo: "Wayland · Linux"
-    property string powerSourceLabel: "AC POWER"
-    readonly property int activeWindowsCount: (Hyprland.toplevels && Hyprland.toplevels.values)
-                                              ? Hyprland.toplevels.values.length
-                                              : 0
+    readonly property var powerProfiles: ["performance", "balanced", "power-saver"]
+
+
+
+    readonly property var pages: [
+
+        { "id": "power",   "label": "POWER",   "icon": "\uDB81\uDC25" },
+
+        { "id": "timer",   "label": "TIMER",   "icon": "\uDB80\uDD50" },
+
+        { "id": "watcher", "label": "WATCH",   "icon": "\uDB80\uDDA0" },
+
+        { "id": "tuning",  "label": "TUNING",  "icon": "\uDB81\uDC93" }
+
+    ]
+
+
 
     readonly property var actions: [
+
         {
+
             "id": "lock",
+
+            "title": "LOCK",
+
+            "hotkey": "L",
+
             "icon": "\uDB80\uDF3E",
-            "label": "Lock Session",
+
             "tag": "SECURITY",
-            "proto": "PAM · WAYLAND",
-            "impact": "RAM & active windows preserved",
-            "desc": "Lock the current Wayland session immediately and require user authentication.",
+
+            "desc": "Lock session immediately",
+
+            "destructive": false,
+
             "tint": Theme.accentPrimary
+
         },
+
         {
+
             "id": "suspend",
+
+            "title": "SUSPEND",
+
+            "hotkey": "S",
+
             "icon": "\uDB81\uDD94",
-            "label": "Suspend to RAM",
-            "tag": "SLEEP MODE",
-            "proto": "ACPI S3 / S2IDLE",
-            "impact": "Low-power state · Instant resume",
-            "desc": "Freeze active processes in memory and transition hardware into low-power sleep.",
+
+            "tag": "SLEEP",
+
+            "desc": "Freeze state in RAM",
+
+            "destructive": false,
+
             "tint": "#38BDF8"
+
         },
+
         {
-            "id": "reboot",
-            "icon": "\uDB81\uDF09",
-            "label": "Reboot System",
-            "tag": "RESTART",
-            "proto": "SYSTEMD REBOOT",
-            "impact": "Reloads kernel & system services",
-            "desc": "Gracefully terminate all open windows and restart the operating system.",
-            "tint": "#FACC15"
-        },
-        {
-            "id": "poweroff",
-            "icon": "\uDB81\uDC25",
-            "label": "Power Off",
-            "tag": "SHUTDOWN",
-            "proto": "ACPI S5 HALT",
-            "impact": "Full hardware power cutoff",
-            "desc": "Close all active tasks, sync filesystems, and power down hardware completely.",
-            "tint": "#FF4D6D"
-        },
-        {
+
             "id": "logout",
+
+            "title": "LOGOUT",
+
+            "hotkey": "E",
+
             "icon": "\uDB80\uDF43",
-            "label": "Log Out",
+
             "tag": "HYPRLAND",
-            "proto": "COMPOSITOR EXIT",
-            "impact": "Ends GUI session · Keeps system up",
-            "desc": "Exit the Hyprland Wayland compositor and return to the display manager.",
-            "tint": "#C084FC"
+
+            "desc": "Exit compositor session",
+
+            "destructive": true,
+
+            "tint": "#FACC15"
+
+        },
+
+        {
+
+            "id": "reboot",
+
+            "title": "REBOOT",
+
+            "hotkey": "R",
+
+            "icon": "\uDB81\uDF09",
+
+            "tag": "RESTART",
+
+            "desc": "Restart operating system",
+
+            "destructive": true,
+
+            "tint": "#FACC15"
+
+        },
+
+        {
+
+            "id": "uefi",
+
+            "title": "UEFI / BIOS",
+
+            "hotkey": "B",
+
+            "icon": "\uDB80\uDF5B",
+
+            "tag": "FIRMWARE",
+
+            "desc": "Reboot into firmware setup",
+
+            "destructive": true,
+
+            "tint": "#FACC15"
+
+        },
+
+        {
+
+            "id": "poweroff",
+
+            "title": "SHUTDOWN",
+
+            "hotkey": "P",
+
+            "icon": "\uDB81\uDC25",
+
+            "tag": "HALT",
+
+            "desc": "Power off hardware",
+
+            "destructive": true,
+
+            "tint": "#F43F5E"
+
         }
+
     ]
 
-    readonly property var timerModes: [
-        { "id": "now",      "num": "01.", "title": "Execute immediately",       "chip": "NOW",   "seconds": 0 },
-        { "id": "15m",      "num": "02.", "title": "Schedule in 15 minutes",    "chip": "15:00", "seconds": 15 * 60 },
-        { "id": "30m",      "num": "03.", "title": "Schedule in 30 minutes",    "chip": "30:00", "seconds": 30 * 60 },
-        { "id": "1h",       "num": "04.", "title": "Schedule in 1 hour",        "chip": "60:00", "seconds": 60 * 60 },
-        { "id": "after_dl", "num": "05.", "title": "Wait for active downloads", "chip": "QUEUE", "seconds": -1 }
+
+
+    readonly property var automationActions: [
+
+        { "id": "poweroff", "label": "SHUTDOWN", "tint": "#F43F5E" },
+
+        { "id": "suspend",  "label": "SUSPEND",  "tint": "#38BDF8" },
+
+        { "id": "reboot",   "label": "REBOOT",   "tint": "#FACC15" },
+
+        { "id": "lock",     "label": "LOCK",     "tint": Theme.accentPrimary }
+
     ]
 
-    readonly property int activeCardIdx: timerArmed ? armedActionIndex : actionIndex
-    readonly property int activeTimerIdx: timerArmed ? armedTimerIndex : timerIndex
-    readonly property var currentAction: actions[activeCardIdx]
-    readonly property var outgoingAction: actions[outgoingActionIndex]
-    readonly property var currentTimer: timerModes[activeTimerIdx]
-    readonly property bool isCriticalTen: timerArmed && !waitingForDownloads && remainingSeconds > 0 && remainingSeconds <= 10
-    readonly property color currentAccent: isCriticalTen ? "#FF4D6D" : currentAction.tint
 
-    readonly property real timerProgress: {
-        if (!timerArmed) return (activeCardIdx + 1) / actions.length;
-        if (waitingForDownloads) return 1.0;
-        if (totalSeconds <= 0) return 0.0;
-        return Math.max(0.0, Math.min(1.0, remainingSeconds / totalSeconds));
-    }
 
     // =========================================================================
-    // ЛЁГКАЯ ТЕЛЕМЕТРИЯ (БЕЗ ПОСТОЯННОГО POLLING)
+
+    // ОБЩЕЕ СОСТОЯНИЕ И ТЕЛЕМЕТРИЯ
+
     // =========================================================================
+
+    property int currentPage: 0
+
+    property int currentIndex: 0
+
+    property bool peekMode: false
+
+    property bool requireConfirm: true
+
+
+
+    property string confirmActionId: ""
+
+    property int confirmRemainingMs: 0
+
+    property string statusFlashText: ""
+
+
+
+    property string uptimeLabel: "UP --M"
+
+    property string userHostLabel: "noname@NonameArch"
+
+    property string kernelLabel: "LINUX"
+
+    property bool hyprEcoMode: false
+
+    property string wallBackdropPath: ""
+
+
+
+    property string clockTimeStr: ""
+
+    property string clockDateStr: ""
+
+
+
+    readonly property var selectedAction: (currentIndex >= 0 && currentIndex < actions.length) ? actions[currentIndex] : actions[0]
+
+    readonly property bool isConfirming: confirmActionId !== ""
+
+    readonly property real confirmProgress: isConfirming ? Math.max(0.0, Math.min(1.0, confirmRemainingMs / confirmTimeoutMs)) : 0.0
+
+
+
+    // =========================================================================
+
+    // СОСТОЯНИЕ ТАЙМЕРА ВЫКЛЮЧЕНИЯ / СНА
+
+    // =========================================================================
+
+    property int timerDurationSec: 1800          // По умолчанию 30 минут
+
+    property int timerRemainingSec: 1800
+
+    property bool timerRunning: false
+
+    property string timerTargetAction: "poweroff"
+
+    readonly property real timerProgress: timerDurationSec > 0 ? Math.max(0.0, Math.min(1.0, 1.0 - (timerRemainingSec / timerDurationSec))) : 0.0
+
+
+
+    // =========================================================================
+
+    // СОСТОЯНИЕ УМНЫХ ТРИГГЕРОВ (ТОРРЕНТЫ / ЗАГРУЗКИ / ПРОЦЕССЫ / БАТАРЕЯ)
+
+    // =========================================================================
+
+    property bool watcherArmed: false
+
+    property string watcherMode: "download"      // "download" | "process" | "battery"
+
+    property string watcherTargetAction: "poweroff"
+
+    property int rxThresholdKBs: 250             // Порог простоя сети (KB/s)
+
+    property int idleHoldRequiredSec: 60         // Сколько секунд скорость должна быть ниже порога
+
+    property int idleHoldElapsedSec: 0
+
+    property string watchedProcessName: "pacman" // Имя процесса для режима "process"
+
+    property int batteryThresholdPct: 15         // Порог заряда для режима "battery"
+
+
+
+    // Живая телеметрия сети и процессов
+
+    property real currentRxKBs: 0.0
+
+    property real currentTxKBs: 0.0
+
+    property int prevRxBytes: -1
+
+    property int prevTxBytes: -1
+
+    property real prevNetStampMs: 0
+
+    property string activeDownloadsList: ""
+
+    property bool torrentClientBusy: false
+
+    property bool watchedProcessRunning: false
+
+    property string watcherStatusText: "MONITORING STANDBY"
+
+
+
+    // Финальный обратный отсчёт перед автодействием (Grace Period)
+
+    property int graceDurationSec: 15
+
+    property int graceRemainingSec: 0
+
+    property string gracePendingAction: ""
+
+    property string graceReasonText: ""
+
+    readonly property bool isGraceActive: gracePendingAction !== ""
+
+    readonly property real graceProgress: (isGraceActive && graceDurationSec > 0)
+
+                                          ? Math.max(0.0, Math.min(1.0, graceRemainingSec / graceDurationSec))
+
+                                          : 0.0
+
+
+
+    // =========================================================================
+
+    // СКРИПТЫ ТЕЛЕМЕТРИИ
+
+    // =========================================================================
+
     Process {
-        id: sessionTelemetryProc
-        command: ["sh", "-c",
-            "HOST=$(uname -n 2>/dev/null || echo host); " +
-            "KREL=$(uname -r 2>/dev/null | cut -d'-' -f1); " +
-            "AC=$(cat /sys/class/power_supply/AC*/online /sys/class/power_supply/ADP*/online 2>/dev/null | head -n1); " +
-            "printf '%s|%s|%s\\n' \"$HOST\" \"$KREL\" \"${AC:-1}\""
-        ]
+
+        id: statusProc
+
+        command: ["python3", powerWindow.statusScript]
+
         stdout: StdioCollector {
+
             onStreamFinished: {
-                let parts = text.trim().split("|");
-                if (parts.length >= 3) {
-                    powerWindow.hostKernelInfo = parts[0] + " · Linux " + parts[1];
-                    powerWindow.powerSourceLabel = (parts[2].trim() === "1") ? "AC POWER" : "BATTERY";
-                }
-            }
-        }
-    }
 
-    Component.onCompleted: sessionTelemetryProc.running = true
+                try {
 
-    function spinReactorLogo(stepDeg) {
-        let step = stepDeg || 360;
-        glyphSpinAnim.from = powerWindow.logoSpinAngle;
-        glyphSpinAnim.to = powerWindow.logoSpinAngle + step;
-        glyphSpinAnim.restart();
-    }
+                    let data = JSON.parse(text.trim() || "{}");
 
-    function refreshTelemetry() {
-        spinReactorLogo(360);
-        clockTick++;
-        if (!sessionTelemetryProc.running) sessionTelemetryProc.running = true;
-    }
+                    if (data.uptime) powerWindow.uptimeLabel = data.uptime;
 
-    NumberAnimation {
-        id: glyphSpinAnim
-        target: powerWindow
-        property: "logoSpinAngle"
-        duration: 400
-        easing.type: Easing.OutBack
-    }
+                    if (data.user && data.host) powerWindow.userHostLabel = data.user + "@" + data.host;
 
-    function flipCard(delta) {
-        if (timerArmed) return;
-        outgoingActionIndex = actionIndex;
-        flipDirection = delta;
+                    if (data.kernel) powerWindow.kernelLabel = "LINUX " + data.kernel;
 
-        outgoingXAnim.from = dragOffsetX;
-        outgoingXAnim.to = delta * 230;
-        outgoingRotAnim.from = dragOffsetX * 0.035;
-        outgoingRotAnim.to = delta * 10;
+                    if (data.profile) SystemState.powerProfile = data.profile;
 
-        actionIndex = (actionIndex + delta + actions.length) % actions.length;
-        spinReactorLogo(delta * 180);
-        heroIconPop.restart();
-        deckFlipAnim.restart();
-    }
+                    if (data.ecoMode !== undefined) powerWindow.hyprEcoMode = !!data.ecoMode;
 
-    function jumpToCard(targetIdx) {
-        if (timerArmed || targetIdx === actionIndex || targetIdx < 0 || targetIdx >= actions.length) return;
-        let dir = targetIdx > actionIndex ? 1 : -1;
-        outgoingActionIndex = actionIndex;
-        flipDirection = dir;
+                    if (data.wallPath !== undefined) powerWindow.wallBackdropPath = data.wallPath;
 
-        outgoingXAnim.from = 0;
-        outgoingXAnim.to = dir * 230;
-        outgoingRotAnim.from = 0;
-        outgoingRotAnim.to = dir * 10;
+                    if (data.hasBattery !== undefined) SystemState.hasBattery = !!data.hasBattery;
 
-        actionIndex = targetIdx;
-        spinReactorLogo(dir * 180);
-        heroIconPop.restart();
-        deckFlipAnim.restart();
-    }
+                    if (data.batteryPercent !== undefined && data.batteryPercent >= 0) SystemState.batteryPercent = data.batteryPercent;
 
-    function formatDigitalTime(sec) {
-        let s = Math.max(0, Math.floor(sec));
-        let h = Math.floor(s / 3600);
-        let m = Math.floor((s % 3600) / 60);
-        let rem = s % 60;
-        let pad = (n) => (n < 10 ? "0" + n : "" + n);
-        return h > 0 ? (h + ":" + pad(m) + ":" + pad(rem)) : (pad(m) + ":" + pad(rem));
-    }
+                    if (data.batteryStatus) SystemState.batteryStatus = data.batteryStatus;
 
-    function formatEtaClock(offsetSec, tickDep) {
-        if (offsetSec < 0) return "ON QUEUE END";
-        if (offsetSec === 0) return "IMMEDIATE";
-        let d = new Date(Date.now() + offsetSec * 1000);
-        let pad = (n) => (n < 10 ? "0" + n : "" + n);
-        return "AT " + pad(d.getHours()) + ":" + pad(d.getMinutes());
-    }
+                } catch (e) {}
 
-    function formatCompactBadge(sec) {
-        let s = Math.max(0, Math.floor(sec));
-        return s >= 60 ? formatDigitalTime(s) : (s + "s");
-    }
-
-    function activeDownloadsCount() {
-        return (typeof SystemState !== "undefined" && SystemState && typeof SystemState.torrentActiveCount !== "undefined")
-               ? (Number(SystemState.torrentActiveCount) || 0) : 0;
-    }
-
-    function safeCpuUsage() {
-        return (typeof SystemState !== "undefined" && SystemState && typeof SystemState.cpuUsage !== "undefined")
-               ? (Number(SystemState.cpuUsage) || 0) : 0;
-    }
-
-    function safeRamPercent() {
-        return (typeof SystemState !== "undefined" && SystemState && typeof SystemState.ramPercent !== "undefined")
-               ? (Number(SystemState.ramPercent) || 0) : 0;
-    }
-
-    function safeBatteryPercent() {
-        return (typeof SystemState !== "undefined" && SystemState && typeof SystemState.batteryPercent !== "undefined")
-               ? (Number(SystemState.batteryPercent) || -1) : -1;
-    }
-
-    function startOrExecute() {
-        let act = actions[actionIndex];
-        let tMode = timerModes[timerIndex];
-        if (!act || !tMode) return;
-
-        spinReactorLogo(360);
-
-        if (tMode.seconds === 0) {
-            timerArmed = false;
-            SystemState.powerMenuOpen = false;
-            SystemState.runPowerAction(act.id);
-            return;
-        }
-
-        armedActionIndex = actionIndex;
-        armedTimerIndex = timerIndex;
-        finalTenTriggered = false;
-
-        if (tMode.id === "after_dl") {
-            if (activeDownloadsCount() > 0) {
-                waitingForDownloads = true;
-                totalSeconds = 10;
-                remainingSeconds = 10;
-            } else {
-                waitingForDownloads = false;
-                totalSeconds = 10;
-                remainingSeconds = 10;
-                finalTenTriggered = true;
-            }
-        } else {
-            waitingForDownloads = false;
-            totalSeconds = tMode.seconds;
-            remainingSeconds = tMode.seconds;
-        }
-
-        timerArmed = true;
-
-        if (waitingForDownloads || remainingSeconds > 10) {
-            SystemState.powerMenuOpen = false;
-        }
-    }
-
-    function abortTimer() {
-        timerArmed = false;
-        waitingForDownloads = false;
-        finalTenTriggered = false;
-        remainingSeconds = 0;
-        totalSeconds = 0;
-        spinReactorLogo(-360);
-    }
-
-    onIsFullOpenChanged: {
-        if (isFullOpen) {
-            if (timerArmed) {
-                actionIndex = armedActionIndex;
-                timerIndex = armedTimerIndex;
-            } else {
-                actionIndex = 0;
-            }
-            dragOffsetX = 0;
-            isDraggingCard = false;
-            outgoingCard.opacity = 0.0;
-            clockTick++;
-            heroIconPop.restart();
-            deckScope.forceActiveFocus();
-        }
-    }
-
-    Timer {
-        interval: 15000
-        running: powerWindow.isFullOpen
-        repeat: true
-        onTriggered: powerWindow.clockTick++
-    }
-
-    SequentialAnimation {
-        id: heroIconPop
-        NumberAnimation {
-            target: heroEmblem
-            property: "scale"
-            from: 0.78
-            to: 1.06
-            duration: 150
-            easing.type: Easing.OutBack
-        }
-        NumberAnimation {
-            target: heroEmblem
-            property: "scale"
-            to: 1.0
-            duration: 120
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    // Анимация перелистывания (работает на кэшированных GPU-текстурах)
-    ParallelAnimation {
-        id: deckFlipAnim
-
-        NumberAnimation {
-            target: outgoingCard
-            property: "opacity"
-            from: 0.95
-            to: 0.0
-            duration: 220
-            easing.type: Easing.OutQuint
-        }
-        NumberAnimation {
-            id: outgoingXAnim
-            target: outgoingCard
-            property: "x"
-            from: 0
-            to: 230
-            duration: 240
-            easing.type: Easing.OutQuint
-        }
-        NumberAnimation {
-            id: outgoingRotAnim
-            target: outgoingCard
-            property: "rotation"
-            from: 0
-            to: 10
-            duration: 240
-            easing.type: Easing.OutQuint
-        }
-        NumberAnimation {
-            target: outgoingCard
-            property: "scale"
-            from: 1.0
-            to: 0.93
-            duration: 240
-            easing.type: Easing.OutQuint
-        }
-
-        NumberAnimation {
-            target: frontCard
-            property: "y"
-            from: 12
-            to: 0
-            duration: 260
-            easing.type: Easing.OutBack
-        }
-        NumberAnimation {
-            target: frontCard
-            property: "scale"
-            from: 0.95
-            to: 1.0
-            duration: 260
-            easing.type: Easing.OutBack
-        }
-        NumberAnimation {
-            target: frontCard
-            property: "opacity"
-            from: 0.72
-            to: 1.0
-            duration: 170
-            easing.type: Easing.OutCubic
-        }
-
-        SequentialAnimation {
-            NumberAnimation {
-                target: deckCard2
-                property: "y"
-                to: 5
-                duration: 110
-                easing.type: Easing.OutQuad
-            }
-            NumberAnimation {
-                target: deckCard2
-                property: "y"
-                to: 8
-                duration: 180
-                easing.type: Easing.OutBack
-            }
-        }
-    }
-
-    Timer {
-        id: countdownTicker
-        interval: 1000
-        running: powerWindow.timerArmed
-        repeat: true
-        onTriggered: {
-            if (!powerWindow.timerArmed) return;
-
-            if (powerWindow.waitingForDownloads) {
-                if (powerWindow.activeDownloadsCount() <= 0) {
-                    powerWindow.waitingForDownloads = false;
-                    powerWindow.totalSeconds = 10;
-                    powerWindow.remainingSeconds = 10;
-                    powerWindow.finalTenTriggered = true;
-                    SystemState.powerMenuOpen = true;
-                }
-                return;
             }
 
-            if (powerWindow.remainingSeconds > 1) {
-                powerWindow.remainingSeconds--;
-                if (powerWindow.remainingSeconds <= 10 && !powerWindow.finalTenTriggered) {
-                    powerWindow.finalTenTriggered = true;
-                    SystemState.powerMenuOpen = true;
-                }
-            } else {
-                let targetId = powerWindow.actions[powerWindow.armedActionIndex].id;
-                powerWindow.abortTimer();
-                SystemState.powerMenuOpen = false;
-                SystemState.runPowerAction(targetId);
-            }
         }
+
     }
 
-    // =========================================================================
-    // 1. ПЛАВАЮЩАЯ HUD-ПИЛЮЛЯ У BAR.QML
-    // =========================================================================
-    Item {
-        id: miniPill
-        x: 52
-        y: powerWindow.isMiniBadge ? 12 : 4
-        width: miniRow.implicitWidth + 24
-        height: 32
-        z: 30
 
-        visible: powerWindow.isMiniBadge || opacity > 0.02
-        opacity: powerWindow.isMiniBadge ? 1.0 : 0.0
-        scale: powerWindow.isMiniBadge ? (miniMouse.pressed ? 0.93 : (miniMouse.containsMouse ? 1.03 : 1.0)) : 0.85
 
-        Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+    // Лёгкий опрос сети, торрент-клиентов и активных загрузок/сборок
 
-        Rectangle {
-            anchors.fill: parent
-            radius: 16
-            color: Theme.bgBase
-            border.width: 1
-            border.color: miniMouse.containsMouse ? "#FF4D6D" : powerWindow.currentAccent
-            clip: true
+    Process {
 
-            Row {
-                id: miniRow
-                anchors.centerIn: parent
-                spacing: 7
+        id: watcherProbeProc
 
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: miniMouse.containsMouse ? "✕" : powerWindow.currentAction.icon
-                    font.family: Theme.fontMono
-                    font.pixelSize: 12
-                    font.bold: miniMouse.containsMouse
-                    color: miniMouse.containsMouse ? "#FF4D6D" : powerWindow.currentAccent
-                }
+        command: [
 
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: miniMouse.containsMouse
-                          ? "ABORT"
-                          : (powerWindow.waitingForDownloads
-                             ? ("DL:" + powerWindow.activeDownloadsCount())
-                             : powerWindow.formatCompactBadge(powerWindow.remainingSeconds))
-                    font.family: Theme.fontMono
-                    font.pixelSize: 10
-                    font.bold: true
-                    color: Theme.textPrimary
-                }
-            }
+            "python3", "-c",
 
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 2.5
-                color: Theme.bgElevated
+            "import json, subprocess, urllib.request\n" +
 
-                Rectangle {
-                    width: parent.width * powerWindow.timerProgress
-                    height: parent.height
-                    color: powerWindow.currentAccent
-                    Behavior on width { NumberAnimation { duration: 900; easing.type: Easing.Linear } }
-                }
-            }
+            "rx = tx = 0\n" +
 
-            MouseArea {
-                id: miniMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: (mouse) => {
-                    if (mouse.button === Qt.RightButton) {
-                        SystemState.powerMenuOpen = true;
-                    } else {
-                        powerWindow.abortTimer();
+            "try:\n" +
+
+            "  with open('/proc/net/dev') as f:\n" +
+
+            "    for line in f.readlines()[2:]:\n" +
+
+            "      p = line.split()\n" +
+
+            "      if not p: continue\n" +
+
+            "      iface = p[0].rstrip(':')\n" +
+
+            "      if iface == 'lo' or iface.startswith(('docker','veth','br-','virbr')): continue\n" +
+
+            "      rx += int(p[1]); tx += int(p[9])\n" +
+
+            "except Exception: pass\n" +
+
+            "procs = []\n" +
+
+            "for name in ['qbittorrent','transmission-daemon','transmission-gtk','deluge','aria2c','curl','wget','pacman','yay','paru','ffmpeg','rsync','steam']:\n" +
+
+            "  r = subprocess.run(['pgrep', '-x', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n" +
+
+            "  if r.returncode == 0: procs.append(name)\n" +
+
+            "qbt_busy = False\n" +
+
+            "if 'qbittorrent' in procs:\n" +
+
+            "  try:\n" +
+
+            "    with urllib.request.urlopen('http://127.0.0.1:8080/api/v2/torrents/info?filter=downloading', timeout=0.6) as resp:\n" +
+
+            "      items = json.loads(resp.read().decode())\n" +
+
+            "      qbt_busy = len(items) > 0\n" +
+
+            "  except Exception: pass\n" +
+
+            "if not qbt_busy and ('transmission-daemon' in procs or 'transmission-gtk' in procs):\n" +
+
+            "  try:\n" +
+
+            "    out = subprocess.check_output(['transmission-remote', '-l'], timeout=0.8, stderr=subprocess.DEVNULL).decode()\n" +
+
+            "    for ln in out.splitlines()[1:-1]:\n" +
+
+            "      if 'Downloading' in ln or 'Up & Down' in ln:\n" +
+
+            "        qbt_busy = True; break\n" +
+
+            "  except Exception: pass\n" +
+
+            "wp_running = False\n" +
+
+            "print(json.dumps({'rx': rx, 'tx': tx, 'procs': procs, 'torrentBusy': qbt_busy}))"
+
+        ]
+
+        stdout: StdioCollector {
+
+            onStreamFinished: {
+
+                try {
+
+                    let d = JSON.parse(text.trim() || "{}");
+
+                    let nowMs = Date.now();
+
+                    if (d.rx !== undefined && d.tx !== undefined) {
+
+                        if (powerWindow.prevRxBytes >= 0 && powerWindow.prevNetStampMs > 0) {
+
+                            let dt = Math.max(0.5, (nowMs - powerWindow.prevNetStampMs) / 1000.0);
+
+                            let dRx = Math.max(0, d.rx - powerWindow.prevRxBytes);
+
+                            let dTx = Math.max(0, d.tx - powerWindow.prevTxBytes);
+
+                            powerWindow.currentRxKBs = (dRx / 1024.0) / dt;
+
+                            powerWindow.currentTxKBs = (dTx / 1024.0) / dt;
+
+                        }
+
+                        powerWindow.prevRxBytes = d.rx;
+
+                        powerWindow.prevTxBytes = d.tx;
+
+                        powerWindow.prevNetStampMs = nowMs;
+
                     }
-                }
+
+                    let plist = d.procs || [];
+
+                    powerWindow.activeDownloadsList = plist.length > 0 ? plist.join(", ").toUpperCase() : "NONE";
+
+                    powerWindow.torrentClientBusy = !!d.torrentBusy;
+
+                    powerWindow.watchedProcessRunning = plist.indexOf(powerWindow.watchedProcessName) >= 0;
+
+
+
+                    if (powerWindow.watcherArmed && !powerWindow.isGraceActive) {
+
+                        powerWindow.evaluateWatcher();
+
+                    }
+
+                } catch (e) {}
+
             }
+
         }
+
     }
 
-    // =========================================================================
-    // 2. ЦЕНТРАЛЬНАЯ СЦЕНА КОЛОДЫ КАРТ
-    // =========================================================================
-    Item {
-        id: fullHitbox
-        anchors.fill: parent
-        visible: powerWindow.isFullOpen || deckStage.opacity > 0.01
 
-        // Затемнение фона (один GPU-прямоугольник без лишних слоёв)
-        Rectangle {
-            anchors.fill: parent
-            color: "#A6000000"
-            opacity: deckStage.opacity
 
-            MouseArea {
-                anchors.fill: parent
-                onClicked: SystemState.powerMenuOpen = false
+    // =========================================================================
+
+    // ЛОГИКА ЧАСОВ, ТАЙМЕРОВ И УМНЫХ ТРИГГЕРОВ
+
+    // =========================================================================
+
+    function formatDuration(sec) {
+
+        let s = Math.max(0, Math.floor(sec));
+
+        let h = Math.floor(s / 3600);
+
+        let m = Math.floor((s % 3600) / 60);
+
+        let r = s % 60;
+
+        let pad = (n) => (n < 10 ? "0" + n : "" + n);
+
+        return pad(h) + ":" + pad(m) + ":" + pad(r);
+
+    }
+
+
+
+    function formatSpeed(kbs) {
+
+        if (kbs >= 1024) return (kbs / 1024.0).toFixed(1) + " MB/S";
+
+        return Math.round(kbs) + " KB/S";
+
+    }
+
+
+
+    function formatEta(secFromNow) {
+
+        let target = new Date(Date.now() + Math.max(0, secFromNow) * 1000);
+
+        let pad = (n) => (n < 10 ? "0" + n : "" + n);
+
+        return pad(target.getHours()) + ":" + pad(target.getMinutes());
+
+    }
+
+
+
+    function updateClock() {
+
+        let now = new Date();
+
+        let pad = (n) => (n < 10 ? "0" + n : "" + n);
+
+        powerWindow.clockTimeStr = pad(now.getHours()) + ":" + pad(now.getMinutes());
+
+        let days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+
+        let months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+        powerWindow.clockDateStr = days[now.getDay()] + ", " + pad(now.getDate()) + " " + months[now.getMonth()] + " " + now.getFullYear();
+
+    }
+
+
+
+    function refreshStatus() {
+
+        updateClock();
+
+        if (!statusProc.running) statusProc.running = true;
+
+    }
+
+
+
+    function evaluateWatcher() {
+
+        if (watcherMode === "download") {
+
+            let speedIdle = currentRxKBs < rxThresholdKBs;
+
+            if (speedIdle && !torrentClientBusy) {
+
+                idleHoldElapsedSec += 3;
+
+                watcherStatusText = "IDLE HOLD " + idleHoldElapsedSec + "S / " + idleHoldRequiredSec + "S";
+
+                if (idleHoldElapsedSec >= idleHoldRequiredSec) {
+
+                    watcherArmed = false;
+
+                    idleHoldElapsedSec = 0;
+
+                    beginGraceCountdown(watcherTargetAction, "DOWNLOADS & TORRENTS IDLE");
+
+                }
+
+            } else {
+
+                idleHoldElapsedSec = 0;
+
+                watcherStatusText = torrentClientBusy
+
+                                    ? ("TORRENT ACTIVE • ↓ " + formatSpeed(currentRxKBs))
+
+                                    : ("NET ACTIVE • ↓ " + formatSpeed(currentRxKBs));
+
             }
+
+        } else if (watcherMode === "process") {
+
+            if (!watchedProcessRunning) {
+
+                idleHoldElapsedSec += 3;
+
+                watcherStatusText = watchedProcessName.toUpperCase() + " EXITED (" + idleHoldElapsedSec + "S)";
+
+                if (idleHoldElapsedSec >= 9) {
+
+                    watcherArmed = false;
+
+                    idleHoldElapsedSec = 0;
+
+                    beginGraceCountdown(watcherTargetAction, watchedProcessName.toUpperCase() + " COMPLETED");
+
+                }
+
+            } else {
+
+                idleHoldElapsedSec = 0;
+
+                watcherStatusText = "WAITING FOR " + watchedProcessName.toUpperCase() + "...";
+
+            }
+
+        } else if (watcherMode === "battery") {
+
+            let discharging = SystemState.hasBattery && SystemState.batteryStatus.toLowerCase() === "discharging";
+
+            if (discharging && SystemState.batteryPercent <= batteryThresholdPct) {
+
+                watcherArmed = false;
+
+                beginGraceCountdown(watcherTargetAction, "BATTERY <= " + batteryThresholdPct + "%");
+
+            } else {
+
+                watcherStatusText = SystemState.hasBattery
+
+                                    ? ("BAT " + SystemState.batteryPercent + "% (GUARD <= " + batteryThresholdPct + "%)")
+
+                                    : "NO BATTERY DETECTED";
+
+            }
+
         }
+
+    }
+
+
+
+    function beginGraceCountdown(actionId, reason) {
+
+        gracePendingAction = actionId;
+
+        graceReasonText = reason;
+
+        graceRemainingSec = graceDurationSec;
+
+        // Открываем окно, чтобы пользователь увидел предупреждение и мог отменить действие
+
+        SystemState.powerMenuOpen = true;
+
+    }
+
+
+
+    function cancelGraceCountdown() {
+
+        gracePendingAction = "";
+
+        graceReasonText = "";
+
+        graceRemainingSec = 0;
+
+        flashStatus("AUTO-ACTION CANCELLED");
+
+    }
+
+
+
+    // Таймеры
+
+    Timer {
+
+        id: clockRefreshTimer
+
+        interval: 10000
+
+        running: powerWindow.visible
+
+        repeat: true
+
+        onTriggered: powerWindow.refreshStatus()
+
+    }
+
+
+
+    Timer {
+
+        id: shutdownTicker
+
+        interval: 1000
+
+        running: powerWindow.timerRunning
+
+        repeat: true
+
+        onTriggered: {
+
+            if (powerWindow.timerRemainingSec > 1) {
+
+                powerWindow.timerRemainingSec -= 1;
+
+            } else {
+
+                powerWindow.timerRunning = false;
+
+                powerWindow.timerRemainingSec = 0;
+
+                powerWindow.beginGraceCountdown(powerWindow.timerTargetAction, "SCHEDULED TIMER FINISHED");
+
+            }
+
+        }
+
+    }
+
+
+
+    Timer {
+
+        id: watcherProbeTimer
+
+        interval: 3000
+
+        running: powerWindow.watcherArmed || (powerWindow.visible && powerWindow.currentPage === 2)
+
+        repeat: true
+
+        triggeredOnStart: true
+
+        onTriggered: {
+
+            if (!watcherProbeProc.running) watcherProbeProc.running = true;
+
+        }
+
+    }
+
+
+
+    Timer {
+
+        id: graceTicker
+
+        interval: 1000
+
+        running: powerWindow.isGraceActive
+
+        repeat: true
+
+        onTriggered: {
+
+            if (powerWindow.graceRemainingSec > 1) {
+
+                powerWindow.graceRemainingSec -= 1;
+
+            } else {
+
+                let act = powerWindow.gracePendingAction;
+
+                powerWindow.gracePendingAction = "";
+
+                powerWindow.graceReasonText = "";
+
+                powerWindow.graceRemainingSec = 0;
+
+                powerWindow.executeAction(act);
+
+            }
+
+        }
+
+    }
+
+
+
+    Timer {
+
+        id: statusFlashTimer
+
+        interval: 2200
+
+        onTriggered: powerWindow.statusFlashText = ""
+
+    }
+
+
+
+    function flashStatus(msg) {
+
+        statusFlashText = msg;
+
+        statusFlashTimer.restart();
+
+    }
+
+
+
+    Timer {
+
+        id: confirmTicker
+
+        interval: 50
+
+        running: powerWindow.confirmActionId !== ""
+
+        repeat: true
+
+        onTriggered: {
+
+            if (powerWindow.confirmRemainingMs > interval) {
+
+                powerWindow.confirmRemainingMs -= interval;
+
+            } else {
+
+                powerWindow.cancelConfirmation();
+
+            }
+
+        }
+
+    }
+
+
+
+    function cancelConfirmation() {
+
+        confirmActionId = "";
+
+        confirmRemainingMs = 0;
+
+    }
+
+
+
+    function cyclePowerProfile() {
+
+        let idx = powerProfiles.indexOf(SystemState.powerProfile);
+
+        let next = powerProfiles[(idx + 1 + powerProfiles.length) % powerProfiles.length];
+
+        SystemState.setPowerProfile(next);
+
+        flashStatus("PROFILE // " + next.toUpperCase());
+
+    }
+
+
+
+    function toggleHyprEcoMode() {
+
+        let next = !hyprEcoMode;
+
+        hyprEcoMode = next;
+
+        if (next) {
+
+            Quickshell.execDetached([
+
+                "sh", "-c",
+
+                "mkdir -p \"$HOME/.cache\" && echo 1 > \"$HOME/.cache/devx-on-battery\"; " +
+
+                "hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1; " +
+
+                "hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1"
+
+            ]);
+
+            flashStatus("HYPR ECO // ENABLED");
+
+        } else {
+
+            Quickshell.execDetached([
+
+                "sh", "-c",
+
+                "mkdir -p \"$HOME/.cache\" && echo 0 > \"$HOME/.cache/devx-on-battery\"; " +
+
+                "hyprctl keyword decoration:blur:enabled true >/dev/null 2>&1; " +
+
+                "hyprctl keyword decoration:shadow:enabled true >/dev/null 2>&1"
+
+            ]);
+
+            flashStatus("HYPR ECO // DISABLED");
+
+        }
+
+    }
+
+
+
+    function goToPage(idx) {
+
+        let clamped = Math.max(0, Math.min(pages.length - 1, idx));
+
+        currentPage = clamped;
+
+        cardDeck.currentIndex = clamped;
+
+    }
+
+
+
+    function selectIndex(idx) {
+
+        if (idx < 0 || idx >= actions.length) return;
+
+        if (currentIndex !== idx) {
+
+            currentIndex = idx;
+
+            if (confirmActionId !== "" && confirmActionId !== actions[idx].id) {
+
+                cancelConfirmation();
+
+            }
+
+        }
+
+    }
+
+
+
+    function triggerAction(act) {
+
+        if (!act) return;
+
+        let idx = actions.findIndex(a => a.id === act.id);
+
+        if (idx >= 0) currentIndex = idx;
+
+
+
+        if (!act.destructive || !requireConfirm) {
+
+            cancelConfirmation();
+
+            executeAction(act.id);
+
+            return;
+
+        }
+
+
+
+        if (confirmActionId === act.id) {
+
+            cancelConfirmation();
+
+            executeAction(act.id);
+
+        } else {
+
+            confirmActionId = act.id;
+
+            confirmRemainingMs = confirmTimeoutMs;
+
+        }
+
+    }
+
+
+
+    function triggerActionByHotkey(id) {
+
+        let idx = actions.findIndex(a => a.id === id);
+
+        if (idx >= 0) {
+
+            goToPage(0);
+
+            triggerAction(actions[idx]);
+
+        }
+
+    }
+
+
+
+    function executeAction(actionId) {
+
+        SystemState.runPowerAction(actionId);
+
+    }
+
+
+
+    function handleEscape() {
+
+        if (isGraceActive) {
+
+            cancelGraceCountdown();
+
+        } else if (confirmActionId !== "") {
+
+            cancelConfirmation();
+
+        } else {
+
+            SystemState.powerMenuOpen = false;
+
+        }
+
+    }
+
+
+
+    onVisibleChanged: {
+
+        if (visible) {
+
+            cancelConfirmation();
+
+            statusFlashText = "";
+
+            peekMode = false;
+
+            refreshStatus();
+
+            keyScope.forceActiveFocus();
+
+        } else {
+
+            cancelConfirmation();
+
+            peekMode = false;
+
+        }
+
+    }
+
+
+
+    // Клик за пределами карточки закрывает меню
+
+    MouseArea {
+
+        anchors.fill: parent
+
+        onClicked: SystemState.powerMenuOpen = false
+
+    }
+
+
+
+    // =========================================================================
+
+    // ОСНОВНАЯ СВАЙП-КАРТОЧКА (LIQUID GLASS CARD DECK)
+
+    // =========================================================================
+
+    Rectangle {
+
+        id: cardShell
+
+        anchors.centerIn: parent
+
+        width: Math.min(parent.width - 40, 456)
+
+        height: Math.min(parent.height - 64, 628)
+
+        radius: 26
+
+        color: Theme.bgBase
+
+        border.width: (powerWindow.isConfirming || powerWindow.isGraceActive) ? 2 : 1
+
+        border.color: (powerWindow.isConfirming || powerWindow.isGraceActive) ? "#F43F5E" : Theme.borderActive
+
+        opacity: powerWindow.peekMode ? 0.12 : 1.0
+
+        scale: powerWindow.visible ? (powerWindow.peekMode ? 0.96 : 1.0) : 0.94
+
+
+
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+
+        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
+
+        Behavior on border.color { ColorAnimation { duration: 150 } }
+
+
+
+        // Блокируем прокликивание на фон
+
+        MouseArea { anchors.fill: parent }
+
+
 
         FocusScope {
-            id: deckScope
+
+            id: keyScope
+
             anchors.fill: parent
-            focus: powerWindow.isFullOpen
 
-            Keys.onEscapePressed: SystemState.powerMenuOpen = false
-            Keys.onLeftPressed: powerWindow.flipCard(-1)
-            Keys.onRightPressed: powerWindow.flipCard(1)
-            Keys.onDigit1Pressed: powerWindow.jumpToCard(0)
-            Keys.onDigit2Pressed: powerWindow.jumpToCard(1)
-            Keys.onDigit3Pressed: powerWindow.jumpToCard(2)
-            Keys.onDigit4Pressed: powerWindow.jumpToCard(3)
-            Keys.onDigit5Pressed: powerWindow.jumpToCard(4)
-            Keys.onUpPressed: {
-                if (!powerWindow.timerArmed)
-                    powerWindow.timerIndex = (powerWindow.timerIndex - 1 + powerWindow.timerModes.length) % powerWindow.timerModes.length;
-            }
-            Keys.onDownPressed: {
-                if (!powerWindow.timerArmed)
-                    powerWindow.timerIndex = (powerWindow.timerIndex + 1) % powerWindow.timerModes.length;
-            }
+            focus: true
+
+
+
+            Keys.onEscapePressed: powerWindow.handleEscape()
+
             Keys.onReturnPressed: {
-                if (powerWindow.timerArmed) powerWindow.abortTimer();
-                else powerWindow.startOrExecute();
-            }
-            Keys.onSpacePressed: {
-                if (powerWindow.timerArmed) powerWindow.abortTimer();
-                else powerWindow.startOrExecute();
+
+                if (powerWindow.currentPage === 0) powerWindow.triggerAction(powerWindow.selectedAction);
+
             }
 
-            // Мягкий фоновый ореол
-            Rectangle {
-                id: ambientAura
-                anchors.centerIn: deckStage
-                width: deckStage.width + 64
-                height: deckStage.height + 64
-                radius: 48
-                color: powerWindow.currentAccent
-                opacity: powerWindow.isFullOpen ? (powerWindow.isCriticalTen ? 0.20 : 0.11) : 0.0
+            Keys.onEnterPressed: {
 
-                Behavior on color { ColorAnimation { duration: 220 } }
-                Behavior on opacity { NumberAnimation { duration: 180 } }
+                if (powerWindow.currentPage === 0) powerWindow.triggerAction(powerWindow.selectedAction);
+
             }
 
-            // Сцена колоды (фиксированное центрирование + GPU Translate при открытии)
-            Item {
-                id: deckStage
-                anchors.centerIn: parent
-                width: 472
-                height: frontCard.height + 24
+            Keys.onLeftPressed: (event) => {
 
-                opacity: powerWindow.isFullOpen ? 1.0 : 0.0
-                scale: powerWindow.isFullOpen ? 1.0 : 0.94
+                if ((event.modifiers & Qt.ControlModifier) || powerWindow.currentPage !== 0) {
 
-                Behavior on opacity {
-                    NumberAnimation { id: stageFadeAnim; duration: 180; easing.type: Easing.OutCubic }
-                }
-                Behavior on scale {
-                    NumberAnimation { duration: 240; easing.type: Easing.OutBack }
-                }
+                    powerWindow.goToPage(powerWindow.currentPage - 1);
 
-                transform: Translate {
-                    y: powerWindow.isFullOpen ? 0 : 16
-                    Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
+                } else if (powerWindow.currentIndex % 2 === 1) {
+
+                    powerWindow.selectIndex(powerWindow.currentIndex - 1);
+
+                } else {
+
+                    powerWindow.goToPage(powerWindow.currentPage - 1);
+
                 }
 
-                WheelHandler {
-                    target: deckStage
-                    acceptedModifiers: Qt.NoModifier | Qt.ShiftModifier
-                    onWheel: (event) => {
-                        if (powerWindow.timerArmed) return;
-                        let step = event.angleDelta.y > 0 ? -1 : 1;
-                        if (event.modifiers & Qt.ShiftModifier) {
-                            powerWindow.timerIndex = (powerWindow.timerIndex + step + powerWindow.timerModes.length) % powerWindow.timerModes.length;
-                        } else {
-                            powerWindow.flipCard(step);
-                        }
-                    }
+            }
+
+            Keys.onRightPressed: (event) => {
+
+                if ((event.modifiers & Qt.ControlModifier) || powerWindow.currentPage !== 0) {
+
+                    powerWindow.goToPage(powerWindow.currentPage + 1);
+
+                } else if (powerWindow.currentIndex % 2 === 0 && powerWindow.currentIndex + 1 < powerWindow.actions.length) {
+
+                    powerWindow.selectIndex(powerWindow.currentIndex + 1);
+
+                } else {
+
+                    powerWindow.goToPage(powerWindow.currentPage + 1);
+
                 }
 
-                // КАРТА КОЛОДЫ №4
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: 22
-                    width: parent.width - 48
-                    height: frontCard.height
-                    radius: 22
-                    color: Theme.bgCard
-                    border.width: 1
-                    border.color: Theme.borderDefault
-                    opacity: 0.25
-                    z: 1
+            }
+
+            Keys.onUpPressed: {
+
+                if (powerWindow.currentPage === 0 && powerWindow.currentIndex >= 2)
+
+                    powerWindow.selectIndex(powerWindow.currentIndex - 2);
+
+            }
+
+            Keys.onDownPressed: {
+
+                if (powerWindow.currentPage === 0 && powerWindow.currentIndex + 2 < powerWindow.actions.length)
+
+                    powerWindow.selectIndex(powerWindow.currentIndex + 2);
+
+            }
+
+            Keys.onTabPressed: {
+
+                if (powerWindow.currentPage === 0)
+
+                    powerWindow.selectIndex((powerWindow.currentIndex + 1) % powerWindow.actions.length);
+
+                else
+
+                    powerWindow.goToPage((powerWindow.currentPage + 1) % powerWindow.pages.length);
+
+            }
+
+            Keys.onBacktabPressed: {
+
+                powerWindow.goToPage((powerWindow.currentPage - 1 + powerWindow.pages.length) % powerWindow.pages.length);
+
+            }
+
+
+
+            Keys.onPressed: (event) => {
+
+                if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+
+                    powerWindow.peekMode = true;
+
+                    event.accepted = true;
+
+                } else if (event.key === Qt.Key_1) {
+
+                    powerWindow.goToPage(0); event.accepted = true;
+
+                } else if (event.key === Qt.Key_2) {
+
+                    powerWindow.goToPage(1); event.accepted = true;
+
+                } else if (event.key === Qt.Key_3) {
+
+                    powerWindow.goToPage(2); event.accepted = true;
+
+                } else if (event.key === Qt.Key_4) {
+
+                    powerWindow.goToPage(3); event.accepted = true;
+
+                } else if (event.key === Qt.Key_BracketLeft) {
+
+                    powerWindow.goToPage(powerWindow.currentPage - 1); event.accepted = true;
+
+                } else if (event.key === Qt.Key_BracketRight) {
+
+                    powerWindow.goToPage(powerWindow.currentPage + 1); event.accepted = true;
+
+                } else if (event.key === Qt.Key_L) {
+
+                    powerWindow.triggerActionByHotkey("lock"); event.accepted = true;
+
+                } else if (event.key === Qt.Key_S) {
+
+                    powerWindow.triggerActionByHotkey("suspend"); event.accepted = true;
+
+                } else if (event.key === Qt.Key_E) {
+
+                    powerWindow.triggerActionByHotkey("logout"); event.accepted = true;
+
+                } else if (event.key === Qt.Key_R) {
+
+                    powerWindow.triggerActionByHotkey("reboot"); event.accepted = true;
+
+                } else if (event.key === Qt.Key_B) {
+
+                    powerWindow.triggerActionByHotkey("uefi"); event.accepted = true;
+
+                } else if (event.key === Qt.Key_P || event.key === Qt.Key_X || event.key === Qt.Key_Delete) {
+
+                    powerWindow.triggerActionByHotkey("poweroff"); event.accepted = true;
+
                 }
 
-                // КАРТА КОЛОДЫ №3
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: 15
-                    width: parent.width - 32
-                    height: frontCard.height
-                    radius: 22
-                    color: Theme.bgCard
-                    border.width: 1
-                    border.color: Theme.borderDefault
-                    opacity: 0.48
-                    z: 2
+            }
+
+
+
+            Keys.onReleased: (event) => {
+
+                if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+
+                    powerWindow.peekMode = false;
+
+                    event.accepted = true;
+
                 }
 
-                // КАРТА КОЛОДЫ №2
-                Rectangle {
-                    id: deckCard2
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: 8
-                    width: parent.width - 16
-                    height: frontCard.height
-                    radius: 22
-                    color: Theme.bgCard
-                    border.width: 1
-                    border.color: Theme.borderActive
-                    opacity: 0.78
-                    z: 3
-                }
+            }
+
+
+
+            ColumnLayout {
+
+                anchors.fill: parent
+
+                anchors.margins: 16
+
+                spacing: 12
+
+
 
                 // =============================================================
-                // ВЕРХНЯЯ АКТИВНАЯ КАРТА КОЛОДЫ (FRONT CARD)
+
+                // 1. ВЕРХНЯЯ ПАНЕЛЬ НАВИГАЦИИ (СВАЙП-ТАБЫ + PEEK + CLOSE)
+
                 // =============================================================
-                Rectangle {
-                    id: frontCard
-                    x: powerWindow.isDraggingCard ? powerWindow.dragOffsetX : 0
-                    y: 0
-                    width: parent.width
-                    height: frontCardCol.implicitHeight + 36
-                    radius: 22
-                    color: Theme.bgBase
-                    border.width: 1
-                    border.color: powerWindow.currentAccent
-                    rotation: powerWindow.isDraggingCard ? (powerWindow.dragOffsetX * 0.035) : 0
-                    antialiasing: true
-                    z: 5
 
-                    // FBO-кэширование текстуры на время анимации перелистывания/свайпа
-                    layer.enabled: powerWindow.isAnimatingDeck
-                    layer.smooth: true
+                RowLayout {
 
-                    Behavior on x { enabled: !powerWindow.isDraggingCard; NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
-                    Behavior on rotation { enabled: !powerWindow.isDraggingCard; NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
-                    Behavior on border.color { ColorAnimation { duration: 160 } }
+                    Layout.fillWidth: true
 
-                    MouseArea {
-                        id: cardSwipeArea
-                        anchors.fill: parent
-                        z: -1
-                        property real startX: 0
+                    spacing: 8
 
-                        onPressed: (mouse) => {
-                            startX = mouse.x;
-                            powerWindow.dragOffsetX = 0;
-                            powerWindow.isDraggingCard = !powerWindow.timerArmed;
-                        }
-                        onPositionChanged: (mouse) => {
-                            if (!powerWindow.isDraggingCard) return;
-                            powerWindow.dragOffsetX = Math.max(-140, Math.min(140, mouse.x - startX));
-                        }
-                        onReleased: {
-                            if (!powerWindow.isDraggingCard) return;
-                            let dx = powerWindow.dragOffsetX;
-                            powerWindow.isDraggingCard = false;
-                            if (Math.abs(dx) > 55) {
-                                powerWindow.flipCard(dx > 0 ? 1 : -1);
-                            }
-                            powerWindow.dragOffsetX = 0;
-                        }
-                        onCanceled: {
-                            powerWindow.isDraggingCard = false;
-                            powerWindow.dragOffsetX = 0;
-                        }
-                    }
 
-                    ColumnLayout {
-                        id: frontCardCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 20
-                        spacing: 14
 
-                        // 1. ШАПКА КАРТЫ С GPU-РЕАКТОРОМ (QtQuick.Shapes)
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 11
+                    // Сегментированный переключатель карточек с плавным индикатором
 
-                            Item {
-                                id: reactorLogo
-                                Layout.preferredWidth: 44
-                                Layout.preferredHeight: 44
-                                Layout.alignment: Qt.AlignVCenter
+                    Rectangle {
 
-                                // Аппаратно-ускоренный кольцевой индикатор (без CPU Canvas)
-                                Shape {
-                                    anchors.fill: parent
-                                    preferredRendererType: Shape.CurveRenderer
-                                    asynchronous: true
+                        id: tabRail
 
-                                    ShapePath {
-                                        strokeWidth: 2
-                                        strokeColor: "#14FFFFFF"
-                                        fillColor: "transparent"
-                                        capStyle: ShapePath.RoundCap
-                                        PathAngleArc {
-                                            centerX: 22; centerY: 22
-                                            radiusX: 19.5; radiusY: 19.5
-                                            startAngle: 0
-                                            sweepAngle: 360
-                                        }
-                                    }
+                        Layout.fillWidth: true
 
-                                    ShapePath {
-                                        strokeWidth: 2.4
-                                        strokeColor: powerWindow.currentAccent
-                                        fillColor: "transparent"
-                                        capStyle: ShapePath.RoundCap
-                                        PathAngleArc {
-                                            centerX: 22; centerY: 22
-                                            radiusX: 19.5; radiusY: 19.5
-                                            startAngle: -90
-                                            sweepAngle: 360 * powerWindow.timerProgress
-                                        }
-                                    }
-                                }
+                        Layout.preferredHeight: 34
 
-                                // Внутреннее ядро на нативном Rectangle
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: 28
-                                    height: 28
-                                    radius: 14
-                                    color: "transparent"
-                                    border.width: 1
-                                    border.color: powerWindow.currentAccent
-                                    opacity: 0.45
+                        radius: 17
 
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        radius: 14
-                                        color: powerWindow.currentAccent
-                                        opacity: 0.22
-                                    }
-                                }
+                        color: Theme.bgCard
 
-                                // Орбитальный маркер (нативный Render-Thread Animator)
-                                Item {
-                                    anchors.fill: parent
+                        border.width: 1
 
-                                    RotationAnimator on rotation {
-                                        from: 0
-                                        to: 360
-                                        duration: powerWindow.isCriticalTen ? 1100 : (powerWindow.timerArmed ? 2200 : 7500)
-                                        loops: Animation.Infinite
-                                        running: powerWindow.isFullOpen
-                                    }
+                        border.color: Theme.borderDefault
 
-                                    Rectangle {
-                                        width: 3.5
-                                        height: 3.5
-                                        radius: 1.75
-                                        color: powerWindow.currentAccent
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        anchors.top: parent.top
-                                        anchors.topMargin: 1
-                                    }
-                                }
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "\uDB81\uDC25"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 16
-                                    color: reactorHover.hovered ? Theme.textPrimary : powerWindow.currentAccent
-                                    rotation: powerWindow.logoSpinAngle
-                                    scale: reactorMouse.pressed ? 0.86 : (reactorHover.hovered ? 1.08 : 1.0)
 
-                                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutBack } }
-                                }
+                        // Скользящая акцентная капсула (Liquid Glass OutBack)
 
-                                HoverHandler { id: reactorHover }
-
-                                MouseArea {
-                                    id: reactorMouse
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                                    onClicked: (mouse) => {
-                                        if (mouse.button === Qt.LeftButton) {
-                                            powerWindow.refreshTelemetry();
-                                        } else if (mouse.button === Qt.RightButton && !powerWindow.timerArmed) {
-                                            powerWindow.timerIndex = (powerWindow.timerIndex + 1) % powerWindow.timerModes.length;
-                                            powerWindow.spinReactorLogo(180);
-                                        } else if (mouse.button === Qt.MiddleButton && !powerWindow.timerArmed) {
-                                            powerWindow.jumpToCard(0);
-                                        }
-                                    }
-                                }
-                            }
-
-                            Column {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: "DEVX // Power & Session"
-                                    font.family: Theme.fontDisplay
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-
-                                Text {
-                                    text: powerWindow.hostKernelInfo + " · " + powerWindow.activeWindowsCount + " WIN"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    color: Theme.textSecondary
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 28
-                                Layout.preferredHeight: 28
-                                radius: 14
-                                color: closeMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
-                                border.width: 1
-                                border.color: closeMouse.containsMouse ? Theme.borderActive : Theme.borderDefault
-
-                                scale: closeMouse.pressed ? 0.9 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 100 } }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "✕"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 12
-                                    rotation: closeMouse.containsMouse ? 90 : 0
-                                    color: closeMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
-
-                                    Behavior on rotation { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
-                                }
-
-                                MouseArea {
-                                    id: closeMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: SystemState.powerMenuOpen = false
-                                }
-                            }
-                        }
-
-                        // 2. СЕГМЕНТИРОВАННЫЙ ПРОГРЕСС КОЛОДЫ + ПИЛЮЛИ ТЕЛЕМЕТРИИ
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-
-                                Repeater {
-                                    model: powerWindow.actions.length
-                                    delegate: Rectangle {
-                                        readonly property bool isCurrent: index === powerWindow.activeCardIdx
-                                        readonly property bool isPassed: index < powerWindow.activeCardIdx
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: isCurrent ? 5 : 3.5
-                                        radius: 2
-                                        color: (isCurrent || isPassed) ? powerWindow.currentAccent : Theme.bgElevated
-                                        opacity: isCurrent ? 1.0 : (isPassed ? 0.45 : 1.0)
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            anchors.topMargin: -6
-                                            anchors.bottomMargin: -6
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: powerWindow.jumpToCard(index)
-                                        }
-                                    }
-                                }
-                            }
-
-                            Text {
-                                text: (powerWindow.activeCardIdx + 1) + "/" + powerWindow.actions.length
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: Theme.textSecondary
-                            }
-
-                            Rectangle {
-                                Layout.preferredHeight: 20
-                                Layout.preferredWidth: upBadgeTxt.implicitWidth + 12
-                                radius: 10
-                                color: Theme.bgElevated
-
-                                Text {
-                                    id: upBadgeTxt
-                                    anchors.centerIn: parent
-                                    text: "UP " + ((typeof SystemState !== "undefined" && SystemState.uptimeStr) ? SystemState.uptimeStr : "0m").toUpperCase()
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 8
-                                    font.bold: true
-                                    color: Theme.textSecondary
-                                }
-                            }
-
-                            Rectangle {
-                                readonly property int batPct: powerWindow.safeBatteryPercent()
-                                Layout.preferredHeight: 20
-                                Layout.preferredWidth: sysBadgeTxt.implicitWidth + 12
-                                radius: 10
-                                color: Theme.bgElevated
-
-                                Text {
-                                    id: sysBadgeTxt
-                                    anchors.centerIn: parent
-                                    text: parent.batPct >= 0
-                                          ? ("BAT " + parent.batPct + "%")
-                                          : ("CPU " + powerWindow.safeCpuUsage() + "%")
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 8
-                                    font.bold: true
-                                    color: parent.batPct >= 0 && parent.batPct <= 20 ? "#FF4D6D" : Theme.textSecondary
-                                }
-                            }
-
-                            Rectangle {
-                                readonly property int dlCount: powerWindow.activeDownloadsCount()
-                                Layout.preferredHeight: 20
-                                Layout.preferredWidth: dlBadgeRow.implicitWidth + 12
-                                radius: 10
-                                color: Theme.bgElevated
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: 10
-                                    color: "#22C55E"
-                                    opacity: parent.dlCount > 0 ? 0.18 : 0.0
-                                }
-
-                                Row {
-                                    id: dlBadgeRow
-                                    anchors.centerIn: parent
-                                    spacing: 4
-
-                                    Rectangle {
-                                        visible: parent.parent.dlCount > 0
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 5
-                                        height: 5
-                                        radius: 2.5
-                                        color: "#4ADE80"
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "DL " + parent.parent.dlCount
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 8
-                                        font.bold: true
-                                        color: parent.parent.dlCount > 0 ? "#4ADE80" : Theme.textSecondary
-                                    }
-                                }
-                            }
-                        }
-
-                        // 3. ГЛАВНЫЙ БЛОК ДЕЙСТВИЯ (ФИКСИРОВАННАЯ ВЫСОТА ОПИСАНИЯ БЕЗ ПРЫЖКОВ)
                         Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: heroInnerCol.implicitHeight + 22
+
+                            readonly property real slotW: (tabRail.width - 6) / powerWindow.pages.length
+
+                            x: 3 + powerWindow.currentPage * slotW
+
+                            y: 3
+
+                            width: slotW
+
+                            height: tabRail.height - 6
+
                             radius: 14
-                            color: Theme.bgCard
-                            border.width: 1
-                            border.color: powerWindow.currentAccent
 
-                            // GPU-подложка цвета без JS Qt.rgba()
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 14
-                                color: powerWindow.currentAccent
-                                opacity: 0.07
+                            color: Theme.accentPrimary
+
+
+
+                            Behavior on x {
+
+                                NumberAnimation {
+
+                                    duration: 280
+
+                                    easing.type: Easing.OutBack
+
+                                    easing.overshoot: 1.1
+
+                                }
+
                             }
 
-                            ColumnLayout {
-                                id: heroInnerCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 12
-                                spacing: 9
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 12
-
-                                    Item {
-                                        id: heroEmblem
-                                        Layout.preferredWidth: 44
-                                        Layout.preferredHeight: 44
-
-                                        Rectangle {
-                                            anchors.fill: parent
-                                            radius: 13
-                                            color: "transparent"
-                                            border.width: 1
-                                            border.color: powerWindow.currentAccent
-                                            opacity: 0.55
-
-                                            Rectangle {
-                                                anchors.fill: parent
-                                                radius: 13
-                                                color: powerWindow.currentAccent
-                                                opacity: 0.25
-                                            }
-                                        }
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: powerWindow.currentAction.icon
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 20
-                                            color: powerWindow.currentAccent
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 6
-
-                                            Text {
-                                                text: powerWindow.currentAction.tag
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 8
-                                                font.bold: true
-                                                font.letterSpacing: 0.8
-                                                color: powerWindow.currentAccent
-                                            }
-
-                                            Rectangle {
-                                                radius: 4
-                                                implicitWidth: protoTxt.implicitWidth + 8
-                                                implicitHeight: 14
-                                                color: "#0FFFFFFF"
-
-                                                Text {
-                                                    id: protoTxt
-                                                    anchors.centerIn: parent
-                                                    text: powerWindow.currentAction.proto
-                                                    font.family: Theme.fontMono
-                                                    font.pixelSize: 7
-                                                    font.bold: true
-                                                    color: Theme.textSecondary
-                                                }
-                                            }
-
-                                            Item { Layout.fillWidth: true }
-                                        }
-
-                                        Text {
-                                            text: powerWindow.currentAction.label
-                                            font.family: Theme.fontDisplay
-                                            font.pixelSize: 16
-                                            font.bold: true
-                                            color: Theme.textPrimary
-                                        }
-
-                                        Text {
-                                            text: powerWindow.currentAction.impact
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: powerWindow.currentAccent
-                                        }
-                                    }
-                                }
-
-                                // Фиксированная высота под 2 строки — исключает пересчёт Layout при свайпе
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 30
-                                    text: powerWindow.currentAction.desc
-                                    font.family: Theme.fontDisplay
-                                    font.pixelSize: 11
-                                    lineHeight: 1.3
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.textSecondary
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 5
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-
-                                        Text {
-                                            text: powerWindow.timerArmed
-                                                  ? (powerWindow.waitingForDownloads
-                                                     ? ("WAITING FOR " + powerWindow.activeDownloadsCount() + " ACTIVE DOWNLOAD(S)")
-                                                     : ("COUNTDOWN: " + powerWindow.formatDigitalTime(powerWindow.remainingSeconds)))
-                                                  : ("TARGET: " + powerWindow.formatEtaClock(powerWindow.currentTimer.seconds, powerWindow.clockTick))
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 9
-                                            font.bold: true
-                                            color: powerWindow.timerArmed ? powerWindow.currentAccent : Theme.textPrimary
-                                        }
-
-                                        Item { Layout.fillWidth: true }
-
-                                        Text {
-                                            text: powerWindow.powerSourceLabel + " · RAM " + powerWindow.safeRamPercent() + "%"
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: Theme.textSecondary
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        visible: powerWindow.timerArmed
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 4
-                                        radius: 2
-                                        color: Theme.bgElevated
-                                        clip: true
-
-                                        Rectangle {
-                                            anchors.left: parent.left
-                                            anchors.top: parent.top
-                                            anchors.bottom: parent.bottom
-                                            width: parent.width * powerWindow.timerProgress
-                                            radius: 2
-                                            color: powerWindow.currentAccent
-                                            Behavior on width { NumberAnimation { duration: 900; easing.type: Easing.Linear } }
-                                        }
-                                    }
-                                }
-                            }
                         }
 
-                        // 4. ВЕРТИКАЛЬНЫЙ СПИСОК РЕЖИМОВ ТАЙМЕРА (01..05)
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
+
+
+                        Row {
+
+                            anchors.fill: parent
+
+                            anchors.margins: 3
+
+
 
                             Repeater {
-                                model: powerWindow.timerModes
 
-                                delegate: Rectangle {
-                                    id: optionRow
-                                    readonly property bool selected: index === powerWindow.activeTimerIdx
-                                    readonly property bool isDlRow: modelData.id === "after_dl"
+                                model: powerWindow.pages
 
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 38
-                                    radius: 12
-                                    color: rowMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
-                                    border.width: 1
-                                    border.color: selected
-                                                  ? powerWindow.currentAccent
-                                                  : (rowMouse.containsMouse ? Theme.borderActive : Theme.borderDefault)
 
-                                    scale: rowMouse.pressed ? 0.985 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutQuint } }
 
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        radius: 12
-                                        color: powerWindow.currentAccent
-                                        opacity: optionRow.selected ? 0.14 : 0.0
-                                        Behavior on opacity { NumberAnimation { duration: 120 } }
-                                    }
+                                delegate: Item {
 
-                                    Rectangle {
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 4
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 3
-                                        height: optionRow.selected ? 18 : 0
-                                        radius: 1.5
-                                        color: powerWindow.currentAccent
-                                        opacity: optionRow.selected ? 1.0 : 0.0
+                                    required property var modelData
 
-                                        Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
-                                    }
+                                    required property int index
 
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: optionRow.selected ? 15 : 13
-                                        anchors.rightMargin: 11
-                                        spacing: 9
+                                    width: (tabRail.width - 6) / powerWindow.pages.length
+
+                                    height: tabRail.height - 6
+
+
+
+                                    readonly property bool active: powerWindow.currentPage === index
+
+
+
+                                    Row {
+
+                                        anchors.centerIn: parent
+
+                                        spacing: 4
+
+
 
                                         Text {
-                                            text: modelData.num
+
+                                            text: modelData.icon
+
                                             font.family: Theme.fontMono
+
                                             font.pixelSize: 10
-                                            font.bold: true
-                                            color: optionRow.selected ? powerWindow.currentAccent : Theme.textSecondary
+
+                                            color: active ? Theme.bgBase : Theme.textSecondary
+
                                         }
 
                                         Text {
-                                            Layout.fillWidth: true
-                                            text: modelData.title
-                                            font.family: Theme.fontDisplay
-                                            font.pixelSize: 11
-                                            font.bold: optionRow.selected
-                                            color: optionRow.selected ? Theme.textPrimary : Theme.textSecondary
-                                            elide: Text.ElideRight
-                                        }
 
-                                        Text {
-                                            visible: modelData.seconds > 0
-                                            text: powerWindow.formatEtaClock(modelData.seconds, powerWindow.clockTick)
+                                            text: modelData.label
+
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 8
-                                            color: optionRow.selected ? powerWindow.currentAccent : Theme.textSecondary
+
+                                            font.pixelSize: 9
+
+                                            font.bold: true
+
+                                            color: active ? Theme.bgBase : Theme.textSecondary
+
                                         }
 
-                                        Rectangle {
-                                            Layout.preferredHeight: 20
-                                            Layout.preferredWidth: chipLabel.implicitWidth + 12
-                                            radius: 6
-                                            color: optionRow.selected ? powerWindow.currentAccent : Theme.bgElevated
-
-                                            Text {
-                                                id: chipLabel
-                                                anchors.centerIn: parent
-                                                text: optionRow.isDlRow
-                                                      ? (powerWindow.activeDownloadsCount() > 0
-                                                         ? (powerWindow.activeDownloadsCount() + " ACTIVE")
-                                                         : "EMPTY")
-                                                      : modelData.chip
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 8
-                                                font.bold: true
-                                                color: optionRow.selected ? Theme.bgBase : Theme.textSecondary
-                                            }
-                                        }
                                     }
+
+
 
                                     MouseArea {
-                                        id: rowMouse
+
                                         anchors.fill: parent
-                                        hoverEnabled: true
+
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (!powerWindow.timerArmed) {
-                                                powerWindow.timerIndex = index;
-                                            }
-                                        }
-                                        onDoubleClicked: {
-                                            if (!powerWindow.timerArmed) {
-                                                powerWindow.timerIndex = index;
-                                                powerWindow.startOrExecute();
-                                            }
-                                        }
+
+                                        onClicked: powerWindow.goToPage(index)
+
                                     }
+
                                 }
+
                             }
+
                         }
 
-                        // 5. НИЖНЯЯ ПАНЕЛЬ
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 2
-                            spacing: 8
 
-                            Row {
-                                Layout.fillWidth: true
-                                spacing: 6
 
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 6
-                                    height: 6
-                                    radius: 3
-                                    color: powerWindow.timerArmed ? powerWindow.currentAccent : "#22C55E"
-                                }
+                        // Скролл колесом мыши по шапке тоже листает карточки
 
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: powerWindow.timerArmed
-                                          ? (powerWindow.waitingForDownloads
-                                             ? "Waiting for downloads..."
-                                             : ("Armed · " + powerWindow.formatDigitalTime(powerWindow.remainingSeconds)))
-                                          : "1-5 Cards · ↑↓ Mode · Enter Run"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: powerWindow.isCriticalTen
-                                    color: powerWindow.isCriticalTen ? "#FF4D6D" : Theme.textSecondary
-                                }
+                        WheelHandler {
+
+                            onWheel: (event) => {
+
+                                if (event.angleDelta.y < 0 || event.angleDelta.x < 0)
+
+                                    powerWindow.goToPage(powerWindow.currentPage + 1);
+
+                                else
+
+                                    powerWindow.goToPage(powerWindow.currentPage - 1);
+
                             }
 
-                            Rectangle {
-                                Layout.preferredWidth: 34
-                                Layout.preferredHeight: 32
-                                radius: 16
-                                opacity: powerWindow.timerArmed ? 0.4 : 1.0
-                                color: prevCardMouse.containsMouse && !powerWindow.timerArmed ? Theme.bgElevated : Theme.bgCard
-                                border.width: 1
-                                border.color: prevCardMouse.containsMouse && !powerWindow.timerArmed ? Theme.borderActive : Theme.borderDefault
-
-                                scale: prevCardMouse.pressed && !powerWindow.timerArmed ? 0.90 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutBack } }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "←"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-
-                                MouseArea {
-                                    id: prevCardMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: powerWindow.timerArmed ? Qt.ArrowCursor : Qt.PointingHandCursor
-                                    onClicked: powerWindow.flipCard(-1)
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 34
-                                Layout.preferredHeight: 32
-                                radius: 16
-                                opacity: powerWindow.timerArmed ? 0.4 : 1.0
-                                color: nextCardMouse.containsMouse && !powerWindow.timerArmed ? Theme.bgElevated : Theme.bgCard
-                                border.width: 1
-                                border.color: nextCardMouse.containsMouse && !powerWindow.timerArmed ? Theme.borderActive : Theme.borderDefault
-
-                                scale: nextCardMouse.pressed && !powerWindow.timerArmed ? 0.90 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutBack } }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "→"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-
-                                MouseArea {
-                                    id: nextCardMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: powerWindow.timerArmed ? Qt.ArrowCursor : Qt.PointingHandCursor
-                                    onClicked: powerWindow.flipCard(1)
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredHeight: 32
-                                Layout.preferredWidth: runBtnTxt.implicitWidth + 28
-                                radius: 16
-                                color: powerWindow.timerArmed ? "#FF4D6D" : powerWindow.currentAccent
-
-                                scale: runBtnMouse.pressed ? 0.93 : (runBtnMouse.containsMouse ? 1.03 : 1.0)
-                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutBack } }
-
-                                Text {
-                                    id: runBtnTxt
-                                    anchors.centerIn: parent
-                                    text: powerWindow.timerArmed
-                                          ? "Abort"
-                                          : (powerWindow.currentTimer.seconds === 0 ? "Execute" : "Arm Timer")
-                                    font.family: Theme.fontDisplay
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                    color: Theme.bgBase
-                                }
-
-                                MouseArea {
-                                    id: runBtnMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (powerWindow.timerArmed) powerWindow.abortTimer();
-                                        else powerWindow.startOrExecute();
-                                    }
-                                }
-                            }
                         }
+
                     }
+
+
+
+                    // Кнопка Peek
+
+                    Rectangle {
+
+                        Layout.preferredWidth: 34
+
+                        Layout.preferredHeight: 34
+
+                        radius: 17
+
+                        color: peekMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
+
+                        border.width: 1
+
+                        border.color: Theme.borderDefault
+
+
+
+                        Text {
+
+                            anchors.centerIn: parent
+
+                            text: "󰈈"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 12
+
+                            color: Theme.textSecondary
+
+                        }
+
+
+
+                        MouseArea {
+
+                            id: peekMouse
+
+                            anchors.fill: parent
+
+                            hoverEnabled: true
+
+                            cursorShape: Qt.PointingHandCursor
+
+                            onPressed: powerWindow.peekMode = true
+
+                            onReleased: powerWindow.peekMode = false
+
+                            onCanceled: powerWindow.peekMode = false
+
+                        }
+
+                    }
+
+
+
+                    // Кнопка закрытия
+
+                    Rectangle {
+
+                        Layout.preferredWidth: 34
+
+                        Layout.preferredHeight: 34
+
+                        radius: 17
+
+                        color: closeMouse.containsMouse ? "#33F43F5E" : Theme.bgCard
+
+                        border.width: 1
+
+                        border.color: closeMouse.containsMouse ? "#F43F5E" : Theme.borderDefault
+
+
+
+                        Text {
+
+                            anchors.centerIn: parent
+
+                            text: "✕"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 11
+
+                            font.bold: true
+
+                            color: closeMouse.containsMouse ? "#F43F5E" : Theme.textSecondary
+
+                        }
+
+
+
+                        MouseArea {
+
+                            id: closeMouse
+
+                            anchors.fill: parent
+
+                            hoverEnabled: true
+
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: SystemState.powerMenuOpen = false
+
+                        }
+
+                    }
+
                 }
 
-                // =============================================================
-                // ВЫЛЕТАЮЩАЯ КАРТА (OUTGOING CARD — КЭШИРУЕТСЯ КАК ОДНА ТЕКСТУРА)
-                // =============================================================
-                Rectangle {
-                    id: outgoingCard
-                    x: 0
-                    y: 0
-                    width: frontCard.width
-                    height: frontCard.height
-                    radius: 22
-                    color: Theme.bgBase
-                    border.width: 1
-                    border.color: powerWindow.outgoingAction.tint
-                    opacity: 0.0
-                    visible: opacity > 0.01
-                    z: 10
 
-                    layer.enabled: outgoingCard.visible
-                    layer.smooth: true
+
+                // =============================================================
+
+                // 2. КОМПАКТНЫЙ HERO-БАННЕР (ОБОИ + ЧАСЫ + СТАТУС / GRACE GUARD)
+
+                // =============================================================
+
+                Item {
+
+                    Layout.fillWidth: true
+
+                    Layout.preferredHeight: 108
+
+
+
+                    Rectangle {
+
+                        anchors.fill: parent
+
+                        radius: 16
+
+                        color: Theme.bgCard
+
+                    }
+
+
+
+                    Item {
+
+                        id: heroSource
+
+                        anchors.fill: parent
+
+                        anchors.margins: 1
+
+                        visible: false
+
+
+
+                        Image {
+
+                            anchors.fill: parent
+
+                            source: powerWindow.wallBackdropPath !== ""
+
+                                    ? ("file://" + powerWindow.wallBackdropPath)
+
+                                    : ("file://" + powerWindow.fallbackWallPath)
+
+                            fillMode: Image.PreserveAspectCrop
+
+                            asynchronous: true
+
+                            cache: false
+
+                        }
+
+
+
+                        Rectangle {
+
+                            anchors.fill: parent
+
+                            color: (powerWindow.isConfirming || powerWindow.isGraceActive) ? "#C814040A" : "#AD06060A"
+
+                            Behavior on color { ColorAnimation { duration: 160 } }
+
+                        }
+
+                    }
+
+
+
+                    Rectangle {
+
+                        id: heroMask
+
+                        anchors.fill: heroSource
+
+                        radius: 15
+
+                        visible: false
+
+                        layer.enabled: true
+
+                    }
+
+
+
+                    MultiEffect {
+
+                        anchors.fill: heroSource
+
+                        source: heroSource
+
+                        maskEnabled: true
+
+                        maskSource: heroMask
+
+                        maskThresholdMin: 0.5
+
+                        maskSpreadAtMin: 1.0
+
+                    }
+
+
 
                     ColumnLayout {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 20
-                        spacing: 14
+
+                        anchors.fill: parent
+
+                        anchors.margins: 12
+
+                        spacing: 4
+
+                        z: 5
+
+
 
                         RowLayout {
+
                             Layout.fillWidth: true
-                            spacing: 11
 
-                            Rectangle {
-                                Layout.preferredWidth: 44
-                                Layout.preferredHeight: 44
-                                radius: 22
-                                color: Theme.bgCard
-                                border.width: 1
-                                border.color: powerWindow.outgoingAction.tint
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "\uDB81\uDC25"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 16
-                                    color: powerWindow.outgoingAction.tint
-                                }
-                            }
 
                             Column {
-                                Layout.fillWidth: true
-                                spacing: 2
+
+                                spacing: 1
+
                                 Text {
-                                    text: "DEVX // Power & Session"
-                                    font.family: Theme.fontDisplay
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-                                Text {
-                                    text: powerWindow.hostKernelInfo
+
+                                    text: powerWindow.clockTimeStr
+
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    color: Theme.textSecondary
+
+                                    font.pixelSize: 26
+
+                                    font.bold: true
+
+                                    color: Theme.textPrimary
+
                                 }
+
+                                Text {
+
+                                    text: powerWindow.clockDateStr + " • " + powerWindow.uptimeLabel
+
+                                    font.family: Theme.fontMono
+
+                                    font.pixelSize: 8
+
+                                    font.bold: true
+
+                                    color: Theme.textSecondary
+
+                                }
+
+                            }
+
+
+
+                            Item { Layout.fillWidth: true }
+
+
+
+                            // Бейджи справа (батарея + активный таймер/вотчер)
+
+                            ColumnLayout {
+
+                                spacing: 4
+
+                                Layout.alignment: Qt.AlignRight | Qt.AlignTop
+
+
+
+                                Rectangle {
+
+                                    Layout.alignment: Qt.AlignRight
+
+                                    Layout.preferredWidth: batTxt.implicitWidth + 14
+
+                                    Layout.preferredHeight: 20
+
+                                    radius: 10
+
+                                    color: "#CC060608"
+
+                                    border.width: 1
+
+                                    border.color: Theme.borderDefault
+
+
+
+                                    readonly property bool onBattery: SystemState.hasBattery && SystemState.batteryStatus.toLowerCase() === "discharging"
+
+
+
+                                    Text {
+
+                                        id: batTxt
+
+                                        anchors.centerIn: parent
+
+                                        text: SystemState.hasBattery
+
+                                              ? ((parent.onBattery ? "󰁹 " : "󰂄 ") + SystemState.batteryPercent + "%")
+
+                                              : "󰚥 AC"
+
+                                        font.family: Theme.fontMono
+
+                                        font.pixelSize: 8
+
+                                        font.bold: true
+
+                                        color: parent.onBattery ? "#FACC15" : "#22C55E"
+
+                                    }
+
+                                }
+
+
+
+                                Rectangle {
+
+                                    visible: powerWindow.timerRunning || powerWindow.watcherArmed
+
+                                    Layout.alignment: Qt.AlignRight
+
+                                    Layout.preferredWidth: livePillTxt.implicitWidth + 14
+
+                                    Layout.preferredHeight: 20
+
+                                    radius: 10
+
+                                    color: "#3338BDF8"
+
+                                    border.width: 1
+
+                                    border.color: "#38BDF8"
+
+
+
+                                    Text {
+
+                                        id: livePillTxt
+
+                                        anchors.centerIn: parent
+
+                                        text: powerWindow.timerRunning
+
+                                              ? ("⏱ " + powerWindow.formatDuration(powerWindow.timerRemainingSec))
+
+                                              : "󰔟 WATCHING"
+
+                                        font.family: Theme.fontMono
+
+                                        font.pixelSize: 8
+
+                                        font.bold: true
+
+                                        color: "#38BDF8"
+
+                                    }
+
+                                }
+
+                            }
+
+                        }
+
+
+
+                        Item { Layout.fillHeight: true }
+
+
+
+                        // Динамическая строка состояния / Safety Guard / Grace Period
+
+                        Rectangle {
+
+                            Layout.fillWidth: true
+
+                            Layout.preferredHeight: 24
+
+                            radius: 7
+
+                            color: (powerWindow.isConfirming || powerWindow.isGraceActive) ? "#33F43F5E" : "#CC060608"
+
+                            border.width: 1
+
+                            border.color: (powerWindow.isConfirming || powerWindow.isGraceActive) ? "#F43F5E" : Theme.borderDefault
+
+
+
+                            RowLayout {
+
+                                anchors.fill: parent
+
+                                anchors.leftMargin: 10
+
+                                anchors.rightMargin: 8
+
+
+
+                                Text {
+
+                                    Layout.fillWidth: true
+
+                                    elide: Text.ElideRight
+
+                                    text: powerWindow.isGraceActive
+
+                                          ? (powerWindow.graceReasonText + " → " + powerWindow.gracePendingAction.toUpperCase() + " IN " + powerWindow.graceRemainingSec + "S")
+
+                                          : (powerWindow.isConfirming
+
+                                             ? ("CONFIRM " + powerWindow.selectedAction.title + "? (" + (powerWindow.confirmRemainingMs / 1000).toFixed(1) + "S)")
+
+                                             : (powerWindow.statusFlashText !== ""
+
+                                                ? powerWindow.statusFlashText
+
+                                                : (powerWindow.userHostLabel.toUpperCase() + " • SWIPE ‹ ›")))
+
+                                    font.family: Theme.fontMono
+
+                                    font.pixelSize: 9
+
+                                    font.bold: true
+
+                                    color: (powerWindow.isConfirming || powerWindow.isGraceActive) ? "#F43F5E" : Theme.accentPrimary
+
+                                }
+
+
+
+                                Text {
+
+                                    visible: powerWindow.isGraceActive || powerWindow.isConfirming
+
+                                    text: "CANCEL [ESC]"
+
+                                    font.family: Theme.fontMono
+
+                                    font.pixelSize: 8
+
+                                    font.bold: true
+
+                                    color: "#F43F5E"
+
+
+
+                                    MouseArea {
+
+                                        anchors.fill: parent
+
+                                        cursorShape: Qt.PointingHandCursor
+
+                                        onClicked: powerWindow.handleEscape()
+
+                                    }
+
+                                }
+
+                            }
+
+                        }
+
+
+
+                        // Прогресс-бар подтверждения или Grace Period
+
+                        Rectangle {
+
+                            Layout.fillWidth: true
+
+                            Layout.preferredHeight: 3
+
+                            radius: 1.5
+
+                            color: Theme.bgElevated
+
+                            visible: powerWindow.isConfirming || powerWindow.isGraceActive
+
+
+
+                            Rectangle {
+
+                                width: parent.width * (powerWindow.isGraceActive ? powerWindow.graceProgress : powerWindow.confirmProgress)
+
+                                height: parent.height
+
+                                radius: 1.5
+
+                                color: "#F43F5E"
+
+                            }
+
+                        }
+
+                    }
+
+
+
+                    Rectangle {
+
+                        anchors.fill: parent
+
+                        radius: 16
+
+                        color: "transparent"
+
+                        border.width: (powerWindow.isConfirming || powerWindow.isGraceActive) ? 2 : 1
+
+                        border.color: (powerWindow.isConfirming || powerWindow.isGraceActive) ? "#F43F5E" : Theme.borderDefault
+
+                        z: 10
+
+                    }
+
+                }
+
+
+
+                // =============================================================
+
+                // 3. ГОРИЗОНТАЛЬНАЯ КАРУСЕЛЬ КАРТОЧЕК (LEFT / RIGHT SWIPE)
+
+                // =============================================================
+
+                ListView {
+
+                    id: cardDeck
+
+                    Layout.fillWidth: true
+
+                    Layout.fillHeight: true
+
+                    clip: true
+
+                    orientation: ListView.Horizontal
+
+                    snapMode: ListView.SnapOneItem
+
+                    highlightRangeMode: ListView.StrictlyEnforceRange
+
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    highlightMoveDuration: 280
+
+                    flickDeceleration: 2400
+
+                    spacing: 0
+
+
+
+                    onCurrentIndexChanged: {
+
+                        if (powerWindow.currentPage !== currentIndex) {
+
+                            powerWindow.currentPage = currentIndex;
+
+                        }
+
+                    }
+
+
+
+                    model: ListModel {
+
+                        ListElement { pageId: "power" }
+
+                        ListElement { pageId: "timer" }
+
+                        ListElement { pageId: "watcher" }
+
+                        ListElement { pageId: "tuning" }
+
+                    }
+
+
+
+                    delegate: Item {
+
+                        required property string pageId
+
+                        required property int index
+
+
+
+                        width: cardDeck.width
+
+                        height: cardDeck.height
+
+
+
+                        // Плавная Liquid-анимация масштаба и прозрачности при свайпе
+
+                        readonly property real distFromCenter: Math.abs(x - cardDeck.contentX) / Math.max(1, cardDeck.width)
+
+                        scale: Math.max(0.92, 1.0 - distFromCenter * 0.08)
+
+                        opacity: Math.max(0.35, 1.0 - distFromCenter * 0.65)
+
+
+
+                        Loader {
+
+                            anchors.fill: parent
+
+                            sourceComponent: pageId === "power" ? powerPageComp
+
+                                           : (pageId === "timer" ? timerPageComp
+
+                                           : (pageId === "watcher" ? watcherPageComp : tuningPageComp))
+
+                        }
+
+                    }
+
+                }
+
+
+
+                // =============================================================
+
+                // 4. НИЖНИЙ ИНДИКАТОР СТРАНИЦ + КНОПКИ СВАЙПА ‹ ›
+
+                // =============================================================
+
+                RowLayout {
+
+                    Layout.fillWidth: true
+
+                    Layout.preferredHeight: 22
+
+
+
+                    Rectangle {
+
+                        Layout.preferredWidth: 26
+
+                        Layout.preferredHeight: 22
+
+                        radius: 11
+
+                        color: prevPageMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
+
+                        border.width: 1
+
+                        border.color: Theme.borderDefault
+
+                        opacity: powerWindow.currentPage > 0 ? 1.0 : 0.35
+
+
+
+                        Text {
+
+                            anchors.centerIn: parent
+
+                            text: "‹"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 13
+
+                            font.bold: true
+
+                            color: Theme.textPrimary
+
+                        }
+
+
+
+                        MouseArea {
+
+                            id: prevPageMouse
+
+                            anchors.fill: parent
+
+                            hoverEnabled: true
+
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: powerWindow.goToPage(powerWindow.currentPage - 1)
+
+                        }
+
+                    }
+
+
+
+                    Item { Layout.fillWidth: true }
+
+
+
+                    Row {
+
+                        spacing: 6
+
+                        Repeater {
+
+                            model: powerWindow.pages
+
+                            delegate: Rectangle {
+
+                                required property int index
+
+                                readonly property bool active: powerWindow.currentPage === index
+
+                                width: active ? 22 : 7
+
+                                height: 7
+
+                                radius: 3.5
+
+                                color: active ? Theme.accentPrimary : Theme.borderActive
+
+
+
+                                Behavior on width {
+
+                                    NumberAnimation { duration: 240; easing.type: Easing.OutBack }
+
+                                }
+
+                                Behavior on color { ColorAnimation { duration: 150 } }
+
+
+
+                                MouseArea {
+
+                                    anchors.fill: parent
+
+                                    cursorShape: Qt.PointingHandCursor
+
+                                    onClicked: powerWindow.goToPage(index)
+
+                                }
+
+                            }
+
+                        }
+
+                    }
+
+
+
+                    Item { Layout.fillWidth: true }
+
+
+
+                    Rectangle {
+
+                        Layout.preferredWidth: 26
+
+                        Layout.preferredHeight: 22
+
+                        radius: 11
+
+                        color: nextPageMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
+
+                        border.width: 1
+
+                        border.color: Theme.borderDefault
+
+                        opacity: powerWindow.currentPage < powerWindow.pages.length - 1 ? 1.0 : 0.35
+
+
+
+                        Text {
+
+                            anchors.centerIn: parent
+
+                            text: "›"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 13
+
+                            font.bold: true
+
+                            color: Theme.textPrimary
+
+                        }
+
+
+
+                        MouseArea {
+
+                            id: nextPageMouse
+
+                            anchors.fill: parent
+
+                            hoverEnabled: true
+
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: powerWindow.goToPage(powerWindow.currentPage + 1)
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+        }
+
+    }
+
+
+
+    // =========================================================================
+
+    // КАРТОЧКА 0: POWER & SESSION (2x3 СЕТКА + EXECUTE)
+
+    // =========================================================================
+
+    Component {
+
+        id: powerPageComp
+
+
+
+        ColumnLayout {
+
+            spacing: 10
+
+
+
+            GridLayout {
+
+                Layout.fillWidth: true
+
+                Layout.fillHeight: true
+
+                columns: 2
+
+                rowSpacing: 8
+
+                columnSpacing: 8
+
+
+
+                Repeater {
+
+                    model: powerWindow.actions
+
+
+
+                    delegate: Rectangle {
+
+                        id: actionCard
+
+                        required property var modelData
+
+                        required property int index
+
+
+
+                        readonly property bool isSelected: powerWindow.currentIndex === index
+
+                        readonly property bool isCardConfirming: powerWindow.confirmActionId === modelData.id
+
+
+
+                        Layout.fillWidth: true
+
+                        Layout.fillHeight: true
+
+                        radius: 14
+
+                        color: isCardConfirming
+
+                               ? "#22F43F5E"
+
+                               : (cardMouse.containsMouse ? Theme.bgElevated : Theme.bgCard)
+
+                        border.width: (isSelected || isCardConfirming) ? 2 : 1
+
+                        border.color: isCardConfirming
+
+                                      ? "#F43F5E"
+
+                                      : (isSelected ? modelData.tint : (cardMouse.containsMouse ? Theme.borderActive : Theme.borderDefault))
+
+
+
+                        scale: cardMouse.pressed ? 0.97 : 1.0
+
+                        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+
+
+
+                        ColumnLayout {
+
+                            anchors.fill: parent
+
+                            anchors.margins: 11
+
+                            spacing: 6
+
+
+
+                            RowLayout {
+
+                                Layout.fillWidth: true
+
+                                spacing: 7
+
+
+
+                                Rectangle {
+
+                                    Layout.preferredWidth: 30
+
+                                    Layout.preferredHeight: 30
+
+                                    radius: 9
+
+                                    color: isCardConfirming
+
+                                           ? "#33F43F5E"
+
+                                           : Qt.alpha(modelData.tint, isSelected ? 0.22 : 0.12)
+
+                                    border.width: 1
+
+                                    border.color: isCardConfirming ? "#F43F5E" : modelData.tint
+
+
+
+                                    Text {
+
+                                        anchors.centerIn: parent
+
+                                        text: modelData.icon
+
+                                        font.family: Theme.fontMono
+
+                                        font.pixelSize: 14
+
+                                        color: isCardConfirming ? "#F43F5E" : modelData.tint
+
+                                    }
+
+                                }
+
+
+
+                                Text {
+
+                                    Layout.fillWidth: true
+
+                                    text: modelData.tag
+
+                                    font.family: Theme.fontMono
+
+                                    font.pixelSize: 8
+
+                                    font.bold: true
+
+                                    color: isCardConfirming ? "#F43F5E" : modelData.tint
+
+                                    elide: Text.ElideRight
+
+                                }
+
+
+
+                                Rectangle {
+
+                                    Layout.preferredWidth: hkTxt.implicitWidth + 8
+
+                                    Layout.preferredHeight: 16
+
+                                    radius: 4
+
+                                    color: isSelected ? modelData.tint : Theme.bgBase
+
+                                    border.width: 1
+
+                                    border.color: isSelected ? modelData.tint : Theme.borderDefault
+
+
+
+                                    Text {
+
+                                        id: hkTxt
+
+                                        anchors.centerIn: parent
+
+                                        text: modelData.hotkey
+
+                                        font.family: Theme.fontMono
+
+                                        font.pixelSize: 8
+
+                                        font.bold: true
+
+                                        color: isSelected ? Theme.bgBase : Theme.textPrimary
+
+                                    }
+
+                                }
+
+                            }
+
+
+
+                            Text {
+
+                                Layout.fillWidth: true
+
+                                text: isCardConfirming ? ("CONFIRM?") : modelData.title
+
+                                font.family: Theme.fontMono
+
+                                font.pixelSize: 12
+
+                                font.bold: true
+
+                                color: isCardConfirming ? "#F43F5E" : Theme.textPrimary
+
+                            }
+
+
+
+                            Text {
+
+                                Layout.fillWidth: true
+
+                                Layout.fillHeight: true
+
+                                text: modelData.desc
+
+                                font.family: Theme.fontMono
+
+                                font.pixelSize: 8
+
+                                color: isCardConfirming ? "#F43F5E" : Theme.textSecondary
+
+                                wrapMode: Text.WordWrap
+
+                                elide: Text.ElideRight
+
+                            }
+
+                        }
+
+
+
+                        MouseArea {
+
+                            id: cardMouse
+
+                            anchors.fill: parent
+
+                            hoverEnabled: true
+
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: powerWindow.triggerAction(modelData)
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+
+
+            // Главная кнопка выполнения
+
+            Rectangle {
+
+                readonly property bool confirmingCurrent: powerWindow.isConfirming && powerWindow.confirmActionId === powerWindow.selectedAction.id
+
+                Layout.fillWidth: true
+
+                Layout.preferredHeight: 38
+
+                radius: 12
+
+                color: confirmingCurrent ? "#F43F5E" : powerWindow.selectedAction.tint
+
+
+
+                Text {
+
+                    anchors.centerIn: parent
+
+                    text: parent.confirmingCurrent
+
+                          ? ("CONFIRM " + powerWindow.selectedAction.title + " [↵]")
+
+                          : ("EXECUTE " + powerWindow.selectedAction.title + " [↵]")
+
+                    font.family: Theme.fontMono
+
+                    font.pixelSize: 10
+
+                    font.bold: true
+
+                    color: Theme.bgBase
+
+                }
+
+
+
+                MouseArea {
+
+                    anchors.fill: parent
+
+                    cursorShape: Qt.PointingHandCursor
+
+                    onClicked: powerWindow.triggerAction(powerWindow.selectedAction)
+
+                }
+
+            }
+
+        }
+
+    }
+
+
+
+    // =========================================================================
+
+    // КАРТОЧКА 1: ТАЙМЕР ВЫКЛЮЧЕНИЯ / ПЕРЕЗАГРУЗКИ / СНА
+
+    // =========================================================================
+
+    Component {
+
+        id: timerPageComp
+
+
+
+        ColumnLayout {
+
+            spacing: 10
+
+
+
+            // Выбор целевого действия
+
+            RowLayout {
+
+                Layout.fillWidth: true
+
+                spacing: 6
+
+
+
+                Repeater {
+
+                    model: powerWindow.automationActions
+
+                    delegate: Rectangle {
+
+                        required property var modelData
+
+                        readonly property bool active: powerWindow.timerTargetAction === modelData.id
+
+                        Layout.fillWidth: true
+
+                        Layout.preferredHeight: 28
+
+                        radius: 9
+
+                        color: active ? modelData.tint : Theme.bgCard
+
+                        border.width: 1
+
+                        border.color: active ? modelData.tint : Theme.borderDefault
+
+
+
+                        Text {
+
+                            anchors.centerIn: parent
+
+                            text: modelData.label
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 8
+
+                            font.bold: true
+
+                            color: active ? Theme.bgBase : Theme.textSecondary
+
+                        }
+
+
+
+                        MouseArea {
+
+                            anchors.fill: parent
+
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: powerWindow.timerTargetAction = modelData.id
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+
+
+            // Большой циферблат обратного отсчёта
+
+            Rectangle {
+
+                Layout.fillWidth: true
+
+                Layout.fillHeight: true
+
+                radius: 16
+
+                color: Theme.bgCard
+
+                border.width: 1
+
+                border.color: powerWindow.timerRunning ? Theme.accentPrimary : Theme.borderDefault
+
+
+
+                ColumnLayout {
+
+                    anchors.centerIn: parent
+
+                    width: parent.width - 28
+
+                    spacing: 8
+
+
+
+                    Text {
+
+                        Layout.alignment: Qt.AlignHCenter
+
+                        text: powerWindow.timerRunning ? "COUNTDOWN ACTIVE" : "SCHEDULED ACTION"
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 9
+
+                        font.bold: true
+
+                        color: powerWindow.timerRunning ? Theme.accentPrimary : Theme.textSecondary
+
+                    }
+
+
+
+                    Text {
+
+                        Layout.alignment: Qt.AlignHCenter
+
+                        text: powerWindow.formatDuration(powerWindow.timerRemainingSec)
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 42
+
+                        font.bold: true
+
+                        color: Theme.textPrimary
+
+                    }
+
+
+
+                    Text {
+
+                        Layout.alignment: Qt.AlignHCenter
+
+                        text: powerWindow.timerTargetAction.toUpperCase() + " AT " + powerWindow.formatEta(powerWindow.timerRemainingSec)
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 10
+
+                        font.bold: true
+
+                        color: Theme.textSecondary
+
+                    }
+
+
+
+                    // Прогресс-бар таймера
+
+                    Rectangle {
+
+                        Layout.fillWidth: true
+
+                        Layout.preferredHeight: 5
+
+                        radius: 2.5
+
+                        color: Theme.bgBase
+
+
+
+                        Rectangle {
+
+                            width: parent.width * powerWindow.timerProgress
+
+                            height: parent.height
+
+                            radius: 2.5
+
+                            color: Theme.accentPrimary
+
+                            Behavior on width { NumberAnimation { duration: 250 } }
+
+                        }
+
+                    }
+
+
+
+                    // Тонкая настройка -5m / -1m / +1m / +5m
+
+                    RowLayout {
+
+                        Layout.fillWidth: true
+
+                        spacing: 6
+
+
+
+                        Repeater {
+
+                            model: [
+
+                                { "label": "-5M", "delta": -300 },
+
+                                { "label": "-1M", "delta": -60 },
+
+                                { "label": "+1M", "delta": 60 },
+
+                                { "label": "+5M", "delta": 300 }
+
+                            ]
+
+                            delegate: Rectangle {
+
+                                required property var modelData
+
+                                Layout.fillWidth: true
+
+                                Layout.preferredHeight: 28
+
+                                radius: 8
+
+                                color: stepMouse.containsMouse ? Theme.bgElevated : Theme.bgBase
+
+                                border.width: 1
+
+                                border.color: Theme.borderDefault
+
+
+
+                                Text {
+
+                                    anchors.centerIn: parent
+
+                                    text: modelData.label
+
+                                    font.family: Theme.fontMono
+
+                                    font.pixelSize: 9
+
+                                    font.bold: true
+
+                                    color: Theme.textPrimary
+
+                                }
+
+
+
+                                MouseArea {
+
+                                    id: stepMouse
+
+                                    anchors.fill: parent
+
+                                    hoverEnabled: true
+
+                                    cursorShape: Qt.PointingHandCursor
+
+                                    onClicked: {
+
+                                        let next = Math.max(60, powerWindow.timerRemainingSec + modelData.delta);
+
+                                        powerWindow.timerRemainingSec = next;
+
+                                        if (!powerWindow.timerRunning) powerWindow.timerDurationSec = next;
+
+                                    }
+
+                                }
+
+                            }
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+
+
+            // Быстрые пресеты времени
+
+            GridLayout {
+
+                Layout.fillWidth: true
+
+                columns: 3
+
+                rowSpacing: 6
+
+                columnSpacing: 6
+
+
+
+                Repeater {
+
+                    model: [
+
+                        { "label": "15 MIN", "sec": 900 },
+
+                        { "label": "30 MIN", "sec": 1800 },
+
+                        { "label": "45 MIN", "sec": 2700 },
+
+                        { "label": "1 HOUR", "sec": 3600 },
+
+                        { "label": "2 HOURS", "sec": 7200 },
+
+                        { "label": "3 HOURS", "sec": 10800 }
+
+                    ]
+
+                    delegate: Rectangle {
+
+                        required property var modelData
+
+                        readonly property bool isPreset: !powerWindow.timerRunning && powerWindow.timerDurationSec === modelData.sec
+
+                        Layout.fillWidth: true
+
+                        Layout.preferredHeight: 32
+
+                        radius: 10
+
+                        color: isPreset ? Qt.alpha(Theme.accentPrimary, 0.16) : (presetMouse.containsMouse ? Theme.bgElevated : Theme.bgCard)
+
+                        border.width: 1
+
+                        border.color: isPreset ? Theme.accentPrimary : Theme.borderDefault
+
+
+
+                        Text {
+
+                            anchors.centerIn: parent
+
+                            text: modelData.label
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 9
+
+                            font.bold: true
+
+                            color: isPreset ? Theme.accentPrimary : Theme.textPrimary
+
+                        }
+
+
+
+                        MouseArea {
+
+                            id: presetMouse
+
+                            anchors.fill: parent
+
+                            hoverEnabled: true
+
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: {
+
+                                powerWindow.timerRunning = false;
+
+                                powerWindow.timerDurationSec = modelData.sec;
+
+                                powerWindow.timerRemainingSec = modelData.sec;
+
+                            }
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+
+
+            // Кнопки управления таймером
+
+            RowLayout {
+
+                Layout.fillWidth: true
+
+                spacing: 8
+
+
+
+                Rectangle {
+
+                    Layout.preferredWidth: 100
+
+                    Layout.preferredHeight: 38
+
+                    radius: 12
+
+                    color: resetMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
+
+                    border.width: 1
+
+                    border.color: Theme.borderDefault
+
+
+
+                    Text {
+
+                        anchors.centerIn: parent
+
+                        text: "RESET"
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 9
+
+                        font.bold: true
+
+                        color: Theme.textSecondary
+
+                    }
+
+
+
+                    MouseArea {
+
+                        id: resetMouse
+
+                        anchors.fill: parent
+
+                        hoverEnabled: true
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: {
+
+                            powerWindow.timerRunning = false;
+
+                            powerWindow.timerRemainingSec = powerWindow.timerDurationSec;
+
+                            powerWindow.flashStatus("TIMER RESET");
+
+                        }
+
+                    }
+
+                }
+
+
+
+                Rectangle {
+
+                    Layout.fillWidth: true
+
+                    Layout.preferredHeight: 38
+
+                    radius: 12
+
+                    color: powerWindow.timerRunning ? "#FACC15" : Theme.accentPrimary
+
+
+
+                    Text {
+
+                        anchors.centerIn: parent
+
+                        text: powerWindow.timerRunning ? "PAUSE TIMER" : "START TIMER"
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 10
+
+                        font.bold: true
+
+                        color: Theme.bgBase
+
+                    }
+
+
+
+                    MouseArea {
+
+                        anchors.fill: parent
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: {
+
+                            if (powerWindow.timerRemainingSec <= 0)
+
+                                powerWindow.timerRemainingSec = powerWindow.timerDurationSec;
+
+                            powerWindow.timerRunning = !powerWindow.timerRunning;
+
+                            powerWindow.flashStatus(powerWindow.timerRunning ? "TIMER ARMED" : "TIMER PAUSED");
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+        }
+
+    }
+
+
+
+    // =========================================================================
+
+    // КАРТОЧКА 2: УМНЫЕ ТРИГГЕРЫ (ТОРРЕНТЫ, ЗАГРУЗКИ, ПРОЦЕССЫ, БАТАРЕЯ)
+
+    // =========================================================================
+
+    Component {
+
+        id: watcherPageComp
+
+
+
+        ColumnLayout {
+
+            spacing: 10
+
+
+
+            // Выбор действия при срабатывании триггера
+
+            RowLayout {
+
+                Layout.fillWidth: true
+
+                spacing: 6
+
+
+
+                Repeater {
+
+                    model: powerWindow.automationActions
+
+                    delegate: Rectangle {
+
+                        required property var modelData
+
+                        readonly property bool active: powerWindow.watcherTargetAction === modelData.id
+
+                        Layout.fillWidth: true
+
+                        Layout.preferredHeight: 28
+
+                        radius: 9
+
+                        color: active ? modelData.tint : Theme.bgCard
+
+                        border.width: 1
+
+                        border.color: active ? modelData.tint : Theme.borderDefault
+
+
+
+                        Text {
+
+                            anchors.centerIn: parent
+
+                            text: modelData.label
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 8
+
+                            font.bold: true
+
+                            color: active ? Theme.bgBase : Theme.textSecondary
+
+                        }
+
+
+
+                        MouseArea {
+
+                            anchors.fill: parent
+
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: powerWindow.watcherTargetAction = modelData.id
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+
+
+            // Карточка живой телеметрии сети и загрузок
+
+            Rectangle {
+
+                Layout.fillWidth: true
+
+                Layout.preferredHeight: 74
+
+                radius: 14
+
+                color: Theme.bgCard
+
+                border.width: 1
+
+                border.color: powerWindow.watcherArmed ? "#38BDF8" : Theme.borderDefault
+
+
+
+                ColumnLayout {
+
+                    anchors.fill: parent
+
+                    anchors.margins: 10
+
+                    spacing: 4
+
+
+
+                    RowLayout {
+
+                        Layout.fillWidth: true
+
+
+
+                        Text {
+
+                            text: "↓ " + powerWindow.formatSpeed(powerWindow.currentRxKBs)
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 13
+
+                            font.bold: true
+
+                            color: "#38BDF8"
+
+                        }
+
+
+
+                        Text {
+
+                            text: "  ↑ " + powerWindow.formatSpeed(powerWindow.currentTxKBs)
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 11
+
+                            color: Theme.textSecondary
+
+                        }
+
+
+
+                        Item { Layout.fillWidth: true }
+
+
+
+                        Text {
+
+                            text: powerWindow.torrentClientBusy ? "TORRENT BUSY" : "TORRENT IDLE"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 8
+
+                            font.bold: true
+
+                            color: powerWindow.torrentClientBusy ? "#FACC15" : "#22C55E"
+
+                        }
+
+                    }
+
+
+
+                    Text {
+
+                        Layout.fillWidth: true
+
+                        elide: Text.ElideRight
+
+                        text: "ACTIVE: " + (powerWindow.activeDownloadsList !== "" ? powerWindow.activeDownloadsList : "SCANNING...")
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 8
+
+                        color: Theme.textSecondary
+
+                    }
+
+
+
+                    Text {
+
+                        Layout.fillWidth: true
+
+                        elide: Text.ElideRight
+
+                        text: powerWindow.watcherArmed ? powerWindow.watcherStatusText : "ARM WATCHER TO MONITOR AUTOMATICALLY"
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 8
+
+                        font.bold: true
+
+                        color: powerWindow.watcherArmed ? Theme.accentPrimary : Theme.textSecondary
+
+                    }
+
+                }
+
+            }
+
+
+
+            // Выбор режима триггера
+
+            ColumnLayout {
+
+                Layout.fillWidth: true
+
+                Layout.fillHeight: true
+
+                spacing: 8
+
+
+
+                // Режим 1: Торренты и загрузки (сетевой простой + API/процессы)
+
+                Rectangle {
+
+                    readonly property bool selected: powerWindow.watcherMode === "download"
+
+                    Layout.fillWidth: true
+
+                    Layout.fillHeight: true
+
+                    radius: 13
+
+                    color: selected ? Qt.alpha("#38BDF8", 0.12) : Theme.bgCard
+
+                    border.width: selected ? 2 : 1
+
+                    border.color: selected ? "#38BDF8" : Theme.borderDefault
+
+
+
+                    ColumnLayout {
+
+                        anchors.fill: parent
+
+                        anchors.margins: 10
+
+                        spacing: 4
+
+
+
+                        RowLayout {
+
+                            Layout.fillWidth: true
+
+                            Text {
+
+                                text: "󰇚 TORRENTS & DOWNLOADS IDLE"
+
+                                font.family: Theme.fontMono
+
+                                font.pixelSize: 10
+
+                                font.bold: true
+
+                                color: parent.parent.parent.selected ? "#38BDF8" : Theme.textPrimary
+
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Text {
+
+                                text: "< " + powerWindow.rxThresholdKBs + " KB/S • " + powerWindow.idleHoldRequiredSec + "S"
+
+                                font.family: Theme.fontMono
+
+                                font.pixelSize: 8
+
+                                font.bold: true
+
+                                color: Theme.textSecondary
+
+                            }
+
+                        }
+
+
+
+                        Text {
+
+                            Layout.fillWidth: true
+
+                            text: "Waits for qBittorrent/Transmission & RX speed to drop below threshold."
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 8
+
+                            color: Theme.textSecondary
+
+                            wrapMode: Text.WordWrap
+
+                        }
+
+
+
+                        RowLayout {
+
+                            Layout.fillWidth: true
+
+                            spacing: 6
+
+                            visible: parent.parent.selected
+
+
+
+                            Repeater {
+
+                                model: [100, 250, 500, 1024]
+
+                                delegate: Rectangle {
+
+                                    required property int modelData
+
+                                    Layout.fillWidth: true
+
+                                    Layout.preferredHeight: 22
+
+                                    radius: 6
+
+                                    color: powerWindow.rxThresholdKBs === modelData ? "#38BDF8" : Theme.bgBase
+
+                                    border.width: 1
+
+                                    border.color: powerWindow.rxThresholdKBs === modelData ? "#38BDF8" : Theme.borderDefault
+
+
+
+                                    Text {
+
+                                        anchors.centerIn: parent
+
+                                        text: modelData >= 1024 ? "1 MB/S" : (modelData + " KB/S")
+
+                                        font.family: Theme.fontMono
+
+                                        font.pixelSize: 8
+
+                                        font.bold: true
+
+                                        color: powerWindow.rxThresholdKBs === modelData ? Theme.bgBase : Theme.textPrimary
+
+                                    }
+
+
+
+                                    MouseArea {
+
+                                        anchors.fill: parent
+
+                                        cursorShape: Qt.PointingHandCursor
+
+                                        onClicked: powerWindow.rxThresholdKBs = modelData
+
+                                    }
+
+                                }
+
+                            }
+
+                        }
+
+                    }
+
+
+
+                    MouseArea {
+
+                        anchors.fill: parent
+
+                        z: -1
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: powerWindow.watcherMode = "download"
+
+                    }
+
+                }
+
+
+
+                // Режим 2: Завершение процесса (pacman, ffmpeg, steam, rsync)
+
+                Rectangle {
+
+                    readonly property bool selected: powerWindow.watcherMode === "process"
+
+                    Layout.fillWidth: true
+
+                    Layout.fillHeight: true
+
+                    radius: 13
+
+                    color: selected ? Qt.alpha("#FACC15", 0.12) : Theme.bgCard
+
+                    border.width: selected ? 2 : 1
+
+                    border.color: selected ? "#FACC15" : Theme.borderDefault
+
+
+
+                    ColumnLayout {
+
+                        anchors.fill: parent
+
+                        anchors.margins: 10
+
+                        spacing: 4
+
+
+
+                        RowLayout {
+
+                            Layout.fillWidth: true
+
+                            Text {
+
+                                text: "󰆍 ON PROCESS EXIT"
+
+                                font.family: Theme.fontMono
+
+                                font.pixelSize: 10
+
+                                font.bold: true
+
+                                color: parent.parent.parent.selected ? "#FACC15" : Theme.textPrimary
+
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Text {
+
+                                text: powerWindow.watchedProcessName.toUpperCase()
+
+                                font.family: Theme.fontMono
+
+                                font.pixelSize: 8
+
+                                font.bold: true
+
+                                color: "#FACC15"
+
+                            }
+
+                        }
+
+
+
+                        RowLayout {
+
+                            Layout.fillWidth: true
+
+                            spacing: 6
+
+
+
+                            Repeater {
+
+                                model: ["pacman", "yay", "ffmpeg", "steam", "rsync"]
+
+                                delegate: Rectangle {
+
+                                    required property string modelData
+
+                                    Layout.fillWidth: true
+
+                                    Layout.preferredHeight: 22
+
+                                    radius: 6
+
+                                    color: powerWindow.watchedProcessName === modelData ? "#FACC15" : Theme.bgBase
+
+                                    border.width: 1
+
+                                    border.color: powerWindow.watchedProcessName === modelData ? "#FACC15" : Theme.borderDefault
+
+
+
+                                    Text {
+
+                                        anchors.centerIn: parent
+
+                                        text: modelData.toUpperCase()
+
+                                        font.family: Theme.fontMono
+
+                                        font.pixelSize: 8
+
+                                        font.bold: true
+
+                                        color: powerWindow.watchedProcessName === modelData ? Theme.bgBase : Theme.textPrimary
+
+                                    }
+
+
+
+                                    MouseArea {
+
+                                        anchors.fill: parent
+
+                                        cursorShape: Qt.PointingHandCursor
+
+                                        onClicked: {
+
+                                            powerWindow.watcherMode = "process";
+
+                                            powerWindow.watchedProcessName = modelData;
+
+                                        }
+
+                                    }
+
+                                }
+
+                            }
+
+                        }
+
+                    }
+
+
+
+                    MouseArea {
+
+                        anchors.fill: parent
+
+                        z: -1
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: powerWindow.watcherMode = "process"
+
+                    }
+
+                }
+
+
+
+                // Режим 3: Порог батареи
+
+                Rectangle {
+
+                    readonly property bool selected: powerWindow.watcherMode === "battery"
+
+                    Layout.fillWidth: true
+
+                    Layout.preferredHeight: 54
+
+                    radius: 13
+
+                    color: selected ? Qt.alpha("#22C55E", 0.12) : Theme.bgCard
+
+                    border.width: selected ? 2 : 1
+
+                    border.color: selected ? "#22C55E" : Theme.borderDefault
+
+
+
+                    RowLayout {
+
+                        anchors.fill: parent
+
+                        anchors.margins: 10
+
+                        spacing: 8
+
+
+
+                        Column {
+
+                            Layout.fillWidth: true
+
+                            spacing: 2
+
+                            Text {
+
+                                text: "󰁹 LOW BATTERY GUARD"
+
+                                font.family: Theme.fontMono
+
+                                font.pixelSize: 10
+
+                                font.bold: true
+
+                                color: parent.parent.parent.selected ? "#22C55E" : Theme.textPrimary
+
                             }
 
                             Text {
-                                text: (powerWindow.outgoingActionIndex + 1) + "/" + powerWindow.actions.length
+
+                                text: "Trigger when discharging <= " + powerWindow.batteryThresholdPct + "%"
+
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
+
+                                font.pixelSize: 8
+
                                 color: Theme.textSecondary
+
                             }
+
                         }
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 88
-                            radius: 14
-                            color: Theme.bgCard
-                            border.width: 1
-                            border.color: powerWindow.outgoingAction.tint
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 12
-                                spacing: 12
 
-                                Rectangle {
-                                    Layout.preferredWidth: 44
-                                    Layout.preferredHeight: 44
-                                    radius: 13
-                                    color: Theme.bgElevated
+                        Row {
+
+                            spacing: 4
+
+                            Repeater {
+
+                                model: [10, 15, 20]
+
+                                delegate: Rectangle {
+
+                                    required property int modelData
+
+                                    width: 34
+
+                                    height: 24
+
+                                    radius: 6
+
+                                    color: powerWindow.batteryThresholdPct === modelData ? "#22C55E" : Theme.bgBase
+
                                     border.width: 1
-                                    border.color: powerWindow.outgoingAction.tint
+
+                                    border.color: powerWindow.batteryThresholdPct === modelData ? "#22C55E" : Theme.borderDefault
+
+
 
                                     Text {
+
                                         anchors.centerIn: parent
-                                        text: powerWindow.outgoingAction.icon
+
+                                        text: modelData + "%"
+
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 20
-                                        color: powerWindow.outgoingAction.tint
+
+                                        font.pixelSize: 8
+
+                                        font.bold: true
+
+                                        color: powerWindow.batteryThresholdPct === modelData ? Theme.bgBase : Theme.textPrimary
+
                                     }
+
+
+
+                                    MouseArea {
+
+                                        anchors.fill: parent
+
+                                        cursorShape: Qt.PointingHandCursor
+
+                                        onClicked: {
+
+                                            powerWindow.watcherMode = "battery";
+
+                                            powerWindow.batteryThresholdPct = modelData;
+
+                                        }
+
+                                    }
+
                                 }
 
-                                Column {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    Text {
-                                        text: powerWindow.outgoingAction.tag + " · " + powerWindow.outgoingAction.proto
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 8
-                                        font.bold: true
-                                        color: powerWindow.outgoingAction.tint
-                                    }
-                                    Text {
-                                        text: powerWindow.outgoingAction.label
-                                        font.family: Theme.fontDisplay
-                                        font.pixelSize: 16
-                                        font.bold: true
-                                        color: Theme.textPrimary
-                                    }
-                                    Text {
-                                        text: powerWindow.outgoingAction.impact
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 8
-                                        color: Theme.textSecondary
-                                    }
-                                }
                             }
+
                         }
+
                     }
+
+
+
+                    MouseArea {
+
+                        anchors.fill: parent
+
+                        z: -1
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: powerWindow.watcherMode = "battery"
+
+                    }
+
                 }
+
             }
+
+
+
+            // Кнопка запуска / остановки вотчера
+
+            Rectangle {
+
+                Layout.fillWidth: true
+
+                Layout.preferredHeight: 38
+
+                radius: 12
+
+                color: powerWindow.watcherArmed ? "#F43F5E" : Theme.accentPrimary
+
+
+
+                Text {
+
+                    anchors.centerIn: parent
+
+                    text: powerWindow.watcherArmed ? "DISARM WATCHER" : ("ARM WATCHER → " + powerWindow.watcherTargetAction.toUpperCase())
+
+                    font.family: Theme.fontMono
+
+                    font.pixelSize: 10
+
+                    font.bold: true
+
+                    color: Theme.bgBase
+
+                }
+
+
+
+                MouseArea {
+
+                    anchors.fill: parent
+
+                    cursorShape: Qt.PointingHandCursor
+
+                    onClicked: {
+
+                        powerWindow.idleHoldElapsedSec = 0;
+
+                        powerWindow.watcherArmed = !powerWindow.watcherArmed;
+
+                        powerWindow.flashStatus(powerWindow.watcherArmed ? "WATCHER ARMED" : "WATCHER DISARMED");
+
+                    }
+
+                }
+
+            }
+
         }
+
     }
+
+
+
+    // =========================================================================
+
+    // КАРТОЧКА 3: СИСТЕМНЫЕ ПЕРЕКЛЮЧАТЕЛИ И ПАРАМЕТРЫ
+
+    // =========================================================================
+
+    Component {
+
+        id: tuningPageComp
+
+
+
+        ColumnLayout {
+
+            spacing: 10
+
+
+
+            GridLayout {
+
+                Layout.fillWidth: true
+
+                columns: 2
+
+                rowSpacing: 8
+
+                columnSpacing: 8
+
+
+
+                // 1. Профиль питания
+
+                Rectangle {
+
+                    Layout.fillWidth: true
+
+                    Layout.preferredHeight: 64
+
+                    radius: 13
+
+                    color: profToggleMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
+
+                    border.width: 1
+
+                    border.color: SystemState.powerProfile === "performance" ? Theme.accentPrimary : Theme.borderDefault
+
+
+
+                    Column {
+
+                        anchors.centerIn: parent
+
+                        width: parent.width - 18
+
+                        spacing: 3
+
+                        Text {
+
+                            text: "POWER PROFILE"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 8
+
+                            font.bold: true
+
+                            color: Theme.textSecondary
+
+                        }
+
+                        Text {
+
+                            text: SystemState.powerProfile.toUpperCase()
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 11
+
+                            font.bold: true
+
+                            color: SystemState.powerProfile === "performance"
+
+                                   ? Theme.accentPrimary
+
+                                   : (SystemState.powerProfile === "power-saver" ? "#22C55E" : Theme.textPrimary)
+
+                        }
+
+                    }
+
+
+
+                    MouseArea {
+
+                        id: profToggleMouse
+
+                        anchors.fill: parent
+
+                        hoverEnabled: true
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: powerWindow.cyclePowerProfile()
+
+                    }
+
+                }
+
+
+
+                // 2. Hyprland Eco Mode
+
+                Rectangle {
+
+                    Layout.fillWidth: true
+
+                    Layout.preferredHeight: 64
+
+                    radius: 13
+
+                    color: powerWindow.hyprEcoMode
+
+                           ? Qt.alpha("#22C55E", 0.14)
+
+                           : (ecoToggleMouse.containsMouse ? Theme.bgElevated : Theme.bgCard)
+
+                    border.width: 1
+
+                    border.color: powerWindow.hyprEcoMode ? "#22C55E" : Theme.borderDefault
+
+
+
+                    Column {
+
+                        anchors.centerIn: parent
+
+                        width: parent.width - 18
+
+                        spacing: 3
+
+                        Text {
+
+                            text: "HYPRLAND ECO"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 8
+
+                            font.bold: true
+
+                            color: Theme.textSecondary
+
+                        }
+
+                        Text {
+
+                            text: powerWindow.hyprEcoMode ? "ON (NO BLUR)" : "OFF (FULL FX)"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 11
+
+                            font.bold: true
+
+                            color: powerWindow.hyprEcoMode ? "#22C55E" : Theme.textPrimary
+
+                        }
+
+                    }
+
+
+
+                    MouseArea {
+
+                        id: ecoToggleMouse
+
+                        anchors.fill: parent
+
+                        hoverEnabled: true
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: powerWindow.toggleHyprEcoMode()
+
+                    }
+
+                }
+
+
+
+                // 3. Safety Guard
+
+                Rectangle {
+
+                    Layout.fillWidth: true
+
+                    Layout.preferredHeight: 64
+
+                    radius: 13
+
+                    color: !powerWindow.requireConfirm
+
+                           ? Qt.alpha("#FACC15", 0.14)
+
+                           : (guardToggleMouse.containsMouse ? Theme.bgElevated : Theme.bgCard)
+
+                    border.width: 1
+
+                    border.color: !powerWindow.requireConfirm ? "#FACC15" : Theme.borderDefault
+
+
+
+                    Column {
+
+                        anchors.centerIn: parent
+
+                        width: parent.width - 18
+
+                        spacing: 3
+
+                        Text {
+
+                            text: "SAFETY GUARD"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 8
+
+                            font.bold: true
+
+                            color: Theme.textSecondary
+
+                        }
+
+                        Text {
+
+                            text: powerWindow.requireConfirm ? "CONFIRM 3.5S" : "INSTANT"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 11
+
+                            font.bold: true
+
+                            color: powerWindow.requireConfirm ? Theme.textPrimary : "#FACC15"
+
+                        }
+
+                    }
+
+
+
+                    MouseArea {
+
+                        id: guardToggleMouse
+
+                        anchors.fill: parent
+
+                        hoverEnabled: true
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: {
+
+                            powerWindow.requireConfirm = !powerWindow.requireConfirm;
+
+                            powerWindow.cancelConfirmation();
+
+                            powerWindow.flashStatus(powerWindow.requireConfirm ? "GUARD // 3.5S" : "GUARD // INSTANT");
+
+                        }
+
+                    }
+
+                }
+
+
+
+                // 4. Lock on Suspend
+
+                Rectangle {
+
+                    Layout.fillWidth: true
+
+                    Layout.preferredHeight: 64
+
+                    radius: 13
+
+                    color: SystemState.lockOnSuspend
+
+                           ? Qt.alpha("#38BDF8", 0.14)
+
+                           : (lockSuspMouse.containsMouse ? Theme.bgElevated : Theme.bgCard)
+
+                    border.width: 1
+
+                    border.color: SystemState.lockOnSuspend ? "#38BDF8" : Theme.borderDefault
+
+
+
+                    Column {
+
+                        anchors.centerIn: parent
+
+                        width: parent.width - 18
+
+                        spacing: 3
+
+                        Text {
+
+                            text: "LOCK ON SUSPEND"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 8
+
+                            font.bold: true
+
+                            color: Theme.textSecondary
+
+                        }
+
+                        Text {
+
+                            text: SystemState.lockOnSuspend ? "ENABLED" : "DISABLED"
+
+                            font.family: Theme.fontMono
+
+                            font.pixelSize: 11
+
+                            font.bold: true
+
+                            color: SystemState.lockOnSuspend ? "#38BDF8" : Theme.textSecondary
+
+                        }
+
+                    }
+
+
+
+                    MouseArea {
+
+                        id: lockSuspMouse
+
+                        anchors.fill: parent
+
+                        hoverEnabled: true
+
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: {
+
+                            SystemState.lockOnSuspend = !SystemState.lockOnSuspend;
+
+                            powerWindow.flashStatus("SUSPEND LOCK // " + (SystemState.lockOnSuspend ? "ON" : "OFF"));
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+
+
+            // Настройка Grace Period перед автовыключением
+
+            Rectangle {
+
+                Layout.fillWidth: true
+
+                Layout.preferredHeight: 62
+
+                radius: 13
+
+                color: Theme.bgCard
+
+                border.width: 1
+
+                border.color: Theme.borderDefault
+
+
+
+                ColumnLayout {
+
+                    anchors.fill: parent
+
+                    anchors.margins: 10
+
+                    spacing: 6
+
+
+
+                    Text {
+
+                        text: "AUTO-ACTION GRACE WARNING"
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 8
+
+                        font.bold: true
+
+                        color: Theme.textSecondary
+
+                    }
+
+
+
+                    RowLayout {
+
+                        Layout.fillWidth: true
+
+                        spacing: 6
+
+                        Repeater {
+
+                            model: [15, 30, 60]
+
+                            delegate: Rectangle {
+
+                                required property int modelData
+
+                                Layout.fillWidth: true
+
+                                Layout.preferredHeight: 24
+
+                                radius: 7
+
+                                color: powerWindow.graceDurationSec === modelData ? Theme.accentPrimary : Theme.bgBase
+
+                                border.width: 1
+
+                                border.color: powerWindow.graceDurationSec === modelData ? Theme.accentPrimary : Theme.borderDefault
+
+
+
+                                Text {
+
+                                    anchors.centerIn: parent
+
+                                    text: modelData + " SEC"
+
+                                    font.family: Theme.fontMono
+
+                                    font.pixelSize: 9
+
+                                    font.bold: true
+
+                                    color: powerWindow.graceDurationSec === modelData ? Theme.bgBase : Theme.textPrimary
+
+                                }
+
+
+
+                                MouseArea {
+
+                                    anchors.fill: parent
+
+                                    cursorShape: Qt.PointingHandCursor
+
+                                    onClicked: powerWindow.graceDurationSec = modelData
+
+                                }
+
+                            }
+
+                        }
+
+                    }
+
+                }
+
+            }
+
+
+
+            // Сводка телеметрии системы
+
+            Rectangle {
+
+                Layout.fillWidth: true
+
+                Layout.fillHeight: true
+
+                radius: 13
+
+                color: Theme.bgCard
+
+                border.width: 1
+
+                border.color: Theme.borderDefault
+
+
+
+                ColumnLayout {
+
+                    anchors.fill: parent
+
+                    anchors.margins: 12
+
+                    spacing: 6
+
+
+
+                    Text {
+
+                        text: "SYSTEM TELEMETRY"
+
+                        font.family: Theme.fontMono
+
+                        font.pixelSize: 8
+
+                        font.bold: true
+
+                        color: Theme.textSecondary
+
+                    }
+
+
+
+                    RowLayout {
+
+                        Layout.fillWidth: true
+
+                        Text { text: "HOST"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textSecondary }
+
+                        Item { Layout.fillWidth: true }
+
+                        Text { text: powerWindow.userHostLabel.toUpperCase(); font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.textPrimary }
+
+                    }
+
+
+
+                    RowLayout {
+
+                        Layout.fillWidth: true
+
+                        Text { text: "KERNEL"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textSecondary }
+
+                        Item { Layout.fillWidth: true }
+
+                        Text { text: powerWindow.kernelLabel.toUpperCase(); font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.accentPrimary }
+
+                    }
+
+
+
+                    RowLayout {
+
+                        Layout.fillWidth: true
+
+                        Text { text: "UPTIME"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textSecondary }
+
+                        Item { Layout.fillWidth: true }
+
+                        Text { text: powerWindow.uptimeLabel; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.textPrimary }
+
+                    }
+
+
+
+                    Item { Layout.fillHeight: true }
+
+                }
+
+            }
+
+        }
+
+    }
+
 }
+

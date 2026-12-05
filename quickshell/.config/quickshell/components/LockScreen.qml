@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -7,6 +7,8 @@ import Quickshell.Services.Pam
 import "../theme"
 import "../services"
 
+// LockScreen в эстетике glyph-rice-v3 (камера-диск + тахометр из глифов + dot-matrix часы)
+// Работает нативно через WlSessionLock + PamContext без SDDM.
 WlSessionLock {
     id: sessionLock
 
@@ -14,7 +16,7 @@ WlSessionLock {
 
     onLockedChanged: {
         if (locked) {
-            lockState.reset();
+            authState.reset();
         }
     }
 
@@ -25,501 +27,759 @@ WlSessionLock {
 
         onPamMessage: {
             if (responseRequired) {
-                respond(lockState.passwordBuffer);
+                respond(authState.passwordBuffer);
             }
         }
 
         onCompleted: (result) => {
-            lockState.authenticating = false;
+            authState.busy = false;
             if (result === PamResult.Success) {
-                lockState.passwordBuffer = "";
-                lockState.errorText = "";
-                SystemState.locked = false;
+                authState.passwordBuffer = "";
+                authState.ok = true;
+                unlockTimer.restart();
             } else {
-                lockState.passwordBuffer = "";
-                lockState.errorText = "ACCESS DENIED";
-                lockState.authFailed();
+                authState.passwordBuffer = "";
+                authState.fail = true;
+                authState.authFailed();
             }
         }
 
         onError: (err) => {
-            lockState.authenticating = false;
-            lockState.passwordBuffer = "";
-            lockState.errorText = "PAM ERROR";
-            lockState.authFailed();
+            authState.busy = false;
+            authState.passwordBuffer = "";
+            authState.fail = true;
+            authState.errorMsg = "PAM ERROR";
+            authState.authFailed();
             console.error("[LockScreen] PAM error:", PamError.toString(err));
         }
     }
 
+    Timer {
+        id: unlockTimer
+        interval: 420
+        repeat: false
+        onTriggered: SystemState.locked = false
+    }
+
     QtObject {
-        id: lockState
+        id: authState
         property string passwordBuffer: ""
-        property string errorText: ""
-        property bool authenticating: false
+        property string errorMsg: ""
+        property bool busy: false
+        property bool ok: false
+        property bool fail: false
+        property bool queued: false
         property date now: new Date()
+        property string hostName: "NonameArch"
 
         signal authFailed()
+        signal lockOpened()
 
         function reset() {
             passwordBuffer = "";
-            errorText = "";
-            authenticating = false;
+            errorMsg = "";
+            busy = false;
+            ok = false;
+            fail = false;
+            queued = false;
             now = new Date();
+            lockOpened();
         }
 
-        function submitPassword() {
-            if (authenticating || passwordBuffer.length === 0) return;
-            authenticating = true;
-            errorText = "";
+        function submit() {
+            if (busy || ok || passwordBuffer.length === 0) return;
+            busy = true;
+            fail = false;
+            errorMsg = "";
             if (!pam.start()) {
-                authenticating = false;
+                busy = false;
                 passwordBuffer = "";
-                errorText = "PAM ERROR";
+                fail = true;
+                errorMsg = "PAM ERROR";
                 authFailed();
             }
         }
     }
 
-    Timer {
-        interval: 1000
-        running: sessionLock.locked
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            lockState.now = new Date();
-            SystemState.tickPlayerPosition();
+    Process {
+        id: hostProc
+        command: ["uname", "-n"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let h = text.trim();
+                if (h !== "") authState.hostName = h;
+            }
         }
     }
 
+    Timer {
+        interval: 500
+        running: sessionLock.locked
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: authState.now = new Date()
+    }
+
     WlSessionLockSurface {
-        id: lockSurface
+        id: root
         color: Theme.bgBase
 
-        Rectangle {
-            anchors.fill: parent
-            color: Theme.bgBase
+        // Палитра (интеграция с DevX-Desk Theme + акценты glyph-rice-v3)
+        readonly property color bg: Theme.bgBase
+        readonly property color s2: Theme.bgElevated
+        readonly property color s3: Theme.borderDefault
+        readonly property color mute: Theme.borderActive
+        readonly property color grey: Theme.textSecondary
+        readonly property color fg: Theme.textPrimary
+        readonly property color red: "#F43F5E"
+        readonly property color accent: Theme.accentPrimary
 
-            // Фоновые обои
-            Image {
-                anchors.fill: parent
-                source: "file://" + Quickshell.env("HOME") + "/.cache/devx-current-wall.img"
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: false
-                opacity: status === Image.Ready ? 0.38 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 300 } }
+        property bool blink: true
+        Timer {
+            running: sessionLock.locked
+            repeat: true
+            interval: 500
+            onTriggered: root.blink = !root.blink
+        }
+
+        // ---- Поэтапное включение приборки ----
+        property real knurl: 0
+        property real test: 0
+        property real face: 0
+        property int step: 0
+        property bool flash: false
+
+        SequentialAnimation {
+            id: bootSequence
+            running: false
+            PropertyAction { target: root; property: "knurl"; value: 0 }
+            PropertyAction { target: root; property: "test"; value: 0 }
+            PropertyAction { target: root; property: "face"; value: 0 }
+            PropertyAction { target: root; property: "step"; value: 0 }
+            PauseAnimation { duration: 180 }
+            NumberAnimation { target: root; property: "knurl"; to: 1; duration: 520; easing.type: Easing.InOutSine }
+            PropertyAction { target: root; property: "step"; value: 1 }
+            NumberAnimation { target: root; property: "test"; to: 1; duration: 480; easing.type: Easing.OutCubic }
+            PropertyAction { target: root; property: "step"; value: 2 }
+            PauseAnimation { duration: 90 }
+            NumberAnimation { target: root; property: "test"; to: 0; duration: 440; easing.type: Easing.InOutCubic }
+            PropertyAction { target: root; property: "step"; value: 3 }
+            NumberAnimation { target: root; property: "face"; to: 1; duration: 380; easing.type: Easing.OutQuart }
+            PropertyAction { target: root; property: "step"; value: 4 }
+        }
+
+        SequentialAnimation {
+            id: deniedAnim
+            loops: 3
+            PropertyAction { target: root; property: "flash"; value: true }
+            PauseAnimation { duration: 100 }
+            PropertyAction { target: root; property: "flash"; value: false }
+            PauseAnimation { duration: 80 }
+        }
+
+        // ---- Тахометр (32 глифа) ----
+        readonly property int n: 32
+        property real wave: 0
+        NumberAnimation on wave {
+            running: authState.busy
+            from: 0
+            to: 1
+            duration: 600
+            loops: Animation.Infinite
+        }
+
+        readonly property real level: authState.ok
+                                      ? 1
+                                      : (authState.busy ? 0.94 : Math.max(test, Math.min(authState.passwordBuffer.length / n, 1)))
+        property real needle: level
+        Behavior on needle {
+            enabled: root.step >= 3
+            SpringAnimation { spring: 4; damping: 0.26; epsilon: 0.002 }
+        }
+        function deg(v) { return -84 + 168 * v; }
+
+        // ---- Внешнее кольцо питания (↑ для выбора, ←→, Enter) ----
+        readonly property var powerActions: [
+            { t: "sleep",     a: 37, go: () => SystemState.runPowerAction("suspend") },
+            { t: "reboot",    a: 52, go: () => SystemState.runPowerAction("reboot") },
+            { t: "power off", a: 68, go: () => SystemState.runPowerAction("poweroff") }
+        ]
+        property int pm: -1
+
+        function handleKey(e) {
+            if (pm >= 0) {
+                if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) {
+                    let d = e.key === Qt.Key_Right ? 1 : -1;
+                    pm = Math.max(0, Math.min(powerActions.length - 1, pm + d));
+                } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                    let p = powerActions[pm];
+                    pm = -1;
+                    p.go();
+                } else if (e.key === Qt.Key_Down || e.key === Qt.Key_Escape) {
+                    pm = -1;
+                } else if (e.key !== Qt.Key_Up) {
+                    pm = -1;
+                    return false;
+                }
+                return true;
             }
+            if (e.key === Qt.Key_Up) {
+                pm = 0;
+                return true;
+            }
+            return false;
+        }
 
-            // Затемнение и виньетка
-            Rectangle {
+        onStepChanged: {
+            if (step === 4 && authState.queued) {
+                authState.queued = false;
+                authState.submit();
+            }
+        }
+
+        function trySubmit() {
+            if (authState.busy || authState.ok || authState.passwordBuffer.length === 0) return;
+            if (step < 4) {
+                authState.queued = true;
+            } else {
+                authState.submit();
+            }
+        }
+
+        Connections {
+            target: authState
+            function onLockOpened() {
+                root.pm = -1;
+                bootSequence.restart();
+                pwd.forceActiveFocus();
+                focusRetryTimer.restart();
+            }
+            function onAuthFailed() {
+                deniedAnim.restart();
+                pwd.forceActiveFocus();
+                focusRetryTimer.restart();
+            }
+            function onPasswordBufferChanged() {
+                if (pwd.text !== authState.passwordBuffer) {
+                    pwd.text = authState.passwordBuffer;
+                }
+            }
+        }
+
+        Component.onCompleted: {
+            bootSequence.restart();
+            pwd.forceActiveFocus();
+            focusRetryTimer.restart();
+        }
+
+        onVisibleChanged: {
+            if (visible) {
+                pwd.forceActiveFocus();
+                focusRetryTimer.restart();
+            }
+        }
+
+        // ---- Переиспользуемые компоненты в стиле glyph-rice-v3 ----
+        component Lb: Text {
+            property real px: 12
+            font {
+                family: Theme.fontMono
+                pixelSize: px
+                letterSpacing: px * 0.14
+                capitalization: Font.AllUppercase
+            }
+            color: root.grey
+        }
+
+        component Arc: Item {
+            id: arc
+            property string text
+            property real r
+            property real a: 0
+            property real px: 12
+            property color color: root.grey
+            property bool button: false
+            property int hov: 0
+            signal hit()
+            readonly property string up: text.toUpperCase()
+            FontMetrics {
+                id: fm
+                font { family: Theme.fontMono; pixelSize: arc.px }
+            }
+            readonly property real adv: fm.advanceWidth("M") + px * 0.14
+            Repeater {
+                model: arc.up.split("")
+                delegate: Text {
+                    required property string modelData
+                    required property int index
+                    readonly property real b: arc.a + (index + 0.5 - arc.up.length / 2) * arc.adv / arc.r * 180 / Math.PI
+                    x: arc.r * Math.sin(b * Math.PI / 180) - width / 2
+                    y: -arc.r * Math.cos(b * Math.PI / 180) - height / 2
+                    rotation: b
+                    text: modelData
+                    font { family: Theme.fontMono; pixelSize: arc.px }
+                    color: arc.button && arc.hov > 0 ? root.fg : arc.color
+                    MouseArea {
+                        x: (parent.width - arc.adv) / 2
+                        y: -8
+                        width: arc.adv
+                        height: parent.height + 16
+                        enabled: arc.button
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onContainsMouseChanged: arc.hov += containsMouse ? 1 : -1
+                        onClicked: arc.hit()
+                    }
+                }
+            }
+        }
+
+        component Polar: Rectangle {
+            property real a
+            property real r
+            x: r * Math.sin(a * Math.PI / 180) - width / 2
+            y: -r * Math.cos(a * Math.PI / 180) - height / 2
+            rotation: a
+        }
+
+        // Матричный глиф 5×7 (как Doto на скриншоте) для цифр и двоеточия
+        component DotGlyph: Item {
+            id: dg
+            property string ch: "0"
+            property real dot: 10
+            property real gap: 4
+            property color color: root.fg
+            readonly property var map: ({
+                "0": [0,1,1,1,0, 1,0,0,0,1, 1,0,0,1,1, 1,0,1,0,1, 1,1,0,0,1, 1,0,0,0,1, 0,1,1,1,0],
+                "1": [0,0,1,0,0, 0,1,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,1,1,1,0],
+                "2": [0,1,1,1,0, 1,0,0,0,1, 0,0,0,0,1, 0,0,1,1,0, 0,1,0,0,0, 1,0,0,0,0, 1,1,1,1,1],
+                "3": [0,1,1,1,0, 1,0,0,0,1, 0,0,0,0,1, 0,0,1,1,0, 0,0,0,0,1, 1,0,0,0,1, 0,1,1,1,0],
+                "4": [0,0,0,1,0, 0,0,1,1,0, 0,1,0,1,0, 1,0,0,1,0, 1,1,1,1,1, 0,0,0,1,0, 0,0,0,1,0],
+                "5": [1,1,1,1,1, 1,0,0,0,0, 1,1,1,1,0, 0,0,0,0,1, 0,0,0,0,1, 1,0,0,0,1, 0,1,1,1,0],
+                "6": [0,1,1,1,0, 1,0,0,0,0, 1,0,0,0,0, 1,1,1,1,0, 1,0,0,0,1, 1,0,0,0,1, 0,1,1,1,0],
+                "7": [1,1,1,1,1, 0,0,0,0,1, 0,0,0,1,0, 0,0,1,0,0, 0,1,0,0,0, 0,1,0,0,0, 0,1,0,0,0],
+                "8": [0,1,1,1,0, 1,0,0,0,1, 1,0,0,0,1, 0,1,1,1,0, 1,0,0,0,1, 1,0,0,0,1, 0,1,1,1,0],
+                "9": [0,1,1,1,0, 1,0,0,0,1, 1,0,0,0,1, 0,1,1,1,1, 0,0,0,0,1, 0,0,0,0,1, 0,1,1,1,0],
+                ":": [0,0,0,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,0,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,0,0,0]
+            })
+            readonly property var bits: map[ch] || map["0"]
+            readonly property int cols: ch === ":" ? 3 : 5
+            width: cols * dot + (cols - 1) * gap
+            height: 7 * dot + 6 * gap
+
+            Repeater {
+                model: dg.cols * 7
+                delegate: Rectangle {
+                    required property int index
+                    readonly property int c: index % dg.cols
+                    readonly property int r: Math.floor(index / dg.cols)
+                    readonly property int srcCol: dg.ch === ":" ? (c + 1) : c
+                    x: c * (dg.dot + dg.gap)
+                    y: r * (dg.dot + dg.gap)
+                    width: dg.dot
+                    height: dg.dot
+                    radius: dg.dot / 2
+                    color: dg.color
+                    visible: dg.bits[r * 5 + srcCol] === 1
+                }
+            }
+        }
+
+        // ---- Виртуальный холст 1920×1080 ----
+        Item {
+            id: stage
+            readonly property real s: Math.min(root.width / 1920, root.height / 1080)
+            width: s > 0 ? root.width / s : 1920
+            height: s > 0 ? root.height / s : 1080
+            scale: s > 0 ? s : 1
+            transformOrigin: Item.TopLeft
+            opacity: authState.ok ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+
+            // Лёгкий размытый фон из текущих обоев (опционально поверх чистого чёрного)
+            Item {
+                id: bgSource
                 anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#D906080C" }
-                    GradientStop { position: 0.5; color: "#8C06080C" }
-                    GradientStop { position: 1.0; color: "#E606080C" }
+                visible: false
+                Image {
+                    id: wallBgImage
+                    anchors.fill: parent
+                    source: "file://" + Quickshell.env("HOME") + "/.cache/devx-current-wall.img"
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
                 }
             }
 
-            // Dot-Matrix сетка (стиль Nothing OS)
+            MultiEffect {
+                anchors.fill: bgSource
+                anchors.margins: -24
+                source: bgSource
+                blurEnabled: true
+                blurMax: 32
+                blur: 0.55
+                visible: wallBgImage.status === Image.Ready
+                opacity: wallBgImage.status === Image.Ready ? 0.14 : 0.0
+            }
+
+            // Точечная сетка на фоне (как в login.png)
             Canvas {
-                id: dotMatrix
                 anchors.fill: parent
-                opacity: 0.14
-                layer.enabled: true
-                property color dotColor: Theme.textPrimary
-                onDotColorChanged: requestPaint()
+                opacity: 0.22 * root.face
                 onWidthChanged: requestPaint()
                 onHeightChanged: requestPaint()
                 onPaint: {
                     var ctx = getContext("2d");
                     ctx.clearRect(0, 0, width, height);
-                    ctx.fillStyle = dotColor;
-                    var step = 22;
-                    for (var y = 0; y < height; y += step) {
-                        for (var x = 0; x < width; x += step) {
-                            ctx.fillRect(x, y, 1.2, 1.2);
+                    ctx.fillStyle = root.s2;
+                    var step = 32;
+                    for (var y = 16; y < height; y += step) {
+                        for (var x = 16; x < width; x += step) {
+                            ctx.beginPath();
+                            ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+                            ctx.fill();
                         }
                     }
                 }
             }
 
-            // Клик по любому месту возвращает фокус полю ввода
             MouseArea {
                 anchors.fill: parent
-                onClicked: passInput.forceActiveFocus()
+                onClicked: pwd.forceActiveFocus()
             }
 
-            // Верхний островок: Статус + Погода + Раскладка + Уведомления + Батарея
-            Rectangle {
-                anchors.top: parent.top
-                anchors.topMargin: 18
-                anchors.horizontalCenter: parent.horizontalCenter
-                height: 30
-                width: topRow.implicitWidth + 26
-                radius: 15
-                color: Qt.rgba(0.04, 0.05, 0.08, 0.88)
-                border.width: 1
-                border.color: Theme.borderActive
+            // ---- ДИСК-ПРИБОРКА В НИЖНЕЙ ЧАСТИ ЭКРАНА ----
+            Item {
+                id: dial
+                x: stage.width / 2
+                y: stage.height
+
+                // Внешняя насечка (240 рисок)
+                Repeater {
+                    model: 240
+                    delegate: Polar {
+                        required property int index
+                        readonly property real d: root.knurl - ((index * 1.5) % 360 + 450) % 360 / 180
+                        a: index * 1.5
+                        r: 760
+                        width: 2.5
+                        height: 22
+                        visible: d >= 0 || root.knurl >= 1
+                        color: d < 0.06 && root.knurl < 1 ? root.fg : root.mute
+                    }
+                }
+
+                // Метка диска сверху и подсказка
+                Rectangle {
+                    x: -2.5; y: -808
+                    width: 5; height: 24; radius: 2.5
+                    color: root.fg
+                    opacity: root.knurl
+                }
+                Arc {
+                    r: 860
+                    px: 11
+                    color: root.mute
+                    opacity: root.face
+                    text: "↑ · POWER      ESC · CLEAR      ENTER · UNLOCK"
+                }
+
+                // Лог запуска слева по дуге
+                Repeater {
+                    model: ["dial", "glyph", "needle", "auth"]
+                    delegate: Arc {
+                        required property string modelData
+                        required property int index
+                        readonly property bool done: root.step > index
+                        r: 845
+                        a: -76 + index * 13
+                        visible: root.step >= index
+                        opacity: done || root.blink ? 1 : 0.4
+                        text: "0" + (index + 1) + " " + modelData + " · " + (done ? (index === 3 ? "ready" : "ok") : "··")
+                    }
+                }
+
+                // Хост и раскладка по дуге
+                Arc { r: 845; a: -22; color: root.mute; opacity: root.face; text: authState.hostName }
+                Arc { r: 845; a: 22; color: root.mute; opacity: root.face; text: SystemState.layout || "EN" }
+
+                // Второе кольцо: управление питанием справа
+                Repeater {
+                    model: root.powerActions
+                    delegate: Arc {
+                        required property var modelData
+                        required property int index
+                        r: 845
+                        a: modelData.a
+                        button: true
+                        color: root.pm === index ? root.fg : root.grey
+                        opacity: root.face
+                        text: modelData.t
+                        onHit: modelData.go()
+                    }
+                }
+
+                Polar {
+                    a: root.powerActions[Math.max(0, root.pm)].a
+                    r: 885
+                    width: 4
+                    height: 16
+                    radius: 2
+                    color: root.fg
+                    opacity: root.pm >= 0 ? 1 : 0
+                    Behavior on a { SpringAnimation { spring: 5; damping: 0.35 } }
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                }
+
+                // Шкала тахометра: 32 капсулы (одна капсула = 1 символ пароля)
+                Repeater {
+                    model: root.n
+                    delegate: Polar {
+                        required property int index
+                        readonly property bool lit: index < Math.round(root.needle * root.n)
+                        readonly property bool dip: authState.busy && Math.abs(index - root.wave * root.n) < 2
+                        a: root.deg((index + 0.5) / root.n)
+                        r: 610
+                        width: 10
+                        height: 36
+                        radius: 5
+                        visible: root.step >= 1 || root.test > 0
+                        color: root.flash ? root.red : (lit && !dip ? root.fg : root.s3)
+                        Behavior on color { ColorAnimation { duration: 90 } }
+                    }
+                }
+
+                // Цифры шкалы (0, 8, 16, 24, 32)
+                Repeater {
+                    model: 5
+                    delegate: Lb {
+                        required property int index
+                        readonly property real a: root.deg(index / 4) * Math.PI / 180
+                        x: 658 * Math.sin(a) - width / 2
+                        y: -658 * Math.cos(a) - height / 2
+                        px: 13
+                        text: String(index * root.n / 4)
+                        opacity: root.face
+                    }
+                }
+
+                // Внутренняя дуга секунд (60 точек)
+                Repeater {
+                    model: 60
+                    delegate: Polar {
+                        required property int index
+                        a: root.deg(index / 59)
+                        r: 320
+                        width: 5
+                        height: 5
+                        radius: 2.5
+                        opacity: root.knurl
+                        color: index === authState.now.getSeconds()
+                               ? root.fg
+                               : (index < authState.now.getSeconds() ? root.mute : root.s2)
+                    }
+                }
+
+                // Стрелка тахометра с красным кончиком
+                Item {
+                    rotation: root.deg(root.needle + (authState.busy ? 0.015 * Math.sin(root.wave * 4 * Math.PI) : 0))
+                    opacity: root.step >= 1 ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 200 } }
+                    Rectangle {
+                        x: -2
+                        y: -578
+                        width: 4
+                        height: 230
+                        radius: 2
+                        color: root.fg
+                        Rectangle { width: 4; height: 44; radius: 2; color: root.red }
+                    }
+                }
+
+                // Стартовая красная точка
+                Rectangle {
+                    x: -8; y: -200
+                    width: 16; height: 16; radius: 8
+                    color: root.red
+                    opacity: 1 - root.face
+                }
+
+                // Dot-Matrix Часы (17:51 в стиле login.png)
+                Row {
+                    id: clockRow
+                    x: -width / 2
+                    y: -266
+                    spacing: 12
+                    opacity: root.face
+
+                    readonly property string hh: Qt.formatTime(authState.now, "hh")
+                    readonly property string mm: Qt.formatTime(authState.now, "mm")
+
+                    DotGlyph { ch: clockRow.hh.charAt(0); dot: 10; gap: 4; color: root.fg }
+                    DotGlyph { ch: clockRow.hh.charAt(1); dot: 10; gap: 4; color: root.fg }
+                    DotGlyph { ch: ":"; dot: 10; gap: 4; color: root.fg; opacity: root.blink ? 1.0 : 0.2 }
+                    DotGlyph { ch: clockRow.mm.charAt(0); dot: 10; gap: 4; color: root.fg }
+                    DotGlyph { ch: clockRow.mm.charAt(1); dot: 10; gap: 4; color: root.fg }
+                }
+
+                // Дата под часами
+                Lb {
+                    x: -width / 2
+                    y: -134
+                    px: 12
+                    text: Qt.locale("en_US").toString(authState.now, "ddd · d MMM")
+                    opacity: root.face
+                }
+
+                // Имя пользователя
+                Text {
+                    x: -width / 2
+                    y: -102
+                    opacity: root.face
+                    text: Quickshell.env("USER") || "noname"
+                    font { family: Theme.fontMono; pixelSize: 22; bold: true }
+                    color: root.fg
+                }
+
+                // Строка статуса ввода / PAM / ошибок
+                Lb {
+                    x: -width / 2
+                    y: -56
+                    px: 12
+                    opacity: root.face
+                    color: root.flash || authState.fail ? root.red : root.grey
+                    text: authState.ok
+                          ? "welcome"
+                          : authState.busy
+                            ? "ignition…"
+                            : authState.fail
+                              ? (authState.errorMsg || "denied · try again")
+                              : root.pm >= 0
+                                ? ("enter · " + root.powerActions[root.pm].t + "      ↓ · back")
+                                : authState.passwordBuffer.length > 0
+                                  ? (authState.passwordBuffer.length + " · enter to unlock")
+                                  : "type password"
+                }
+            }
+
+            // Невидимый TextInput для надёжного перехвата клавиатуры и раскладок
+            TextInput {
+                id: pwd
+                width: 1
+                height: 1
+                opacity: 0
+                focus: true
+                enabled: !authState.busy && !authState.ok
+                echoMode: TextInput.Password
+                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+
+                onTextEdited: {
+                    if (authState.busy || authState.ok) return;
+                    authState.passwordBuffer = text;
+                    authState.fail = false;
+                    authState.errorMsg = "";
+                }
+
+                onAccepted: root.trySubmit()
+
+                Keys.onPressed: (e) => {
+                    if (root.handleKey(e)) {
+                        e.accepted = true;
+                    } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                        root.trySubmit();
+                        e.accepted = true;
+                    } else if (e.key === Qt.Key_Escape) {
+                        authState.passwordBuffer = "";
+                        authState.fail = false;
+                        authState.errorMsg = "";
+                        e.accepted = true;
+                    }
+                }
+            }
+
+            Timer {
+                id: focusRetryTimer
+                interval: 60
+                repeat: false
+                onTriggered: {
+                    if (sessionLock.locked) {
+                        pwd.forceActiveFocus();
+                    }
+                }
+            }
+
+            Timer {
+                interval: 150
+                running: sessionLock.locked && !pwd.activeFocus
+                repeat: true
+                onTriggered: pwd.forceActiveFocus()
+            }
+
+            // Верхний левый угол: бренд + статус
+            Column {
+                x: 44
+                y: 36
+                spacing: 6
+                opacity: root.face
+
+                Text {
+                    text: "DEVX // GLYPH"
+                    font { family: Theme.fontMono; pixelSize: 22; bold: true; letterSpacing: 2.2 }
+                    color: root.fg
+                }
+
+                Lb { px: 11; text: "lockscreen" }
+            }
+
+            // Верхний правый угол: CAPS, BAT, LAYOUT
+            Row {
+                anchors { right: parent.right; rightMargin: 44 }
+                y: 40
+                spacing: 24
+                opacity: root.face
 
                 Row {
-                    id: topRow
-                    anchors.centerIn: parent
-                    spacing: 10
-
-                    Rectangle {
-                        width: 6; height: 6; radius: 3
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: lockState.errorText !== "" ? "#F43F5E" : Theme.accentPrimary
-                    }
-
-                    Text {
-                        text: "LOCKED"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: Theme.textPrimary
-                    }
-
-                    Text { text: "•"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textSecondary }
-
-                    Text {
-                        text: SystemState.weatherTemp
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        color: Theme.textSecondary
-                    }
-
-                    Text { text: "•"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.textSecondary }
-
-                    Text {
-                        text: SystemState.layout || "EN"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: Theme.accentPrimary
-                    }
-
-                    Text {
-                        visible: typeof NotifService !== "undefined" && NotifService.unreadCount > 0
-                        text: "•  󰂚 " + (typeof NotifService !== "undefined" ? NotifService.unreadCount : 0)
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: Theme.accentPrimary
-                    }
-
-                    Text {
-                        visible: SystemState.hasBattery
-                        text: "•  " + SystemState.batteryPercent + "%"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        color: SystemState.batteryPercent <= 20 ? "#F43F5E" : Theme.textPrimary
-                    }
-                }
-            }
-
-            // Центральная HUD-карточка авторизации
-            Rectangle {
-                id: centerCard
-                anchors.centerIn: parent
-                anchors.verticalCenterOffset: (SystemState.playerCount > 0 && SystemState.activeTrackTitle !== "No Player") ? -22 : 0
-                width: 360
-                height: 280
-                radius: 24
-                color: Qt.rgba(0.05, 0.06, 0.09, 0.82)
-                border.width: 1
-                border.color: lockState.errorText !== "" ? "#F43F5E" : Qt.rgba(1, 1, 1, 0.12)
-
-                // Верхний акцентный штрих
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: 84
-                    height: 3
-                    radius: 1.5
-                    color: lockState.errorText !== "" ? "#F43F5E" : Theme.accentPrimary
-                }
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 24
                     spacing: 8
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "DEVX-DESK // " + (Quickshell.env("USER") || "NONAME").toUpperCase()
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        font.bold: true
-                        font.letterSpacing: 1.4
-                        color: Theme.accentPrimary
-                    }
-
-                    Row {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 6
-
-                        Text {
-                            id: clockHM
-                            text: Qt.formatTime(lockState.now, "HH:mm")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 66
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-
-                        Text {
-                            anchors.baseline: clockHM.baseline
-                            text: Qt.formatTime(lockState.now, "ss")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 20
-                            font.bold: true
-                            color: Theme.accentPrimary
-                        }
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: Qt.formatDate(lockState.now, "dddd • dd MMM yyyy").toUpperCase()
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        color: Theme.textSecondary
-                    }
-
-                    // Предупреждение CapsLock
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: SystemState.capsLockOn
-                        text: "⚠ CAPS LOCK ON"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        font.bold: true
-                        color: "#FACC15"
-                    }
-
-                    Item { Layout.fillHeight: true }
-
-                    // Пустое поле ввода пароля
                     Rectangle {
-                        id: passBox
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 280
-                        height: 44
-                        radius: 14
-                        color: Qt.rgba(0.02, 0.03, 0.05, 0.92)
-                        border.width: 1.5
-                        border.color: lockState.errorText !== ""
-                                      ? "#F43F5E"
-                                      : (lockState.authenticating
-                                         ? "#38BDF8"
-                                         : (lockState.passwordBuffer.length > 0 ? Theme.accentPrimary : Theme.borderDefault))
-
-                        transform: Translate { id: shakeOffset; x: 0 }
-
-                        SequentialAnimation {
-                            id: shakeAnim
-                            NumberAnimation { target: shakeOffset; property: "x"; to: -10; duration: 40 }
-                            NumberAnimation { target: shakeOffset; property: "x"; to: 10; duration: 40 }
-                            NumberAnimation { target: shakeOffset; property: "x"; to: -6; duration: 40 }
-                            NumberAnimation { target: shakeOffset; property: "x"; to: 0; duration: 40 }
-                        }
-
-                        // Нативный TextInput для надёжного перехвата клавиатуры и раскладок в Wayland
-                        TextInput {
-                            id: passInput
-                            anchors.fill: parent
-                            focus: true
-                            enabled: !lockState.authenticating
-                            echoMode: TextInput.Password
-                            color: "transparent"
-                            cursorVisible: false
-                            selectionColor: "transparent"
-                            selectedTextColor: "transparent"
-                            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-
-                            onTextEdited: {
-                                if (lockState.authenticating) return;
-                                lockState.passwordBuffer = text;
-                                lockState.errorText = "";
-                            }
-
-                            onAccepted: lockState.submitPassword()
-
-                            Keys.onReturnPressed: (event) => {
-                                event.accepted = true;
-                                lockState.submitPassword();
-                            }
-
-                            Keys.onEnterPressed: (event) => {
-                                event.accepted = true;
-                                lockState.submitPassword();
-                            }
-
-                            Keys.onEscapePressed: (event) => {
-                                lockState.passwordBuffer = "";
-                                lockState.errorText = "";
-                                event.accepted = true;
-                            }
-
-                            Component.onCompleted: forceActiveFocus()
-                        }
-
-                        Timer {
-                            interval: 50
-                            running: sessionLock.locked && !passInput.activeFocus
-                            repeat: true
-                            onTriggered: passInput.forceActiveFocus()
-                        }
-
-                        Connections {
-                            target: lockState
-                            function onPasswordBufferChanged() {
-                                if (passInput.text !== lockState.passwordBuffer) {
-                                    passInput.text = lockState.passwordBuffer;
-                                }
-                            }
-                            function onAuthFailed() {
-                                shakeAnim.restart();
-                                passInput.forceActiveFocus();
-                            }
-                        }
-
-                        // Точки пароля (видны только при вводе)
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 6
-                            visible: lockState.passwordBuffer.length > 0 && !lockState.authenticating
-
-                            Repeater {
-                                model: Math.min(22, lockState.passwordBuffer.length)
-                                delegate: Rectangle {
-                                    width: 8; height: 8; radius: 4
-                                    color: Theme.accentPrimary
-                                }
-                            }
-                        }
-
-                        // Статус проверки / ошибки
-                        Text {
-                            anchors.centerIn: parent
-                            visible: lockState.authenticating || lockState.errorText !== ""
-                            text: lockState.authenticating ? "VERIFYING..." : lockState.errorText
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: lockState.errorText !== "" ? "#F43F5E" : "#38BDF8"
-                        }
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 8; height: 8; radius: 4
+                        color: SystemState.capsLockOn ? "#FACC15" : root.s3
+                    }
+                    Lb {
+                        px: 11
+                        text: "caps"
+                        color: SystemState.capsLockOn ? "#FACC15" : root.grey
                     }
                 }
-            }
 
-            // Нижний мини-плеер (MPRIS)
-            Rectangle {
-                visible: SystemState.playerCount > 0 && SystemState.activeTrackTitle !== "No Player"
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 22
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 360
-                height: 58
-                radius: 16
-                color: Qt.rgba(0.05, 0.06, 0.09, 0.88)
-                border.width: 1
-                border.color: Theme.borderDefault
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 9
-                    spacing: 5
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: SystemState.activeTrackTitle
-                                elide: Text.ElideRight
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.textPrimary
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: SystemState.activeTrackArtist
-                                elide: Text.ElideRight
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                color: Theme.textSecondary
-                            }
-                        }
-
-                        Row {
-                            spacing: 4
-                            Rectangle {
-                                width: 24; height: 24; radius: 7
-                                color: "transparent"
-                                Text { anchors.centerIn: parent; text: "󰒮"; font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.textPrimary }
-                                MouseArea { anchors.fill: parent; onClicked: SystemState.prevTrack() }
-                            }
-                            Rectangle {
-                                width: 24; height: 24; radius: 7
-                                color: Qt.rgba(1, 1, 1, 0.08)
-                                Text { anchors.centerIn: parent; text: SystemState.activeTrackPlaying ? "󰏤" : "󰐊"; font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.accentPrimary }
-                                MouseArea { anchors.fill: parent; onClicked: SystemState.togglePlayPause() }
-                            }
-                            Rectangle {
-                                width: 24; height: 24; radius: 7
-                                color: "transparent"
-                                Text { anchors.centerIn: parent; text: "󰒭"; font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.textPrimary }
-                                MouseArea { anchors.fill: parent; onClicked: SystemState.nextTrack() }
-                            }
-                        }
-                    }
-
+                Row {
+                    visible: SystemState.hasBattery
+                    spacing: 8
                     Rectangle {
-                        Layout.fillWidth: true
-                        height: 2
-                        radius: 1
-                        color: Qt.rgba(1, 1, 1, 0.08)
-                        Rectangle {
-                            width: parent.width * SystemState.activeTrackRatio
-                            height: parent.height
-                            radius: 1
-                            color: Theme.accentPrimary
-                        }
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 8; height: 8; radius: 4
+                        color: SystemState.batteryPercent <= 20 ? root.red : "#22C55E"
+                    }
+                    Lb {
+                        px: 11
+                        text: SystemState.batteryPercent + "%"
+                        color: root.fg
                     }
                 }
-            }
 
-            // Кнопки сна и перезагрузки в правом нижнем углу
-            Row {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: 22
-                spacing: 8
-
-                Rectangle {
-                    width: 34; height: 34; radius: 10
-                    color: Qt.rgba(0.05, 0.06, 0.09, 0.85)
-                    border.width: 1
-                    border.color: Theme.borderDefault
-                    Text { anchors.centerIn: parent; text: "󰤄"; font.family: Theme.fontMono; font.pixelSize: 13; color: Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; onClicked: Quickshell.execDetached(["systemctl", "suspend"]) }
-                }
-
-                Rectangle {
-                    width: 34; height: 34; radius: 10
-                    color: Qt.rgba(0.05, 0.06, 0.09, 0.85)
-                    border.width: 1
-                    border.color: Theme.borderDefault
-                    Text { anchors.centerIn: parent; text: "󰜉"; font.family: Theme.fontMono; font.pixelSize: 13; color: Theme.textPrimary }
-                    MouseArea { anchors.fill: parent; onClicked: Quickshell.execDetached(["systemctl", "reboot"]) }
+                Row {
+                    spacing: 8
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 8; height: 8; radius: 4
+                        color: root.accent
+                    }
+                    Lb {
+                        px: 11
+                        text: SystemState.layout || "EN"
+                        color: root.fg
+                    }
                 }
             }
         }

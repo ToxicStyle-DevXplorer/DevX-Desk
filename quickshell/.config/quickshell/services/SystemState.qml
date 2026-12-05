@@ -88,6 +88,7 @@ QtObject {
     // --- Питание и лимит заряда ---
     property string powerProfile: "balanced"
     property int chargeThreshold: 100
+    property bool lockOnSuspend: true
 
     // --- Сеть и Bluetooth ---
     property bool wifiEnabled: true
@@ -392,10 +393,16 @@ QtObject {
         if (action === "lock") {
             root.locked = true;
         } else if (action === "suspend") {
-            root.locked = true;
-            Quickshell.execDetached(["sh", "-c", "sleep 0.4 && systemctl suspend"]);
+            if (root.lockOnSuspend) {
+                root.locked = true;
+                Quickshell.execDetached(["sh", "-c", "sleep 0.35 && systemctl suspend"]);
+            } else {
+                Quickshell.execDetached(["systemctl", "suspend"]);
+            }
         } else if (action === "reboot") {
             Quickshell.execDetached(["systemctl", "reboot"]);
+        } else if (action === "uefi") {
+            Quickshell.execDetached(["systemctl", "reboot", "--firmware-setup"]);
         } else if (action === "poweroff") {
             Quickshell.execDetached(["systemctl", "poweroff"]);
         } else if (action === "logout") {
