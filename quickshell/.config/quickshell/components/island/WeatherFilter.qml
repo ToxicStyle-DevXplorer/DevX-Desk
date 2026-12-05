@@ -20,9 +20,9 @@ Item {
     readonly property int animFast: 150
     readonly property int animSmooth: 280
 
-    // --- Динамическая высота: 118 базовый -> 168 с 12-часовым графиком ---
+    // --- Динамическая высота: 88 компактный -> 140 с 12-часовым графиком ---
     property bool showHourlyChart: false
-    readonly property real expandedHeight: showHourlyChart ? 168 : 118
+    readonly property real expandedHeight: showHourlyChart ? 140 : 88
 
     onExpandedChanged: {
         if (expanded) {
@@ -46,6 +46,11 @@ Item {
     property string lastUpdateStr: "--:--"
     property int _fetchGeneration: 0
     property double _astroTick: Date.now()
+    property real logoSpinAngle: 0
+
+    Behavior on logoSpinAngle {
+        NumberAnimation { duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+    }
 
     // --- Основные погодные метрики ---
     property int tempNow: 12
@@ -73,7 +78,7 @@ Item {
     property string sunsetTime: "17:02"
     property string sunCountdownText: "Sunset in 6h 40m"
     property real daylightProgress: 0.45
-    property string daylightLengthText: "9h 34m (-1m today)"
+    property string daylightLengthText: "9h 34m"
     property bool isNightTime: false
 
     // --- Почасовые данные (12ч) и 3-дневный прогноз ---
@@ -85,30 +90,18 @@ Item {
     ]
 
     ListModel {
-        id: rainBarsModel
-        ListElement { prob: 5 }
-        ListElement { prob: 5 }
-        ListElement { prob: 10 }
-        ListElement { prob: 10 }
-        ListElement { prob: 15 }
-        ListElement { prob: 15 }
-        ListElement { prob: 10 }
-        ListElement { prob: 5 }
-    }
-
-    ListModel {
         id: forecast3DaysModel
         ListElement { day: "WED"; hi: 14; lo: 4; icon: "󰖙" }
         ListElement { day: "THU"; hi: 11; lo: 2; icon: "󰖕" }
         ListElement { day: "FRI"; hi: 9;  lo: 1; icon: "󰖗" }
     }
 
-    // --- Вычисляемые индикаторы здоровья и комфорта ---
+    // --- Вычисляемые индикаторы ---
     readonly property color aqiColor: aqiUs <= 50 ? "#22C55E" : (aqiUs <= 100 ? "#F59E0B" : "#F43F5E")
     readonly property bool dustSmogAlert: aqiUs > 110 || pm25 > 45 || pm10 > 85
-    readonly property bool goodToVentilate: !dustSmogAlert && tempNow >= 8 && tempNow <= 27 && rainChanceNow < 35
+    readonly property bool showAirAlert: dustSmogAlert || aqiUs > 80
 
-    // --- Расчёт фазы луны и % освещённости по синодическому циклу ---
+    // --- Расчёт фазы луны ---
     readonly property var moonPhase: {
         let nowMs = root._astroTick;
         let lp = 2551443;
@@ -227,13 +220,6 @@ Item {
             root.hourlyPoints = d.hourly;
         }
 
-        if (Array.isArray(d.rainBars) && d.rainBars.length > 0) {
-            let count = Math.min(rainBarsModel.count, d.rainBars.length);
-            for (let i = 0; i < count; i++) {
-                rainBarsModel.setProperty(i, "prob", Number(d.rainBars[i]) || 0);
-            }
-        }
-
         if (Array.isArray(d.days3) && d.days3.length > 0) {
             let dCount = Math.min(forecast3DaysModel.count, d.days3.length);
             for (let j = 0; j < dCount; j++) {
@@ -330,12 +316,6 @@ Item {
                     });
                 }
 
-                let rbars = [];
-                for (let b = 0; b < 8; b++) {
-                    let bk = Math.min(hr.time.length - 1, idx + b);
-                    rbars.push(Math.round(hr.precipitation_probability[bk] || 0));
-                }
-
                 let daysOut = [];
                 for (let dIdx = 1; dIdx <= 3 && dIdx < dy.time.length; dIdx++) {
                     let info = wmoInfo(dy.weather_code[dIdx]);
@@ -351,11 +331,9 @@ Item {
                 let srStr = dy.sunrise[todayDayIdx].slice(-5);
                 let ssStr = dy.sunset[todayDayIdx].slice(-5);
                 let dlToday = Number(dy.daylight_duration[todayDayIdx]) || 36000;
-                let dlYest = todayDayIdx > 0 ? (Number(dy.daylight_duration[0]) || dlToday) : dlToday;
-                let dlDiffM = Math.round((dlToday - dlYest) / 60);
                 let dlH = Math.floor(dlToday / 3600);
                 let dlM = Math.floor((dlToday % 3600) / 60);
-                let dlLen = dlH + "h " + pad2(dlM) + "m (" + (dlDiffM >= 0 ? "+" : "") + dlDiffM + "m today)";
+                let dlLen = dlH + "h " + pad2(dlM) + "m";
 
                 let srMs = parseIsoLocalMs(dy.sunrise[todayDayIdx]);
                 let ssMs = parseIsoLocalMs(dy.sunset[todayDayIdx]);
@@ -365,11 +343,11 @@ Item {
 
                 if (nowMs < srMs) {
                     prog = 0.0;
-                    sunCd = "Sunrise at " + srStr;
+                    sunCd = "Sunrise " + srStr;
                 } else if (nowMs > ssMs) {
                     prog = 1.0;
                     let nextSr = (dy.sunrise.length > todayDayIdx + 1) ? dy.sunrise[todayDayIdx + 1].slice(-5) : srStr;
-                    sunCd = "Sunrise at " + nextSr;
+                    sunCd = "Sunrise " + nextSr;
                 } else {
                     prog = (nowMs - srMs) / Math.max(1000, ssMs - srMs);
                     let remM = Math.floor((ssMs - nowMs) / 60000);
@@ -415,7 +393,6 @@ Item {
                     dlProg: Math.round(prog * 1000) / 1000,
                     dlLen: dlLen,
                     hourly: pts,
-                    rainBars: rbars,
                     days3: daysOut
                 });
             } catch (e) {
@@ -459,11 +436,6 @@ Item {
                     });
                 }
 
-                let rbars = [];
-                for (let b = 0; b < Math.min(8, hourly0.length); b++) {
-                    rbars.push(parseInt(hourly0[b].chanceofrain || "0", 10));
-                }
-
                 let desc = (cc.weatherDesc && cc.weatherDesc[0] && cc.weatherDesc[0].value)
                     ? cc.weatherDesc[0].value.split(" ")[0] : "Fair";
                 let tNow = parseInt(cc.temp_C, 10);
@@ -479,7 +451,7 @@ Item {
                     cond: desc,
                     code: 1,
                     isDay: hrNow >= 6 && hrNow < 19,
-                    rain: rbars.length > 0 ? rbars[0] : 0,
+                    rain: pts.length > 0 ? pts[0].rain : 0,
                     delta: 0,
                     hum: hum,
                     dew: dew,
@@ -495,11 +467,10 @@ Item {
                     kp: 2.0,
                     sunrise: (astro.sunrise || "07:00").slice(0, 5),
                     sunset: (astro.sunset || "18:00").slice(0, 5),
-                    sunCd: "wttr.in live",
+                    sunCd: "wttr.in",
                     dlProg: 0.5,
-                    dlLen: "wttr.in source",
+                    dlLen: "wttr.in",
                     hourly: pts,
-                    rainBars: rbars,
                     days3: daysOut
                 });
             } catch (e) {
@@ -515,6 +486,7 @@ Item {
     function refreshAllWeather() {
         if (isRefreshing) return;
         isRefreshing = true;
+        logoSpinAngle += 360;
         const gen = ++_fetchGeneration;
         const prov = root.currentProvider;
 
@@ -571,102 +543,43 @@ Item {
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (НЕОНОВАЯ ТЕМПЕРАТУРА + ДОЖДЬ + AQI БЕЙДЖ + ФАЗА ЛУНЫ)
+    // КОМПАКТНЫЙ ВИД (ЧИСТАЯ ТЕМПЕРАТУРА + СОСТОЯНИЕ / ДОЖДЬ)
     // =========================================================================
     property Component compactView: Row {
-        spacing: root.gridGap
+        spacing: 5
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.isOfflineCache
-            text: "󰖪 " + root.lastUpdateStr
+            text: root.tempNow + "°"
             font.family: Theme.fontMono
-            font.pixelSize: 9
-            color: Theme.textSecondary
-        }
-
-        Item {
-            anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: cmpTempCore.implicitWidth
-            implicitHeight: cmpTempCore.implicitHeight
-
-            readonly property string cmpTempStr: root.tempNow + "°C"
-
-            Text {
-                anchors.centerIn: parent
-                anchors.horizontalCenterOffset: -0.7
-                anchors.verticalCenterOffset: 0.7
-                text: parent.cmpTempStr
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.24)
-            }
-            Text {
-                anchors.centerIn: parent
-                anchors.horizontalCenterOffset: 0.7
-                anchors.verticalCenterOffset: -0.7
-                text: parent.cmpTempStr
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.32)
-            }
-            Text {
-                id: cmpTempCore
-                anchors.centerIn: parent
-                text: parent.cmpTempStr
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Theme.textPrimary
-            }
+            font.pixelSize: 10
+            font.bold: true
+            color: Theme.textPrimary
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.rainChanceNow >= 15
-                  ? ("· " + root.condText + " · 󰖗 " + root.rainChanceNow + "%")
-                  : ("· " + root.condText)
+            text: root.rainChanceNow >= 20
+                  ? ("󰖗 " + root.rainChanceNow + "%")
+                  : root.condText
             font.family: Theme.fontMono
             font.pixelSize: 9
-            font.bold: root.rainChanceNow >= 15
-            color: root.rainChanceNow >= 15 ? "#38BDF8" : Theme.textSecondary
+            font.bold: root.rainChanceNow >= 20
+            color: root.rainChanceNow >= 20 ? "#38BDF8" : Theme.textSecondary
         }
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            height: 14
-            width: cmpAqiTxt.implicitWidth + 6
-            radius: 4
-            color: Qt.rgba(root.aqiColor.r, root.aqiColor.g, root.aqiColor.b, 0.18)
-            border.width: 1
-            border.color: root.aqiColor
-            Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
-
-            Text {
-                id: cmpAqiTxt
-                anchors.centerIn: parent
-                text: "AQI " + root.aqiUs
-                font.family: Theme.fontMono
-                font.pixelSize: 7
-                font.bold: true
-                color: root.aqiColor
-            }
-        }
-
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.isNightTime
-            text: root.moonPhase.icon
-            font.family: Theme.fontMono
-            font.pixelSize: 11
-            color: "#93C5FD"
+            visible: root.dustSmogAlert
+            width: 5
+            height: 5
+            radius: 2.5
+            color: "#F43F5E"
         }
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (ОРБИТАЛЬНЫЙ РЕАКТОР + НЕОН + МЕТЕОТЕЛЕМЕТРИЯ + 12Ч КРИВАЯ)
+    // РАСКРЫТЫЙ ВИД (МИНИМАЛИСТИЧНЫЙ КЛИМАТ-ХАБ + 12Ч ДРОВЕР ПО КЛИКУ)
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
@@ -689,14 +602,15 @@ Item {
             spacing: root.gridGap
 
             // =================================================================
-            // РЯД 1: ОРБИТАЛЬНЫЙ АТМОСФЕРНЫЙ РЕАКТОР + НЕОНОВЫЕ МЕТРИКИ + 3 ДНЯ
+            // РЯД 1: ОРБИТАЛЬНОЕ ЛОГО (РЕФРЕШ ПО КЛИКУ) + ТЕМПЕРАТУРА + 3 ДНЯ
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
-                // Орбитальный атмосферный реактор с дугой светового дня и двумя орбитами
+                // Интерактивное орбитальное лого: ЛКМ = рефреш, ПКМ/колесо = источник
                 Item {
+                    id: weatherLogoEmblem
                     Layout.preferredWidth: 44
                     Layout.preferredHeight: 44
                     scale: reactorMouse.pressed ? 0.90 : (reactorMouse.containsMouse ? 1.05 : 1.0)
@@ -706,28 +620,13 @@ Item {
                                                          ? "#F43F5E"
                                                          : (root.isNightTime ? "#93C5FD" : (root.weatherCode === 0 ? "#FBBF24" : Theme.accentPrimary))
 
-                    // Пульсирующая атмосферная волна при обновлении или тревоге AQI
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 44
-                        height: 44
-                        radius: 22
-                        color: Qt.alpha(parent.reactorAccent, (root.isRefreshing || root.dustSmogAlert) ? 0.12 : 0.04)
-                        border.width: 1
-                        border.color: parent.reactorAccent
-                        opacity: root.isRefreshing ? 0.65 : (root.dustSmogAlert ? 0.55 : 0.22)
-                        scale: root.isRefreshing ? 1.04 : 0.94
-                        Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuad } }
-                        Behavior on opacity { NumberAnimation { duration: 200 } }
-                    }
-
-                    // Внешняя орбита с маркерами (вращается по часовой)
+                    // Внешняя орбита с 6 маркерами
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
                             running: root.expanded
                             from: 0; to: 360
-                            duration: root.isRefreshing ? 1800 : 14000
+                            duration: root.isRefreshing ? 1800 : 18000
                             loops: Animation.Infinite
                         }
 
@@ -740,24 +639,25 @@ Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
                                     anchors.topMargin: 1.5
-                                    width: root.isRefreshing ? 3.5 : 2.2
+                                    width: (reactorMouse.containsMouse || root.isRefreshing) ? 3.2 : 2.0
                                     height: 1.5
                                     radius: 0.75
-                                    color: reactorMouse.containsMouse || root.isRefreshing ? Theme.accentPrimary : Theme.matrixOff
+                                    color: (reactorMouse.containsMouse || root.isRefreshing) ? weatherLogoEmblem.reactorAccent : Theme.matrixOff
                                     Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                                    Behavior on color { ColorAnimation { duration: root.animFast } }
                                 }
                             }
                         }
                     }
 
-                    // Внутренняя встречная орбита (вращается против часовой)
+                    // Внутренняя встречная орбита
                     Item {
                         anchors.fill: parent
                         anchors.margins: 4
                         RotationAnimator on rotation {
                             running: root.expanded
                             from: 360; to: 0
-                            duration: root.isRefreshing ? 1400 : 9500
+                            duration: root.isRefreshing ? 1300 : 13000
                             loops: Animation.Infinite
                         }
 
@@ -769,11 +669,11 @@ Item {
                                 Rectangle {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
-                                    width: 1.6
-                                    height: 1.6
-                                    radius: 0.8
+                                    width: 1.5
+                                    height: 1.5
+                                    radius: 0.75
                                     color: Theme.textSecondary
-                                    opacity: 0.65
+                                    opacity: 0.55
                                 }
                             }
                         }
@@ -794,17 +694,17 @@ Item {
 
                         ShapePath {
                             strokeWidth: 2.0
-                            strokeColor: parent.parent.reactorAccent
+                            strokeColor: weatherLogoEmblem.reactorAccent
                             fillColor: "transparent"
                             capStyle: ShapePath.RoundCap
                             PathAngleArc {
                                 centerX: 22; centerY: 22; radiusX: 17; radiusY: 17
-                                startAngle: -90; sweepAngle: Math.max(8, root.daylightProgress * 360)
+                                startAngle: -90; sweepAngle: Math.max(10, root.daylightProgress * 360)
                             }
                         }
                     }
 
-                    // Центральная капсула с анимированным глифом погоды / Луны
+                    // Центральная капсула с вращающимся при рефреше глифом погоды
                     Rectangle {
                         width: 28
                         height: 28
@@ -812,28 +712,21 @@ Item {
                         anchors.centerIn: parent
                         color: Theme.bgElevated
                         border.width: 1
-                        border.color: root.dustSmogAlert ? "#F43F5E" : (reactorMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault)
-                        Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
+                        border.color: (reactorMouse.containsMouse || root.isRefreshing) ? weatherLogoEmblem.reactorAccent : Theme.borderDefault
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                         Text {
-                            id: animWeatherGlyph
                             anchors.centerIn: parent
+                            rotation: root.logoSpinAngle
                             text: root.isNightTime ? root.moonPhase.icon : (root.weatherCode === 0 ? "󰖙" : (root.rainChanceNow >= 40 ? "󰖗" : "󰖕"))
                             font.family: Theme.fontMono
                             font.pixelSize: 15
-                            color: root.isNightTime ? "#93C5FD" : (root.weatherCode === 0 ? "#FBBF24" : Theme.accentPrimary)
+                            color: weatherLogoEmblem.reactorAccent
                             Behavior on color { ColorAnimation { duration: root.animSmooth } }
 
                             RotationAnimator on rotation {
-                                running: !root.isNightTime && root.weatherCode === 0 && root.expanded
-                                from: 0; to: 360; duration: 24000; loops: Animation.Infinite
-                            }
-
-                            SequentialAnimation on anchors.verticalCenterOffset {
-                                running: (root.isNightTime || root.weatherCode !== 0) && root.expanded
-                                loops: Animation.Infinite
-                                NumberAnimation { from: -1.2; to: 1.2; duration: 1800; easing.type: Easing.InOutSine }
-                                NumberAnimation { from: 1.2; to: -1.2; duration: 1800; easing.type: Easing.InOutSine }
+                                running: root.isRefreshing && root.expanded
+                                from: 0; to: 360; duration: 750; loops: Animation.Infinite
                             }
                         }
                     }
@@ -852,11 +745,10 @@ Item {
                             if (mouse.button === Qt.RightButton) root.cycleProvider();
                             else root.refreshAllWeather();
                         }
-                        onPressAndHold: root.cycleProvider()
                     }
                 }
 
-                // Метаданные погоды с неоновой температурой и анимацией обновления
+                // Основные данные: город + температура + чип 12H графика
                 ColumnLayout {
                     id: weatherMetaBox
                     Layout.fillWidth: true
@@ -874,14 +766,13 @@ Item {
 
                     ParallelAnimation {
                         id: weatherUpdateAnim
-                        NumberAnimation { target: weatherMetaBox; property: "slideOffset"; from: 8; to: 0; duration: 260; easing.type: Easing.OutExpo }
-                        NumberAnimation { target: weatherMetaBox; property: "slideAlpha"; from: 0.2; to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: weatherMetaBox; property: "slideOffset"; from: 6; to: 0; duration: 240; easing.type: Easing.OutExpo }
+                        NumberAnimation { target: weatherMetaBox; property: "slideAlpha"; from: 0.25; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
                     }
 
-                    // Верхняя строка: Город + AQI + Вентиляция + Оффлайн
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 4
+                        spacing: 5
 
                         Text {
                             text: root.cityName.toUpperCase()
@@ -890,11 +781,13 @@ Item {
                             elide: Text.ElideRight
                         }
 
+                        // Бейдж воздуха показывается только при повышенном AQI (> 80)
                         Rectangle {
-                            height: 15
-                            width: aqiLbl.implicitWidth + 8
+                            visible: root.showAirAlert
+                            height: 14
+                            width: aqiLbl.implicitWidth + 6
                             radius: 4
-                            color: Qt.rgba(root.aqiColor.r, root.aqiColor.g, root.aqiColor.b, 0.18)
+                            color: Qt.rgba(root.aqiColor.r, root.aqiColor.g, root.aqiColor.b, 0.16)
                             border.width: 1
                             border.color: root.aqiColor
                             Text {
@@ -906,133 +799,70 @@ Item {
                             }
                         }
 
-                        Rectangle {
-                            visible: root.dustSmogAlert || root.goodToVentilate
-                            height: 15
-                            width: ventLbl.implicitWidth + 8
-                            radius: 4
-                            color: root.dustSmogAlert ? Qt.rgba(0.96, 0.25, 0.37, 0.20) : Qt.rgba(0.13, 0.77, 0.37, 0.16)
-                            border.width: 1
-                            border.color: root.dustSmogAlert ? "#F43F5E" : "#22C55E"
-                            Text {
-                                id: ventLbl
-                                anchors.centerIn: parent
-                                text: root.dustSmogAlert ? "󰌪 MASK / CLOSE" : "󰌪 VENTILATE"
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                color: root.dustSmogAlert ? "#FCA5A5" : "#4ADE80"
-                            }
-                        }
-
                         Text {
                             visible: root.isOfflineCache
-                            text: "󰖪 " + root.lastUpdateStr
-                            font.family: Theme.fontMono; font.pixelSize: 7
+                            text: "󰖪"
+                            font.family: Theme.fontMono; font.pixelSize: 8
                             color: "#F59E0B"
                         }
 
                         Item { Layout.fillWidth: true }
                     }
 
-                    // Нижняя строка: Неоновая температура + дельта ко вчера + эквалайзер осадков + провайдер
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
                         opacity: weatherMetaBox.slideAlpha
                         transform: Translate { x: weatherMetaBox.slideOffset }
 
-                        Item {
-                            implicitWidth: mainTempCore.implicitWidth
-                            implicitHeight: mainTempCore.implicitHeight
-                            readonly property string mainTempStr: root.tempNow + "°C"
-
-                            Text {
-                                anchors.centerIn: parent
-                                anchors.horizontalCenterOffset: -0.8
-                                anchors.verticalCenterOffset: 0.8
-                                text: parent.mainTempStr
-                                font.family: Theme.fontMono
-                                font.pixelSize: 17
-                                font.bold: true
-                                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.30)
-                            }
-                            Text {
-                                anchors.centerIn: parent
-                                anchors.horizontalCenterOffset: 0.8
-                                anchors.verticalCenterOffset: -0.8
-                                text: parent.mainTempStr
-                                font.family: Theme.fontMono
-                                font.pixelSize: 17
-                                font.bold: true
-                                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.42)
-                            }
-                            Text {
-                                id: mainTempCore
-                                anchors.centerIn: parent
-                                text: parent.mainTempStr
-                                font.family: Theme.fontMono
-                                font.pixelSize: 17
-                                font.bold: true
-                                color: Theme.textPrimary
-                            }
-                        }
-
                         Text {
-                            text: (root.yesterdayDelta >= 0 ? "+" : "") + root.yesterdayDelta + "° vs yest"
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                            color: root.yesterdayDelta > 0 ? "#F59E0B" : (root.yesterdayDelta < 0 ? "#38BDF8" : Theme.textSecondary)
+                            text: root.tempNow + "°C"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 18
+                            font.bold: true
+                            color: Theme.textPrimary
                         }
 
-                        // 8-полосный микро-эквалайзер вероятности осадков
-                        Row {
-                            spacing: 2
-                            height: 12
-                            Repeater {
-                                model: rainBarsModel
-                                delegate: Rectangle {
-                                    anchors.bottom: parent.bottom
-                                    width: 2
-                                    height: Math.max(2, 12 * (model.prob / 100.0))
-                                    radius: 1
-                                    color: model.prob >= 30 ? "#38BDF8" : Theme.matrixOff
-                                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
-                                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                                }
+                        // Интерактивный чип состояния: клик раскрывает 12H спарклайн и астрономию
+                        Rectangle {
+                            height: 17
+                            width: condChipTxt.implicitWidth + 10
+                            radius: 5
+                            color: root.showHourlyChart
+                                   ? Theme.accentPrimary
+                                   : (condHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+                            border.width: 1
+                            border.color: (root.showHourlyChart || condHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                            scale: condMa.pressed ? 0.94 : 1.0
+
+                            Behavior on color { ColorAnimation { duration: root.animFast } }
+                            Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
+                            Text {
+                                id: condChipTxt
+                                anchors.centerIn: parent
+                                text: (root.rainChanceNow >= 20 ? (root.condText + " " + root.rainChanceNow + "%") : root.condText)
+                                      + (root.showHourlyChart ? " ▴" : " ▾")
+                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                                color: root.showHourlyChart ? Theme.bgBase : Theme.textSecondary
+                                Behavior on color { ColorAnimation { duration: root.animFast } }
+                            }
+
+                            HoverHandler { id: condHover }
+                            MouseArea {
+                                id: condMa
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.showHourlyChart = !root.showHourlyChart
                             }
                         }
 
                         Item { Layout.fillWidth: true }
-
-                        // Интерактивная пилюля провайдера (клик / колесо мыши переключают источник)
-                        Rectangle {
-                            height: 15
-                            width: provTxt.implicitWidth + 8
-                            radius: 4
-                            color: provHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
-                            border.width: 1
-                            border.color: provHover.hovered ? Theme.accentPrimary : Theme.borderDefault
-                            Behavior on color { ColorAnimation { duration: root.animFast } }
-                            Behavior on border.color { ColorAnimation { duration: root.animFast } }
-
-                            Text {
-                                id: provTxt
-                                anchors.centerIn: parent
-                                text: root.currentProvider.toUpperCase()
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                color: Theme.accentPrimary
-                            }
-
-                            HoverHandler { id: provHover }
-                            WheelHandler { onWheel: root.cycleProvider() }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.cycleProvider()
-                            }
-                        }
                     }
                 }
 
-                // 3-дневный прогноз с подсветкой при наведении
+                // 3-дневный прогноз
                 Row {
                     spacing: 4
                     Repeater {
@@ -1041,7 +871,7 @@ Item {
                             width: 34
                             height: 44
                             radius: 7
-                            color: dayHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated
+                            color: dayHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
                             border.width: 1
                             border.color: dayHover.hovered ? Theme.accentPrimary : Theme.borderDefault
 
@@ -1060,48 +890,10 @@ Item {
                         }
                     }
                 }
-
-                // Кнопка обновления (клик = обновить, удержание = сменить источник)
-                Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 44
-                    radius: 7
-                    color: refHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
-                    border.width: 1
-                    border.color: refHover.hovered ? Theme.accentPrimary : Theme.borderDefault
-                    scale: refMa.pressed ? 0.94 : 1.0
-
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text {
-                        id: refreshGlyph
-                        anchors.centerIn: parent
-                        text: "󰑐"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 13
-                        color: Theme.accentPrimary
-
-                        RotationAnimator on rotation {
-                            running: root.isRefreshing && root.expanded
-                            from: 0; to: 360; duration: 800; loops: Animation.Infinite
-                        }
-                    }
-
-                    HoverHandler { id: refHover }
-                    MouseArea {
-                        id: refMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.refreshAllWeather()
-                        onPressAndHold: root.cycleProvider()
-                    }
-                }
             }
 
             // =================================================================
-            // РЯД 2: 5 СБАЛАНСИРОВАННЫХ ТЕЛЕМЕТРИЧЕСКИХ КАПСУЛ (СЕТКА 6PX)
+            // РЯД 2: 3 ОСНОВНЫЕ ТЕЛЕМЕТРИЧЕСКИЕ КАПСУЛЫ (ВЛАЖНОСТЬ / ВЕТЕР / ДАВЛЕНИЕ)
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
@@ -1109,192 +901,39 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
-                    color: humHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
-                    border.width: 1; border.color: humHover.hovered ? Theme.accentPrimary : Theme.borderDefault
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    HoverHandler { id: humHover }
+                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
                     Text {
                         anchors.centerIn: parent
-                        text: "󰖎 " + root.humidity + "% • DEW " + root.dewPoint + "°"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary
+                        text: "󰖎 " + root.humidity + "%"
+                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
-                    color: pressHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
-                    border.width: 1; border.color: pressHover.hovered ? Theme.accentPrimary : Theme.borderDefault
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    HoverHandler { id: pressHover }
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.pressureMmHg + "mmHg " + root.pressureTrend
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
-                    color: windHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
-                    border.width: 1; border.color: root.windGusts >= 12 ? "#F59E0B" : (windHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
+                    color: Theme.bgElevated; border.width: 1
+                    border.color: root.windGusts >= 12 ? "#F59E0B" : Theme.borderDefault
                     Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
-                    HoverHandler { id: windHover }
                     Text {
                         anchors.centerIn: parent
                         text: "󰖝 " + root.windSpeed + "m/s " + root.windArrow
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary
+                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
                     }
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 56; Layout.preferredHeight: 22; radius: 6
-                    color: uvHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
-                    border.width: 1; border.color: (!root.isNightTime && root.uvIndex >= 6) ? "#F59E0B" : (uvHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
-                    HoverHandler { id: uvHover }
+                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
+                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
                     Text {
                         anchors.centerIn: parent
-                        text: root.isNightTime ? (root.moonPhase.icon + " " + root.moonPhase.illum) : ("UV " + root.uvIndex)
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: (!root.isNightTime && root.uvIndex >= 6) ? "#FCD34D" : Theme.accentPrimary
-                    }
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 44; Layout.preferredHeight: 22; radius: 6
-                    color: kpHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
-                    border.width: 1; border.color: root.kpIndex >= 5 ? "#F43F5E" : (kpHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
-                    HoverHandler { id: kpHover }
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Kp " + root.kpIndex
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: root.kpIndex >= 5 ? "#FCA5A5" : Theme.textSecondary
+                        text: root.pressureMmHg + "mm " + root.pressureTrend
+                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary
                     }
                 }
             }
 
             // =================================================================
-            // РЯД 3: ПОЛОСА СВЕТОВОГО ДНЯ (DAYLIGHT ARC) + КНОПКА 12Ч ГРАФИКА
-            // =================================================================
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: root.gridGap
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text {
-                            text: "󰖜 " + root.sunriseTime + " • " + root.sunCountdownText
-                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary
-                        }
-                        Item { Layout.fillWidth: true }
-                        Text {
-                            text: root.daylightLengthText + " • 󰖛 " + root.sunsetTime
-                            font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
-                        }
-                    }
-
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 9
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width
-                            height: 2.5
-                            radius: 1.25
-                            color: Theme.matrixOff
-
-                            Rectangle {
-                                width: parent.width * root.daylightProgress
-                                height: parent.height
-                                radius: 1.25
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.0; color: "#F59E0B" }
-                                    GradientStop { position: 1.0; color: "#FBBF24" }
-                                }
-                                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutQuint } }
-                            }
-                        }
-
-                        // Внешнее мягкое гало солнца
-                        Rectangle {
-                            x: Math.max(0, Math.min(parent.width - width, parent.width * root.daylightProgress - width / 2))
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 11
-                            height: 11
-                            radius: 5.5
-                            color: Qt.rgba(0.98, 0.75, 0.14, 0.25)
-                            Behavior on x { NumberAnimation { duration: 400; easing.type: Easing.OutQuint } }
-                        }
-
-                        // Двойное кольцо-индикатор солнца (в стиле плазменного орба)
-                        Rectangle {
-                            x: Math.max(2, Math.min(parent.width - width - 2, parent.width * root.daylightProgress - width / 2))
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 6.5
-                            height: 6.5
-                            radius: 3.25
-                            color: Theme.bgElevated
-                            border.width: 1.6
-                            border.color: "#FBBF24"
-                            Behavior on x { NumberAnimation { duration: 400; easing.type: Easing.OutQuint } }
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 2.2
-                                height: 2.2
-                                radius: 1.1
-                                color: Theme.textPrimary
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.preferredHeight: 22
-                    Layout.preferredWidth: chartBtnTxt.implicitWidth + 12
-                    radius: 6
-                    color: root.showHourlyChart ? Theme.accentPrimary : (chartHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
-                    border.width: 1
-                    border.color: Theme.accentPrimary
-                    scale: chartMa.pressed ? 0.94 : 1.0
-
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text {
-                        id: chartBtnTxt
-                        anchors.centerIn: parent
-                        text: root.showHourlyChart ? "HIDE 12H" : "12H CURVE"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: root.showHourlyChart ? Theme.bgBase : Theme.accentPrimary
-                        Behavior on color { ColorAnimation { duration: root.animFast } }
-                    }
-
-                    HoverHandler { id: chartHover }
-                    MouseArea {
-                        id: chartMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.showHourlyChart = !root.showHourlyChart
-                    }
-                }
-            }
-
-            // =================================================================
-            // ВЫДВИЖНОЙ БЛОК: СГЛАЖЕННЫЙ ПОЧАСОВОЙ СПАРКЛАЙН НА 12 ЧАСОВ
+            // ВЫДВИЖНОЙ БЛОК (ПО КЛИКУ НА ЧИП СОСТОЯНИЯ): 12Ч КРИВАЯ + ВОСХОД/ЗАКАТ
             // =================================================================
             Rectangle {
                 id: hourlyDrawerBox
@@ -1305,22 +944,37 @@ Item {
                 radius: 8
                 color: Theme.bgElevated
                 border.width: 1
-                border.color: Theme.accentPrimary
+                border.color: Theme.borderDefault
                 clip: true
 
                 Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
-                Rectangle {
+                ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 3
-                    radius: 6
-                    color: Theme.bgCard
+                    anchors.margins: 4
+                    spacing: 2
 
+                    // Компактная строка астрономии и качества воздуха внутри дровера
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: "󰖜 " + root.sunriseTime + " · 󰖛 " + root.sunsetTime
+                            font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
+                        }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            text: "AQI " + root.aqiUs + " · " + root.currentProvider
+                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                            color: root.aqiColor
+                        }
+                    }
+
+                    // Сглаженный 12-часовой график температуры
                     Canvas {
                         id: hourlyCurveCanvas
-                        anchors.fill: parent
-                        anchors.margins: 3
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
                         antialiasing: true
                         property var pts: root.hourlyPoints
                         onPtsChanged: if (hourlyDrawerBox.visible && root.expanded) requestPaint()
@@ -1339,47 +993,20 @@ Item {
                             }
                             let span = Math.max(2, maxT - minT);
 
-                            let padX = 24;
+                            let padX = 22;
                             let usableW = width - padX * 2;
                             let coords = [];
 
                             for (let j = 0; j < pts.length; j++) {
                                 let x = padX + (j / (pts.length - 1)) * usableW;
                                 let norm = (pts[j].temp - minT) / span;
-                                let y = (height - 11) - norm * (height - 20);
+                                let y = (height - 9) - norm * (height - 16);
                                 coords.push({ x: x, y: y, hr: pts[j].hr, temp: pts[j].temp, rain: pts[j].rain || 0 });
                             }
 
-                            // Полупрозрачная градиентная заливка под кривой
-                            let grad = ctx.createLinearGradient(0, 0, 0, height - 10);
-                            grad.addColorStop(0, Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.28));
-                            grad.addColorStop(1, Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.0));
-                            ctx.fillStyle = grad;
-                            ctx.beginPath();
-                            ctx.moveTo(coords[0].x, height - 10);
-                            ctx.lineTo(coords[0].x, coords[0].y);
-                            for (let f = 1; f < coords.length; f++) {
-                                let cx = (coords[f - 1].x + coords[f].x) * 0.5;
-                                ctx.bezierCurveTo(cx, coords[f - 1].y, cx, coords[f].y, coords[f].x, coords[f].y);
-                            }
-                            ctx.lineTo(coords[coords.length - 1].x, height - 10);
-                            ctx.closePath();
-                            ctx.fill();
-
-                            // Вторичная эхо-кривая (в стиле плазменного филамента)
-                            ctx.strokeStyle = Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.28);
-                            ctx.lineWidth = 1.1;
-                            ctx.beginPath();
-                            ctx.moveTo(coords[0].x, coords[0].y + 1.5);
-                            for (let e = 1; e < coords.length; e++) {
-                                let ecx = (coords[e - 1].x + coords[e].x) * 0.5;
-                                ctx.bezierCurveTo(ecx, coords[e - 1].y + 1.5, ecx, coords[e].y + 1.5, coords[e].x, coords[e].y + 1.5);
-                            }
-                            ctx.stroke();
-
-                            // Сглаженная кубическая кривая Безье
+                            // Чистая одиночная кривая Безье
                             ctx.strokeStyle = Theme.accentPrimary;
-                            ctx.lineWidth = 1.8;
+                            ctx.lineWidth = 1.6;
                             ctx.lineCap = "round";
                             ctx.beginPath();
                             ctx.moveTo(coords[0].x, coords[0].y);
@@ -1394,32 +1021,19 @@ Item {
                             for (let m = 0; m < coords.length; m++) {
                                 let c = coords[m];
 
-                                // Мягкое внешнее гало опорной точки
-                                ctx.fillStyle = Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.22);
-                                ctx.beginPath();
-                                ctx.arc(c.x, c.y, 4.5, 0, Math.PI * 2);
-                                ctx.fill();
-
-                                // Корпус кольца
                                 ctx.fillStyle = Theme.bgElevated;
                                 ctx.beginPath();
-                                ctx.arc(c.x, c.y, 2.6, 0, Math.PI * 2);
+                                ctx.arc(c.x, c.y, 2.3, 0, Math.PI * 2);
                                 ctx.fill();
-                                ctx.lineWidth = 1.4;
+                                ctx.lineWidth = 1.3;
                                 ctx.strokeStyle = Theme.accentPrimary;
                                 ctx.stroke();
 
-                                // Ядро опорной точки
                                 ctx.fillStyle = Theme.textPrimary;
-                                ctx.beginPath();
-                                ctx.arc(c.x, c.y, 1.1, 0, Math.PI * 2);
-                                ctx.fill();
-
-                                ctx.fillStyle = Theme.textPrimary;
-                                ctx.fillText(c.temp + "°", c.x, Math.max(7, c.y - 5));
+                                ctx.fillText(c.temp + "°", c.x, Math.max(7, c.y - 4));
 
                                 ctx.fillStyle = c.rain >= 30 ? "#38BDF8" : Theme.textSecondary;
-                                ctx.fillText(c.rain >= 20 ? (c.hr + "·" + c.rain + "%") : c.hr, c.x, height - 1);
+                                ctx.fillText(c.hr, c.x, height - 1);
                             }
                         }
                     }

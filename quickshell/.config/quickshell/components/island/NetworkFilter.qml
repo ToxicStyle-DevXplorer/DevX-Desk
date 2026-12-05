@@ -20,26 +20,30 @@ Item {
     readonly property int animFast: 150
     readonly property int animSmooth: 280
 
-    // --- Динамическая высота ---
+    // --- Динамическая высота: 88 компактный -> 144 с панелью инструментов ---
     property string activeDrawer: "" // "", "wifi", "qr", "dev"
     property string _lastDrawer: ""
-    readonly property real expandedHeight: activeDrawer !== "" ? 186 : 128
+    readonly property real expandedHeight: activeDrawer !== "" ? 144 : 88
 
     onActiveDrawerChanged: {
         if (activeDrawer !== "") _lastDrawer = activeDrawer;
     }
 
-    // --- 1. Скорость трафика, пинг, джиттер, спарклайн и дневной лимит ---
+    // --- 1. Скорость трафика, пинг, джиттер и дневной лимит ---
     property real rxBytesPerSec: 0
     property real txBytesPerSec: 0
     property string rxRateText: "0K"
     property string txRateText: "0K"
     readonly property bool hasActiveTraffic: (rxBytesPerSec + txBytesPerSec) > 102400
     readonly property real channelLoadRatio: Math.min(1.0, (rxBytesPerSec + txBytesPerSec) / 12500000.0)
-    property var trafficHistory: [5,8,12,10,15,22,18,14,10,8,6,12,25,30,22,15,12,10,8,9,14,18,12,10,8,7,9,11,8,6]
     property real _prevRxBytes: -1
     property real _prevTxBytes: -1
     property double _lastSampleMs: 0
+    property real logoSpinAngle: 0
+
+    Behavior on logoSpinAngle {
+        NumberAnimation { duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+    }
 
     property int pingMs: 18
     property int gwPingMs: 2
@@ -66,7 +70,7 @@ Item {
     property int signalPct: 86
     property string wifiBand: "5 GHz"
     property string wifiStandard: "Wi-Fi 6"
-    property string wifiChanWidth: "CH 149 (80MHz)"
+    property string wifiChanWidth: "CH 149"
     property int rxTxDrops: 0
     property int reconnectsHour: 0
     readonly property bool isEduroam: ssidName.toLowerCase().indexOf("eduroam") !== -1 || ssidName.toLowerCase().indexOf("inha") !== -1
@@ -118,6 +122,19 @@ Item {
         if (bps >= 1048576) return (bps / 1048576).toFixed(1) + "M";
         if (bps >= 1024) return Math.round(bps / 1024) + "K";
         return Math.round(bps) + "B";
+    }
+
+    function refreshAllNet(showBurst) {
+        root.logoSpinAngle += 360;
+        if (!fastNetProc.running) fastNetProc.running = true;
+        if (!pingProc.running) {
+            pingProc.gw = root.gatewayIp;
+            pingProc.checkGw = true;
+            pingProc.running = true;
+        }
+        if (showBurst) {
+            root.requestBurst("󰑐", "NET SYNCED", Theme.accentPrimary, 1600, "");
+        }
     }
 
     function onMiddleAction() {
@@ -213,6 +230,7 @@ Item {
     }
 
     function runAutoHeal() {
+        root.logoSpinAngle += 360;
         Quickshell.execDetached(["sh", "-c",
             "resolvectl flush-caches 2>/dev/null; ip neigh flush all 2>/dev/null; " +
             "IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==\"dev\") {print $(i+1); exit}}'); " +
@@ -361,7 +379,7 @@ Item {
             "BSSID=$(printf '%s\\n' \"$IW\" | awk '/Connected to/ {print $3}'); " +
             "DBM=$(printf '%s\\n' \"$IW\" | awk '/signal:/ {print $2}'); " +
             "FREQ=$(printf '%s\\n' \"$IW\" | awk '/freq:/ {print $2}'); " +
-            "INFO=$(iw dev \"$WIF\" info 2>/dev/null | awk '/channel/ {print \"CH \" $2 \" (\" $6 \"MHz)\"}'); " +
+            "INFO=$(iw dev \"$WIF\" info 2>/dev/null | awk '/channel/ {print \"CH \" $2}'); " +
             "VPN_NM=$(nmcli -t -f NAME,TYPE con show --active 2>/dev/null | awk -F: '$2~/^(wireguard|vpn|tun)$/{print $1; exit}'); " +
             "WARP=''; [ -z \"$VPN_NM\" ] && command -v warp-cli >/dev/null && warp-cli status 2>/dev/null | grep -q Connected && WARP='WARP'; " +
             "MET=$(nmcli -t -f GENERAL.METERED dev show \"$IF\" 2>/dev/null | grep -q yes && echo 1 || echo 0); " +
@@ -370,7 +388,7 @@ Item {
             "\"$IF\" \"$RX\" \"$TX\" \"$USB_IF\" " +
             "\"$WIF\" \"$DROPS\" \"$MTU\" \"$SPD\" " +
             "\"${IP_CIDR:-127.0.0.1/24}\" \"${GW:-192.168.1.1}\" " +
-            "\"${SSID:-}\" \"${BSSID:--}\" \"${DBM:--55}\" \"${FREQ:-5180}\" \"${INFO:-CH 36 (80MHz)}\" " +
+            "\"${SSID:-}\" \"${BSSID:--}\" \"${DBM:--55}\" \"${FREQ:-5180}\" \"${INFO:-CH 36}\" " +
             "\"${VPN_NM:-$WARP}\" \"$MET\" \"$SSH_N\"",
             "sh", root.expanded ? "1" : "0"
         ]
@@ -392,12 +410,6 @@ Item {
                     root.txBytesPerSec = (tx - root._prevTxBytes) / dt;
                     root.rxRateText = root.fmtBytesRate(root.rxBytesPerSec);
                     root.txRateText = root.fmtBytesRate(root.txBytesPerSec);
-
-                    if (root.expanded) {
-                        let hist = root.trafficHistory.slice(1);
-                        hist.push(Math.min(100, Math.round((root.rxBytesPerSec + root.txBytesPerSec) / 50000)));
-                        root.trafficHistory = hist;
-                    }
                 }
                 root._prevRxBytes = rx;
                 root._prevTxBytes = tx;
@@ -440,7 +452,7 @@ Item {
                 let freq = parseInt(p3[3], 10) || 5180;
                 root.wifiBand = freq > 5900 ? "6 GHz" : (freq > 4900 ? "5 GHz" : "2.4 GHz");
                 root.wifiStandard = freq > 5900 ? "Wi-Fi 6E" : (freq > 4900 ? "Wi-Fi 6" : "Wi-Fi 4");
-                root.wifiChanWidth = p3[4] || "CH 36 (80MHz)";
+                root.wifiChanWidth = p3[4] || "CH 36";
 
                 let p4 = lines[4].split("|");
                 root.vpnActive = (p4[0] || "").length > 0;
@@ -634,18 +646,17 @@ Item {
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (НЕОНОВЫЕ СКОРОСТИ ТРАФИКА + ИНТЕРФЕЙС + ПИНГ БЕЙДЖ)
+    // КОМПАКТНЫЙ ВИД (ЧИСТАЯ СКОРОСТЬ / ИНТЕРФЕЙС + ПИНГ БЕЙДЖ)
     // =========================================================================
     property Component compactView: Row {
-        spacing: root.gridGap
+        spacing: 5
 
-        Text {
+        Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.internetOnline || root.captivePortalDetected
-            text: "!"
-            font.family: Theme.fontMono
-            font.pixelSize: 11
-            font.bold: true
+            width: 5
+            height: 5
+            radius: 2.5
             color: "#F43F5E"
         }
 
@@ -654,80 +665,29 @@ Item {
             visible: root.hasActiveTraffic && !root.airplaneMode
             spacing: 4
 
-            Item {
-                implicitWidth: cmpRxCore.implicitWidth
-                implicitHeight: cmpRxCore.implicitHeight
-                readonly property string rxStr: "↓" + root.rxRateText
-
-                Text {
-                    anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: -0.7
-                    anchors.verticalCenterOffset: 0.7
-                    text: parent.rxStr
-                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                    color: Qt.rgba(0.22, 0.74, 0.97, 0.28)
-                }
-                Text {
-                    anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: 0.7
-                    anchors.verticalCenterOffset: -0.7
-                    text: parent.rxStr
-                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                    color: Qt.rgba(0.22, 0.74, 0.97, 0.36)
-                }
-                Text {
-                    id: cmpRxCore
-                    anchors.centerIn: parent
-                    text: parent.rxStr
-                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                    color: "#38BDF8"
-                    opacity: root.rxBytesPerSec > 50000 ? 1.0 : 0.75
-                }
+            Text {
+                text: "↓" + root.rxRateText
+                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                color: "#38BDF8"
             }
 
-            Item {
-                implicitWidth: cmpTxCore.implicitWidth
-                implicitHeight: cmpTxCore.implicitHeight
-                readonly property string txStr: "↑" + root.txRateText
-
-                Text {
-                    anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: -0.7
-                    anchors.verticalCenterOffset: 0.7
-                    text: parent.txStr
-                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                    color: Qt.rgba(0.66, 0.33, 0.97, 0.28)
-                }
-                Text {
-                    anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: 0.7
-                    anchors.verticalCenterOffset: -0.7
-                    text: parent.txStr
-                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                    color: Qt.rgba(0.66, 0.33, 0.97, 0.36)
-                }
-                Text {
-                    id: cmpTxCore
-                    anchors.centerIn: parent
-                    text: parent.txStr
-                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                    color: "#A855F7"
-                }
+            Text {
+                text: "↑" + root.txRateText
+                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                color: "#A855F7"
             }
         }
 
         Text {
-            id: cmpSsidText
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.hasActiveTraffic || root.airplaneMode
-            width: cmpSsidHover.hovered ? implicitWidth : Math.min(86, implicitWidth)
+            width: Math.min(82, implicitWidth)
             elide: Text.ElideRight
             text: root.airplaneMode ? "AIRPLANE" : (root.usbTetherActive ? "USB NET" : (root.ethActive ? "ETHERNET" : root.ssidName))
             font.family: Theme.fontMono
             font.pixelSize: 10
             font.bold: true
             color: root.usbTetherActive ? "#06B6D4" : Theme.textPrimary
-            HoverHandler { id: cmpSsidHover }
         }
 
         Rectangle {
@@ -736,7 +696,7 @@ Item {
             height: 14
             width: cmpPingTxt.implicitWidth + 6
             radius: 4
-            color: Qt.alpha(root.pingColor, 0.2)
+            color: Qt.alpha(root.pingColor, 0.18)
             border.width: 1
             border.color: root.pingColor
             Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
@@ -754,7 +714,7 @@ Item {
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (ОРБИТАЛЬНЫЙ РЕАКТОР + НЕОН + СЕТЕВАЯ ТЕЛЕМЕТРИЯ + DRAWERS)
+    // РАСКРЫТЫЙ ВИД (ОРБИТАЛЬНОЕ ЛОГО + ЧИСТАЯ ТЕЛЕМЕТРИЯ + СКРЫТЫЙ ДРОВЕР)
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
@@ -764,6 +724,7 @@ Item {
             else if (event.key === Qt.Key_B) { SystemState.toggleBluetooth(); event.accepted = true; }
             else if (event.key === Qt.Key_V) { root.toggleVpn(); event.accepted = true; }
             else if (event.key === Qt.Key_C) { root.copyText(root.localIp, "IP COPIED"); event.accepted = true; }
+            else if (event.key === Qt.Key_R) { root.refreshAllNet(true); event.accepted = true; }
         }
 
         ColumnLayout {
@@ -775,14 +736,15 @@ Item {
             spacing: root.gridGap
 
             // =================================================================
-            // РЯД 1: ОРБИТАЛЬНЫЙ СЕТЕВОЙ РЕАКТОР + НЕОНОВЫЙ ПИНГ + УПРАВЛЕНИЕ
+            // РЯД 1: ОРБИТАЛЬНОЕ ЛОГО (РЕФРЕШ ПО КЛИКУ) + ПИНГ/СКОРОСТЬ + WI-FI/BT/VPN
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
-                // Орбитальный сетевой реактор с дугой сигнала/загрузки и двумя орбитами
+                // Интерактивное орбитальное лого: ЛКМ = рефреш, ПКМ = Airplane, удержание = Heal
                 Item {
+                    id: netLogoEmblem
                     Layout.preferredWidth: 44
                     Layout.preferredHeight: 44
                     scale: netReactorMouse.pressed ? 0.90 : (netReactorMouse.containsMouse ? 1.05 : 1.0)
@@ -795,28 +757,13 @@ Item {
                                                    ? 0.0
                                                    : (root.ethActive || root.usbTetherActive ? Math.max(0.18, root.channelLoadRatio) : Math.max(0.08, root.signalPct / 100.0))
 
-                    // Пульсирующий сетевой ореол
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 44
-                        height: 44
-                        radius: 22
-                        color: Qt.alpha(parent.reactorAccent, (!root.internetOnline || root.hasActiveTraffic) ? 0.14 : 0.04)
-                        border.width: 1
-                        border.color: parent.reactorAccent
-                        opacity: !root.internetOnline ? 0.70 : (root.hasActiveTraffic ? 0.55 : 0.22)
-                        scale: root.hasActiveTraffic ? 1.04 : 0.94
-                        Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuad } }
-                        Behavior on opacity { NumberAnimation { duration: 200 } }
-                    }
-
-                    // Внешняя орбита с маркерами
+                    // Внешняя орбита с 6 маркерами
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
                             running: root.expanded && !root.airplaneMode
                             from: 0; to: 360
-                            duration: root.hasActiveTraffic ? 2200 : 14000
+                            duration: root.hasActiveTraffic ? 2400 : 18000
                             loops: Animation.Infinite
                         }
 
@@ -829,11 +776,12 @@ Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
                                     anchors.topMargin: 1.5
-                                    width: root.hasActiveTraffic ? 3.5 : 2.2
+                                    width: (netReactorMouse.containsMouse || root.hasActiveTraffic) ? 3.2 : 2.0
                                     height: 1.5
                                     radius: 0.75
-                                    color: netReactorMouse.containsMouse || root.hasActiveTraffic ? parent.parent.parent.reactorAccent : Theme.matrixOff
+                                    color: (netReactorMouse.containsMouse || root.hasActiveTraffic) ? netLogoEmblem.reactorAccent : Theme.matrixOff
                                     Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                                    Behavior on color { ColorAnimation { duration: root.animFast } }
                                 }
                             }
                         }
@@ -846,7 +794,7 @@ Item {
                         RotationAnimator on rotation {
                             running: root.expanded && !root.airplaneMode
                             from: 360; to: 0
-                            duration: root.hasActiveTraffic ? 1600 : 9500
+                            duration: root.hasActiveTraffic ? 1700 : 13000
                             loops: Animation.Infinite
                         }
 
@@ -858,11 +806,11 @@ Item {
                                 Rectangle {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
-                                    width: 1.6
-                                    height: 1.6
-                                    radius: 0.8
+                                    width: 1.5
+                                    height: 1.5
+                                    radius: 0.75
                                     color: Theme.textSecondary
-                                    opacity: 0.65
+                                    opacity: 0.55
                                 }
                             }
                         }
@@ -883,17 +831,17 @@ Item {
 
                         ShapePath {
                             strokeWidth: 2.0
-                            strokeColor: parent.parent.reactorAccent
+                            strokeColor: netLogoEmblem.reactorAccent
                             fillColor: "transparent"
                             capStyle: ShapePath.RoundCap
                             PathAngleArc {
                                 centerX: 22; centerY: 22; radiusX: 17; radiusY: 17
-                                startAngle: -90; sweepAngle: parent.parent.arcRatio * 360
+                                startAngle: -90; sweepAngle: netLogoEmblem.arcRatio * 360
                             }
                         }
                     }
 
-                    // Центральная капсула с глифом активного интерфейса
+                    // Центральная капсула с вращающимся при рефреше глифом интерфейса
                     Rectangle {
                         width: 28
                         height: 28
@@ -901,23 +849,17 @@ Item {
                         anchors.centerIn: parent
                         color: Theme.bgElevated
                         border.width: 1
-                        border.color: !root.internetOnline ? "#F43F5E" : (netReactorMouse.containsMouse ? parent.reactorAccent : Theme.borderDefault)
-                        Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
+                        border.color: !root.internetOnline ? "#F43F5E" : (netReactorMouse.containsMouse ? netLogoEmblem.reactorAccent : Theme.borderDefault)
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                         Text {
                             anchors.centerIn: parent
+                            rotation: root.logoSpinAngle
                             text: root.airplaneMode ? "󰀝" : (root.usbTetherActive ? "󰕓" : (root.ethActive ? "󰈀" : (SystemState.wifiEnabled ? "󰤨" : "󰤭")))
                             font.family: Theme.fontMono
                             font.pixelSize: 15
-                            color: parent.parent.reactorAccent
+                            color: netLogoEmblem.reactorAccent
                             Behavior on color { ColorAnimation { duration: root.animSmooth } }
-
-                            SequentialAnimation on anchors.verticalCenterOffset {
-                                running: root.expanded && !root.airplaneMode
-                                loops: Animation.Infinite
-                                NumberAnimation { from: -1.1; to: 1.1; duration: 1800; easing.type: Easing.InOutSine }
-                                NumberAnimation { from: 1.1; to: -1.1; duration: 1800; easing.type: Easing.InOutSine }
-                            }
                         }
                     }
 
@@ -928,23 +870,14 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton) {
-                                root.toggleAirplaneMode();
-                            } else {
-                                if (!fastNetProc.running) fastNetProc.running = true;
-                                if (!pingProc.running) {
-                                    pingProc.gw = root.gatewayIp;
-                                    pingProc.checkGw = true;
-                                    pingProc.running = true;
-                                }
-                                root.requestBurst("󰑐", "NET SYNCED", Theme.accentPrimary, 1600, "");
-                            }
+                            if (mouse.button === Qt.RightButton) root.toggleAirplaneMode();
+                            else root.refreshAllNet(true);
                         }
                         onPressAndHold: root.runAutoHeal()
                     }
                 }
 
-                // Метаданные сети с неоновой индикацией пинга/скорости и анимацией обновления
+                // Основные метрики: интерфейс + чистый пинг + текущая скорость
                 ColumnLayout {
                     id: netMetaBox
                     Layout.fillWidth: true
@@ -962,50 +895,34 @@ Item {
 
                     ParallelAnimation {
                         id: netUpdateAnim
-                        NumberAnimation { target: netMetaBox; property: "slideOffset"; from: 8; to: 0; duration: 260; easing.type: Easing.OutExpo }
-                        NumberAnimation { target: netMetaBox; property: "slideAlpha"; from: 0.2; to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: netMetaBox; property: "slideOffset"; from: 6; to: 0; duration: 240; easing.type: Easing.OutExpo }
+                        NumberAnimation { target: netMetaBox; property: "slideAlpha"; from: 0.25; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
                     }
 
-                    // Верхняя строка: Интерфейс + бейдж стандарта/эфира + статус портала
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 4
+                        spacing: 5
 
                         Text {
-                            text: root.airplaneMode ? "AIRPLANE MODE" : (root.activeIface.toUpperCase() + " • " + (root.ethActive ? root.ethLinkSpeed : root.wifiBand))
+                            text: root.airplaneMode ? "AIRPLANE" : (root.activeIface.toUpperCase() + " · " + (root.ethActive ? root.ethLinkSpeed : root.wifiBand))
                             font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
                             color: Theme.textSecondary
                             elide: Text.ElideRight
                         }
 
-                        Rectangle {
-                            height: 15
-                            width: bandBadgeTxt.implicitWidth + 8
-                            radius: 4
-                            color: Qt.rgba(root.pingColor.r, root.pingColor.g, root.pingColor.b, 0.18)
-                            border.width: 1
-                            border.color: root.pingColor
-                            Text {
-                                id: bandBadgeTxt
-                                anchors.centerIn: parent
-                                text: root.isEduroam ? "EDU" : (root.ethActive ? "LAN" : (root.usbTetherActive ? "USB" : root.wifiStandard.replace("Wi-Fi ", "W")))
-                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                color: root.pingColor
-                            }
-                        }
-
+                        // Бейдж тревоги показывается только при Captive Portal или Offline
                         Rectangle {
                             visible: root.captivePortalDetected || !root.internetOnline
-                            height: 15
-                            width: alertNetTxt.implicitWidth + 8
+                            height: 14
+                            width: alertNetTxt.implicitWidth + 6
                             radius: 4
-                            color: Qt.rgba(0.96, 0.25, 0.37, 0.20)
+                            color: Qt.rgba(0.96, 0.25, 0.37, 0.18)
                             border.width: 1
                             border.color: "#F43F5E"
                             Text {
                                 id: alertNetTxt
                                 anchors.centerIn: parent
-                                text: root.captivePortalDetected ? "󰌪 PORTAL LOGIN" : "󰖪 OFFLINE"
+                                text: root.captivePortalDetected ? "PORTAL" : "OFFLINE"
                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                 color: "#FCA5A5"
                             }
@@ -1014,65 +931,23 @@ Item {
                         Item { Layout.fillWidth: true }
                     }
 
-                    // Нижняя строка: Неоновый пинг + живые скорости RX/TX + 14-полосный спарклайн
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
                         opacity: netMetaBox.slideAlpha
                         transform: Translate { x: netMetaBox.slideOffset }
 
-                        Item {
-                            implicitWidth: mainPingCore.implicitWidth
-                            implicitHeight: mainPingCore.implicitHeight
-                            readonly property string mainPingStr: root.airplaneMode ? "OFF" : (root.internetOnline ? (root.pingMs + "ms") : "LOSS")
-
-                            Text {
-                                anchors.centerIn: parent
-                                anchors.horizontalCenterOffset: -0.8
-                                anchors.verticalCenterOffset: 0.8
-                                text: parent.mainPingStr
-                                font.family: Theme.fontMono; font.pixelSize: 16; font.bold: true
-                                color: Qt.rgba(root.pingColor.r, root.pingColor.g, root.pingColor.b, 0.30)
-                            }
-                            Text {
-                                anchors.centerIn: parent
-                                anchors.horizontalCenterOffset: 0.8
-                                anchors.verticalCenterOffset: -0.8
-                                text: parent.mainPingStr
-                                font.family: Theme.fontMono; font.pixelSize: 16; font.bold: true
-                                color: Qt.rgba(root.pingColor.r, root.pingColor.g, root.pingColor.b, 0.42)
-                            }
-                            Text {
-                                id: mainPingCore
-                                anchors.centerIn: parent
-                                text: parent.mainPingStr
-                                font.family: Theme.fontMono; font.pixelSize: 16; font.bold: true
-                                color: Theme.textPrimary
-                            }
+                        Text {
+                            text: root.airplaneMode ? "OFF" : (root.internetOnline ? (root.pingMs + "ms") : "LOSS")
+                            font.family: Theme.fontMono; font.pixelSize: 17; font.bold: true
+                            color: Theme.textPrimary
                         }
 
                         Text {
+                            visible: !root.airplaneMode
                             text: "↓" + root.rxRateText + " ↑" + root.txRateText
                             font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
                             color: root.hasActiveTraffic ? "#38BDF8" : Theme.textSecondary
-                        }
-
-                        // Живой 14-полосный эквалайзер трафика
-                        Row {
-                            spacing: 1.5
-                            height: 12
-                            Repeater {
-                                model: root.trafficHistory.slice(-14)
-                                delegate: Rectangle {
-                                    anchors.bottom: parent.bottom
-                                    width: 2
-                                    height: Math.max(2, 12 * (modelData / 100.0))
-                                    radius: 1
-                                    color: modelData >= 25 ? "#38BDF8" : Theme.matrixOff
-                                    Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
-                                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                                }
-                            }
                         }
 
                         Item { Layout.fillWidth: true }
@@ -1083,10 +958,10 @@ Item {
                 Row {
                     spacing: 4
 
-                    // WI-FI / USB (ЛКМ = вкл/выкл, ПКМ = список сетей, колесо = Hotspot)
+                    // WI-FI / USB (ЛКМ = вкл/выкл, ПКМ = список сетей)
                     Rectangle {
                         height: 44
-                        width: 78
+                        width: 74
                         radius: 7
                         property color btnAccent: root.usbTetherActive ? "#06B6D4" : Theme.accentPrimary
                         property bool isActive: SystemState.wifiEnabled || root.usbTetherActive
@@ -1120,12 +995,6 @@ Item {
                             }
                         }
 
-                        WheelHandler {
-                            onWheel: (event) => {
-                                if (event.angleDelta.y > 0) root.toggleHotspot();
-                                else SystemState.toggleWifi();
-                            }
-                        }
                         HoverHandler { id: wifiHover }
                         MouseArea {
                             id: wifiMa
@@ -1143,10 +1012,10 @@ Item {
                         }
                     }
 
-                    // BLUETOOTH (ЛКМ = вкл/выкл, ПКМ = Airplane)
+                    // BLUETOOTH
                     Rectangle {
                         height: 44
-                        width: 44
+                        width: 42
                         radius: 7
                         color: SystemState.btEnabled ? Theme.accentPrimary : (btHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
                         border.width: 1
@@ -1178,19 +1047,15 @@ Item {
                         MouseArea {
                             id: btMa
                             anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: (mouse) => {
-                                if (mouse.button === Qt.RightButton) root.toggleAirplaneMode();
-                                else SystemState.toggleBluetooth();
-                            }
+                            onClicked: SystemState.toggleBluetooth()
                         }
                     }
 
                     // VPN
                     Rectangle {
                         height: 44
-                        width: 54
+                        width: 50
                         radius: 7
                         color: root.vpnActive ? "#A855F7" : (vpnHover.hovered ? Qt.alpha("#A855F7", 0.14) : Theme.bgElevated)
                         border.width: 1
@@ -1212,7 +1077,7 @@ Item {
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.vpnActive ? (root.wanCountry + "•VPN") : "VPN"
+                                text: root.vpnActive ? (root.wanCountry + "·VPN") : "VPN"
                                 font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
                                 color: root.vpnActive ? "#FFFFFF" : Theme.textSecondary
                             }
@@ -1230,47 +1095,36 @@ Item {
             }
 
             // =================================================================
-            // РЯД 2: КАПСУЛЫ ТЕЛЕМЕТРИИ (СИГНАЛ, ТРАФИК, ЗАДЕРЖКА, LAN/WAN IP)
+            // РЯД 2: КОМПАКТНАЯ СТРОКА (СИГНАЛ / IP / DNS / QR / TOOLS)
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
-                spacing: root.gridGap
+                spacing: 4
 
+                // Капсула сигнала / канала
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
-                    color: sigHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
-                    border.width: 1; border.color: sigHover.hovered ? Theme.accentPrimary : Theme.borderDefault
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    HoverHandler { id: sigHover }
+                    Layout.preferredHeight: 22
+                    Layout.preferredWidth: sigTxt.implicitWidth + 10
+                    radius: 6
+                    color: Theme.bgElevated
+                    border.width: 1
+                    border.color: Theme.borderDefault
                     Text {
+                        id: sigTxt
                         anchors.centerIn: parent
                         text: root.ethActive
-                              ? ("󰈀 " + root.ethLinkSpeed + " • MTU " + root.ifaceMtu)
-                              : ("󰤨 " + root.signalDbm + "dBm (" + root.signalPct + "%) • " + root.wifiChanWidth)
+                              ? ("󰈀 " + root.ethLinkSpeed)
+                              : ("󰤨 " + root.signalPct + "% · " + root.wifiChanWidth)
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary
                     }
                 }
 
+                // Интерактивный IP (ЛКМ = копировать IP, ПКМ = открыть роутер)
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
-                    color: statHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
-                    border.width: 1; border.color: statHover.hovered ? Theme.accentPrimary : Theme.borderDefault
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    HoverHandler { id: statHover }
-                    Text {
-                        anchors.centerIn: parent
-                        text: "↓" + root.todayRxText + " ↑" + root.todayTxText + " • GW:" + root.gwPingMs + "ms J:" + root.jitterMs + "ms"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: "#38BDF8"
-                    }
-                }
-
-                Rectangle {
+                    Layout.fillWidth: true
                     Layout.preferredHeight: 22
-                    Layout.preferredWidth: ipCapsuleTxt.implicitWidth + 12
                     radius: 6
-                    color: ipHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
+                    color: ipHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated
                     border.width: 1
                     border.color: ipHover.hovered ? Theme.accentPrimary : Theme.borderDefault
                     scale: ipMa.pressed ? 0.96 : 1.0
@@ -1280,11 +1134,11 @@ Item {
                     Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
-                        id: ipCapsuleTxt
                         anchors.centerIn: parent
-                        text: ipHover.hovered
-                              ? ("GW: " + root.gatewayIp + " (ПКМ: РОУТЕР)")
-                              : (root.localIp + " • " + root.wanIpMasked + " [" + root.wanCountry + "]")
+                        width: parent.width - 8
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        text: root.localIp + " · " + root.wanCountry
                         font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.accentPrimary
                     }
 
@@ -1295,56 +1149,48 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         onClicked: (mouse) => {
-                            if (mouse.button === Qt.RightButton) {
-                                Quickshell.execDetached(["xdg-open", "http://" + root.gatewayIp]);
-                            } else {
-                                root.copyText(root.localIp, "LAN IP COPIED");
-                            }
+                            if (mouse.button === Qt.RightButton) Quickshell.execDetached(["xdg-open", "http://" + root.gatewayIp]);
+                            else root.copyText(root.localIp, "LAN IP COPIED");
                         }
                     }
                 }
-            }
 
-            // =================================================================
-            // РЯД 3: ПАНЕЛЬ ДЕЙСТВИЙ (METERED, HOTSPOT, QR, DNS, PORTAL, HEAL, DEV)
-            // =================================================================
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 4
-
+                // Переключатель DNS
                 Rectangle {
-                    Layout.preferredHeight: 20; Layout.preferredWidth: metTxt.implicitWidth + 10; radius: 5
-                    color: root.isMetered ? "#F59E0B" : (metHover.hovered ? Qt.alpha("#F59E0B", 0.15) : Theme.bgElevated)
-                    border.width: 1; border.color: root.isMetered ? "#FBBF24" : (metHover.hovered ? "#F59E0B" : Theme.borderDefault)
-                    scale: metMa.pressed ? 0.92 : 1.0
+                    Layout.preferredHeight: 22
+                    Layout.preferredWidth: dnsTxt.implicitWidth + 10
+                    radius: 6
+                    color: root.dnsModeIdx > 0 ? Theme.accentPrimary : (dnsHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+                    border.width: 1
+                    border.color: (root.dnsModeIdx > 0 || dnsHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    scale: dnsMa.pressed ? 0.93 : 1.0
+
                     Behavior on color { ColorAnimation { duration: root.animFast } }
                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
                     Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
-                    Text { id: metTxt; anchors.centerIn: parent; text: "METER"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.isMetered ? "#000000" : Theme.textPrimary }
-                    HoverHandler { id: metHover }
-                    MouseArea { id: metMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMetered() }
+                    Text {
+                        id: dnsTxt
+                        anchors.centerIn: parent
+                        text: "DNS:" + root.dnsModes[root.dnsModeIdx]
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        color: root.dnsModeIdx > 0 ? Theme.bgBase : Theme.textPrimary
+                    }
+
+                    HoverHandler { id: dnsHover }
+                    MouseArea { id: dnsMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleDns() }
                 }
 
+                // Кнопка QR-кода Wi-Fi
                 Rectangle {
-                    Layout.preferredHeight: 20; Layout.preferredWidth: hsTxt.implicitWidth + 10; radius: 5
-                    color: root.hotspotActive ? "#06B6D4" : (hsHover.hovered ? Qt.alpha("#06B6D4", 0.15) : Theme.bgElevated)
-                    border.width: 1; border.color: root.hotspotActive ? "#22D3EE" : (hsHover.hovered ? "#06B6D4" : Theme.borderDefault)
-                    scale: hsMa.pressed ? 0.92 : 1.0
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text { id: hsTxt; anchors.centerIn: parent; text: "HOTSPOT"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.hotspotActive ? "#000000" : Theme.textPrimary }
-                    HoverHandler { id: hsHover }
-                    MouseArea { id: hsMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleHotspot() }
-                }
-
-                Rectangle {
-                    Layout.preferredHeight: 20; Layout.preferredWidth: 26; radius: 5
+                    Layout.preferredHeight: 22
+                    Layout.preferredWidth: 26
+                    radius: 6
                     color: root.activeDrawer === "qr" ? Theme.accentPrimary : (qrHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
-                    border.width: 1; border.color: (root.activeDrawer === "qr" || qrHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
-                    scale: qrMa.pressed ? 0.92 : 1.0
+                    border.width: 1
+                    border.color: (root.activeDrawer === "qr" || qrHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    scale: qrMa.pressed ? 0.93 : 1.0
+
                     Behavior on color { ColorAnimation { duration: root.animFast } }
                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
                     Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
@@ -1361,126 +1207,38 @@ Item {
                     }
                 }
 
+                // Кнопка скрытых инструментов (Hotspot, Metered, Proxy, Tunnel, ADB и др.)
                 Rectangle {
-                    Layout.preferredHeight: 20; Layout.preferredWidth: dnsTxt.implicitWidth + 10; radius: 5
-                    color: root.dnsModeIdx > 0 ? Theme.accentPrimary : (dnsHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
-                    border.width: 1; border.color: (root.dnsModeIdx > 0 || dnsHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
-                    scale: dnsMa.pressed ? 0.92 : 1.0
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text { id: dnsTxt; anchors.centerIn: parent; text: "DNS:" + root.dnsModes[root.dnsModeIdx]; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.dnsModeIdx > 0 ? Theme.bgBase : Theme.textPrimary }
-                    HoverHandler { id: dnsHover }
-                    MouseArea { id: dnsMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleDns() }
-                }
-
-                Rectangle {
-                    Layout.preferredHeight: 20; Layout.preferredWidth: 40; radius: 5
-                    color: root.captivePortalDetected ? "#F43F5E" : (portalHover.hovered ? Qt.alpha("#F43F5E", 0.15) : Theme.bgElevated)
-                    border.width: 1; border.color: (root.captivePortalDetected || portalHover.hovered) ? "#F43F5E" : Theme.borderDefault
-                    scale: portalMa.pressed ? 0.92 : 1.0
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text { anchors.centerIn: parent; text: "PORTAL"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary }
-                    HoverHandler { id: portalHover }
-                    MouseArea { id: portalMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["xdg-open", root.portalUrl]) }
-                }
-
-                Rectangle {
-                    Layout.preferredHeight: 20; Layout.preferredWidth: 34; radius: 5
-                    color: healHover.hovered ? Qt.alpha("#22C55E", 0.16) : Theme.bgElevated
-                    border.width: 1; border.color: "#22C55E"
-                    scale: healMa.pressed ? 0.92 : 1.0
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
-
-                    Text { anchors.centerIn: parent; text: "HEAL"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: "#4ADE80" }
-                    HoverHandler { id: healHover }
-                    MouseArea { id: healMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runAutoHeal() }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Text {
-                    text: (root.firewallActive ? "󰒘 " : "") + (root.sshSessionCount > 0 ? ("SSH:" + root.sshSessionCount) : "")
-                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#22C55E"
-                }
-
-                Rectangle {
-                    Layout.preferredHeight: 20; Layout.preferredWidth: 38; radius: 5
+                    Layout.preferredHeight: 22
+                    Layout.preferredWidth: 42
+                    radius: 6
                     color: root.activeDrawer === "dev" ? Theme.accentPrimary : (devHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
-                    border.width: 1; border.color: Theme.accentPrimary
-                    scale: devMa.pressed ? 0.92 : 1.0
+                    border.width: 1
+                    border.color: (root.activeDrawer === "dev" || devHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    scale: devMa.pressed ? 0.93 : 1.0
+
                     Behavior on color { ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
                     Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
-                    Text { anchors.centerIn: parent; text: "DEV+"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: root.activeDrawer === "dev" ? Theme.bgBase : Theme.accentPrimary }
-                    HoverHandler { id: devHover }
-                    MouseArea { id: devMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.activeDrawer = (root.activeDrawer === "dev" ? "" : "dev") }
-                }
-            }
-
-            // Плазменная полоса загрузки канала с двойным кольцом-маркером
-            Item {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 8
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    height: 2.5
-                    radius: 1.25
-                    color: Theme.matrixOff
-
-                    Rectangle {
-                        width: parent.width * root.channelLoadRatio
-                        height: parent.height
-                        radius: 1.25
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: Theme.accentPrimary }
-                            GradientStop { position: 1.0; color: "#38BDF8" }
-                        }
-                        Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutQuint } }
-                    }
-                }
-
-                Rectangle {
-                    x: Math.max(0, Math.min(parent.width - width, parent.width * root.channelLoadRatio - width / 2))
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 10
-                    height: 10
-                    radius: 5
-                    color: Qt.alpha(Theme.accentPrimary, 0.25)
-                    Behavior on x { NumberAnimation { duration: 250; easing.type: Easing.OutQuint } }
-                }
-
-                Rectangle {
-                    x: Math.max(2, Math.min(parent.width - width - 2, parent.width * root.channelLoadRatio - width / 2))
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: Theme.bgElevated
-                    border.width: 1.5
-                    border.color: Theme.accentPrimary
-                    Behavior on x { NumberAnimation { duration: 250; easing.type: Easing.OutQuint } }
-
-                    Rectangle {
+                    Text {
                         anchors.centerIn: parent
-                        width: 2
-                        height: 2
-                        radius: 1
-                        color: Theme.textPrimary
+                        text: root.activeDrawer === "dev" ? "TOOLS ▴" : "TOOLS ▾"
+                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        color: root.activeDrawer === "dev" ? Theme.bgBase : Theme.accentPrimary
+                    }
+
+                    HoverHandler { id: devHover }
+                    MouseArea {
+                        id: devMa
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: root.activeDrawer = (root.activeDrawer === "dev" ? "" : "dev")
                     }
                 }
             }
 
             // =================================================================
-            // ВЫДВИЖНЫЕ ПАНЕЛИ (С ПЛАВНЫМ РАСКРЫТИЕМ И ЧЁТКИМ QR)
+            // ВЫДВИЖНЫЕ ПАНЕЛИ (WI-FI СЕТИ / QR-КОД / СКРЫТЫЕ DEV & NET УТИЛИТЫ)
             // =================================================================
             Rectangle {
                 id: drawerContainer
@@ -1491,7 +1249,7 @@ Item {
                 radius: 8
                 color: Theme.bgElevated
                 border.width: 1
-                border.color: Theme.accentPrimary
+                border.color: Theme.borderDefault
                 clip: true
 
                 Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
@@ -1525,7 +1283,7 @@ Item {
                                     anchors.centerIn: parent
                                     spacing: 1
                                     Text { text: modelData.ssid; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: modelData.active ? Theme.bgBase : Theme.textPrimary }
-                                    Text { text: modelData.sig + "% • " + (modelData.sec || "OPEN"); font.family: Theme.fontMono; font.pixelSize: 7; color: modelData.active ? Theme.bgBase : Theme.textSecondary }
+                                    Text { text: modelData.sig + "% · " + (modelData.sec || "OPEN"); font.family: Theme.fontMono; font.pixelSize: 7; color: modelData.active ? Theme.bgBase : Theme.textSecondary }
                                 }
 
                                 HoverHandler { id: netItemHover }
@@ -1610,7 +1368,7 @@ Item {
                             font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
                         }
                         Text {
-                            text: "Hotspot Pass: " + root.hotspotPass + " • BSSID: " + root.bssidAddr
+                            text: "Hotspot Pass: " + root.hotspotPass + " · ↓" + root.todayRxText + " ↑" + root.todayTxText
                             font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
                         }
                     }
@@ -1630,7 +1388,7 @@ Item {
                     }
                 }
 
-                // 3. Сетка DevOps / Network утилит
+                // 3. Сетка скрытых сетевых и DevOps утилит
                 GridLayout {
                     visible: drawerContainer.shownDrawer === "dev"
                     anchors.fill: parent
@@ -1641,17 +1399,17 @@ Item {
 
                     Repeater {
                         model: [
-                            { lbl: root.proxyActive ? "PROXY:ON" : "PROXY", act: () => root.toggleProxy(), on: root.proxyActive },
+                            { lbl: root.hotspotActive ? "HS:ON" : "HOTSPOT", act: () => root.toggleHotspot(), on: root.hotspotActive },
+                            { lbl: root.isMetered ? "MTR:ON" : "METER", act: () => root.toggleMetered(), on: root.isMetered },
+                            { lbl: root.proxyActive ? "PRX:ON" : "PROXY", act: () => root.toggleProxy(), on: root.proxyActive },
                             { lbl: root.gitProxyActive ? "GIT:PRX" : "GIT:DIR", act: () => root.toggleGitProxy(), on: root.gitProxyActive },
                             { lbl: root.killSwitchActive ? "KILL:ON" : "KILLSW", act: () => root.toggleKillSwitch(), on: root.killSwitchActive },
-                            { lbl: root.ipv6Disabled ? "IPv6:OFF" : "IPv6:ON", act: () => root.toggleIpv6(), on: !root.ipv6Disabled },
+                            { lbl: "HEAL", act: () => root.runAutoHeal(), on: false },
+                            { lbl: "PORTAL", act: () => Quickshell.execDetached(["xdg-open", root.portalUrl]), on: root.captivePortalDetected },
                             { lbl: "MAC SPOOF", act: () => root.spoofMacAddress(), on: false },
                             { lbl: "ADB WIFI", act: () => root.connectAdbWifi(), on: false },
                             { lbl: "TUNNEL:3K", act: () => root.startQuickTunnel(), on: false },
                             { lbl: "SEND URL", act: () => root.sendClipboardToPhone(), on: false },
-                            { lbl: "AIRPLANE", act: () => root.toggleAirplaneMode(), on: root.airplaneMode },
-                            { lbl: "MTU:" + root.ifaceMtu, act: () => root.copyText(String(root.ifaceMtu), "MTU COPIED"), on: false },
-                            { lbl: root.syncthingActive ? "SYNC:ON" : "SYNC:OFF", act: () => root.toggleSyncthing(), on: root.syncthingActive },
                             { lbl: "DIAG COPY", act: () => root.exportDiagnostics(), on: false }
                         ]
                         delegate: Rectangle {
