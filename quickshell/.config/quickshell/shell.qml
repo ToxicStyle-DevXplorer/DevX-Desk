@@ -12,4 +12,5 @@ ShellRoot {
     ControlCenter {}
     Dashboard {}
     PowerMenu {}
+    LockScreen {}
 }

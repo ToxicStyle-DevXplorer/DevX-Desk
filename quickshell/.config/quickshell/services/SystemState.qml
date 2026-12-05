@@ -83,7 +83,7 @@ QtObject {
     property bool dashboardOpen: false
     property bool powerMenuOpen: false
     property bool barVisible: true
-
+    property bool locked: false
     // --- Питание и лимит заряда ---
     property string powerProfile: "balanced"
     property int chargeThreshold: 100
@@ -173,6 +173,7 @@ QtObject {
         function toggleBar(): void { root.toggleBar(); }
         function toggleRecord(): void { root.toggleScreenRecord(); }
         function toggleDnd(): void { NotifService.toggleDnd(); }
+        function lock(): void { root.closeAllOverlays(); root.locked = true; }
     }
 
     function formatTimeSec(sec) {
@@ -388,9 +389,10 @@ QtObject {
     function runPowerAction(action) {
         root.powerMenuOpen = false;
         if (action === "lock") {
-            Quickshell.execDetached(["hyprlock"]);
+            root.locked = true;
         } else if (action === "suspend") {
-            Quickshell.execDetached(["sh", "-c", "hyprlock & sleep 0.5 && systemctl suspend"]);
+            root.locked = true;
+            Quickshell.execDetached(["sh", "-c", "sleep 0.4 && systemctl suspend"]);
         } else if (action === "reboot") {
             Quickshell.execDetached(["systemctl", "reboot"]);
         } else if (action === "poweroff") {
