@@ -139,10 +139,9 @@ Variants {
         }
 
         // Быстрое переключение на пустой воркспейс и обратно по двойному клику
-        property int lastWsBeforeEmpty: -1
         function toggleEmptyWorkspace() {
             if (lastWsBeforeEmpty > 0) {
-                Hyprland.dispatch("workspace " + lastWsBeforeEmpty);
+                topIsland.hyprWorkspace(lastWsBeforeEmpty);
                 lastWsBeforeEmpty = -1;
                 return;
             }
@@ -155,7 +154,7 @@ Variants {
             }
             if (emptyWs > 0) {
                 lastWsBeforeEmpty = activeWsId;
-                Hyprland.dispatch("workspace " + emptyWs);
+                topIsland.hyprWorkspace(emptyWs);
             }
         }
 

@@ -1,8 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import "../theme"
 import "../services"
 
@@ -11,6 +13,7 @@ PanelWindow {
 
     readonly property bool isFullOpen: SystemState.powerMenuOpen
     readonly property bool isMiniBadge: !SystemState.powerMenuOpen && timerArmed
+    readonly property bool isAnimatingDeck: deckFlipAnim.running || stageFadeAnim.running || isDraggingCard
 
     visible: isFullOpen || isMiniBadge || deckStage.opacity > 0.01
     WlrLayershell.layer: WlrLayer.Overlay
@@ -31,13 +34,13 @@ PanelWindow {
     }
 
     // =========================================================================
-    // СОСТОЯНИЕ КОЛОДЫ, ТАЙМЕРОВ И ЖИВОЙ ТЕЛЕМЕТРИИ
+    // СОСТОЯНИЕ КОЛОДЫ И ТАЙМЕРОВ
     // =========================================================================
     property int actionIndex: 0
     property int timerIndex: 0
 
     property int outgoingActionIndex: 0
-    property int flipDirection: 1 // -1 влево, 1 вправо
+    property int flipDirection: 1
 
     property bool timerArmed: false
     property int armedActionIndex: 0
@@ -47,16 +50,17 @@ PanelWindow {
     property bool finalTenTriggered: false
     property bool waitingForDownloads: false
 
-    // Анимационные и интерактивные состояния
     property real logoSpinAngle: 0
     property real dragOffsetX: 0
     property bool isDraggingCard: false
-    property real clockTick: 0
+    property int clockTick: 0
 
-    // Телеметрия сессии (обновляется при открытии и клике по реактору)
+    // Статическая телеметрия (читается один раз при старте и по клику на реактор)
     property string hostKernelInfo: "Wayland · Linux"
-    property int activeWindowsCount: 0
-    property string powerSourceLabel: "AC"
+    property string powerSourceLabel: "AC POWER"
+    readonly property int activeWindowsCount: (Hyprland.toplevels && Hyprland.toplevels.values)
+                                              ? Hyprland.toplevels.values.length
+                                              : 0
 
     readonly property var actions: [
         {
@@ -135,28 +139,28 @@ PanelWindow {
     }
 
     // =========================================================================
-    // ТЕЛЕМЕТРИЯ ОКРУЖЕНИЯ (ХОСТ, ОКНА HYPRLAND, ПИТАНИЕ)
+    // ЛЁГКАЯ ТЕЛЕМЕТРИЯ (БЕЗ ПОСТОЯННОГО POLLING)
     // =========================================================================
     Process {
         id: sessionTelemetryProc
         command: ["sh", "-c",
             "HOST=$(uname -n 2>/dev/null || echo host); " +
             "KREL=$(uname -r 2>/dev/null | cut -d'-' -f1); " +
-            "WINS=$(command -v hyprctl >/dev/null && hyprctl clients -j 2>/dev/null | grep -c '\"address\"' || echo 0); " +
             "AC=$(cat /sys/class/power_supply/AC*/online /sys/class/power_supply/ADP*/online 2>/dev/null | head -n1); " +
-            "printf '%s|%s|%s|%s\\n' \"$HOST\" \"$KREL\" \"$WINS\" \"${AC:-1}\""
+            "printf '%s|%s|%s\\n' \"$HOST\" \"$KREL\" \"${AC:-1}\""
         ]
         stdout: StdioCollector {
             onStreamFinished: {
                 let parts = text.trim().split("|");
-                if (parts.length >= 4) {
+                if (parts.length >= 3) {
                     powerWindow.hostKernelInfo = parts[0] + " · Linux " + parts[1];
-                    powerWindow.activeWindowsCount = parseInt(parts[2], 10) || 0;
-                    powerWindow.powerSourceLabel = (parts[3].trim() === "1") ? "AC POWER" : "BATTERY";
+                    powerWindow.powerSourceLabel = (parts[2].trim() === "1") ? "AC POWER" : "BATTERY";
                 }
             }
         }
     }
+
+    Component.onCompleted: sessionTelemetryProc.running = true
 
     function spinReactorLogo(stepDeg) {
         let step = stepDeg || 360;
@@ -175,7 +179,7 @@ PanelWindow {
         id: glyphSpinAnim
         target: powerWindow
         property: "logoSpinAngle"
-        duration: 460
+        duration: 400
         easing.type: Easing.OutBack
     }
 
@@ -183,6 +187,12 @@ PanelWindow {
         if (timerArmed) return;
         outgoingActionIndex = actionIndex;
         flipDirection = delta;
+
+        outgoingXAnim.from = dragOffsetX;
+        outgoingXAnim.to = delta * 230;
+        outgoingRotAnim.from = dragOffsetX * 0.035;
+        outgoingRotAnim.to = delta * 10;
+
         actionIndex = (actionIndex + delta + actions.length) % actions.length;
         spinReactorLogo(delta * 180);
         heroIconPop.restart();
@@ -191,10 +201,17 @@ PanelWindow {
 
     function jumpToCard(targetIdx) {
         if (timerArmed || targetIdx === actionIndex || targetIdx < 0 || targetIdx >= actions.length) return;
+        let dir = targetIdx > actionIndex ? 1 : -1;
         outgoingActionIndex = actionIndex;
-        flipDirection = targetIdx > actionIndex ? 1 : -1;
+        flipDirection = dir;
+
+        outgoingXAnim.from = 0;
+        outgoingXAnim.to = dir * 230;
+        outgoingRotAnim.from = 0;
+        outgoingRotAnim.to = dir * 10;
+
         actionIndex = targetIdx;
-        spinReactorLogo(flipDirection * 180);
+        spinReactorLogo(dir * 180);
         heroIconPop.restart();
         deckFlipAnim.restart();
     }
@@ -205,8 +222,7 @@ PanelWindow {
         let m = Math.floor((s % 3600) / 60);
         let rem = s % 60;
         let pad = (n) => (n < 10 ? "0" + n : "" + n);
-        if (h > 0) return h + ":" + pad(m) + ":" + pad(rem);
-        return pad(m) + ":" + pad(rem);
+        return h > 0 ? (h + ":" + pad(m) + ":" + pad(rem)) : (pad(m) + ":" + pad(rem));
     }
 
     function formatEtaClock(offsetSec, tickDep) {
@@ -219,8 +235,7 @@ PanelWindow {
 
     function formatCompactBadge(sec) {
         let s = Math.max(0, Math.floor(sec));
-        if (s >= 60) return formatDigitalTime(s);
-        return s + "s";
+        return s >= 60 ? formatDigitalTime(s) : (s + "s");
     }
 
     function activeDownloadsCount() {
@@ -306,102 +321,98 @@ PanelWindow {
             isDraggingCard = false;
             outgoingCard.opacity = 0.0;
             clockTick++;
-            if (!sessionTelemetryProc.running) sessionTelemetryProc.running = true;
             heroIconPop.restart();
             deckScope.forceActiveFocus();
         }
     }
 
-    // Периодическое обновление часов ETA пока открыто меню
     Timer {
-        interval: 5000
+        interval: 15000
         running: powerWindow.isFullOpen
         repeat: true
-        onTriggered: {
-            powerWindow.clockTick++;
-            if (!sessionTelemetryProc.running) sessionTelemetryProc.running = true;
-        }
+        onTriggered: powerWindow.clockTick++
     }
 
-    // Импульсная анимация иконки активного действия
     SequentialAnimation {
         id: heroIconPop
         NumberAnimation {
             target: heroEmblem
             property: "scale"
-            from: 0.72
-            to: 1.08
-            duration: 180
+            from: 0.78
+            to: 1.06
+            duration: 150
             easing.type: Easing.OutBack
         }
         NumberAnimation {
             target: heroEmblem
             property: "scale"
             to: 1.0
-            duration: 140
+            duration: 120
             easing.type: Easing.OutCubic
         }
     }
 
-    // Анимация смахивания верхней карты и пружинного подъёма следующей из колоды
+    // Анимация перелистывания (работает на кэшированных GPU-текстурах)
     ParallelAnimation {
         id: deckFlipAnim
 
         NumberAnimation {
             target: outgoingCard
             property: "opacity"
-            from: 0.96
+            from: 0.95
             to: 0.0
-            duration: 260
+            duration: 220
             easing.type: Easing.OutQuint
         }
         NumberAnimation {
+            id: outgoingXAnim
             target: outgoingCard
             property: "x"
-            from: powerWindow.dragOffsetX
-            to: powerWindow.flipDirection * 240
-            duration: 280
+            from: 0
+            to: 230
+            duration: 240
             easing.type: Easing.OutQuint
         }
         NumberAnimation {
+            id: outgoingRotAnim
             target: outgoingCard
             property: "rotation"
-            from: powerWindow.dragOffsetX * 0.04
-            to: powerWindow.flipDirection * 11
-            duration: 280
+            from: 0
+            to: 10
+            duration: 240
             easing.type: Easing.OutQuint
         }
         NumberAnimation {
             target: outgoingCard
             property: "scale"
             from: 1.0
-            to: 0.92
-            duration: 280
+            to: 0.93
+            duration: 240
             easing.type: Easing.OutQuint
         }
 
         NumberAnimation {
             target: frontCard
             property: "y"
-            from: 14
+            from: 12
             to: 0
-            duration: 320
+            duration: 260
             easing.type: Easing.OutBack
         }
         NumberAnimation {
             target: frontCard
             property: "scale"
-            from: 0.94
+            from: 0.95
             to: 1.0
-            duration: 320
+            duration: 260
             easing.type: Easing.OutBack
         }
         NumberAnimation {
             target: frontCard
             property: "opacity"
-            from: 0.65
+            from: 0.72
             to: 1.0
-            duration: 200
+            duration: 170
             easing.type: Easing.OutCubic
         }
 
@@ -410,14 +421,14 @@ PanelWindow {
                 target: deckCard2
                 property: "y"
                 to: 5
-                duration: 130
+                duration: 110
                 easing.type: Easing.OutQuad
             }
             NumberAnimation {
                 target: deckCard2
                 property: "y"
-                to: 9
-                duration: 220
+                to: 8
+                duration: 180
                 easing.type: Easing.OutBack
             }
         }
@@ -458,7 +469,7 @@ PanelWindow {
     }
 
     // =========================================================================
-    // 1. ПЛАВАЮЩАЯ HUD-ПИЛЮЛЯ У BAR.QML (КОГДА ЗАПУЩЕН ОТЛОЖЕННЫЙ ТАЙМЕР)
+    // 1. ПЛАВАЮЩАЯ HUD-ПИЛЮЛЯ У BAR.QML
     // =========================================================================
     Item {
         id: miniPill
@@ -472,26 +483,9 @@ PanelWindow {
         opacity: powerWindow.isMiniBadge ? 1.0 : 0.0
         scale: powerWindow.isMiniBadge ? (miniMouse.pressed ? 0.93 : (miniMouse.containsMouse ? 1.03 : 1.0)) : 0.85
 
-        Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
-
-        // Мягкое свечение под пилюлей
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -3
-            radius: 18
-            color: miniMouse.containsMouse ? "#FF4D6D" : powerWindow.currentAccent
-            opacity: powerWindow.isCriticalTen ? 0.28 : 0.14
-            z: -1
-
-            SequentialAnimation on opacity {
-                running: powerWindow.isMiniBadge && powerWindow.isCriticalTen
-                loops: Animation.Infinite
-                NumberAnimation { to: 0.36; duration: 350 }
-                NumberAnimation { to: 0.12; duration: 350 }
-            }
-        }
+        Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
+        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
         Rectangle {
             anchors.fill: parent
@@ -500,8 +494,6 @@ PanelWindow {
             border.width: 1
             border.color: miniMouse.containsMouse ? "#FF4D6D" : powerWindow.currentAccent
             clip: true
-
-            Behavior on border.color { ColorAnimation { duration: 140 } }
 
             Row {
                 id: miniRow
@@ -571,7 +563,7 @@ PanelWindow {
         anchors.fill: parent
         visible: powerWindow.isFullOpen || deckStage.opacity > 0.01
 
-        // Затемнение фона
+        // Затемнение фона (один GPU-прямоугольник без лишних слоёв)
         Rectangle {
             anchors.fill: parent
             color: "#A6000000"
@@ -613,30 +605,21 @@ PanelWindow {
                 else powerWindow.startOrExecute();
             }
 
-            // Атмосферная подсветка-ореол под активной картой (меняет цвет с действием)
+            // Мягкий фоновый ореол
             Rectangle {
                 id: ambientAura
                 anchors.centerIn: deckStage
-                width: deckStage.width + 80
-                height: deckStage.height + 80
-                radius: 56
+                width: deckStage.width + 64
+                height: deckStage.height + 64
+                radius: 48
                 color: powerWindow.currentAccent
-                opacity: powerWindow.isFullOpen ? (powerWindow.isCriticalTen ? 0.22 : 0.12) : 0.0
-                scale: powerWindow.isFullOpen ? 1.0 : 0.85
+                opacity: powerWindow.isFullOpen ? (powerWindow.isCriticalTen ? 0.20 : 0.11) : 0.0
 
-                Behavior on color { ColorAnimation { duration: 280 } }
-                Behavior on opacity { NumberAnimation { duration: 240 } }
-                Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-
-                SequentialAnimation on scale {
-                    running: powerWindow.isFullOpen && (powerWindow.timerArmed || powerWindow.isCriticalTen)
-                    loops: Animation.Infinite
-                    NumberAnimation { to: 1.04; duration: powerWindow.isCriticalTen ? 420 : 1400; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 0.98; duration: powerWindow.isCriticalTen ? 420 : 1400; easing.type: Easing.InOutSine }
-                }
+                Behavior on color { ColorAnimation { duration: 220 } }
+                Behavior on opacity { NumberAnimation { duration: 180 } }
             }
 
-            // Сцена колоды
+            // Сцена колоды (фиксированное центрирование + GPU Translate при открытии)
             Item {
                 id: deckStage
                 anchors.centerIn: parent
@@ -644,14 +627,20 @@ PanelWindow {
                 height: frontCard.height + 24
 
                 opacity: powerWindow.isFullOpen ? 1.0 : 0.0
-                scale: powerWindow.isFullOpen ? 1.0 : 0.92
-                y: (parent.height - height) * 0.5 + (powerWindow.isFullOpen ? 0 : 16)
+                scale: powerWindow.isFullOpen ? 1.0 : 0.94
 
-                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack } }
-                Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
+                Behavior on opacity {
+                    NumberAnimation { id: stageFadeAnim; duration: 180; easing.type: Easing.OutCubic }
+                }
+                Behavior on scale {
+                    NumberAnimation { duration: 240; easing.type: Easing.OutBack }
+                }
 
-                // Скролл колёсиком листает карты колоды (Shift + скролл меняет режим таймера)
+                transform: Translate {
+                    y: powerWindow.isFullOpen ? 0 : 16
+                    Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
+                }
+
                 WheelHandler {
                     target: deckStage
                     acceptedModifiers: Qt.NoModifier | Qt.ShiftModifier
@@ -666,9 +655,7 @@ PanelWindow {
                     }
                 }
 
-                // -------------------------------------------------------------
-                // КАРТА КОЛОДЫ №4 (ДАЛЬНЯЯ В СТОПКЕ)
-                // -------------------------------------------------------------
+                // КАРТА КОЛОДЫ №4
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 22
@@ -682,9 +669,7 @@ PanelWindow {
                     z: 1
                 }
 
-                // -------------------------------------------------------------
-                // КАРТА КОЛОДЫ №3 (СРЕДНЯЯ В СТОПКЕ)
-                // -------------------------------------------------------------
+                // КАРТА КОЛОДЫ №3
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 15
@@ -698,9 +683,7 @@ PanelWindow {
                     z: 2
                 }
 
-                // -------------------------------------------------------------
-                // КАРТА КОЛОДЫ №2 (СЛЕДУЮЩАЯ В СТОПКЕ)
-                // -------------------------------------------------------------
+                // КАРТА КОЛОДЫ №2
                 Rectangle {
                     id: deckCard2
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -710,16 +693,14 @@ PanelWindow {
                     radius: 22
                     color: Theme.bgCard
                     border.width: 1
-                    border.color: Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.35)
+                    border.color: Theme.borderActive
                     opacity: 0.78
                     z: 3
-
-                    Behavior on border.color { ColorAnimation { duration: 220 } }
                 }
 
-                // -------------------------------------------------------------
+                // =============================================================
                 // ВЕРХНЯЯ АКТИВНАЯ КАРТА КОЛОДЫ (FRONT CARD)
-                // -------------------------------------------------------------
+                // =============================================================
                 Rectangle {
                     id: frontCard
                     x: powerWindow.isDraggingCard ? powerWindow.dragOffsetX : 0
@@ -729,16 +710,19 @@ PanelWindow {
                     radius: 22
                     color: Theme.bgBase
                     border.width: 1
-                    border.color: powerWindow.isCriticalTen ? "#FF4D6D" : Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.55)
+                    border.color: powerWindow.currentAccent
                     rotation: powerWindow.isDraggingCard ? (powerWindow.dragOffsetX * 0.035) : 0
                     antialiasing: true
                     z: 5
 
-                    Behavior on x { enabled: !powerWindow.isDraggingCard; NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-                    Behavior on rotation { enabled: !powerWindow.isDraggingCard; NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-                    Behavior on border.color { ColorAnimation { duration: 180 } }
+                    // FBO-кэширование текстуры на время анимации перелистывания/свайпа
+                    layer.enabled: powerWindow.isAnimatingDeck
+                    layer.smooth: true
 
-                    // Жест горизонтального перелистывания карты мышью + защита от закрытия по клику
+                    Behavior on x { enabled: !powerWindow.isDraggingCard; NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
+                    Behavior on rotation { enabled: !powerWindow.isDraggingCard; NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
+                    Behavior on border.color { ColorAnimation { duration: 160 } }
+
                     MouseArea {
                         id: cardSwipeArea
                         anchors.fill: parent
@@ -777,69 +761,70 @@ PanelWindow {
                         anchors.margins: 20
                         spacing: 14
 
-                        // =====================================================
-                        // 1. ШАПКА КАРТЫ С ИНТЕРАКТИВНЫМ ЛОГОТИПОМ-РЕАКТОРОМ (44x44)
-                        // =====================================================
+                        // 1. ШАПКА КАРТЫ С GPU-РЕАКТОРОМ (QtQuick.Shapes)
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 11
 
-                            // Интерактивный логотип-реактор (44x44)
                             Item {
                                 id: reactorLogo
                                 Layout.preferredWidth: 44
                                 Layout.preferredHeight: 44
                                 Layout.alignment: Qt.AlignVCenter
 
-                                Canvas {
-                                    id: reactorCanvas
+                                // Аппаратно-ускоренный кольцевой индикатор (без CPU Canvas)
+                                Shape {
                                     anchors.fill: parent
-                                    antialiasing: true
+                                    preferredRendererType: Shape.CurveRenderer
+                                    asynchronous: true
 
-                                    onPaint: {
-                                        var ctx = getContext("2d");
-                                        var w = width;
-                                        var h = height;
-                                        var cx = w * 0.5;
-                                        var cy = h * 0.5;
-                                        ctx.clearRect(0, 0, w, h);
-
-                                        // Внешняя трек-дуга
-                                        ctx.beginPath();
-                                        ctx.arc(cx, cy, 19.5, 0, Math.PI * 2);
-                                        ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-                                        ctx.lineWidth = 2;
-                                        ctx.stroke();
-
-                                        // Дуга прогресса (таймер или позиция карты в колоде)
-                                        var startAngle = -Math.PI * 0.5;
-                                        var endAngle = startAngle + (Math.PI * 2 * powerWindow.timerProgress);
-                                        ctx.beginPath();
-                                        ctx.arc(cx, cy, 19.5, startAngle, endAngle);
-                                        ctx.strokeStyle = powerWindow.currentAccent;
-                                        ctx.lineWidth = 2.4;
-                                        ctx.lineCap = "round";
-                                        ctx.stroke();
-
-                                        // Внутренний контур ядра
-                                        ctx.beginPath();
-                                        ctx.arc(cx, cy, 13.5, 0, Math.PI * 2);
-                                        ctx.fillStyle = Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.10);
-                                        ctx.fill();
-                                        ctx.strokeStyle = Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.35);
-                                        ctx.lineWidth = 1;
-                                        ctx.stroke();
+                                    ShapePath {
+                                        strokeWidth: 2
+                                        strokeColor: "#14FFFFFF"
+                                        fillColor: "transparent"
+                                        capStyle: ShapePath.RoundCap
+                                        PathAngleArc {
+                                            centerX: 22; centerY: 22
+                                            radiusX: 19.5; radiusY: 19.5
+                                            startAngle: 0
+                                            sweepAngle: 360
+                                        }
                                     }
 
-                                    Connections {
-                                        target: powerWindow
-                                        function onCurrentAccentChanged() { reactorCanvas.requestPaint(); }
-                                        function onTimerProgressChanged() { reactorCanvas.requestPaint(); }
-                                        function onIsFullOpenChanged() { if (powerWindow.isFullOpen) reactorCanvas.requestPaint(); }
+                                    ShapePath {
+                                        strokeWidth: 2.4
+                                        strokeColor: powerWindow.currentAccent
+                                        fillColor: "transparent"
+                                        capStyle: ShapePath.RoundCap
+                                        PathAngleArc {
+                                            centerX: 22; centerY: 22
+                                            radiusX: 19.5; radiusY: 19.5
+                                            startAngle: -90
+                                            sweepAngle: 360 * powerWindow.timerProgress
+                                        }
                                     }
                                 }
 
-                                // Орбитальное кольцо с маркерами
+                                // Внутреннее ядро на нативном Rectangle
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 28
+                                    height: 28
+                                    radius: 14
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: powerWindow.currentAccent
+                                    opacity: 0.45
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 14
+                                        color: powerWindow.currentAccent
+                                        opacity: 0.22
+                                    }
+                                }
+
+                                // Орбитальный маркер (нативный Render-Thread Animator)
                                 Item {
                                     anchors.fill: parent
 
@@ -860,19 +845,8 @@ PanelWindow {
                                         anchors.top: parent.top
                                         anchors.topMargin: 1
                                     }
-
-                                    Rectangle {
-                                        width: 2.5
-                                        height: 2.5
-                                        radius: 1.25
-                                        color: Qt.rgba(1, 1, 1, 0.45)
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        anchors.bottom: parent.bottom
-                                        anchors.bottomMargin: 1
-                                    }
                                 }
 
-                                // Центральный глиф логотипа с импульсным спином
                                 Text {
                                     anchors.centerIn: parent
                                     text: "\uDB81\uDC25"
@@ -882,8 +856,7 @@ PanelWindow {
                                     rotation: powerWindow.logoSpinAngle
                                     scale: reactorMouse.pressed ? 0.86 : (reactorHover.hovered ? 1.08 : 1.0)
 
-                                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutBack } }
-                                    Behavior on color { ColorAnimation { duration: 140 } }
+                                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutBack } }
                                 }
 
                                 HoverHandler { id: reactorHover }
@@ -906,7 +879,6 @@ PanelWindow {
                                 }
                             }
 
-                            // Заголовок и строка окружения
                             Column {
                                 Layout.fillWidth: true
                                 spacing: 2
@@ -927,7 +899,6 @@ PanelWindow {
                                 }
                             }
 
-                            // Кнопка закрытия с плавным поворотом крестика
                             Rectangle {
                                 Layout.preferredWidth: 28
                                 Layout.preferredHeight: 28
@@ -938,7 +909,6 @@ PanelWindow {
 
                                 scale: closeMouse.pressed ? 0.9 : 1.0
                                 Behavior on scale { NumberAnimation { duration: 100 } }
-                                Behavior on color { ColorAnimation { duration: 140 } }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -948,7 +918,7 @@ PanelWindow {
                                     rotation: closeMouse.containsMouse ? 90 : 0
                                     color: closeMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
 
-                                    Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+                                    Behavior on rotation { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
                                 }
 
                                 MouseArea {
@@ -961,14 +931,11 @@ PanelWindow {
                             }
                         }
 
-                        // =====================================================
                         // 2. СЕГМЕНТИРОВАННЫЙ ПРОГРЕСС КОЛОДЫ + ПИЛЮЛИ ТЕЛЕМЕТРИИ
-                        // =====================================================
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
 
-                            // 5 интерактивных делений колоды
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 4
@@ -981,12 +948,8 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: isCurrent ? 5 : 3.5
                                         radius: 2
-                                        color: isCurrent
-                                               ? powerWindow.currentAccent
-                                               : (isPassed ? Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.45) : Theme.bgElevated)
-
-                                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
-                                        Behavior on color { ColorAnimation { duration: 180 } }
+                                        color: (isCurrent || isPassed) ? powerWindow.currentAccent : Theme.bgElevated
+                                        opacity: isCurrent ? 1.0 : (isPassed ? 0.45 : 1.0)
 
                                         MouseArea {
                                             anchors.fill: parent
@@ -1007,7 +970,6 @@ PanelWindow {
                                 color: Theme.textSecondary
                             }
 
-                            // Пилюля аптайма
                             Rectangle {
                                 Layout.preferredHeight: 20
                                 Layout.preferredWidth: upBadgeTxt.implicitWidth + 12
@@ -1025,7 +987,6 @@ PanelWindow {
                                 }
                             }
 
-                            // Пилюля нагрузки / батареи
                             Rectangle {
                                 readonly property int batPct: powerWindow.safeBatteryPercent()
                                 Layout.preferredHeight: 20
@@ -1046,13 +1007,19 @@ PanelWindow {
                                 }
                             }
 
-                            // Пилюля активных загрузок
                             Rectangle {
                                 readonly property int dlCount: powerWindow.activeDownloadsCount()
                                 Layout.preferredHeight: 20
                                 Layout.preferredWidth: dlBadgeRow.implicitWidth + 12
                                 radius: 10
-                                color: dlCount > 0 ? Qt.rgba(0.13, 0.77, 0.37, 0.18) : Theme.bgElevated
+                                color: Theme.bgElevated
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 10
+                                    color: "#22C55E"
+                                    opacity: parent.dlCount > 0 ? 0.18 : 0.0
+                                }
 
                                 Row {
                                     id: dlBadgeRow
@@ -1066,13 +1033,6 @@ PanelWindow {
                                         height: 5
                                         radius: 2.5
                                         color: "#4ADE80"
-
-                                        SequentialAnimation on opacity {
-                                            running: parent.visible && powerWindow.isFullOpen
-                                            loops: Animation.Infinite
-                                            NumberAnimation { to: 0.25; duration: 550 }
-                                            NumberAnimation { to: 1.0; duration: 550 }
-                                        }
                                     }
 
                                     Text {
@@ -1087,19 +1047,22 @@ PanelWindow {
                             }
                         }
 
-                        // =====================================================
-                        // 3. ГЛАВНЫЙ БЛОК ДЕЙСТВИЯ + ЖИВАЯ ПОЛОСА ТАЙМЕРА / ETA
-                        // =====================================================
+                        // 3. ГЛАВНЫЙ БЛОК ДЕЙСТВИЯ (ФИКСИРОВАННАЯ ВЫСОТА ОПИСАНИЯ БЕЗ ПРЫЖКОВ)
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: heroInnerCol.implicitHeight + 22
                             radius: 14
-                            color: Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.06)
+                            color: Theme.bgCard
                             border.width: 1
-                            border.color: Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.25)
+                            border.color: powerWindow.currentAccent
 
-                            Behavior on color { ColorAnimation { duration: 220 } }
-                            Behavior on border.color { ColorAnimation { duration: 220 } }
+                            // GPU-подложка цвета без JS Qt.rgba()
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 14
+                                color: powerWindow.currentAccent
+                                opacity: 0.07
+                            }
 
                             ColumnLayout {
                                 id: heroInnerCol
@@ -1113,7 +1076,6 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     spacing: 12
 
-                                    // Эмблема действия с орбитальным кольцом
                                     Item {
                                         id: heroEmblem
                                         Layout.preferredWidth: 44
@@ -1122,29 +1084,16 @@ PanelWindow {
                                         Rectangle {
                                             anchors.fill: parent
                                             radius: 13
-                                            color: Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.16)
+                                            color: "transparent"
                                             border.width: 1
-                                            border.color: Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.5)
-                                        }
+                                            border.color: powerWindow.currentAccent
+                                            opacity: 0.55
 
-                                        // Внутренняя орбитальная точка
-                                        Item {
-                                            anchors.fill: parent
-                                            RotationAnimator on rotation {
-                                                from: 360
-                                                to: 0
-                                                duration: 6000
-                                                loops: Animation.Infinite
-                                                running: powerWindow.isFullOpen
-                                            }
                                             Rectangle {
-                                                width: 3
-                                                height: 3
-                                                radius: 1.5
+                                                anchors.fill: parent
+                                                radius: 13
                                                 color: powerWindow.currentAccent
-                                                anchors.top: parent.top
-                                                anchors.topMargin: 3
-                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                opacity: 0.25
                                             }
                                         }
 
@@ -1178,7 +1127,7 @@ PanelWindow {
                                                 radius: 4
                                                 implicitWidth: protoTxt.implicitWidth + 8
                                                 implicitHeight: 14
-                                                color: Qt.rgba(1, 1, 1, 0.06)
+                                                color: "#0FFFFFFF"
 
                                                 Text {
                                                     id: protoTxt
@@ -1211,17 +1160,20 @@ PanelWindow {
                                     }
                                 }
 
+                                // Фиксированная высота под 2 строки — исключает пересчёт Layout при свайпе
                                 Text {
                                     Layout.fillWidth: true
+                                    Layout.preferredHeight: 30
                                     text: powerWindow.currentAction.desc
                                     font.family: Theme.fontDisplay
                                     font.pixelSize: 11
                                     lineHeight: 1.3
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
                                     wrapMode: Text.WordWrap
                                     color: Theme.textSecondary
                                 }
 
-                                // Полоса телеметрии и обратного отсчёта внутри Hero-блока
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 5
@@ -1251,7 +1203,6 @@ PanelWindow {
                                         }
                                     }
 
-                                    // Прогресс-бар отсчёта (активен при запущенном таймере)
                                     Rectangle {
                                         visible: powerWindow.timerArmed
                                         Layout.fillWidth: true
@@ -1274,9 +1225,7 @@ PanelWindow {
                             }
                         }
 
-                        // =====================================================
                         // 4. ВЕРТИКАЛЬНЫЙ СПИСОК РЕЖИМОВ ТАЙМЕРА (01..05)
-                        // =====================================================
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 6
@@ -1292,20 +1241,23 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 38
                                     radius: 12
-                                    color: selected
-                                           ? Qt.rgba(powerWindow.currentAccent.r, powerWindow.currentAccent.g, powerWindow.currentAccent.b, 0.14)
-                                           : (rowMouse.containsMouse ? Theme.bgElevated : Theme.bgCard)
+                                    color: rowMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
                                     border.width: 1
                                     border.color: selected
                                                   ? powerWindow.currentAccent
                                                   : (rowMouse.containsMouse ? Theme.borderActive : Theme.borderDefault)
 
                                     scale: rowMouse.pressed ? 0.985 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutQuint } }
-                                    Behavior on color { ColorAnimation { duration: 150 } }
-                                    Behavior on border.color { ColorAnimation { duration: 150 } }
+                                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutQuint } }
 
-                                    // Левая вертикальная акцентная полоска выбора
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 12
+                                        color: powerWindow.currentAccent
+                                        opacity: optionRow.selected ? 0.14 : 0.0
+                                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                                    }
+
                                     Rectangle {
                                         anchors.left: parent.left
                                         anchors.leftMargin: 4
@@ -1316,8 +1268,7 @@ PanelWindow {
                                         color: powerWindow.currentAccent
                                         opacity: optionRow.selected ? 1.0 : 0.0
 
-                                        Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-                                        Behavior on opacity { NumberAnimation { duration: 140 } }
+                                        Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
                                     }
 
                                     RowLayout {
@@ -1325,8 +1276,6 @@ PanelWindow {
                                         anchors.leftMargin: optionRow.selected ? 15 : 13
                                         anchors.rightMargin: 11
                                         spacing: 9
-
-                                        Behavior on anchors.leftMargin { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
                                         Text {
                                             text: modelData.num
@@ -1346,7 +1295,6 @@ PanelWindow {
                                             elide: Text.ElideRight
                                         }
 
-                                        // Расчётное время срабатывания (для отложенных таймеров)
                                         Text {
                                             visible: modelData.seconds > 0
                                             text: powerWindow.formatEtaClock(modelData.seconds, powerWindow.clockTick)
@@ -1355,14 +1303,11 @@ PanelWindow {
                                             color: optionRow.selected ? powerWindow.currentAccent : Theme.textSecondary
                                         }
 
-                                        // Моноширинный чип справа
                                         Rectangle {
                                             Layout.preferredHeight: 20
                                             Layout.preferredWidth: chipLabel.implicitWidth + 12
                                             radius: 6
                                             color: optionRow.selected ? powerWindow.currentAccent : Theme.bgElevated
-
-                                            Behavior on color { ColorAnimation { duration: 150 } }
 
                                             Text {
                                                 id: chipLabel
@@ -1401,9 +1346,7 @@ PanelWindow {
                             }
                         }
 
-                        // =====================================================
-                        // 5. НИЖНЯЯ ПАНЕЛЬ: ПОДСКАЗКИ + НАВИГАЦИЯ + ЗАПУСК
-                        // =====================================================
+                        // 5. НИЖНЯЯ ПАНЕЛЬ
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 2
@@ -1419,13 +1362,6 @@ PanelWindow {
                                     height: 6
                                     radius: 3
                                     color: powerWindow.timerArmed ? powerWindow.currentAccent : "#22C55E"
-
-                                    SequentialAnimation on opacity {
-                                        running: powerWindow.isFullOpen
-                                        loops: Animation.Infinite
-                                        NumberAnimation { to: 0.3; duration: powerWindow.isCriticalTen ? 320 : 1200 }
-                                        NumberAnimation { to: 1.0; duration: powerWindow.isCriticalTen ? 320 : 1200 }
-                                    }
                                 }
 
                                 Text {
@@ -1442,7 +1378,6 @@ PanelWindow {
                                 }
                             }
 
-                            // Кнопка «Предыдущая карта» (←)
                             Rectangle {
                                 Layout.preferredWidth: 34
                                 Layout.preferredHeight: 32
@@ -1453,7 +1388,7 @@ PanelWindow {
                                 border.color: prevCardMouse.containsMouse && !powerWindow.timerArmed ? Theme.borderActive : Theme.borderDefault
 
                                 scale: prevCardMouse.pressed && !powerWindow.timerArmed ? 0.90 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutBack } }
+                                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutBack } }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -1473,7 +1408,6 @@ PanelWindow {
                                 }
                             }
 
-                            // Кнопка «Следующая карта» (→)
                             Rectangle {
                                 Layout.preferredWidth: 34
                                 Layout.preferredHeight: 32
@@ -1484,7 +1418,7 @@ PanelWindow {
                                 border.color: nextCardMouse.containsMouse && !powerWindow.timerArmed ? Theme.borderActive : Theme.borderDefault
 
                                 scale: nextCardMouse.pressed && !powerWindow.timerArmed ? 0.90 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutBack } }
+                                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutBack } }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -1504,7 +1438,6 @@ PanelWindow {
                                 }
                             }
 
-                            // Главная пилюля действия
                             Rectangle {
                                 Layout.preferredHeight: 32
                                 Layout.preferredWidth: runBtnTxt.implicitWidth + 28
@@ -1512,8 +1445,7 @@ PanelWindow {
                                 color: powerWindow.timerArmed ? "#FF4D6D" : powerWindow.currentAccent
 
                                 scale: runBtnMouse.pressed ? 0.93 : (runBtnMouse.containsMouse ? 1.03 : 1.0)
-                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutBack } }
-                                Behavior on color { ColorAnimation { duration: 160 } }
+                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutBack } }
 
                                 Text {
                                     id: runBtnTxt
@@ -1542,9 +1474,9 @@ PanelWindow {
                     }
                 }
 
-                // -------------------------------------------------------------
-                // ВЫЛЕТАЮЩАЯ КАРТА ПРИ ПЕРЕЛИСТЫВАНИИ КОЛОДЫ (OUTGOING CARD)
-                // -------------------------------------------------------------
+                // =============================================================
+                // ВЫЛЕТАЮЩАЯ КАРТА (OUTGOING CARD — КЭШИРУЕТСЯ КАК ОДНА ТЕКСТУРА)
+                // =============================================================
                 Rectangle {
                     id: outgoingCard
                     x: 0
@@ -1558,6 +1490,9 @@ PanelWindow {
                     opacity: 0.0
                     visible: opacity > 0.01
                     z: 10
+
+                    layer.enabled: outgoingCard.visible
+                    layer.smooth: true
 
                     ColumnLayout {
                         anchors.left: parent.left
@@ -1574,7 +1509,7 @@ PanelWindow {
                                 Layout.preferredWidth: 44
                                 Layout.preferredHeight: 44
                                 radius: 22
-                                color: Qt.rgba(powerWindow.outgoingAction.tint.r, powerWindow.outgoingAction.tint.g, powerWindow.outgoingAction.tint.b, 0.14)
+                                color: Theme.bgCard
                                 border.width: 1
                                 border.color: powerWindow.outgoingAction.tint
 
@@ -1618,9 +1553,9 @@ PanelWindow {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 88
                             radius: 14
-                            color: Qt.rgba(powerWindow.outgoingAction.tint.r, powerWindow.outgoingAction.tint.g, powerWindow.outgoingAction.tint.b, 0.08)
+                            color: Theme.bgCard
                             border.width: 1
-                            border.color: Qt.rgba(powerWindow.outgoingAction.tint.r, powerWindow.outgoingAction.tint.g, powerWindow.outgoingAction.tint.b, 0.3)
+                            border.color: powerWindow.outgoingAction.tint
 
                             RowLayout {
                                 anchors.fill: parent
@@ -1631,7 +1566,7 @@ PanelWindow {
                                     Layout.preferredWidth: 44
                                     Layout.preferredHeight: 44
                                     radius: 13
-                                    color: Qt.rgba(powerWindow.outgoingAction.tint.r, powerWindow.outgoingAction.tint.g, powerWindow.outgoingAction.tint.b, 0.16)
+                                    color: Theme.bgElevated
                                     border.width: 1
                                     border.color: powerWindow.outgoingAction.tint
 

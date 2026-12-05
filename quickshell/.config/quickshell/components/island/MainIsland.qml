@@ -15,6 +15,7 @@ PanelWindow {
     property bool autoHideStrip: true          // Сворачивать в тонкую полоску при простое
     property int dormantTimeoutMs: 4500        // Через сколько мс бездействия уходить в полоску
     property int hoverExpandDelayMs: 420       // Задержка удержания курсора для полного раскрытия (0 = сразу)
+    property int batteryLowAlertPercent: 20    // Резервный порог предупреждения о низком заряде батареи
 
     // =========================================================================
     // IPC-ИНТЕРФЕЙС ДЛЯ HYPRLAND / ВНЕШНИХ СКРИПТОВ
@@ -529,10 +530,14 @@ PanelWindow {
         function onBatteryPercentChanged() {
             let st = (SystemState.batteryStatus || "").toLowerCase();
             let isDischarging = st.indexOf("discharg") !== -1;
-            if (isDischarging && SystemState.batteryPercent > 0 && SystemState.batteryPercent <= Config.batteryLowAlertPercent && !islandWindow._lowBatWarned) {
+            let lowThreshold = (typeof Config !== "undefined" && Config.batteryLowAlertPercent !== undefined)
+                               ? Config.batteryLowAlertPercent
+                               : islandWindow.batteryLowAlertPercent;
+
+            if (isDischarging && SystemState.batteryPercent > 0 && SystemState.batteryPercent <= lowThreshold && !islandWindow._lowBatWarned) {
                 islandWindow._lowBatWarned = true;
                 islandWindow.triggerTransientBurst("󰁻", SystemState.batteryPercent + "%", "#F43F5E", 4000, "");
-            } else if (SystemState.batteryPercent > Config.batteryLowAlertPercent + 5) {
+            } else if (SystemState.batteryPercent > lowThreshold + 5) {
                 islandWindow._lowBatWarned = false;
             }
         }
@@ -961,7 +966,7 @@ PanelWindow {
 
         // =====================================================================
         // ВИД 2: РАСКРЫТАЯ КАРТОЧКА (ЕДИНЫЙ СЕГМЕНТ-БАР С ИНДИКАТОРАМИ КАПЕЛЬ)
-        // =====================================================================
+        // =========================================================================
         ColumnLayout {
             id: expandedCol
             anchors.left: parent.left

@@ -8,7 +8,6 @@ import "components/island"
 ShellRoot {
     Bar {}
     MainIsland {}
-    Osd {}
     WallpaperPicker {}
     ControlCenter {}
     Dashboard {}
