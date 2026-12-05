@@ -9,7 +9,6 @@ ShellRoot {
     Bar {}
     MainIsland {}
     Osd {}
-    // Notifications {}
     WallpaperPicker {}
     ControlCenter {}
     Dashboard {}
