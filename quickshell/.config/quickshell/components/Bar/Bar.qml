@@ -292,8 +292,8 @@ Variants {
                         visible: SystemState.activeTrackArt !== ""
                         source: SystemState.activeTrackArt
                         fillMode: Image.PreserveAspectCrop
-                        layer.enabled: true
-                        layer.smooth: true
+                        asynchronous: true
+                        sourceSize: Qt.size(48, 48)
                     }
 
                     // Вариант Б: 4-полосный анимированный эквалайзер
@@ -308,7 +308,7 @@ Variants {
                             radius: 1
                             color: Theme.accentPrimary
                             SequentialAnimation on height {
-                                running: mediaIsland.isPlaying
+                                running: mediaIsland.isPlaying && SystemState.activeTrackArt === ""
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 4; duration: 280; easing.type: Easing.InOutQuad }
                                 NumberAnimation { to: 14; duration: 240; easing.type: Easing.InOutQuad }
@@ -321,7 +321,7 @@ Variants {
                             radius: 1
                             color: Theme.accentPrimary
                             SequentialAnimation on height {
-                                running: mediaIsland.isPlaying
+                                running: mediaIsland.isPlaying && SystemState.activeTrackArt === ""
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 14; duration: 220; easing.type: Easing.InOutQuad }
                                 NumberAnimation { to: 6; duration: 310; easing.type: Easing.InOutQuad }
@@ -334,7 +334,7 @@ Variants {
                             radius: 1
                             color: Theme.accentPrimary
                             SequentialAnimation on height {
-                                running: mediaIsland.isPlaying
+                                running: mediaIsland.isPlaying && SystemState.activeTrackArt === ""
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 6; duration: 330; easing.type: Easing.InOutQuad }
                                 NumberAnimation { to: 15; duration: 230; easing.type: Easing.InOutQuad }
@@ -347,7 +347,7 @@ Variants {
                             radius: 1
                             color: Theme.accentPrimary
                             SequentialAnimation on height {
-                                running: mediaIsland.isPlaying
+                                running: mediaIsland.isPlaying && SystemState.activeTrackArt === ""
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 13; duration: 260; easing.type: Easing.InOutQuad }
                                 NumberAnimation { to: 5; duration: 280; easing.type: Easing.InOutQuad }

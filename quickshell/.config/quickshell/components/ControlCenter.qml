@@ -1234,6 +1234,8 @@ PanelWindow {
                                             anchors.fill: parent
                                             source: SystemState.activeTrackArt
                                             fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            sourceSize: Qt.size(96, 96)
                                         }
 
                                         // Неоновый кружок и нота при отсутствии обложки
@@ -1845,13 +1847,14 @@ PanelWindow {
                                     onValChanged: {
                                         if (val !== drawnVal) {
                                             drawnVal = val;
-                                            requestPaint();
+                                            if (SystemState.controlCenterOpen && ringCanvas.visible) requestPaint();
                                         }
                                     }
-                                    onAccentColChanged: requestPaint()
+                                    onAccentColChanged: if (SystemState.controlCenterOpen && ringCanvas.visible) requestPaint()
+                                    onVisibleChanged: if (visible) requestPaint()
                                     Component.onCompleted: {
                                         drawnVal = val;
-                                        requestPaint();
+                                        if (SystemState.controlCenterOpen && ringCanvas.visible) requestPaint();
                                     }
 
                                     onPaint: {

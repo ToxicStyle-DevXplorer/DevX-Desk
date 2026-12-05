@@ -84,6 +84,7 @@ QtObject {
     property bool powerMenuOpen: false
     property bool barVisible: true
     property bool locked: false
+
     // --- Питание и лимит заряда ---
     property string powerProfile: "balanced"
     property int chargeThreshold: 100

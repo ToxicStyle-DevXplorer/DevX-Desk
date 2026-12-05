@@ -1146,10 +1146,10 @@ Item {
                         NumberAnimation { duration: 140; easing.type: Easing.OutQuad }
                     }
 
-                    onSmoothProgressChanged: waveCanvas.requestPaint()
-                    onEnergySmoothChanged: waveCanvas.requestPaint()
-                    onHoverSmoothChanged: waveCanvas.requestPaint()
-                    onWidthChanged: waveCanvas.requestPaint()
+                    onSmoothProgressChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
+                    onEnergySmoothChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
+                    onHoverSmoothChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
+                    onWidthChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
 
                     Timer {
                         interval: 33 // ~30 FPS плавный поток волны

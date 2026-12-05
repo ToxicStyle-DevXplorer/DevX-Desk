@@ -8,6 +8,7 @@ QtObject {
 
     property ListModel popups: ListModel {}
     property ListModel history: ListModel {}
+    readonly property int unreadCount: history.count
     property bool dndEnabled: false
     property int lastNotifSeq: 0
     property string lastAppName: ""

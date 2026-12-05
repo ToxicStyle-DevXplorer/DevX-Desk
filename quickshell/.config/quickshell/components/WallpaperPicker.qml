@@ -900,6 +900,7 @@ PanelWindow {
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                                 cache: true
+                                sourceSize: Qt.size(320, 200)
                                 visible: !cardItem.isBroken && status === Image.Ready
                                 opacity: status === Image.Ready ? 1.0 : 0.0
                                 Behavior on opacity { NumberAnimation { duration: 180 } }
