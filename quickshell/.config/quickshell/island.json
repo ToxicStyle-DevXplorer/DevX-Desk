@@ -1,0 +1,44 @@
+{
+  "devx": {
+    "repos": [
+      "/home/noname/.config/quickshell",
+      "/home/noname/glyph-phone"
+    ],
+    "watchPorts": [
+      "3000",
+      "3001",
+      "4200",
+      "5173",
+      "5432",
+      "6379",
+      "8000",
+      "8080",
+      "8888"
+    ],
+    "tunnelPort": 3000
+  },
+  "weather": {
+    "lat": 41.2995,
+    "lon": 69.2401,
+    "city": "Tashkent",
+    "defaultProvider": 0
+  },
+  "network": {
+    "httpProxyHost": "127.0.0.1",
+    "httpProxyPort": 2080,
+    "socksProxyHost": "127.0.0.1",
+    "socksProxyPort": 1080,
+    "fallbackCountry": "UZ",
+    "portalCheckUrl": "http://nmcheck.gnome.org/check_network_status.txt",
+    "hotspotSsid": "Arch-Node",
+    "hotspotDefaultPass": "arch2026",
+    "enterpriseSsidKeywords": [
+      "eduroam",
+      "inha"
+    ]
+  },
+  "system": {
+    "batteryConservationThreshold": 75,
+    "batteryLowAlertPercent": 25
+  }
+}
