@@ -127,11 +127,19 @@ ColumnLayout {
             id: expandedRepeater
             model: islandRoot.filterItems
             delegate: Loader {
-                property bool _cached: false
+                id: filterLoader
                 readonly property bool isCurrent: index === islandRoot.currentModeIndex
                 anchors.fill: parent
-                active: _cached || (islandRoot.expanded && isCurrent)
-                onActiveChanged: if (active) _cached = true
+                active: false
+                function ensureLoaded() {
+                    if (!active && islandRoot.expanded && isCurrent) active = true;
+                }
+                onIsCurrentChanged: ensureLoaded()
+                Component.onCompleted: ensureLoaded()
+                Connections {
+                    target: islandRoot
+                    function onExpandedChanged() { filterLoader.ensureLoaded(); }
+                }
                 enabled: islandRoot.expanded && !islandRoot.liveToastActive && isCurrent
                 z: isCurrent ? 2 : 1
                 visible: opacity > 0.01
