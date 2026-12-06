@@ -12,6 +12,9 @@ Item {
     property string icon: isNightTime ? moonPhase.icon : "󰖕"
     property string label: "WEATHER"
     property bool expanded: false
+    property bool isCurrentTab: false
+    property bool isCompactTab: false
+    readonly property bool hasActiveDrawer: showHourlyChart
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
@@ -534,10 +537,10 @@ Item {
         onTriggered: root.refreshAllWeather()
     }
 
-    // Обновление астрономического тика раз в минуту при раскрытом острове
+    // Обновление астрономического тика раз в минуту только при активной вкладке
     Timer {
         interval: 60000
-        running: root.expanded
+        running: root.isCurrentTab
         repeat: true
         onTriggered: root._astroTick = Date.now()
     }
@@ -583,7 +586,7 @@ Item {
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
-        focus: root.expanded
+        focus: root.isCurrentTab
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_R) {
                 root.refreshAllWeather();
@@ -624,7 +627,7 @@ Item {
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
-                            running: root.expanded
+                            running: root.isCurrentTab
                             from: 0; to: 360
                             duration: root.isRefreshing ? 1800 : 18000
                             loops: Animation.Infinite
@@ -655,7 +658,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 4
                         RotationAnimator on rotation {
-                            running: root.expanded
+                            running: root.isCurrentTab
                             from: 360; to: 0
                             duration: root.isRefreshing ? 1300 : 13000
                             loops: Animation.Infinite
@@ -725,7 +728,7 @@ Item {
                             Behavior on color { ColorAnimation { duration: root.animSmooth } }
 
                             RotationAnimator on rotation {
-                                running: root.isRefreshing && root.expanded
+                                running: root.isRefreshing && root.isCurrentTab
                                 from: 0; to: 360; duration: 750; loops: Animation.Infinite
                             }
                         }
@@ -939,7 +942,8 @@ Item {
                 id: hourlyDrawerBox
                 Layout.fillWidth: true
                 Layout.preferredHeight: root.showHourlyChart ? 46 : 0
-                visible: opacity > 0.01
+                visible: root.showHourlyChart
+                enabled: root.showHourlyChart
                 opacity: root.showHourlyChart ? 1.0 : 0.0
                 radius: 8
                 color: Theme.bgElevated
@@ -947,13 +951,16 @@ Item {
                 border.color: Theme.borderDefault
                 clip: true
 
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 4
                     spacing: 2
+                    transform: Translate {
+                        y: root.showHourlyChart ? 0 : 6
+                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                    }
 
                     // Компактная строка астрономии и качества воздуха внутри дровера
                     RowLayout {
@@ -977,9 +984,9 @@ Item {
                         Layout.fillHeight: true
                         antialiasing: true
                         property var pts: root.hourlyPoints
-                        onPtsChanged: if (hourlyDrawerBox.visible && root.expanded) requestPaint()
-                        onVisibleChanged: if (hourlyDrawerBox.visible && root.expanded) requestPaint()
-                        onWidthChanged: if (hourlyDrawerBox.visible && root.expanded) requestPaint()
+                        onPtsChanged: if (hourlyDrawerBox.visible && root.isCurrentTab) requestPaint()
+                        onVisibleChanged: if (hourlyDrawerBox.visible && root.isCurrentTab) requestPaint()
+                        onWidthChanged: if (hourlyDrawerBox.visible && root.isCurrentTab) requestPaint()
 
                         onPaint: {
                             let ctx = getContext("2d");

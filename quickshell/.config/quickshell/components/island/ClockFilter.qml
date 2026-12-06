@@ -13,6 +13,9 @@ Item {
     property string label: "CLOCK"
     property date now: new Date()
     property bool expanded: false
+    property bool isCurrentTab: false
+    property bool isCompactTab: false
+    readonly property bool hasActiveDrawer: activeDrawer !== ""
 
     signal requestCollapse()
     signal requestSwitchFilter(string targetId)
@@ -242,42 +245,15 @@ Item {
     property Component compactView: Row {
         spacing: root.gridGap
 
-        Item {
+        Text {
+            id: cmpTimeCore
             anchors.verticalCenter: parent.verticalCenter
-            implicitWidth: cmpTimeCore.implicitWidth
-            implicitHeight: cmpTimeCore.implicitHeight
-
-            readonly property string timeStr: Qt.formatDateTime(root.now, "HH:mm:ss")
-
-            Text {
-                anchors.centerIn: parent
-                anchors.horizontalCenterOffset: -0.7
-                anchors.verticalCenterOffset: 0.7
-                text: parent.timeStr
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.24)
-            }
-            Text {
-                anchors.centerIn: parent
-                anchors.horizontalCenterOffset: 0.7
-                anchors.verticalCenterOffset: -0.7
-                text: parent.timeStr
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.32)
-            }
-            Text {
-                id: cmpTimeCore
-                anchors.centerIn: parent
-                text: parent.timeStr
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                font.bold: true
-                color: Theme.textPrimary
-            }
+            text: Qt.formatDateTime(root.now, "HH:mm:ss")
+            font.family: Theme.fontMono
+            font.pixelSize: 10
+            font.bold: true
+            font.features: ({ "tnum": 1 })
+            color: Theme.textPrimary
         }
 
         Text {
@@ -578,40 +554,14 @@ Item {
                     RowLayout {
                         spacing: root.gridGap
 
-                        Item {
-                            implicitWidth: mainTimeCore.implicitWidth
-                            implicitHeight: mainTimeCore.implicitHeight
-                            readonly property string mainTimeStr: Qt.formatDateTime(root.now, "HH:mm:ss")
-
-                            Text {
-                                anchors.centerIn: parent
-                                anchors.horizontalCenterOffset: -0.8
-                                anchors.verticalCenterOffset: 0.8
-                                text: parent.mainTimeStr
-                                font.family: Theme.fontMono
-                                font.pixelSize: 18
-                                font.bold: true
-                                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.30)
-                            }
-                            Text {
-                                anchors.centerIn: parent
-                                anchors.horizontalCenterOffset: 0.8
-                                anchors.verticalCenterOffset: -0.8
-                                text: parent.mainTimeStr
-                                font.family: Theme.fontMono
-                                font.pixelSize: 18
-                                font.bold: true
-                                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.42)
-                            }
-                            Text {
-                                id: mainTimeCore
-                                anchors.centerIn: parent
-                                text: parent.mainTimeStr
-                                font.family: Theme.fontMono
-                                font.pixelSize: 18
-                                font.bold: true
-                                color: Theme.textPrimary
-                            }
+                        Text {
+                            id: mainTimeCore
+                            text: Qt.formatDateTime(root.now, "HH:mm:ss")
+                            font.family: Theme.fontMono
+                            font.pixelSize: 18
+                            font.bold: true
+                            font.features: ({ "tnum": 1 })
+                            color: Theme.textPrimary
                         }
 
                         Rectangle {
@@ -809,7 +759,8 @@ Item {
                 readonly property bool isOpen: root.activeDrawer !== ""
                 Layout.fillWidth: true
                 Layout.preferredHeight: isOpen ? 46 : 0
-                visible: opacity > 0.01
+                visible: isOpen
+                enabled: isOpen
                 opacity: isOpen ? 1.0 : 0.0
                 radius: 8
                 color: Theme.bgElevated
@@ -817,7 +768,6 @@ Item {
                 border.color: Theme.borderDefault
                 clip: true
 
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
                 // 1. Мировые часовые пояса (4 равные карточки, отступ 6px со всех сторон)
@@ -825,12 +775,15 @@ Item {
                     anchors.fill: parent
                     anchors.margins: root.gridGap
                     spacing: root.gridGap
+                    enabled: root.activeDrawer === "world"
                     visible: opacity > 0.01
                     opacity: root.activeDrawer === "world" ? 1.0 : 0.0
-                    y: root.activeDrawer === "world" ? root.gridGap : root.gridGap + 4
+                    transform: Translate {
+                        y: root.activeDrawer === "world" ? 0 : 6
+                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                    }
 
                     Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
 
                     Repeater {
                         model: root.worldZones
@@ -854,40 +807,15 @@ Item {
                                     color: Theme.textSecondary
                                 }
 
-                                Item {
+                                Text {
+                                    id: wzCore
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    implicitWidth: wzCore.implicitWidth
-                                    implicitHeight: wzCore.implicitHeight
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        anchors.horizontalCenterOffset: -0.6
-                                        anchors.verticalCenterOffset: 0.6
-                                        text: zoneTime
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.28)
-                                    }
-                                    Text {
-                                        anchors.centerIn: parent
-                                        anchors.horizontalCenterOffset: 0.6
-                                        anchors.verticalCenterOffset: -0.6
-                                        text: zoneTime
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.38)
-                                    }
-                                    Text {
-                                        id: wzCore
-                                        anchors.centerIn: parent
-                                        text: zoneTime
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        color: Theme.textPrimary
-                                    }
+                                    text: zoneTime
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    font.features: ({ "tnum": 1 })
+                                    color: Theme.textPrimary
                                 }
                             }
                         }
@@ -899,12 +827,15 @@ Item {
                     anchors.fill: parent
                     anchors.margins: root.gridGap
                     spacing: root.gridGap
+                    enabled: root.activeDrawer === "alarm"
                     visible: opacity > 0.01
                     opacity: root.activeDrawer === "alarm" ? 1.0 : 0.0
-                    y: root.activeDrawer === "alarm" ? root.gridGap : root.gridGap + 4
+                    transform: Translate {
+                        y: root.activeDrawer === "alarm" ? 0 : 6
+                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                    }
 
                     Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
-                    Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
 
                     Text {
                         Layout.leftMargin: 4

@@ -10,6 +10,9 @@ Item {
     property string icon: unreadCount > 0 ? "󱅫" : "󰂚"
     property string label: "NOTIFS"
     property bool expanded: false
+    property bool isCurrentTab: false
+    property bool isCompactTab: false
+    readonly property bool hasActiveDrawer: replyingNotifId !== -1
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
@@ -312,6 +315,7 @@ Item {
                 }
 
                 Rectangle {
+                    enabled: root.unreadCount > 0
                     visible: opacity > 0.01
                     opacity: root.unreadCount > 0 ? 1.0 : 0.0
                     Layout.preferredHeight: 20
@@ -361,6 +365,7 @@ Item {
 
                 ColumnLayout {
                     id: cardsCol
+                    enabled: visibleNotifsModel.count > 0
                     visible: visibleNotifsModel.count > 0
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -383,7 +388,6 @@ Item {
                             scale: cardDismissMa.pressed ? 0.985 : 1.0
                             clip: true
 
-                            Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                             Behavior on border.color { ColorAnimation { duration: root.animFast } }
                             Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
@@ -517,7 +521,8 @@ Item {
 
                                 // Поле быстрого ответа
                                 Rectangle {
-                                    visible: opacity > 0.01
+                                    enabled: notifCard.isReplying
+                                    visible: notifCard.isReplying
                                     opacity: notifCard.isReplying ? 1.0 : 0.0
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: notifCard.isReplying ? 20 : 0
@@ -527,7 +532,6 @@ Item {
                                     border.color: inlineReplyInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
                                     clip: true
 
-                                    Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                                     Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
                                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
@@ -544,8 +548,12 @@ Item {
                                             selectionColor: Theme.accentPrimary
                                             selectedTextColor: Theme.bgBase
                                             clip: true
+                                            enabled: notifCard.isReplying
                                             focus: notifCard.isReplying
-                                            onVisibleChanged: if (visible) forceActiveFocus()
+                                            onVisibleChanged: {
+                                                if (visible) forceActiveFocus();
+                                                else focus = false;
+                                            }
                                             Keys.onReturnPressed: {
                                                 if (root.submitReply(model.nid, text)) text = "";
                                             }

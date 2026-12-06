@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "../../theme"
@@ -11,6 +12,10 @@ Item {
     property string icon: "󰍛"
     property string label: "SYSTEM"
     property bool expanded: false
+    property bool isCurrentTab: false
+    property bool isCompactTab: false
+    readonly property bool hasActiveDrawer: activeDrawer !== ""
+    property double _ignorePollUntilMs: 0
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
@@ -20,11 +25,7 @@ Item {
     readonly property int animSmooth: 220
     readonly property real baseExpandedHeight: 66
     readonly property real drawerContentHeight: activeDrawer === "scope" ? 76 : (activeDrawer === "tools" ? 56 : 0)
-    property real expandedHeight: baseExpandedHeight + (activeDrawer !== "" ? (drawerContentHeight + gridGap) : 0)
-
-    Behavior on expandedHeight {
-        NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic }
-    }
+    readonly property real expandedHeight: baseExpandedHeight + (activeDrawer !== "" ? (drawerContentHeight + gridGap) : 0)
 
     // Состояние дровера ("", "scope", "tools") и вкладки телеметрии (0..3)
     property string activeDrawer: ""
@@ -194,6 +195,7 @@ Item {
         let nextState = !conservationMode;
         let targetVal = nextState ? "1" : "0";
         let threshVal = nextState ? String(root.saveThresholdPct) : "100";
+        root._ignorePollUntilMs = Date.now() + 3000;
         conservationMode = nextState;
 
         let script =
@@ -213,7 +215,7 @@ Item {
 
     Timer {
         id: batVerifyTimer
-        interval: 750
+        interval: 3100
         onTriggered: {
             if (!fastTelemetryProc.running) fastTelemetryProc.running = true;
         }
@@ -224,6 +226,7 @@ Item {
             root.requestBurst("󰈐", "FAN EC LOCKED", "#F59E0B", 2800, "");
             return;
         }
+        root._ignorePollUntilMs = Date.now() + 2500;
         if (fanBoostActive) {
             fanBoostEndMs = 0;
             fanBoostLeftSec = 0;
@@ -389,7 +392,9 @@ Item {
                 if (bt.length >= 3) {
                     root.powerWattsText = bt[0];
                     root.batTimeLeft = bt[1];
-                    root.conservationMode = (bt[2].trim() === "1");
+                    if (Date.now() > root._ignorePollUntilMs) {
+                        root.conservationMode = (bt[2].trim() === "1");
+                    }
                 }
 
                 let th = lines[5].split("|");
@@ -523,11 +528,11 @@ Item {
 
     Timer {
         interval: 1500
-        running: root.expanded || root.fanBoostActive
+        running: root.isCurrentTab || root.fanBoostActive
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (root.expanded && !fastTelemetryProc.running) {
+            if (root.isCurrentTab && !fastTelemetryProc.running) {
                 fastTelemetryProc.running = true;
             }
             if (root.fanBoostEndMs > 0) {
@@ -626,7 +631,7 @@ Item {
     property Component expandedView: Item {
         id: deckRoot
         implicitHeight: root.expandedHeight
-        focus: root.expanded
+        focus: root.isCurrentTab
 
         Keys.onDigit1Pressed: { root.activeDrawer = "scope"; root.scopeTab = 0; }
         Keys.onDigit2Pressed: { root.activeDrawer = "scope"; root.scopeTab = 1; }
@@ -662,54 +667,32 @@ Item {
                     readonly property color ringColor: root.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
                     readonly property real loadRatio: Math.max(0.04, Math.min(1.0, SystemState.cpuUsage / 100.0))
 
-                    Canvas {
-                        id: reactorArcCanvas
+                    // Векторный реактор на GPU (Shape.CurveRenderer вместо Canvas)
+                    Shape {
                         anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
                         antialiasing: true
 
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            var w = width;
-                            var h = height;
-                            var cx = w * 0.5;
-                            var cy = h * 0.5;
-                            ctx.clearRect(0, 0, w, h);
-
-                            // Внешняя трек-дуга
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, 19.5, 0, Math.PI * 2);
-                            ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-                            ctx.lineWidth = 2;
-                            ctx.stroke();
-
-                            // Дуга уровня нагрузки CPU
-                            var startAngle = -Math.PI * 0.5;
-                            var endAngle = startAngle + (Math.PI * 2 * reactorLogo.loadRatio);
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, 19.5, startAngle, endAngle);
-                            ctx.strokeStyle = reactorLogo.ringColor;
-                            ctx.lineWidth = 2.2;
-                            ctx.lineCap = "round";
-                            ctx.stroke();
-
-                            // Внутренний статический контур ядра
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, 13.5, 0, Math.PI * 2);
-                            ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
-                            ctx.fill();
-                            ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
-                            ctx.lineWidth = 1;
-                            ctx.stroke();
+                        ShapePath {
+                            strokeWidth: 2.0
+                            strokeColor: Qt.rgba(1, 1, 1, 0.08)
+                            fillColor: "transparent"
+                            PathAngleArc { centerX: 22; centerY: 22; radiusX: 19.5; radiusY: 19.5; startAngle: -90; sweepAngle: 360 }
                         }
 
-                        Connections {
-                            target: SystemState
-                            function onCpuUsageChanged() { if (root.expanded) reactorArcCanvas.requestPaint(); }
-                            function onCpuTempChanged() { if (root.expanded) reactorArcCanvas.requestPaint(); }
+                        ShapePath {
+                            strokeWidth: 2.2
+                            strokeColor: reactorLogo.ringColor
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc { centerX: 22; centerY: 22; radiusX: 19.5; radiusY: 19.5; startAngle: -90; sweepAngle: reactorLogo.loadRatio * 360 }
                         }
-                        Connections {
-                            target: root
-                            function onExpandedChanged() { if (root.expanded) reactorArcCanvas.requestPaint(); }
+
+                        ShapePath {
+                            strokeWidth: 1.0
+                            strokeColor: Qt.rgba(1, 1, 1, 0.12)
+                            fillColor: Qt.rgba(1, 1, 1, 0.03)
+                            PathAngleArc { centerX: 22; centerY: 22; radiusX: 13.5; radiusY: 13.5; startAngle: 0; sweepAngle: 360 }
                         }
                     }
 
@@ -723,7 +706,7 @@ Item {
                             to: 360
                             duration: (fastTelemetryProc.running || root.fanBoostActive || SystemState.cpuUsage >= 75) ? 1600 : 7500
                             loops: Animation.Infinite
-                            running: root.expanded
+                            running: root.isCurrentTab
                         }
 
                         Rectangle {
@@ -877,6 +860,7 @@ Item {
                         // Критический индикатор упавшего юнита systemd
                         Rectangle {
                             visible: root.failedUnits.length > 0
+                            enabled: root.failedUnits.length > 0
                             radius: 3
                             implicitWidth: fixTxt.implicitWidth + 8
                             implicitHeight: 15
@@ -904,6 +888,7 @@ Item {
                         // Индикатор подключённого USB накопителя
                         Rectangle {
                             visible: root.lastUsbDev !== ""
+                            enabled: root.lastUsbDev !== ""
                             radius: 3
                             implicitWidth: usbChipTxt.implicitWidth + 8
                             implicitHeight: 15
@@ -933,21 +918,21 @@ Item {
                 }
 
                 // -------------------------------------------------------------
-                // 3. ПРАВАЯ ГРУППА: БЫСТРЫЕ ТУМБЛЕРЫ + КНОПКИ ДРОВЕРОВ
+                // 3. ПРАВАЯ ГРУППА: БЫСТРЫЕ ТУМБЛЕРЫ + КНОПКИ ДРОВЕРОВ (Row без смещения хитбоксов)
                 // -------------------------------------------------------------
-                ColumnLayout {
+                Column {
                     Layout.alignment: Qt.AlignVCenter
                     spacing: 4
 
                     // Верхний ряд: Лимит АКБ + Профиль питания
-                    RowLayout {
-                        Layout.alignment: Qt.AlignRight
+                    Row {
+                        anchors.right: parent.right
                         spacing: 4
 
                         Rectangle {
                             radius: 3
-                            implicitWidth: saveBtnTxt.implicitWidth + 10
-                            implicitHeight: 20
+                            width: Math.max(42, saveBtnTxt.implicitWidth + 10)
+                            height: 20
                             color: root.conservationMode ? "#22C55E" : (saveHover.hovered ? Qt.rgba(0.13, 0.77, 0.37, 0.22) : Qt.rgba(1, 1, 1, 0.05))
                             border.width: 1
                             border.color: root.conservationMode ? "#22C55E" : Qt.rgba(1, 1, 1, 0.14)
@@ -973,8 +958,8 @@ Item {
                         Rectangle {
                             readonly property color pCol: root.powerProfile === "power-saver" ? "#38BDF8" : (root.powerProfile === "performance" ? "#F43F5E" : Theme.accentPrimary)
                             radius: 3
-                            implicitWidth: profBtnTxt.implicitWidth + 10
-                            implicitHeight: 20
+                            width: Math.max(38, profBtnTxt.implicitWidth + 10)
+                            height: 20
                             color: profHover.hovered ? pCol : Qt.rgba(pCol.r, pCol.g, pCol.b, 0.15)
                             border.width: 1
                             border.color: pCol
@@ -999,15 +984,15 @@ Item {
                     }
 
                     // Нижний ряд: Кнопки выдвижных панелей (SCOPE / TOOLS)
-                    RowLayout {
-                        Layout.alignment: Qt.AlignRight
+                    Row {
+                        anchors.right: parent.right
                         spacing: 4
 
                         Rectangle {
                             readonly property bool active: root.activeDrawer === "scope"
                             radius: 3
-                            implicitWidth: scopeChipTxt.implicitWidth + 10
-                            implicitHeight: 20
+                            width: Math.max(42, scopeChipTxt.implicitWidth + 10)
+                            height: 20
                             color: active ? Theme.accentPrimary : (scopeChipHover.hovered ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05))
                             border.width: 1
                             border.color: active ? Theme.accentPrimary : Qt.rgba(1, 1, 1, 0.14)
@@ -1033,8 +1018,8 @@ Item {
                         Rectangle {
                             readonly property bool active: root.activeDrawer === "tools"
                             radius: 3
-                            implicitWidth: toolsChipTxt.implicitWidth + 10
-                            implicitHeight: 20
+                            width: Math.max(42, toolsChipTxt.implicitWidth + 10)
+                            height: 20
                             color: active ? Theme.accentPrimary : (root.fanBoostActive ? Qt.rgba(0.22, 0.74, 0.97, 0.2) : (toolsChipHover.hovered ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05)))
                             border.width: 1
                             border.color: active ? Theme.accentPrimary : (root.fanBoostActive ? "#38BDF8" : Qt.rgba(1, 1, 1, 0.14))
@@ -1065,6 +1050,7 @@ Item {
             // =================================================================
             Rectangle {
                 visible: root.activeDrawer === "scope"
+                enabled: root.activeDrawer === "scope"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 76
                 radius: 4
@@ -1174,10 +1160,11 @@ Item {
 
                             Connections {
                                 target: root
-                                function onCpuHistoryChanged() { if (root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
-                                function onRamHistoryChanged() { if (root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
-                                function onScopeTabChanged() { if (root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
-                                function onActiveDrawerChanged() { if (root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
+                                function onCpuHistoryChanged() { if (root.isCurrentTab && root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
+                                function onRamHistoryChanged() { if (root.isCurrentTab && root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
+                                function onScopeTabChanged() { if (root.isCurrentTab && root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
+                                function onActiveDrawerChanged() { if (root.isCurrentTab && root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
+                                function onIsCurrentTabChanged() { if (root.isCurrentTab && root.activeDrawer === "scope" && root.scopeTab === 0) dualScopeCanvas.requestPaint(); }
                             }
 
                             onPaint: {
@@ -1378,6 +1365,7 @@ Item {
             // =================================================================
             Rectangle {
                 visible: root.activeDrawer === "tools"
+                enabled: root.activeDrawer === "tools"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 56
                 radius: 4
@@ -1406,7 +1394,7 @@ Item {
                                 to: 360
                                 duration: root.fanBoostActive ? 450 : 1600
                                 loops: Animation.Infinite
-                                running: root.activeDrawer === "tools" && (root.fanRpm > 0 || root.fanBoostActive)
+                                running: root.isCurrentTab && root.activeDrawer === "tools" && (root.fanRpm > 0 || root.fanBoostActive)
                             }
                         }
 

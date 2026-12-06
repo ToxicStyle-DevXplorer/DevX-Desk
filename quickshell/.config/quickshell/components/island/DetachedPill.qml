@@ -196,7 +196,6 @@ Item {
         anchors.fill: parent
         radius: pillRoot.pillHeight / 2
         border.width: 1
-        antialiasing: true
 
         // Плавный коэффициент наведения и пульсация без конфликта декларативных биндингов
         property real hoverMix: pillHover.hovered ? 1.0 : 0.0
@@ -306,12 +305,14 @@ Item {
         }
 
         WheelHandler {
+            enabled: pillRoot.active && !pillRoot.swallowing
             onWheel: (event) => pillRoot.wheelDelta(event.angleDelta.y)
         }
 
         MouseArea {
             id: pillMa
             anchors.fill: parent
+            enabled: pillRoot.active && !pillRoot.swallowing
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             pressAndHoldInterval: 450
             cursorShape: Qt.PointingHandCursor

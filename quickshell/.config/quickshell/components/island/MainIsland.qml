@@ -74,7 +74,7 @@ PanelWindow {
         right: true
     }
 
-    implicitHeight: Math.max(280, Math.ceil(islandCard.height + 28))
+    implicitHeight: 340
     color: "transparent"
 
     readonly property int gridGap: 6
@@ -82,12 +82,12 @@ PanelWindow {
     readonly property int animFastDuration: 150
     readonly property int animEasing: Easing.OutQuint
 
-    // Интерактивная маска по всему жизненному циклу видимости капель (включая анимацию сворачивания)
+    // Стабилизированная интерактивная маска без пересоздания Region при анимации капель
     mask: Region {
         item: islandCard
         regions: [
-            Region { item: leftPill.visible ? leftPill : islandCard },
-            Region { item: rightPill.visible ? rightPill : islandCard }
+            Region { item: leftPill },
+            Region { item: rightPill }
         ]
     }
 
@@ -428,14 +428,64 @@ PanelWindow {
     // =========================================================================
     // ЭКЗЕМПЛЯРЫ ВСЕХ 9 ФИЛЬТРОВ
     // =========================================================================
-    ClockFilter { id: clockFilter; now: islandWindow.now; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    MediaFilter { id: mediaFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    SystemFilter { id: systemFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    WeatherFilter { id: weatherFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    NetworkFilter { id: networkFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    PomoFilter { id: pomoFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    NotifsFilter { id: notifsFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
-    DevxFilter { id: devxFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    ClockFilter {
+        id: clockFilter
+        now: islandWindow.now
+        expanded: islandWindow.expanded
+        isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 0
+        isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 0
+        onRequestCollapse: islandWindow.collapse()
+    }
+    MediaFilter {
+        id: mediaFilter
+        expanded: islandWindow.expanded
+        isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 1
+        isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 1
+        isDormant: islandWindow.isDormant
+        onRequestCollapse: islandWindow.collapse()
+    }
+    SystemFilter {
+        id: systemFilter
+        expanded: islandWindow.expanded
+        isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 2
+        isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 2
+        onRequestCollapse: islandWindow.collapse()
+    }
+    WeatherFilter {
+        id: weatherFilter
+        expanded: islandWindow.expanded
+        isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 3
+        isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 3
+        onRequestCollapse: islandWindow.collapse()
+    }
+    NetworkFilter {
+        id: networkFilter
+        expanded: islandWindow.expanded
+        isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 4
+        isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 4
+        onRequestCollapse: islandWindow.collapse()
+    }
+    PomoFilter {
+        id: pomoFilter
+        expanded: islandWindow.expanded
+        isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 5
+        isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 5
+        onRequestCollapse: islandWindow.collapse()
+    }
+    NotifsFilter {
+        id: notifsFilter
+        expanded: islandWindow.expanded
+        isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 6
+        isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 6
+        onRequestCollapse: islandWindow.collapse()
+    }
+    DevxFilter {
+        id: devxFilter
+        expanded: islandWindow.expanded
+        isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 7
+        isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 7
+        onRequestCollapse: islandWindow.collapse()
+    }
     FeedsFilter { id: feedsFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
 
     Instantiator {
@@ -488,7 +538,8 @@ PanelWindow {
         id: hoverCloseTimer
         interval: 320
         onTriggered: {
-            if (islandWindow.liveToastActive || islandWindow.hasActiveInput) return;
+            let drawerOpen = islandWindow.activeFilter && islandWindow.activeFilter.hasActiveDrawer === true;
+            if (islandWindow.liveToastActive || islandWindow.hasActiveInput || cardPointer.active || drawerOpen) return;
             if (!islandWindow.anySurfaceHovered) {
                 islandWindow.expanded = false;
                 if (islandWindow.autoHideStrip) dormantTimer.restart();
@@ -787,6 +838,16 @@ PanelWindow {
             }
         }
 
+        PointHandler {
+            id: cardPointer
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: {
+                if (!active && islandWindow.expanded && !islandWindow.anySurfaceHovered) {
+                    hoverCloseTimer.restart();
+                }
+            }
+        }
+
         HoverHandler {
             id: islandHover
             onHoveredChanged: {
@@ -803,9 +864,9 @@ PanelWindow {
                     }
                 } else {
                     hoverExpandTimer.stop();
-                    if (islandWindow.expanded) {
+                    if (islandWindow.expanded && !cardPointer.active) {
                         hoverCloseTimer.restart();
-                    } else if (islandWindow.autoHideStrip && !islandWindow.anyPillHovered) {
+                    } else if (islandWindow.autoHideStrip && !islandWindow.anyPillHovered && !cardPointer.active) {
                         dormantTimer.restart();
                     }
                 }
@@ -824,6 +885,7 @@ PanelWindow {
         MouseArea {
             id: cardMouse
             anchors.fill: parent
+            enabled: !islandWindow.isExpanded
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             cursorShape: islandWindow.isExpanded ? Qt.ArrowCursor : Qt.PointingHandCursor
             z: 1
@@ -859,6 +921,7 @@ PanelWindow {
             height: 7
             z: 6
 
+            enabled: islandWindow.isDormant
             visible: opacity > 0.02
             opacity: islandWindow.isDormant ? 1.0 : 0.0
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
@@ -911,6 +974,7 @@ PanelWindow {
             spacing: 7
             z: 5
 
+            enabled: islandWindow.isCompact
             visible: opacity > 0.01
             opacity: islandWindow.isCompact ? 1.0 : 0.0
             scale: islandWindow.isExpanded ? 0.92 : (islandWindow.isDormant ? 0.85 : 1.0)
@@ -952,6 +1016,8 @@ PanelWindow {
                     delegate: Loader {
                         anchors.verticalCenter: parent.verticalCenter
                         active: true
+                        enabled: islandWindow.isCompact && index === islandWindow.currentModeIndex
+                        z: index === islandWindow.currentModeIndex ? 2 : 1
                         visible: opacity > 0.01
                         opacity: index === islandWindow.currentModeIndex ? 1.0 : 0.0
                         x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -5 : 5)
@@ -980,6 +1046,7 @@ PanelWindow {
             z: 5
 
             readonly property bool showExpanded: islandWindow.expanded && !islandWindow.liveToastActive
+            enabled: showExpanded
             visible: opacity > 0.01 && !islandWindow.liveToastActive
             opacity: showExpanded ? 1.0 : 0.0
             scale: showExpanded ? 1.0 : 0.94
@@ -1084,11 +1151,16 @@ PanelWindow {
                     id: expandedRepeater
                     model: islandWindow.filterItems
                     delegate: Loader {
+                        property bool _cached: false
+                        readonly property bool isCurrent: index === islandWindow.currentModeIndex
                         anchors.fill: parent
-                        active: islandWindow.expanded || index === islandWindow.currentModeIndex
+                        active: _cached || (islandWindow.expanded && isCurrent)
+                        onActiveChanged: if (active) _cached = true
+                        enabled: islandWindow.expanded && !islandWindow.liveToastActive && isCurrent
+                        z: isCurrent ? 2 : 1
                         visible: opacity > 0.01
-                        opacity: index === islandWindow.currentModeIndex ? 1.0 : 0.0
-                        x: index === islandWindow.currentModeIndex ? 0 : (index < islandWindow.currentModeIndex ? -12 : 12)
+                        opacity: isCurrent ? 1.0 : 0.0
+                        x: isCurrent ? 0 : (index < islandWindow.currentModeIndex ? -12 : 12)
                         sourceComponent: modelData.expandedView
 
                         Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
@@ -1112,6 +1184,7 @@ PanelWindow {
             opacity: islandWindow.liveToastActive ? 1.0 : 0.0
             scale: islandWindow.liveToastActive ? 1.0 : 0.95
             transformOrigin: Item.Top
+            enabled: islandWindow.liveToastActive
             visible: opacity > 0.02
 
             Behavior on opacity { NumberAnimation { duration: islandWindow.liveToastActive ? 180 : 80; easing.type: Easing.OutCubic } }

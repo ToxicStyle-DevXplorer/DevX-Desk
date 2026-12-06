@@ -12,6 +12,11 @@ Item {
     property string icon: isPlaying ? "󰎆" : "󰏤"
     property string label: "MEDIA"
     property bool expanded: false
+    property bool isCurrentTab: false
+    property bool isCompactTab: false
+    property bool isDormant: false
+    readonly property bool hasActiveDrawer: activeDrawer !== ""
+    readonly property bool _cavaNeeded: isPlaying && !isDormant && (isCurrentTab || !expanded)
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
@@ -337,7 +342,7 @@ Item {
     // =========================================================================
     Process {
         id: cavaProc
-        running: root.isPlaying && root.expanded
+        running: root._cavaNeeded
         onRunningChanged: if (!running) root._cavaActive = false
         command: ["sh", "-c",
             "command -v cava >/dev/null || exit 0; " +
@@ -366,7 +371,7 @@ Item {
     // Плавный гармонический осциллятор при воспроизведении без cava
     Timer {
         interval: 55
-        running: root.isPlaying && root.expanded && !root._cavaActive
+        running: root._cavaNeeded && !root._cavaActive
         repeat: true
         onTriggered: {
             root._phaseTick += 0.26;
@@ -780,7 +785,7 @@ Item {
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
-        focus: root.expanded
+        focus: root.isCurrentTab
         Keys.onSpacePressed: root.togglePlaySmooth()
         Keys.onLeftPressed: root.prevTrack()
         Keys.onRightPressed: root.nextTrack()
@@ -826,7 +831,7 @@ Item {
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
-                            running: root.isPlaying && root.expanded
+                            running: root.isPlaying && root.isCurrentTab
                             from: 0; to: 360; duration: 7500; loops: Animation.Infinite
                         }
 
@@ -854,7 +859,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 4
                         RotationAnimator on rotation {
-                            running: root.isPlaying && root.expanded
+                            running: root.isPlaying && root.isCurrentTab
                             from: 360; to: 0; duration: 5200; loops: Animation.Infinite
                         }
 
@@ -1146,14 +1151,14 @@ Item {
                         NumberAnimation { duration: 140; easing.type: Easing.OutQuad }
                     }
 
-                    onSmoothProgressChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
-                    onEnergySmoothChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
-                    onHoverSmoothChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
-                    onWidthChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
+                    onSmoothProgressChanged: if (root.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+                    onEnergySmoothChanged: if (root.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+                    onHoverSmoothChanged: if (root.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+                    onWidthChanged: if (root.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
 
                     Timer {
                         interval: 33 // ~30 FPS плавный поток волны
-                        running: root.expanded && (waveContainer.energySmooth > 0.01 || waveContainer.hoverSmooth > 0.01)
+                        running: root.isCurrentTab && (waveContainer.energySmooth > 0.01 || waveContainer.hoverSmooth > 0.01)
                         repeat: true
                         onTriggered: {
                             waveContainer.flowPhase += 0.16 + root.bassEnergy * 0.14;
@@ -1165,6 +1170,10 @@ Item {
                         id: waveCanvas
                         anchors.fill: parent
                         antialiasing: true
+
+                        property var _cachedGrad: null
+                        property real _gradHeadX: -1
+                        property color _gradAcc: "transparent"
 
                         onPaint: {
                             let ctx = getContext("2d");
@@ -1209,8 +1218,26 @@ Item {
                                 return midY + disp;
                             }
 
+                            function drawSmoothCurve(maxX, phaseShift, ampScale) {
+                                let step = 8;
+                                let prevX = 0;
+                                let prevY = sampleY(0, phaseShift, ampScale);
+                                ctx.beginPath();
+                                ctx.moveTo(prevX, prevY);
+                                for (let x = step; x < maxX; x += step) {
+                                    let curY = sampleY(x, phaseShift, ampScale);
+                                    let midX = (prevX + x) * 0.5;
+                                    ctx.quadraticCurveTo(prevX, prevY, midX, (prevY + curY) * 0.5);
+                                    prevX = x;
+                                    prevY = curY;
+                                }
+                                let endY = sampleY(maxX, phaseShift, ampScale);
+                                ctx.quadraticCurveTo(prevX, prevY, maxX, endY);
+                                return endY;
+                            }
+
                             // 1. Будущий трек: минималистичный Glyph-горизонт из микроточек
-                            let dotStep = 6;
+                            let dotStep = 8;
                             for (let dx = Math.ceil((headX + 5) / dotStep) * dotStep; dx < w - 2; dx += dotStep) {
                                 let ripple = Math.sin(dx * 0.12 - waveContainer.flowPhase * 0.8) * 1.2 * energy;
                                 let distCursor = hover > 0.01 ? Math.abs(dx - mx) : 999;
@@ -1224,38 +1251,28 @@ Item {
                                 ctx.fill();
                             }
 
-                            // 2. Пройденный трек: двухфазный плазменный филамент
+                            // 2. Пройденный трек: двухфазный плазменный филамент (без save/clip/restore)
+                            let orbY = midY;
                             if (headX > 1) {
-                                ctx.save();
-                                ctx.beginPath();
-                                ctx.rect(0, 0, headX, h);
-                                ctx.clip();
-
-                                let step = 3;
-                                // Вторичная эхо-волна (полупрозрачная интерференция)
                                 if (energy > 0.04) {
-                                    ctx.beginPath();
-                                    ctx.moveTo(0, sampleY(0, 1.8, 0.72));
-                                    for (let x = step; x <= headX + step; x += step) {
-                                        ctx.lineTo(x, sampleY(x, 1.8, 0.72));
-                                    }
+                                    drawSmoothCurve(headX, 1.8, 0.72);
                                     ctx.strokeStyle = Qt.rgba(acc.r, acc.g, acc.b, 0.28 * energy);
                                     ctx.lineWidth = 1.2;
                                     ctx.stroke();
                                 }
 
-                                // Основной плазменный луч с градиентом яркости к головке
-                                let grad = ctx.createLinearGradient(0, 0, Math.max(12, headX), 0);
-                                grad.addColorStop(0.0, Qt.rgba(acc.r, acc.g, acc.b, 0.28));
-                                grad.addColorStop(0.65, Qt.rgba(acc.r, acc.g, acc.b, 0.82));
-                                grad.addColorStop(1.0, Qt.rgba(acc.r, acc.g, acc.b, 1.0));
-
-                                ctx.beginPath();
-                                ctx.moveTo(0, sampleY(0, 0.0, 1.0));
-                                for (let x = step; x <= headX + step; x += step) {
-                                    ctx.lineTo(x, sampleY(x, 0.0, 1.0));
+                                if (!_cachedGrad || Math.abs(headX - _gradHeadX) > 4 || _gradAcc !== acc) {
+                                    let grad = ctx.createLinearGradient(0, 0, Math.max(12, headX), 0);
+                                    grad.addColorStop(0.0, Qt.rgba(acc.r, acc.g, acc.b, 0.28));
+                                    grad.addColorStop(0.65, Qt.rgba(acc.r, acc.g, acc.b, 0.82));
+                                    grad.addColorStop(1.0, Qt.rgba(acc.r, acc.g, acc.b, 1.0));
+                                    _cachedGrad = grad;
+                                    _gradHeadX = headX;
+                                    _gradAcc = acc;
                                 }
-                                ctx.strokeStyle = grad;
+
+                                orbY = drawSmoothCurve(headX, 0.0, 1.0);
+                                ctx.strokeStyle = _cachedGrad;
                                 ctx.lineWidth = 2.0 + hover * 0.4;
                                 ctx.lineCap = "round";
                                 ctx.stroke();
@@ -1273,12 +1290,11 @@ Item {
                                         }
                                     }
                                 }
-
-                                ctx.restore();
+                            } else {
+                                orbY = sampleY(headX, 0.0, 1.0);
                             }
 
                             // 3. Гравитационное кольцо-индикатор в точке воспроизведения
-                            let orbY = sampleY(headX, 0.0, 1.0);
                             let orbR = 3.4 + hover * 1.6 + (root.bassEnergy * 1.2 * energy);
 
                             // Мягкое внешнее гало
@@ -1346,7 +1362,8 @@ Item {
                 readonly property bool isOpen: root.activeDrawer === "lyrics"
                 Layout.fillWidth: true
                 Layout.preferredHeight: isOpen ? 56 : 0
-                visible: opacity > 0.01
+                visible: isOpen
+                enabled: isOpen
                 opacity: isOpen ? 1.0 : 0.0
                 radius: 8
                 color: Theme.bgElevated
@@ -1354,7 +1371,6 @@ Item {
                 border.color: Theme.borderDefault
                 clip: true
 
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
                 // Статус поиска + кнопка повторного сканирования

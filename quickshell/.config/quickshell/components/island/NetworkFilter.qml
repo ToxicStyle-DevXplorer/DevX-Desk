@@ -12,6 +12,9 @@ Item {
     property string icon: airplaneMode ? "󰀝" : (usbTetherActive ? "󰕓" : (ethActive ? "󰈀" : "󰤨"))
     property string label: "NET"
     property bool expanded: false
+    property bool isCurrentTab: false
+    property bool isCompactTab: false
+    readonly property bool hasActiveDrawer: activeDrawer !== ""
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
@@ -609,7 +612,7 @@ Item {
     }
 
     Timer {
-        interval: root.expanded ? 1500 : 2500
+        interval: root.isCurrentTab ? 1500 : 2500
         running: true
         repeat: true
         triggeredOnStart: true
@@ -617,14 +620,14 @@ Item {
     }
 
     Timer {
-        interval: root.expanded ? 3000 : 6000
+        interval: root.isCurrentTab ? 3000 : 6000
         running: !root.airplaneMode
         repeat: true
         triggeredOnStart: true
         onTriggered: {
             if (!pingProc.running) {
                 pingProc.gw = root.gatewayIp;
-                pingProc.checkGw = root.expanded;
+                pingProc.checkGw = root.isCurrentTab;
                 pingProc.running = true;
             }
         }
@@ -632,7 +635,7 @@ Item {
 
     Timer {
         interval: 30000
-        running: root.expanded
+        running: root.isCurrentTab
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -718,7 +721,7 @@ Item {
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
-        focus: root.expanded
+        focus: root.isCurrentTab
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_W) { SystemState.toggleWifi(); event.accepted = true; }
             else if (event.key === Qt.Key_B) { SystemState.toggleBluetooth(); event.accepted = true; }
@@ -761,7 +764,7 @@ Item {
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
-                            running: root.expanded && !root.airplaneMode
+                            running: root.isCurrentTab && !root.airplaneMode
                             from: 0; to: 360
                             duration: root.hasActiveTraffic ? 2400 : 18000
                             loops: Animation.Infinite
@@ -792,7 +795,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 4
                         RotationAnimator on rotation {
-                            running: root.expanded && !root.airplaneMode
+                            running: root.isCurrentTab && !root.airplaneMode
                             from: 360; to: 0
                             duration: root.hasActiveTraffic ? 1700 : 13000
                             loops: Animation.Infinite
@@ -1244,7 +1247,8 @@ Item {
                 id: drawerContainer
                 Layout.fillWidth: true
                 Layout.preferredHeight: root.activeDrawer !== "" ? 50 : 0
-                visible: opacity > 0.01
+                visible: root.activeDrawer !== ""
+                enabled: root.activeDrawer !== ""
                 opacity: root.activeDrawer !== "" ? 1.0 : 0.0
                 radius: 8
                 color: Theme.bgElevated
@@ -1252,14 +1256,12 @@ Item {
                 border.color: Theme.borderDefault
                 clip: true
 
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
-
-                readonly property string shownDrawer: root.activeDrawer !== "" ? root.activeDrawer : root._lastDrawer
 
                 // 1. Список соседних Wi-Fi сетей + Reset
                 RowLayout {
-                    visible: drawerContainer.shownDrawer === "wifi"
+                    visible: root.activeDrawer === "wifi"
+                    enabled: root.activeDrawer === "wifi"
                     anchors.fill: parent
                     anchors.margins: 6
                     spacing: root.gridGap
@@ -1316,7 +1318,8 @@ Item {
 
                 // 2. Попиксельно чёткий QR-код + пароль Hotspot
                 RowLayout {
-                    visible: drawerContainer.shownDrawer === "qr"
+                    visible: root.activeDrawer === "qr"
+                    enabled: root.activeDrawer === "qr"
                     anchors.fill: parent
                     anchors.margins: 5
                     spacing: 8
@@ -1390,7 +1393,8 @@ Item {
 
                 // 3. Сетка скрытых сетевых и DevOps утилит
                 GridLayout {
-                    visible: drawerContainer.shownDrawer === "dev"
+                    visible: root.activeDrawer === "dev"
+                    enabled: root.activeDrawer === "dev"
                     anchors.fill: parent
                     anchors.margins: 5
                     columns: 6

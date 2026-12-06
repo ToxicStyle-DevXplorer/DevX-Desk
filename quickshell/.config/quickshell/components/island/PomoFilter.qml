@@ -12,6 +12,9 @@ Item {
     property string icon: activeMode === "STOPWATCH" ? "󰔛" : (activeMode === "BREATH" ? "󰌪" : (timerRunning ? "󱦟" : "󰔟"))
     property string label: "POMO"
     property bool expanded: false
+    property bool isCurrentTab: false
+    property bool isCompactTab: false
+    readonly property bool hasActiveDrawer: activeDrawer !== "" || hasActiveInput
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
@@ -23,10 +26,10 @@ Item {
     // --- Флаг фокуса ввода для Wayland (MainIsland.qml) ---
     property bool hasActiveInput: false
 
-    // --- Динамическая высота: 136 базовый -> 192 с панелью задач и заметок ---
+    // --- Динамическая высота: 136 базовый -> 194 с панелью задач и заметок ---
     property string activeDrawer: "" // "", "tasks", "notes"
     property string _lastDrawer: ""
-    readonly property real expandedHeight: activeDrawer !== "" ? 192 : 136
+    readonly property real expandedHeight: activeDrawer !== "" ? 194 : 136
 
     onActiveDrawerChanged: {
         if (activeDrawer !== "") _lastDrawer = activeDrawer;
@@ -78,17 +81,8 @@ Item {
                                       ? breathColor
                                       : (activeMode === "STOPWATCH" ? "#38BDF8" : Theme.accentPrimary)
 
-    // --- Визуальная фаза потока песка и угол переворота колбы ---
-    property real sandStreamPhase: 0.0
+    // --- Угол переворота колбы ---
     property real hourglassFlipAngle: 0.0
-
-    NumberAnimation on sandStreamPhase {
-        running: root.expanded && root.isAnyRunning
-        from: 0.0
-        to: 1.0
-        duration: 650
-        loops: Animation.Infinite
-    }
 
     Behavior on hourglassFlipAngle {
         NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
@@ -390,7 +384,7 @@ Item {
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
-        focus: root.expanded && !root.hasActiveInput
+        focus: root.isCurrentTab && !root.hasActiveInput
         Keys.onPressed: (event) => {
             if (root.hasActiveInput) return;
             if (event.key === Qt.Key_Space) { root.togglePrimaryRun(); event.accepted = true; }
@@ -570,7 +564,7 @@ Item {
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
-                            running: root.expanded && root.isAnyRunning
+                            running: root.isCurrentTab && root.isAnyRunning
                             from: 0; to: 360
                             duration: root.activeMode === "STOPWATCH" ? 2400 : 12000
                             loops: Animation.Infinite
@@ -600,7 +594,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 4
                         RotationAnimator on rotation {
-                            running: root.expanded && root.isAnyRunning
+                            running: root.isCurrentTab && root.isAnyRunning
                             from: 360; to: 0
                             duration: root.activeMode === "STOPWATCH" ? 1800 : 8500
                             loops: Animation.Infinite
@@ -649,7 +643,7 @@ Item {
                         }
                     }
 
-                    // Центральная капсула с живыми песочными часами (Canvas)
+                    // Центральная капсула с песочными часами (статичный Canvas + GPU-струйка)
                     Rectangle {
                         width: 28
                         height: 28
@@ -660,12 +654,11 @@ Item {
                         border.color: hgMouse.containsMouse ? root.modeAccent : Theme.borderDefault
                         Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
 
-                        Canvas {
-                            id: hourglassCanvas
+                        Item {
+                            id: hourglassHolder
                             anchors.centerIn: parent
                             width: 20
                             height: 22
-                            antialiasing: true
                             rotation: root.hourglassFlipAngle
 
                             readonly property real topFill: {
@@ -675,121 +668,153 @@ Item {
                             }
                             readonly property real botFill: 1.0 - topFill
                             readonly property bool flowing: root.isAnyRunning && (root.activeMode !== "POMO" || root.timerLeft > 0)
-                            readonly property real phase: root.sandStreamPhase
-                            readonly property color accentCol: root.modeAccent
+                            readonly property real streamEndY: Math.min(height - 3.0, (height - 2.5) - ((height * 0.5 - 2.5) * Math.pow(botFill, 0.68)) + 0.5)
 
-                            onTopFillChanged: if (root.expanded) requestPaint()
-                            onFlowingChanged: if (root.expanded) requestPaint()
-                            onPhaseChanged: if (root.expanded) requestPaint()
-                            onAccentColChanged: if (root.expanded) requestPaint()
-                            onVisibleChanged: if (visible) requestPaint()
+                            Canvas {
+                                id: hourglassCanvas
+                                anchors.fill: parent
+                                antialiasing: true
 
-                            onPaint: {
-                                let ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
+                                readonly property real topFill: hourglassHolder.topFill
+                                readonly property real botFill: hourglassHolder.botFill
+                                readonly property bool flowing: hourglassHolder.flowing
+                                readonly property color accentCol: root.modeAccent
 
-                                let cx = width / 2;
-                                let cy = height / 2;
-                                let topY = 2.5;
-                                let botY = height - 2.5;
-                                let halfW = 6.2;
-                                let neckW = 1.1;
-                                let bulbH = cy - topY;
+                                onTopFillChanged: if (root.isCurrentTab) requestPaint()
+                                onFlowingChanged: if (root.isCurrentTab) requestPaint()
+                                onAccentColChanged: if (root.isCurrentTab) requestPaint()
+                                onVisibleChanged: if (visible && root.isCurrentTab) requestPaint()
 
-                                // 1. Верхний песок (клип по верхней колбе)
-                                if (topFill > 0.01) {
-                                    ctx.save();
+                                onPaint: {
+                                    let ctx = getContext("2d");
+                                    ctx.clearRect(0, 0, width, height);
+
+                                    let cx = width / 2;
+                                    let cy = height / 2;
+                                    let topY = 2.5;
+                                    let botY = height - 2.5;
+                                    let halfW = 6.2;
+                                    let neckW = 1.1;
+                                    let bulbH = cy - topY;
+
+                                    // 1. Верхний песок
+                                    if (topFill > 0.01) {
+                                        ctx.save();
+                                        ctx.beginPath();
+                                        ctx.moveTo(cx - halfW, topY);
+                                        ctx.lineTo(cx + halfW, topY);
+                                        ctx.lineTo(cx + neckW, cy);
+                                        ctx.lineTo(cx - neckW, cy);
+                                        ctx.closePath();
+                                        ctx.clip();
+
+                                        let sandTopY = cy - bulbH * Math.pow(topFill, 0.62);
+                                        let dip = flowing ? 1.6 : 0.0;
+                                        ctx.fillStyle = accentCol;
+                                        ctx.beginPath();
+                                        ctx.moveTo(cx - halfW - 1, sandTopY);
+                                        ctx.quadraticCurveTo(cx, sandTopY + dip, cx + halfW + 1, sandTopY);
+                                        ctx.lineTo(cx + halfW + 1, cy + 1);
+                                        ctx.lineTo(cx - halfW - 1, cy + 1);
+                                        ctx.closePath();
+                                        ctx.fill();
+                                        ctx.restore();
+                                    }
+
+                                    // 2. Нижний песок — коническая горка
+                                    if (botFill > 0.01) {
+                                        ctx.save();
+                                        ctx.beginPath();
+                                        ctx.moveTo(cx - neckW, cy);
+                                        ctx.lineTo(cx + neckW, cy);
+                                        ctx.lineTo(cx + halfW, botY);
+                                        ctx.lineTo(cx - halfW, botY);
+                                        ctx.closePath();
+                                        ctx.clip();
+
+                                        let moundH = bulbH * Math.pow(botFill, 0.68);
+                                        let baseSandY = botY - moundH;
+                                        let peakY = Math.max(cy + 1.5, baseSandY - (flowing ? 2.0 : 0.8));
+
+                                        ctx.fillStyle = accentCol;
+                                        ctx.beginPath();
+                                        ctx.moveTo(cx - halfW - 1, botY + 1);
+                                        ctx.lineTo(cx - halfW - 1, baseSandY + 1.2);
+                                        ctx.quadraticCurveTo(cx, peakY, cx + halfW + 1, baseSandY + 1.2);
+                                        ctx.lineTo(cx + halfW + 1, botY + 1);
+                                        ctx.closePath();
+                                        ctx.fill();
+                                        ctx.restore();
+                                    }
+
+                                    // 3. Стеклянный контур колб
+                                    ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.55);
+                                    ctx.lineWidth = 1.15;
+                                    ctx.lineJoin = "round";
                                     ctx.beginPath();
                                     ctx.moveTo(cx - halfW, topY);
                                     ctx.lineTo(cx + halfW, topY);
                                     ctx.lineTo(cx + neckW, cy);
-                                    ctx.lineTo(cx - neckW, cy);
-                                    ctx.closePath();
-                                    ctx.clip();
-
-                                    let sandTopY = cy - bulbH * Math.pow(topFill, 0.62);
-                                    let dip = flowing ? 1.6 : 0.0;
-                                    ctx.fillStyle = accentCol;
-                                    ctx.beginPath();
-                                    ctx.moveTo(cx - halfW - 1, sandTopY);
-                                    ctx.quadraticCurveTo(cx, sandTopY + dip, cx + halfW + 1, sandTopY);
-                                    ctx.lineTo(cx + halfW + 1, cy + 1);
-                                    ctx.lineTo(cx - halfW - 1, cy + 1);
-                                    ctx.closePath();
-                                    ctx.fill();
-                                    ctx.restore();
-                                }
-
-                                // 2. Нижний песок — коническая горка (клип по нижней колбе)
-                                if (botFill > 0.01) {
-                                    ctx.save();
-                                    ctx.beginPath();
-                                    ctx.moveTo(cx - neckW, cy);
-                                    ctx.lineTo(cx + neckW, cy);
                                     ctx.lineTo(cx + halfW, botY);
                                     ctx.lineTo(cx - halfW, botY);
+                                    ctx.lineTo(cx - neckW, cy);
                                     ctx.closePath();
-                                    ctx.clip();
-
-                                    let moundH = bulbH * Math.pow(botFill, 0.68);
-                                    let baseSandY = botY - moundH;
-                                    let peakY = Math.max(cy + 1.5, baseSandY - (flowing ? 2.0 : 0.8));
-
-                                    ctx.fillStyle = accentCol;
-                                    ctx.beginPath();
-                                    ctx.moveTo(cx - halfW - 1, botY + 1);
-                                    ctx.lineTo(cx - halfW - 1, baseSandY + 1.2);
-                                    ctx.quadraticCurveTo(cx, peakY, cx + halfW + 1, baseSandY + 1.2);
-                                    ctx.lineTo(cx + halfW + 1, botY + 1);
-                                    ctx.closePath();
-                                    ctx.fill();
-                                    ctx.restore();
-                                }
-
-                                // 3. Струйка падающего песка и микро-песчинки
-                                if (flowing) {
-                                    let moundH = bulbH * Math.pow(botFill, 0.68);
-                                    let streamEndY = Math.min(botY - 0.5, botY - moundH + 0.5);
-
-                                    ctx.strokeStyle = accentCol;
-                                    ctx.lineWidth = 1.25;
-                                    ctx.beginPath();
-                                    ctx.moveTo(cx, cy - 0.5);
-                                    ctx.lineTo(cx, streamEndY);
                                     ctx.stroke();
 
-                                    let span = Math.max(2, streamEndY - cy);
-                                    let p1Y = cy + ((phase * span) % span);
-                                    let p2Y = cy + (((phase + 0.5) * span) % span);
-                                    ctx.fillStyle = Theme.textPrimary;
-                                    ctx.fillRect(cx - 0.7, p1Y, 1.4, 1.4);
-                                    ctx.fillRect(cx - 0.7, p2Y, 1.4, 1.4);
+                                    // 4. Верхняя и нижняя крышки корпуса часов
+                                    ctx.strokeStyle = accentCol;
+                                    ctx.lineWidth = 1.8;
+                                    ctx.lineCap = "round";
+                                    ctx.beginPath();
+                                    ctx.moveTo(cx - halfW - 1.2, topY - 0.6);
+                                    ctx.lineTo(cx + halfW + 1.2, topY - 0.6);
+                                    ctx.moveTo(cx - halfW - 1.2, botY + 0.6);
+                                    ctx.lineTo(cx + halfW + 1.2, botY + 0.6);
+                                    ctx.stroke();
                                 }
+                            }
 
-                                // 4. Стеклянный контур колб
-                                ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.55);
-                                ctx.lineWidth = 1.15;
-                                ctx.lineJoin = "round";
-                                ctx.beginPath();
-                                ctx.moveTo(cx - halfW, topY);
-                                ctx.lineTo(cx + halfW, topY);
-                                ctx.lineTo(cx + neckW, cy);
-                                ctx.lineTo(cx + halfW, botY);
-                                ctx.lineTo(cx - halfW, botY);
-                                ctx.lineTo(cx - neckW, cy);
-                                ctx.closePath();
-                                ctx.stroke();
+                            // Аппаратная GPU-струйка падающего песка и микро-песчинки
+                            Rectangle {
+                                visible: hourglassHolder.flowing
+                                x: hourglassHolder.width * 0.5 - 0.6
+                                y: hourglassHolder.height * 0.5 - 0.5
+                                width: 1.2
+                                height: Math.max(1, hourglassHolder.streamEndY - y)
+                                color: root.modeAccent
+                            }
 
-                                // 5. Верхняя и нижняя крышки корпуса часов
-                                ctx.strokeStyle = accentCol;
-                                ctx.lineWidth = 1.8;
-                                ctx.lineCap = "round";
-                                ctx.beginPath();
-                                ctx.moveTo(cx - halfW - 1.2, topY - 0.6);
-                                ctx.lineTo(cx + halfW + 1.2, topY - 0.6);
-                                ctx.moveTo(cx - halfW - 1.2, botY + 0.6);
-                                ctx.lineTo(cx + halfW + 1.2, botY + 0.6);
-                                ctx.stroke();
+                            Rectangle {
+                                visible: hourglassHolder.flowing
+                                x: hourglassHolder.width * 0.5 - 0.7
+                                width: 1.4
+                                height: 1.4
+                                color: Theme.textPrimary
+                                NumberAnimation on y {
+                                    running: root.isCurrentTab && hourglassHolder.flowing
+                                    from: hourglassHolder.height * 0.5
+                                    to: Math.max(hourglassHolder.height * 0.5 + 1.5, hourglassHolder.streamEndY)
+                                    duration: 600
+                                    loops: Animation.Infinite
+                                }
+                            }
+
+                            Rectangle {
+                                visible: hourglassHolder.flowing
+                                x: hourglassHolder.width * 0.5 - 0.7
+                                width: 1.4
+                                height: 1.4
+                                color: Theme.textPrimary
+                                SequentialAnimation on y {
+                                    running: root.isCurrentTab && hourglassHolder.flowing
+                                    loops: Animation.Infinite
+                                    PauseAnimation { duration: 300 }
+                                    NumberAnimation {
+                                        from: hourglassHolder.height * 0.5
+                                        to: Math.max(hourglassHolder.height * 0.5 + 1.5, hourglassHolder.streamEndY)
+                                        duration: 600
+                                    }
+                                }
                             }
                         }
                     }
@@ -1066,14 +1091,14 @@ Item {
                         }
                     }
 
-                    onSmoothProgressChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
-                    onEnergySmoothChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
-                    onHoverSmoothChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
-                    onWidthChanged: if (root.expanded && waveCanvas.visible) waveCanvas.requestPaint()
+                    onSmoothProgressChanged: if (root.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+                    onEnergySmoothChanged: if (root.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+                    onHoverSmoothChanged: if (root.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+                    onWidthChanged: if (root.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
 
                     Timer {
                         interval: 33 // ~30 FPS плавный поток волны как в MediaFilter
-                        running: root.expanded && (waveContainer.energySmooth > 0.01 || waveContainer.hoverSmooth > 0.01)
+                        running: root.isCurrentTab && (waveContainer.energySmooth > 0.01 || waveContainer.hoverSmooth > 0.01)
                         repeat: true
                         onTriggered: {
                             waveContainer.flowPhase += root.activeMode === "STOPWATCH" ? 0.24 : 0.18;
@@ -1085,6 +1110,10 @@ Item {
                         id: waveCanvas
                         anchors.fill: parent
                         antialiasing: true
+
+                        property var _cachedGrad: null
+                        property real _gradHeadX: -1
+                        property color _gradAcc: "transparent"
 
                         onPaint: {
                             let ctx = getContext("2d");
@@ -1124,8 +1153,26 @@ Item {
                                 return midY + disp;
                             }
 
+                            function drawSmoothCurve(maxX, phaseShift, ampScale) {
+                                let step = 8;
+                                let prevX = 0;
+                                let prevY = sampleY(0, phaseShift, ampScale);
+                                ctx.beginPath();
+                                ctx.moveTo(prevX, prevY);
+                                for (let x = step; x < maxX; x += step) {
+                                    let curY = sampleY(x, phaseShift, ampScale);
+                                    let midX = (prevX + x) * 0.5;
+                                    ctx.quadraticCurveTo(prevX, prevY, midX, (prevY + curY) * 0.5);
+                                    prevX = x;
+                                    prevY = curY;
+                                }
+                                let endY = sampleY(maxX, phaseShift, ampScale);
+                                ctx.quadraticCurveTo(prevX, prevY, maxX, endY);
+                                return endY;
+                            }
+
                             // 1. Будущий отрезок: минималистичный Glyph-горизонт из микроточек
-                            let dotStep = 6;
+                            let dotStep = 8;
                             for (let dx = Math.ceil((headX + 5) / dotStep) * dotStep; dx < w - 2; dx += dotStep) {
                                 let ripple = Math.sin(dx * 0.12 - waveContainer.flowPhase * 0.8) * 1.2 * energy;
                                 let distCursor = hover > 0.01 ? Math.abs(dx - mx) : 999;
@@ -1139,38 +1186,28 @@ Item {
                                 ctx.fill();
                             }
 
-                            // 2. Пройденный отрезок: двухфазный плазменный филамент
+                            // 2. Пройденный отрезок: двухфазный плазменный филамент (без save/clip/restore)
+                            let orbY = midY;
                             if (headX > 1) {
-                                ctx.save();
-                                ctx.beginPath();
-                                ctx.rect(0, 0, headX, h);
-                                ctx.clip();
-
-                                let step = 3;
-                                // Вторичная эхо-волна (полупрозрачная интерференция)
                                 if (energy > 0.04) {
-                                    ctx.beginPath();
-                                    ctx.moveTo(0, sampleY(0, 1.8, 0.72));
-                                    for (let x = step; x <= headX + step; x += step) {
-                                        ctx.lineTo(x, sampleY(x, 1.8, 0.72));
-                                    }
+                                    drawSmoothCurve(headX, 1.8, 0.72);
                                     ctx.strokeStyle = Qt.rgba(acc.r, acc.g, acc.b, 0.28 * energy);
                                     ctx.lineWidth = 1.2;
                                     ctx.stroke();
                                 }
 
-                                // Основной плазменный луч с градиентом яркости к головке
-                                let grad = ctx.createLinearGradient(0, 0, Math.max(12, headX), 0);
-                                grad.addColorStop(0.0, Qt.rgba(acc.r, acc.g, acc.b, 0.28));
-                                grad.addColorStop(0.65, Qt.rgba(acc.r, acc.g, acc.b, 0.82));
-                                grad.addColorStop(1.0, Qt.rgba(acc.r, acc.g, acc.b, 1.0));
-
-                                ctx.beginPath();
-                                ctx.moveTo(0, sampleY(0, 0.0, 1.0));
-                                for (let x = step; x <= headX + step; x += step) {
-                                    ctx.lineTo(x, sampleY(x, 0.0, 1.0));
+                                if (!_cachedGrad || Math.abs(headX - _gradHeadX) > 4 || _gradAcc !== acc) {
+                                    let grad = ctx.createLinearGradient(0, 0, Math.max(12, headX), 0);
+                                    grad.addColorStop(0.0, Qt.rgba(acc.r, acc.g, acc.b, 0.28));
+                                    grad.addColorStop(0.65, Qt.rgba(acc.r, acc.g, acc.b, 0.82));
+                                    grad.addColorStop(1.0, Qt.rgba(acc.r, acc.g, acc.b, 1.0));
+                                    _cachedGrad = grad;
+                                    _gradHeadX = headX;
+                                    _gradAcc = acc;
                                 }
-                                ctx.strokeStyle = grad;
+
+                                orbY = drawSmoothCurve(headX, 0.0, 1.0);
+                                ctx.strokeStyle = _cachedGrad;
                                 ctx.lineWidth = 2.0 + hover * 0.4;
                                 ctx.lineCap = "round";
                                 ctx.stroke();
@@ -1188,12 +1225,9 @@ Item {
                                         }
                                     }
                                 }
-
-                                ctx.restore();
+                            } else {
+                                orbY = sampleY(headX, 0.0, 1.0);
                             }
-
-                            // 3. Гравитационное кольцо-индикатор в текущей точке времени
-                            let orbY = sampleY(headX, 0.0, 1.0);
                             let pulse = 0.5 + 0.5 * Math.sin(waveContainer.flowPhase * 0.8);
                             let orbR = 3.4 + hover * 1.6 + (pulse * 0.9 * energy);
 
@@ -1354,8 +1388,9 @@ Item {
             Rectangle {
                 id: drawerContainer
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.activeDrawer !== "" ? 50 : 0
-                visible: opacity > 0.01
+                Layout.preferredHeight: root.activeDrawer !== "" ? 52 : 0
+                visible: root.activeDrawer !== ""
+                enabled: root.activeDrawer !== ""
                 opacity: root.activeDrawer !== "" ? 1.0 : 0.0
                 radius: 8
                 color: Theme.bgElevated
@@ -1363,14 +1398,21 @@ Item {
                 border.color: Theme.accentPrimary
                 clip: true
 
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
-                readonly property string shownDrawer: root.activeDrawer !== "" ? root.activeDrawer : root._lastDrawer
+                Connections {
+                    target: root
+                    function onActiveDrawerChanged() {
+                        if (root.activeDrawer !== "tasks") todoInput.focus = false;
+                        if (root.activeDrawer !== "notes") scratchEdit.focus = false;
+                        if (root.activeDrawer === "") root.hasActiveInput = false;
+                    }
+                }
 
                 // --- 1. Todo список ---
                 ColumnLayout {
-                    visible: drawerContainer.shownDrawer === "tasks"
+                    visible: root.activeDrawer === "tasks"
+                    enabled: root.activeDrawer === "tasks"
                     anchors.fill: parent
                     anchors.margins: 5
                     spacing: 4
@@ -1397,6 +1439,8 @@ Item {
                                 selectionColor: Theme.accentPrimary
                                 selectedTextColor: Theme.bgBase
                                 clip: true
+                                enabled: root.activeDrawer === "tasks"
+                                onVisibleChanged: if (!visible) focus = false
                                 onActiveFocusChanged: root.hasActiveInput = activeFocus
                                 Keys.onReturnPressed: {
                                     root.addTodo(text);
@@ -1506,7 +1550,8 @@ Item {
 
                 // --- 2. Scratchpad (текст задаётся императивно, курсор никогда не прыгает) ---
                 Rectangle {
-                    visible: drawerContainer.shownDrawer === "notes"
+                    visible: root.activeDrawer === "notes"
+                    enabled: root.activeDrawer === "notes"
                     anchors.fill: parent
                     anchors.margins: 5
                     radius: 5
@@ -1527,6 +1572,8 @@ Item {
                         wrapMode: TextEdit.Wrap
                         clip: true
 
+                        enabled: root.activeDrawer === "notes"
+                        onVisibleChanged: if (!visible) focus = false
                         onActiveFocusChanged: root.hasActiveInput = activeFocus
                         Keys.onEscapePressed: focus = false
                         onTextChanged: {

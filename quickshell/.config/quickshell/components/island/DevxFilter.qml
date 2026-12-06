@@ -12,8 +12,12 @@ Item {
     property string icon: "󰊢"
     property string label: "DEVX"
     property bool expanded: false
+    property bool isCurrentTab: false
+    property bool isCompactTab: false
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
+
+    readonly property bool isTabVisible: root.expanded && root.isCurrentTab
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
@@ -29,6 +33,12 @@ Item {
             activeDrawer = "";
         }
         if (expanded) {
+            triggerLocalPoll(false);
+        }
+    }
+
+    onIsCurrentTabChanged: {
+        if (isCurrentTab) {
             triggerLocalPoll(false);
         }
     }
@@ -180,7 +190,6 @@ Item {
         onTriggered: root.triggerLocalPoll(false)
     }
 
-    // Генерация UUID v4 на чистом JS без спавна python3/sh
     function genUuidCopy() {
         let hex = [];
         for (let i = 0; i < 256; i++) hex[i] = (i + 0x100).toString(16).slice(1);
@@ -195,13 +204,11 @@ Item {
         root.requestBurst("󰆏", "UUID COPIED", "#22C55E", 2500, "");
     }
 
-    // Криптостойкий генератор пароля через /dev/urandom + tr без python3
     function genSecretCopy() {
         Quickshell.execDetached(["sh", "-c", "LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 | wl-copy"]);
         root.requestBurst("󰌆", "KEY 24C COPIED", "#A855F7", 2500, "");
     }
 
-    // Epoch timestamp на чистом JS без спавна sh/date
     function genTimestampCopy() {
         let epoch = String(Math.floor(Date.now() / 1000));
         Quickshell.execDetached(["wl-copy", epoch]);
@@ -395,18 +402,18 @@ Item {
         }
     }
 
-    // Адаптивный таймер: 8с при раскрытом острове, 25с в свёрнутом фоне
+    // Адаптивный таймер: 8с при активной вкладке, 25с в свёрнутом фоне
     Timer {
-        interval: root.expanded ? 8000 : 25000
+        interval: root.isTabVisible ? 8000 : 25000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: root.triggerLocalPoll(false)
     }
 
-    // GitHub Actions CI: 45с при раскрытом острове, 120с в фоне
+    // GitHub Actions CI: 45с при активной вкладке, 120с в фоне
     Timer {
-        interval: root.expanded ? 45000 : 120000
+        interval: root.isTabVisible ? 45000 : 120000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -434,7 +441,7 @@ Item {
             color: "#F43F5E"
 
             SequentialAnimation on opacity {
-                running: cmpAlertDot.hasAlert
+                running: cmpAlertDot.hasAlert && root.isCompactTab
                 loops: Animation.Infinite
                 NumberAnimation { to: 0.35; duration: 750; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
@@ -523,7 +530,7 @@ Item {
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
-                            running: root.expanded
+                            running: root.isTabVisible
                             from: 0; to: 360
                             duration: root.isPushing ? 2400 : (root.hasWarnState || root.hasCritAlert ? 8500 : 18000)
                             loops: Animation.Infinite
@@ -554,7 +561,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 4
                         RotationAnimator on rotation {
-                            running: root.expanded
+                            running: root.isTabVisible
                             from: 360; to: 0
                             duration: root.isPushing ? 1900 : (root.hasWarnState || root.hasCritAlert ? 6200 : 13000)
                             loops: Animation.Infinite
@@ -603,7 +610,7 @@ Item {
                         }
                     }
 
-                    // Центральная капсула с векторной эмблемой Git Branch Graph
+                    // Центральная капсула с аппаратной векторной эмблемой Git Branch Graph
                     Rectangle {
                         width: 28
                         height: 28
@@ -614,66 +621,64 @@ Item {
                         border.color: (logoMouse.containsMouse || root.hasWarnState || root.hasCritAlert) ? root.logoAccent : Theme.borderDefault
                         Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
 
-                        Canvas {
-                            id: devxLogoCanvas
+                        Item {
                             anchors.centerIn: parent
                             width: 18
                             height: 18
-                            antialiasing: true
                             rotation: root.logoSpinAngle
 
-                            readonly property color accentCol: root.logoAccent
-                            readonly property bool hasDirty: root.dirtyFilesCount > 0
-
-                            onAccentColChanged: if (root.expanded) requestPaint()
-                            onHasDirtyChanged: if (root.expanded) requestPaint()
-                            onVisibleChanged: if (visible) requestPaint()
-
-                            onPaint: {
-                                let ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-
-                                let mainX = 6.2;
-                                let branchX = 12.2;
-                                let topY = 4.2;
-                                let botY = 13.8;
-                                let midY = 9.2;
+                            Shape {
+                                anchors.fill: parent
+                                preferredRendererType: Shape.CurveRenderer
+                                antialiasing: true
 
                                 // Основной ствол ветки (main)
-                                ctx.strokeStyle = accentCol;
-                                ctx.lineWidth = 1.4;
-                                ctx.lineCap = "round";
-                                ctx.beginPath();
-                                ctx.moveTo(mainX, topY);
-                                ctx.lineTo(mainX, botY);
-                                ctx.stroke();
+                                ShapePath {
+                                    strokeWidth: 1.4
+                                    strokeColor: root.logoAccent
+                                    fillColor: "transparent"
+                                    capStyle: ShapePath.RoundCap
+                                    startX: 6.2; startY: 4.2
+                                    PathLine { x: 6.2; y: 13.8 }
+                                }
 
                                 // Ответвление feature-ветки
-                                ctx.strokeStyle = Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.72);
-                                ctx.lineWidth = 1.25;
-                                ctx.beginPath();
-                                ctx.moveTo(mainX, botY - 1.5);
-                                ctx.bezierCurveTo(mainX, midY + 1.2, branchX, midY + 1.8, branchX, topY + 1.5);
-                                ctx.stroke();
+                                ShapePath {
+                                    strokeWidth: 1.25
+                                    strokeColor: Qt.rgba(root.logoAccent.r, root.logoAccent.g, root.logoAccent.b, 0.72)
+                                    fillColor: "transparent"
+                                    capStyle: ShapePath.RoundCap
+                                    startX: 6.2; startY: 12.3
+                                    PathCubic {
+                                        control1X: 6.2; control1Y: 10.4
+                                        control2X: 12.2; control2Y: 11.0
+                                        x: 12.2; y: 5.7
+                                    }
+                                }
+                            }
 
-                                // Три узла коммитов
-                                let nodes = [
-                                    { x: mainX, y: topY },
-                                    { x: mainX, y: botY },
-                                    { x: branchX, y: topY + 1.5 }
-                                ];
+                            // Три узла коммитов
+                            Repeater {
+                                model: [
+                                    { nx: 6.2, ny: 4.2 },
+                                    { nx: 6.2, ny: 13.8 },
+                                    { nx: 12.2, ny: 5.7 }
+                                ]
+                                delegate: Rectangle {
+                                    x: modelData.nx - 2.1
+                                    y: modelData.ny - 2.1
+                                    width: 4.2
+                                    height: 4.2
+                                    radius: 2.1
+                                    color: Theme.bgElevated
 
-                                for (let i = 0; i < nodes.length; i++) {
-                                    let n = nodes[i];
-                                    ctx.fillStyle = Theme.bgElevated;
-                                    ctx.beginPath();
-                                    ctx.arc(n.x, n.y, 2.1, 0, Math.PI * 2);
-                                    ctx.fill();
-
-                                    ctx.fillStyle = (i === 2 && hasDirty) ? Theme.textPrimary : accentCol;
-                                    ctx.beginPath();
-                                    ctx.arc(n.x, n.y, 1.35, 0, Math.PI * 2);
-                                    ctx.fill();
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 2.7
+                                        height: 2.7
+                                        radius: 1.35
+                                        color: (index === 2 && root.dirtyFilesCount > 0) ? Theme.textPrimary : root.logoAccent
+                                    }
                                 }
                             }
                         }
@@ -1017,6 +1022,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: root.activeDrawer === "ports" ? 38 : 0
                 visible: opacity > 0.01
+                enabled: root.activeDrawer === "ports"
                 opacity: root.activeDrawer === "ports" ? 1.0 : 0.0
                 radius: 8
                 color: Theme.bgElevated
@@ -1024,7 +1030,6 @@ Item {
                 border.color: Theme.accentPrimary
                 clip: true
 
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
