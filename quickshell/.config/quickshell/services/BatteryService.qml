@@ -8,7 +8,7 @@ Singleton {
 
     property int batteryPercent: 100
     property string batteryStatus: "Full"
-    property bool hasBattery: false
+    property bool hasBattery: true
     property string _savedAcProfile: "balanced"
 
     property string powerProfile: "balanced"
@@ -19,8 +19,39 @@ Singleton {
     property string _lastBatteryStatus: ""
     property bool _lowBatWarned: false
     property bool _initialized: false
+    property int _pendingCap: -1
+    property string _pendingStat: ""
 
     signal hwOsdRequested(string icon, string title, string sub, bool isAlert)
+
+    function _evaluateBattery() {
+        if (root._pendingCap < 0 || root._pendingStat === "") return;
+        let pct = root._pendingCap;
+        let st = root._pendingStat;
+
+        if (root._initialized && root._lastBatteryStatus !== "" && st !== root._lastBatteryStatus) {
+            if (st === "Charging") {
+                root.hwOsdRequested("\uDB80\uDC84", "AC POWER CONNECTED", "CHARGING • " + pct + "%", false);
+                root._lowBatWarned = false;
+                root.applyBatteryPowerMode(false);
+            } else if (st === "Discharging") {
+                root.hwOsdRequested("\uDB80\uDC79", "ON BATTERY POWER", "ECO MODE • " + pct + "%", false);
+                root.applyBatteryPowerMode(true);
+            }
+        }
+
+        if (root._initialized && st === "Discharging" && pct <= 15 && !root._lowBatWarned) {
+            root._lowBatWarned = true;
+            root.hwOsdRequested("\uDB80\uDC83", "LOW BATTERY WARNING", pct + "% REMAINING — PLUG IN AC", true);
+        } else if (pct > 20) {
+            root._lowBatWarned = false;
+        }
+
+        root.batteryPercent = pct;
+        root.batteryStatus = st;
+        root._lastBatteryStatus = st;
+        root._initialized = true;
+    }
 
     function applyBatteryPowerMode(onBattery) {
         if (!root.autoPowerSave) return;
@@ -58,9 +89,7 @@ Singleton {
     }
 
     function refreshPowerStatus() {
-        if (!powerStatusProc.running) {
-            powerStatusProc.running = true;
-        }
+        if (!powerStatusProc.running) powerStatusProc.running = true;
     }
 
     function scheduleRefresh() {
@@ -78,59 +107,35 @@ Singleton {
         onTriggered: root.refreshPowerStatus()
     }
 
-    property Process batPollProc: Process {
-        command: ["sh", "-c",
-            "if [ -d /sys/class/power_supply/BAT0 ]; then " +
-            "  cat /sys/class/power_supply/BAT0/capacity; cat /sys/class/power_supply/BAT0/status; " +
-            "elif [ -d /sys/class/power_supply/BAT1 ]; then " +
-            "  cat /sys/class/power_supply/BAT1/capacity; cat /sys/class/power_supply/BAT1/status; " +
-            "else echo 'NONE'; fi"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let lines = text.trim().split("\n");
-                if (lines.length === 0) return;
+    FileView {
+        id: capView
+        path: "/sys/class/power_supply/BAT0/capacity"
+        blockLoading: false
+        onLoaded: {
+            root._pendingCap = parseInt(text().trim()) || 0;
+            root._evaluateBattery();
+        }
+    }
 
-                if (lines[0] !== "NONE" && lines.length >= 2) {
-                    root.hasBattery = true;
-                    let pct = parseInt(lines[0]) || 0;
-                    let st = lines[1].trim();
-
-                    if (root._initialized && root._lastBatteryStatus !== "" && st !== root._lastBatteryStatus) {
-                        if (st === "Charging") {
-                            root.hwOsdRequested("\uDB80\uDC84", "AC POWER CONNECTED", "CHARGING • " + pct + "%", false);
-                            root._lowBatWarned = false;
-                            root.applyBatteryPowerMode(false);
-                        } else if (st === "Discharging") {
-                            root.hwOsdRequested("\uDB80\uDC79", "ON BATTERY POWER", "ECO MODE • " + pct + "%", false);
-                            root.applyBatteryPowerMode(true);
-                        }
-                    }
-
-                    if (root._initialized && st === "Discharging" && pct <= 15 && !root._lowBatWarned) {
-                        root._lowBatWarned = true;
-                        root.hwOsdRequested("\uDB80\uDC83", "LOW BATTERY WARNING", pct + "% REMAINING — PLUG IN AC", true);
-                    } else if (pct > 20) {
-                        root._lowBatWarned = false;
-                    }
-
-                    root.batteryPercent = pct;
-                    root.batteryStatus = st;
-                    root._lastBatteryStatus = st;
-                } else {
-                    root.hasBattery = false;
-                }
-                root._initialized = true;
-            }
+    FileView {
+        id: statusView
+        path: "/sys/class/power_supply/BAT0/status"
+        blockLoading: false
+        onLoaded: {
+            root._pendingStat = text().trim();
+            root._evaluateBattery();
         }
     }
 
     property Timer batPollTimer: Timer {
-        interval: 1000
+        interval: 1500
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: if (!batPollProc.running) batPollProc.running = true
+        onTriggered: {
+            capView.reload();
+            statusView.reload();
+        }
     }
 
     property Process powerStatusProc: Process {
