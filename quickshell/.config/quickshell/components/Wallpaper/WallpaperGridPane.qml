@@ -57,7 +57,7 @@ GridView {
                 Image {
                     id: thumbImg
                     anchors.fill: parent
-                    source: (!modelData.broken && modelData.thumbPath) ? ("file://" + modelData.thumbPath) : ""
+                    source: (!modelData.broken && (modelData.thumbPath || modelData.path)) ? ("file://" + (modelData.thumbPath || modelData.path)) : ""
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: true

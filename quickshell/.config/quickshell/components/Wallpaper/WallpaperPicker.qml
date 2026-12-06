@@ -113,8 +113,9 @@ PanelWindow {
     readonly property bool isActiveFavorite: Boolean(activeItem && activeItem.path && favoritePaths[activeItem.path])
 
     function syncHeroPreview() {
-        let nextThumb = (activeItem && !activeItem.broken && activeItem.thumbPath)
-                        ? ("file://" + activeItem.thumbPath)
+        let rawThumb = activeItem ? (activeItem.thumbPath || (!activeItem.isVideo ? activeItem.path : "")) : "";
+        let nextThumb = (activeItem && !activeItem.broken && rawThumb)
+                        ? ("file://" + rawThumb)
                         : "";
         let nextIsAnim = Boolean(activeItem && activeItem.isAnimated && !activeItem.broken);
         let nextAnimPath = nextIsAnim ? ("file://" + activeItem.path) : "";
@@ -309,13 +310,16 @@ PanelWindow {
     // =========================================================================
     // ВНЕШНИЙ PYTHON-АНАЛИЗАТОР (СКАНИРУЕТ ПО ОЧЕРЕДИ ТОЛЬКО 2 ПАПКИ), КРОП И УДАЛЕНИЕ
     // =========================================================================
+    property int scanGen: 0
+
     function startScan() {
+        scanGen += 1;
         scanProc.running = false;
         isScanning = true;
         pendingWallpapers = [];
         pendingClusters = [];
         scanQueueIndex = 0;
-        scanNextDir();
+        Qt.callLater(scanNextDir);
     }
 
     function scanNextDir() {
@@ -347,26 +351,37 @@ PanelWindow {
             return;
         }
 
+        if (scanProc.running) return;
         let targetDir = wallpaperDirs[scanQueueIndex].replace(/\/+$/, "");
+        scanProc.runGen = scanGen;
+        scanProc.stdoutBuf = "";
         scanProc.command = ["python3", analyzerScript, targetDir];
         scanProc.running = true;
     }
 
     Process {
         id: scanProc
+        property int runGen: 0
+        property string stdoutBuf: ""
         stdout: StdioCollector {
             onStreamFinished: {
-                try {
-                    let parsed = JSON.parse(text.trim() || "{}");
-                    let walls = Array.isArray(parsed.wallpapers) ? parsed.wallpapers : [];
-                    let clusters = Array.isArray(parsed.filterClusters) ? parsed.filterClusters : [];
-                    wallWindow.pendingWallpapers = wallWindow.pendingWallpapers.concat(walls);
-                    wallWindow.pendingClusters = wallWindow.pendingClusters.concat(clusters);
-                } catch (e) {}
-
-                wallWindow.scanQueueIndex += 1;
-                wallWindow.scanNextDir();
+                scanProc.stdoutBuf = text;
             }
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (scanProc.runGen !== wallWindow.scanGen) return;
+            try {
+                let parsed = JSON.parse((scanProc.stdoutBuf || "").trim() || "{}");
+                let walls = Array.isArray(parsed.wallpapers) ? parsed.wallpapers : [];
+                let clusters = Array.isArray(parsed.filterClusters) ? parsed.filterClusters : [];
+                wallWindow.pendingWallpapers = wallWindow.pendingWallpapers.concat(walls);
+                wallWindow.pendingClusters = wallWindow.pendingClusters.concat(clusters);
+            } catch (e) {
+                console.warn("WallpaperPicker JSON parse failed:", e);
+            }
+
+            wallWindow.scanQueueIndex += 1;
+            Qt.callLater(wallWindow.scanNextDir);
         }
     }
 
