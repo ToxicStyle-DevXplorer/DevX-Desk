@@ -3,8 +3,9 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import "../theme"
-import "../services"
+import "../../theme"
+import "../../services"
+import "../Shared"
 
 PanelWindow {
     id: powerWindow

@@ -5,8 +5,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import "../theme"
-import "../services"
+import "../../theme"
+import "../../services"
 
 PanelWindow {
     id: wallWindow

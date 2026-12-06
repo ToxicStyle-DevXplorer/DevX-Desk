@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import "../theme"
-import "../services"
+import "../../theme"
+import "../../services"
 
 PanelWindow {
     id: ccWindow

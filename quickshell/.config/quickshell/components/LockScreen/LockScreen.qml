@@ -4,8 +4,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pam
-import "../theme"
-import "../services"
+import "../../theme"
+import "../../services"
 
 WlSessionLock {
     id: sessionLock
