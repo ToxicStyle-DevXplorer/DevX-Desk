@@ -81,8 +81,8 @@ hl.config({
         },
         blur = {
             enabled  = true,
-            size     = 3,
-            passes   = 1,
+            size     = 8,
+            passes   = 3,
             vibrancy = 0.1696,
         },
     },
@@ -257,4 +257,11 @@ hl.window_rule({
     float             = true,
     pin               = true,
     keep_aspect_ratio = true,
+})
+
+hl.window_rule({
+    name      = "kitty-motion",
+    match     = { class = "^(kitty)$" },
+    animation = "popin 92%",
+    opacity   = "1.0 0.95",
 })
