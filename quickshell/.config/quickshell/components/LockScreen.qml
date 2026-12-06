@@ -7,8 +7,6 @@ import Quickshell.Services.Pam
 import "../theme"
 import "../services"
 
-// LockScreen в эстетике glyph-rice-v3 (камера-диск + тахометр из глифов + dot-matrix часы)
-// Работает нативно через WlSessionLock + PamContext без SDDM.
 WlSessionLock {
     id: sessionLock
 
@@ -20,18 +18,41 @@ WlSessionLock {
         }
     }
 
+    Timer {
+        id: pamWatchdog
+        interval: 8000
+        repeat: false
+        onTriggered: {
+            if (authState.busy) {
+                pam.abort();
+                authState.busy = false;
+                authState.passwordBuffer = "";
+                authState.fail = true;
+                authState.errorMsg = "pam timeout";
+                authState.authFailed();
+            }
+        }
+    }
+
     PamContext {
         id: pam
         configDirectory: "/etc/pam.d"
         config: "system-auth"
+        user: Quickshell.env("USER") || "noname"
 
         onPamMessage: {
+            console.log("[LockScreen] PAM message:", message, "required:", responseRequired, "isError:", messageIsError);
+            if (messageIsError && message !== "") {
+                authState.errorMsg = message;
+            }
             if (responseRequired) {
                 respond(authState.passwordBuffer);
             }
         }
 
         onCompleted: (result) => {
+            pamWatchdog.stop();
+            console.log("[LockScreen] PAM completed:", result);
             authState.busy = false;
             if (result === PamResult.Success) {
                 authState.passwordBuffer = "";
@@ -40,17 +61,21 @@ WlSessionLock {
             } else {
                 authState.passwordBuffer = "";
                 authState.fail = true;
+                if (authState.errorMsg === "") {
+                    authState.errorMsg = "denied · try again";
+                }
                 authState.authFailed();
             }
         }
 
         onError: (err) => {
+            pamWatchdog.stop();
+            console.error("[LockScreen] PAM error:", err, PamError.toString(err));
             authState.busy = false;
             authState.passwordBuffer = "";
             authState.fail = true;
-            authState.errorMsg = "PAM ERROR";
+            authState.errorMsg = "PAM: " + PamError.toString(err);
             authState.authFailed();
-            console.error("[LockScreen] PAM error:", PamError.toString(err));
         }
     }
 
@@ -68,7 +93,6 @@ WlSessionLock {
         property bool busy: false
         property bool ok: false
         property bool fail: false
-        property bool queued: false
         property date now: new Date()
         property string hostName: "NonameArch"
 
@@ -81,21 +105,30 @@ WlSessionLock {
             busy = false;
             ok = false;
             fail = false;
-            queued = false;
             now = new Date();
             lockOpened();
         }
 
         function submit() {
-            if (busy || ok || passwordBuffer.length === 0) return;
+            if (busy || ok) return;
+            if (passwordBuffer.length === 0) {
+                fail = true;
+                errorMsg = "type password";
+                authFailed();
+                return;
+            }
             busy = true;
             fail = false;
             errorMsg = "";
-            if (!pam.start()) {
+            console.log("[LockScreen] Submitting PAM for:", pam.user);
+            pamWatchdog.restart();
+            let started = pam.start();
+            if (started === false) {
+                pamWatchdog.stop();
                 busy = false;
                 passwordBuffer = "";
                 fail = true;
-                errorMsg = "PAM ERROR";
+                errorMsg = "PAM START FAILED";
                 authFailed();
             }
         }
@@ -125,7 +158,6 @@ WlSessionLock {
         id: root
         color: Theme.bgBase
 
-        // Палитра (интеграция с DevX-Desk Theme + акценты glyph-rice-v3)
         readonly property color bg: Theme.bgBase
         readonly property color s2: Theme.bgElevated
         readonly property color s3: Theme.borderDefault
@@ -231,20 +263,9 @@ WlSessionLock {
             return false;
         }
 
-        onStepChanged: {
-            if (step === 4 && authState.queued) {
-                authState.queued = false;
-                authState.submit();
-            }
-        }
-
         function trySubmit() {
-            if (authState.busy || authState.ok || authState.passwordBuffer.length === 0) return;
-            if (step < 4) {
-                authState.queued = true;
-            } else {
-                authState.submit();
-            }
+            if (authState.busy || authState.ok) return;
+            authState.submit();
         }
 
         Connections {
@@ -280,7 +301,122 @@ WlSessionLock {
             }
         }
 
-        // ---- Переиспользуемые компоненты в стиле glyph-rice-v3 ----
+        // ---- Корневой FocusScope + невидимый TextInput для надёжного захвата клавиатуры в Wayland ----
+        FocusScope {
+            id: keyCapture
+            anchors.fill: parent
+            focus: true
+            enabled: !authState.busy && !authState.ok
+
+            TextInput {
+                id: pwd
+                width: 1
+                height: 1
+                opacity: 0
+                focus: true
+                enabled: !authState.busy && !authState.ok
+                echoMode: TextInput.Password
+                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+
+                onTextChanged: {
+                    if (authState.busy || authState.ok) return;
+                    if (text !== authState.passwordBuffer) {
+                        authState.passwordBuffer = text;
+                        authState.fail = false;
+                        authState.errorMsg = "";
+                    }
+                }
+
+                onAccepted: root.trySubmit()
+
+                Keys.onReturnPressed: (e) => {
+                    root.trySubmit();
+                    e.accepted = true;
+                }
+
+                Keys.onEnterPressed: (e) => {
+                    root.trySubmit();
+                    e.accepted = true;
+                }
+
+                Keys.onPressed: (e) => {
+                    if (root.handleKey(e)) {
+                        e.accepted = true;
+                    } else if (e.key === Qt.Key_Escape) {
+                        authState.passwordBuffer = "";
+                        authState.fail = false;
+                        authState.errorMsg = "";
+                        e.accepted = true;
+                    }
+                }
+            }
+
+            // Резервный перехват, если фокус временно на FocusScope, а не на TextInput
+            Keys.onPressed: (e) => {
+                if (!pwd.activeFocus) {
+                    pwd.forceActiveFocus();
+                }
+                if (root.handleKey(e)) {
+                    e.accepted = true;
+                    return;
+                }
+                if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                    root.trySubmit();
+                    e.accepted = true;
+                    return;
+                }
+                if (e.key === Qt.Key_Escape) {
+                    authState.passwordBuffer = "";
+                    authState.fail = false;
+                    authState.errorMsg = "";
+                    e.accepted = true;
+                    return;
+                }
+                if (e.key === Qt.Key_Backspace) {
+                    if (e.modifiers & Qt.ControlModifier) {
+                        authState.passwordBuffer = "";
+                    } else if (authState.passwordBuffer.length > 0) {
+                        authState.passwordBuffer = authState.passwordBuffer.slice(0, -1);
+                    }
+                    authState.fail = false;
+                    authState.errorMsg = "";
+                    e.accepted = true;
+                    return;
+                }
+                if (e.text && e.text.length > 0 &&
+                    !(e.modifiers & Qt.ControlModifier) &&
+                    !(e.modifiers & Qt.AltModifier) &&
+                    !(e.modifiers & Qt.MetaModifier)) {
+                    let code = e.text.charCodeAt(0);
+                    if (code >= 32 && code !== 127) {
+                        authState.passwordBuffer += e.text;
+                        authState.fail = false;
+                        authState.errorMsg = "";
+                        e.accepted = true;
+                    }
+                }
+            }
+        }
+
+        Timer {
+            id: focusRetryTimer
+            interval: 60
+            repeat: false
+            onTriggered: {
+                if (sessionLock.locked) {
+                    pwd.forceActiveFocus();
+                }
+            }
+        }
+
+        Timer {
+            interval: 120
+            running: sessionLock.locked && !pwd.activeFocus
+            repeat: true
+            onTriggered: pwd.forceActiveFocus()
+        }
+
+        // ---- Переиспользуемые компоненты ----
         component Lb: Text {
             property real px: 12
             font {
@@ -343,7 +479,6 @@ WlSessionLock {
             rotation: a
         }
 
-        // Матричный глиф 5×7 (как Doto на скриншоте) для цифр и двоеточия
         component DotGlyph: Item {
             id: dg
             property string ch: "0"
@@ -397,7 +532,6 @@ WlSessionLock {
             opacity: authState.ok ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
 
-            // Лёгкий размытый фон из текущих обоев (опционально поверх чистого чёрного)
             Item {
                 id: bgSource
                 anchors.fill: parent
@@ -423,7 +557,6 @@ WlSessionLock {
                 opacity: wallBgImage.status === Image.Ready ? 0.14 : 0.0
             }
 
-            // Точечная сетка на фоне (как в login.png)
             Canvas {
                 anchors.fill: parent
                 opacity: 0.22 * root.face
@@ -455,7 +588,6 @@ WlSessionLock {
                 x: stage.width / 2
                 y: stage.height
 
-                // Внешняя насечка (240 рисок)
                 Repeater {
                     model: 240
                     delegate: Polar {
@@ -470,7 +602,6 @@ WlSessionLock {
                     }
                 }
 
-                // Метка диска сверху и подсказка
                 Rectangle {
                     x: -2.5; y: -808
                     width: 5; height: 24; radius: 2.5
@@ -485,7 +616,6 @@ WlSessionLock {
                     text: "↑ · POWER      ESC · CLEAR      ENTER · UNLOCK"
                 }
 
-                // Лог запуска слева по дуге
                 Repeater {
                     model: ["dial", "glyph", "needle", "auth"]
                     delegate: Arc {
@@ -500,11 +630,9 @@ WlSessionLock {
                     }
                 }
 
-                // Хост и раскладка по дуге
                 Arc { r: 845; a: -22; color: root.mute; opacity: root.face; text: authState.hostName }
                 Arc { r: 845; a: 22; color: root.mute; opacity: root.face; text: SystemState.layout || "EN" }
 
-                // Второе кольцо: управление питанием справа
                 Repeater {
                     model: root.powerActions
                     delegate: Arc {
@@ -532,7 +660,6 @@ WlSessionLock {
                     Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
 
-                // Шкала тахометра: 32 капсулы (одна капсула = 1 символ пароля)
                 Repeater {
                     model: root.n
                     delegate: Polar {
@@ -550,7 +677,6 @@ WlSessionLock {
                     }
                 }
 
-                // Цифры шкалы (0, 8, 16, 24, 32)
                 Repeater {
                     model: 5
                     delegate: Lb {
@@ -564,7 +690,6 @@ WlSessionLock {
                     }
                 }
 
-                // Внутренняя дуга секунд (60 точек)
                 Repeater {
                     model: 60
                     delegate: Polar {
@@ -581,7 +706,6 @@ WlSessionLock {
                     }
                 }
 
-                // Стрелка тахометра с красным кончиком
                 Item {
                     rotation: root.deg(root.needle + (authState.busy ? 0.015 * Math.sin(root.wave * 4 * Math.PI) : 0))
                     opacity: root.step >= 1 ? 1 : 0
@@ -597,7 +721,6 @@ WlSessionLock {
                     }
                 }
 
-                // Стартовая красная точка
                 Rectangle {
                     x: -8; y: -200
                     width: 16; height: 16; radius: 8
@@ -605,7 +728,6 @@ WlSessionLock {
                     opacity: 1 - root.face
                 }
 
-                // Dot-Matrix Часы (17:51 в стиле login.png)
                 Row {
                     id: clockRow
                     x: -width / 2
@@ -623,7 +745,6 @@ WlSessionLock {
                     DotGlyph { ch: clockRow.mm.charAt(1); dot: 10; gap: 4; color: root.fg }
                 }
 
-                // Дата под часами
                 Lb {
                     x: -width / 2
                     y: -134
@@ -632,7 +753,6 @@ WlSessionLock {
                     opacity: root.face
                 }
 
-                // Имя пользователя
                 Text {
                     x: -width / 2
                     y: -102
@@ -642,7 +762,6 @@ WlSessionLock {
                     color: root.fg
                 }
 
-                // Строка статуса ввода / PAM / ошибок
                 Lb {
                     x: -width / 2
                     y: -56
@@ -663,60 +782,7 @@ WlSessionLock {
                 }
             }
 
-            // Невидимый TextInput для надёжного перехвата клавиатуры и раскладок
-            TextInput {
-                id: pwd
-                width: 1
-                height: 1
-                opacity: 0
-                focus: true
-                enabled: !authState.busy && !authState.ok
-                echoMode: TextInput.Password
-                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-
-                onTextEdited: {
-                    if (authState.busy || authState.ok) return;
-                    authState.passwordBuffer = text;
-                    authState.fail = false;
-                    authState.errorMsg = "";
-                }
-
-                onAccepted: root.trySubmit()
-
-                Keys.onPressed: (e) => {
-                    if (root.handleKey(e)) {
-                        e.accepted = true;
-                    } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-                        root.trySubmit();
-                        e.accepted = true;
-                    } else if (e.key === Qt.Key_Escape) {
-                        authState.passwordBuffer = "";
-                        authState.fail = false;
-                        authState.errorMsg = "";
-                        e.accepted = true;
-                    }
-                }
-            }
-
-            Timer {
-                id: focusRetryTimer
-                interval: 60
-                repeat: false
-                onTriggered: {
-                    if (sessionLock.locked) {
-                        pwd.forceActiveFocus();
-                    }
-                }
-            }
-
-            Timer {
-                interval: 150
-                running: sessionLock.locked && !pwd.activeFocus
-                repeat: true
-                onTriggered: pwd.forceActiveFocus()
-            }
-
-            // Верхний левый угол: бренд + статус
+            // Верхний левый угол
             Column {
                 x: 44
                 y: 36
