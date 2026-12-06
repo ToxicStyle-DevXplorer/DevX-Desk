@@ -735,7 +735,9 @@ PanelWindow {
                 // ВЕРХНЯЯ ТЕЛЕМЕТРИЧЕСКАЯ ШИНА: ТУРБИНА GPU/CPU + DEVX-DESK
                 // =============================================================
                 TelemetryHeader {
-                    id: telemetryHeaderInst dash: dashWindow }
+                    id: telemetryHeaderInst
+                    dash: dashWindow 
+                }
 
                 // =============================================================
                 // ТРЁХКРЫЛАЯ РАБОЧАЯ ПАНЕЛЬ
@@ -754,7 +756,9 @@ PanelWindow {
                     // ЦЕНТРАЛЬНОЕ КРЫЛО (426px): SCOPE + GPU + MEM/DISK
                     // =========================================================
                     TelemetryCenterWing {
-                        id: telemetryCenterWingInst dash: dashWindow }
+                        id: telemetryCenterWingInst
+                        dash: dashWindow 
+                    }
 
                     // =========================================================
                     // ПРАВОЕ КРЫЛО (284px): WI-FI + BATTERY & LIMIT + RAM + PAD

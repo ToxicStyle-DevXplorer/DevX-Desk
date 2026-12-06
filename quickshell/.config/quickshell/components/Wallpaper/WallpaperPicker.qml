@@ -734,7 +734,9 @@ PanelWindow {
                 // ВЕРХНЯЯ ПАНЕЛЬ: ЗАГОЛОВОК + ПАЛИТРА + ФИЛЬТРЫ + ПОИСК/RANDOM
                 // =============================================================
                 WallpaperHeader {
-                    id: wallpaperHeaderInst wall: wallWindow }
+                    id: wallpaperHeaderInst
+                    wall: wallWindow 
+                }
 
                 // =============================================================
                 // ОСНОВНАЯ ОБЛАСТЬ: СЛЕВА HERO PREVIEW, СПРАВА СЕТКА ОБОЕВ
@@ -753,7 +755,9 @@ PanelWindow {
                     // ПРАВАЯ КОЛОНКА: ГАЛЕРЕЯ ОБОЕВ (2 КОЛОНКИ, ПРОПОРЦИИ 16:10)
                     // ---------------------------------------------------------
                     WallpaperGridPane {
-                        id: wallpaperGridPaneInst wall: wallWindow }
+                        id: wallpaperGridPaneInst
+                        wall: wallWindow 
+                    }
                 }
             }
         }

@@ -675,7 +675,9 @@ PanelWindow {
                 // ВЕРХНЯЯ ШИНА
                 // =============================================================
                 PowerHeader {
-                    id: powerHeaderInst power: powerWindow }
+                    id: powerHeaderInst
+                    power: powerWindow 
+                }
 
                 // =============================================================
                 // ТРЁХКРЫЛАЯ МИНИМАЛИСТИЧНАЯ КОНСОЛЬ
