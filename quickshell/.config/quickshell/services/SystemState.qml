@@ -295,6 +295,7 @@ Singleton {
 
     function toggleSpecialWorkspace() {
         Quickshell.execDetached(["hyprctl", "dispatch", "togglespecialworkspace"]);
+        externalCacheView.reload();
         root.updateSpecialWorkspaceState();
     }
 
@@ -402,7 +403,7 @@ Singleton {
         if (next) {
             refreshControlCenter();
             StatsService.refresh();
-            if (!weatherProc.running) weatherProc.running = true;
+            syncExternalData(false);
             checkLyrics();
         }
     }
@@ -517,55 +518,6 @@ Singleton {
                 }
             }
         }
-    }
-
-    // --- Погода (Open-Meteo) ---
-    function refreshWeather() {
-        if (!weatherProc.running) {
-            weatherProc.command = ["python3", "-c",
-                "import urllib.request, json, sys\n" +
-                "lat, lon = sys.argv[1], sys.argv[2]\n" +
-                "url = f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,rain,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=auto'\n" +
-                "try:\n" +
-                "    data = json.loads(urllib.request.urlopen(url, timeout=4).read().decode())\n" +
-                "    cur = data['current']\n" +
-                "    day = data['daily']\n" +
-                "    code = cur.get('weather_code', 0)\n" +
-                "    cond = 'CLEAR' if code == 0 else ('CLOUDY' if code in [1,2,3] else ('FOG' if code in [45,48] else ('RAIN' if code in [51,53,55,61,63,65,80,81,82] else ('SNOW' if code in [71,73,75,85,86] else 'STORM'))))\n" +
-                "    prob = int(day['precipitation_probability_max'][0] or 0)\n" +
-                "    rain_now = float(cur.get('rain', 0) or 0)\n" +
-                "    r_stat = 'RAINING NOW' if rain_now > 0 else ('RAIN LIKELY' if prob >= 40 else 'NO RAIN')\n" +
-                "    print(f\"{round(cur['temperature_2m'])}°|{cond}|↑{round(day['temperature_2m_max'][0])}° ↓{round(day['temperature_2m_min'][0])}°|{prob}|{r_stat}|{round(cur['relative_humidity_2m'])}%|{round(cur['wind_speed_10m'])} km/h\")\n" +
-                "except Exception:\n" +
-                "    print('--°|OFFLINE|↑--° ↓--°|0|NO DATA|--%|-- km/h')\n",
-                "" + root.cfgLat, "" + root.cfgLon
-            ];
-            weatherProc.running = true;
-        }
-    }
-
-    property Process weatherProc: Process {
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let p = text.trim().split("|");
-                if (p.length >= 7) {
-                    root.weatherTemp = p[0];
-                    root.weatherCond = p[1];
-                    root.weatherHighLow = p[2];
-                    root.rainChance = parseInt(p[3]) || 0;
-                    root.rainStatus = p[4];
-                    root.weatherHumidity = p[5];
-                    root.weatherWind = p[6];
-                }
-            }
-        }
-    }
-
-    property Timer weatherTimer: Timer {
-        interval: 1800000
-        running: true
-        repeat: true
-        onTriggered: root.refreshWeather()
     }
 
     // --- Текст песни (LRCLIB) ---
@@ -728,7 +680,8 @@ Singleton {
                 if (root.urgentWsId === wsId) {
                     root.urgentWsId = -1;
                 }
-                root.updateSpecialWorkspaceState();
+                externalCacheView.reload();
+        root.updateSpecialWorkspaceState();
                 if (!activeWindowProc.running) activeWindowProc.running = true;
             }
         }
@@ -757,7 +710,7 @@ Singleton {
         onTriggered: root.checkAutoDndSchedule()
     }
 
-    // --- Внешние ленты: Курсы, Торренты, GitHub & RSS ---
+    // --- Единый кэшированный синхронизатор (Погода, Курсы, Торренты, GitHub, RSS) ---
     property string fxUsdUzs: "--"
     property string fxEurUsd: "--"
     property string fxBtcUsd: "--"
@@ -767,87 +720,130 @@ Singleton {
     property int torrentActiveCount: 0
     property int ghUnreadCount: 0
     property string rssHeadline: "NO RSS FEED"
+    property real _lastExternalSyncMs: 0
+
+    function _applyExternalPayload(line) {
+        let p = line.trim().split("|");
+        if (p.length >= 16) {
+            root.weatherTemp = p[0];
+            root.weatherCond = p[1];
+            root.weatherHighLow = p[2];
+            root.rainChance = parseInt(p[3]) || 0;
+            root.rainStatus = p[4];
+            root.weatherHumidity = p[5];
+            root.weatherWind = p[6];
+            root.fxUsdUzs = p[7];
+            root.fxEurUsd = p[8];
+            root.fxBtcUsd = p[9];
+            root.fxTonUsd = p[10];
+            root.torrentActiveCount = parseInt(p[11]) || 0;
+            root.torrentSummary = p[12];
+            root.torrentSpeed = p[13];
+            root.ghUnreadCount = parseInt(p[14]) || 0;
+            root.rssHeadline = p[15];
+        }
+    }
+
+    function refreshWeather() {
+        syncExternalData(true);
+    }
 
     function refreshFeeds() {
-        if (!feedsProc.running) {
-            feedsProc.command = ["python3", "-c",
-                "import urllib.request, json, subprocess, sys, xml.etree.ElementTree as ET\n" +
-                "rss_url = sys.argv[1]\n" +
-                "usd_uzs, eur_usd, btc, ton = '--', '--', '--', '--'\n" +
-                "try:\n" +
-                "    fx = json.loads(urllib.request.urlopen('https://open.er-api.com/v6/latest/USD', timeout=4).read().decode())['rates']\n" +
-                "    usd_uzs = f\"{round(fx['UZS']):,}\".replace(',', ' ')\n" +
-                "    eur_usd = f\"{1/fx['EUR']:.2f}\"\n" +
-                "except Exception: pass\n" +
-                "try:\n" +
-                "    cg = json.loads(urllib.request.urlopen('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,the-open-network&vs_currencies=usd', timeout=4).read().decode())\n" +
-                "    btc = f\"${cg['bitcoin']['usd']:,}\"\n" +
-                "    ton = f\"${cg['the-open-network']['usd']:.2f}\"\n" +
-                "except Exception: pass\n" +
-                "t_cnt, t_sum, t_spd = 0, 'NO ACTIVE TORRENTS', '0 KB/s'\n" +
-                "try:\n" +
-                "    qb = json.loads(urllib.request.urlopen('http://127.0.0.1:8080/api/v2/torrents/info?filter=active', timeout=1.5).read().decode())\n" +
-                "    t_cnt = len(qb)\n" +
-                "    if t_cnt > 0:\n" +
-                "        top = qb[0]\n" +
-                "        dl = sum(x.get('dlspeed', 0) for x in qb) / 1048576\n" +
-                "        t_spd = f\"↓{dl:.1f} MB/s\"\n" +
-                "        t_sum = f\"{top.get('name', 'Torrent')[:24]} ({round(top.get('progress', 0)*100)}%)\"\n" +
-                "except Exception:\n" +
-                "    try:\n" +
-                "        tr = subprocess.run(['transmission-remote', '-l'], capture_output=True, text=True, timeout=1.5)\n" +
-                "        lines = [l for l in tr.stdout.splitlines()[1:-1] if l.strip()]\n" +
-                "        t_cnt = len(lines)\n" +
-                "        if t_cnt > 0:\n" +
-                "            parts = lines[0].split()\n" +
-                "            t_sum = f\"{' '.join(parts[8:])[:24]} ({parts[1]})\"\n" +
-                "            t_spd = f\"↓{parts[4]} KB/s\"\n" +
-                "    except Exception: pass\n" +
-                "gh_cnt = 0\n" +
-                "try:\n" +
-                "    gh = subprocess.run(['gh', 'api', 'notifications', '--jq', 'length'], capture_output=True, text=True, timeout=3)\n" +
-                "    if gh.returncode == 0: gh_cnt = int(gh.stdout.strip() or 0)\n" +
-                "except Exception: pass\n" +
-                "rss_title = 'RSS UNAVAILABLE'\n" +
-                "try:\n" +
-                "    req = urllib.request.Request(rss_url, headers={'User-Agent': 'DevX-Desk/1.0'})\n" +
-                "    xml_data = urllib.request.urlopen(req, timeout=4).read()\n" +
-                "    tree = ET.fromstring(xml_data)\n" +
-                "    item = tree.find('.//item/title') or tree.find('.//{http://www.w3.org/2005/Atom}entry/{http://www.w3.org/2005/Atom}title')\n" +
-                "    if item is not None and item.text: rss_title = item.text.strip()[:46]\n" +
-                "except Exception: pass\n" +
-                "print(f\"{usd_uzs}|{eur_usd}|{btc}|{ton}|{t_cnt}|{t_sum}|{t_spd}|{gh_cnt}|{rss_title}\")\n",
-                root.cfgRssUrl
-            ];
-            feedsProc.running = true;
-        }
+        syncExternalData(false);
     }
 
-    property Process feedsProc: Process {
+    function syncExternalData(force) {
+        let now = Date.now();
+        if (!force && root._lastExternalSyncMs > 0 && (now - root._lastExternalSyncMs) < 120000) return;
+        if (syncProc.running) return;
+        root._lastExternalSyncMs = now;
+        syncProc.command = ["python3", "-c",
+            "import urllib.request, json, subprocess, sys, os, pathlib, concurrent.futures, xml.etree.ElementTree as ET\n" +
+            "lat, lon, rss_url = sys.argv[1], sys.argv[2], sys.argv[3]\n" +
+            "cache_p = pathlib.Path.home() / '.cache/devx-external-sync.txt'\n" +
+            "def get_weather():\n" +
+            "    try:\n" +
+            "        u = f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,rain,weather_code,wind_speed_10m&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min&timezone=auto'\n" +
+            "        d = json.loads(urllib.request.urlopen(u, timeout=4).read().decode())\n" +
+            "        c, day = d['current'], d['daily']\n" +
+            "        code = c.get('weather_code', 0)\n" +
+            "        cond = 'CLEAR' if code == 0 else ('CLOUDY' if code in [1,2,3] else ('FOG' if code in [45,48] else ('RAIN' if code in [51,53,55,61,63,65,80,81,82] else ('SNOW' if code in [71,73,75,85,86] else 'STORM'))))\n" +
+            "        prob = int(day['precipitation_probability_max'][0] or 0)\n" +
+            "        r_stat = 'RAINING NOW' if float(c.get('rain', 0) or 0) > 0 else ('RAIN LIKELY' if prob >= 40 else 'NO RAIN')\n" +
+            "        return [f\"{round(c['temperature_2m'])}°\", cond, f\"↑{round(day['temperature_2m_max'][0])}° ↓{round(day['temperature_2m_min'][0])}°\", str(prob), r_stat, f\"{round(c['relative_humidity_2m'])}%\", f\"{round(c['wind_speed_10m'])} km/h\"]\n" +
+            "    except Exception:\n" +
+            "        return ['--°', 'OFFLINE', '↑--° ↓--°', '0', 'NO DATA', '--%', '-- km/h']\n" +
+            "def get_fx():\n" +
+            "    u_uzs, e_usd, btc, ton = '--', '--', '--', '--'\n" +
+            "    try:\n" +
+            "        fx = json.loads(urllib.request.urlopen('https://open.er-api.com/v6/latest/USD', timeout=4).read().decode())['rates']\n" +
+            "        u_uzs = f\"{round(fx['UZS']):,}\".replace(',', ' ')\n" +
+            "        e_usd = f\"{1/fx['EUR']:.2f}\"\n" +
+            "    except Exception: pass\n" +
+            "    try:\n" +
+            "        cg = json.loads(urllib.request.urlopen('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,the-open-network&vs_currencies=usd', timeout=4).read().decode())\n" +
+            "        btc = f\"${cg['bitcoin']['usd']:,}\"\n" +
+            "        ton = f\"${cg['the-open-network']['usd']:.2f}\"\n" +
+            "    except Exception: pass\n" +
+            "    return [u_uzs, e_usd, btc, ton]\n" +
+            "def get_torrents():\n" +
+            "    try:\n" +
+            "        qb = json.loads(urllib.request.urlopen('http://127.0.0.1:8080/api/v2/torrents/info?filter=active', timeout=1.5).read().decode())\n" +
+            "        if qb:\n" +
+            "            dl = sum(x.get('dlspeed', 0) for x in qb) / 1048576\n" +
+            "            return [str(len(qb)), f\"{qb[0].get('name', 'Torrent')[:24]} ({round(qb[0].get('progress', 0)*100)}%)\", f\"↓{dl:.1f} MB/s\"]\n" +
+            "    except Exception:\n" +
+            "        try:\n" +
+            "            tr = subprocess.run(['transmission-remote', '-l'], capture_output=True, text=True, timeout=1.5)\n" +
+            "            ls = [l for l in tr.stdout.splitlines()[1:-1] if l.strip()]\n" +
+            "            if ls:\n" +
+            "                p = ls[0].split()\n" +
+            "                return [str(len(ls)), f\"{' '.join(p[8:])[:24]} ({p[1]})\", f\"↓{p[4]} KB/s\"]\n" +
+            "        except Exception: pass\n" +
+            "    return ['0', 'NO ACTIVE TORRENTS', '0 KB/s']\n" +
+            "def get_gh_rss():\n" +
+            "    gh_c, rss_t = '0', 'RSS UNAVAILABLE'\n" +
+            "    try:\n" +
+            "        gh = subprocess.run(['gh', 'api', 'notifications', '--jq', 'length'], capture_output=True, text=True, timeout=3)\n" +
+            "        if gh.returncode == 0: gh_c = str(int(gh.stdout.strip() or 0))\n" +
+            "    except Exception: pass\n" +
+            "    try:\n" +
+            "        req = urllib.request.Request(rss_url, headers={'User-Agent': 'DevX-Desk/1.0'})\n" +
+            "        tree = ET.fromstring(urllib.request.urlopen(req, timeout=4).read())\n" +
+            "        it = tree.find('.//item/title') or tree.find('.//{http://www.w3.org/2005/Atom}entry/{http://www.w3.org/2005/Atom}title')\n" +
+            "        if it is not None and it.text: rss_t = it.text.strip()[:46]\n" +
+            "    except Exception: pass\n" +
+            "    return [gh_c, rss_t]\n" +
+            "with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:\n" +
+            "    fw, ff, ft, fg = ex.submit(get_weather), ex.submit(get_fx), ex.submit(get_torrents), ex.submit(get_gh_rss)\n" +
+            "    out = '|'.join(fw.result() + ff.result() + ft.result() + fg.result())\n" +
+            "cache_p.parent.mkdir(parents=True, exist_ok=True)\n" +
+            "cache_p.write_text(out)\n" +
+            "print(out)\n",
+            "" + root.cfgLat, "" + root.cfgLon, root.cfgRssUrl
+        ];
+        syncProc.running = true;
+    }
+
+    FileView {
+        id: externalCacheView
+        path: Quickshell.env("HOME") + "/.cache/devx-external-sync.txt"
+        blockLoading: false
+        onLoaded: root._applyExternalPayload(text())
+    }
+
+    property Process syncProc: Process {
         stdout: StdioCollector {
-            onStreamFinished: {
-                let p = text.trim().split("|");
-                if (p.length >= 9) {
-                    root.fxUsdUzs = p[0];
-                    root.fxEurUsd = p[1];
-                    root.fxBtcUsd = p[2];
-                    root.fxTonUsd = p[3];
-                    root.torrentActiveCount = parseInt(p[4]) || 0;
-                    root.torrentSummary = p[5];
-                    root.torrentSpeed = p[6];
-                    root.ghUnreadCount = parseInt(p[7]) || 0;
-                    root.rssHeadline = p[8];
-                }
-            }
+            onStreamFinished: root._applyExternalPayload(text)
         }
     }
 
-    property Timer feedsTimer: Timer {
-        interval: 300000
+    property Timer externalSyncTimer: Timer {
+        interval: 600000
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: root.refreshFeeds()
+        onTriggered: root.syncExternalData(false)
     }
 
     Component.onCompleted: {
@@ -856,6 +852,7 @@ Singleton {
         activeWindowProc.running = true;
         privStateProc.running = true;
         sunsetCheckProc.running = true;
+        externalCacheView.reload();
         root.updateSpecialWorkspaceState();
     }
 }

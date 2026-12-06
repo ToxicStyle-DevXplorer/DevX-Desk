@@ -14,6 +14,15 @@ Singleton {
     property bool btScanning: false
     property var btDevices: []
     property bool vpnActive: false
+    property real rxBytes: 0
+    property real txBytes: 0
+    property string rxRateText: "0 KB/s"
+    property string txRateText: "0 KB/s"
+    property string activeNetIface: ""
+
+    property real _prevRxBytes: -1
+    property real _prevTxBytes: -1
+    property real _lastNetSampleMs: 0
 
     property var _connectedBtMap: ({})
     property bool _btMonitorReady: false
@@ -221,6 +230,63 @@ Singleton {
                 root.btDevices = bts;
             }
         }
+    }
+
+    function _formatNetRate(bytesPerSec) {
+        if (bytesPerSec >= 1048576) return (bytesPerSec / 1048576).toFixed(1) + " MB/s";
+        return Math.round(bytesPerSec / 1024) + " KB/s";
+    }
+
+    FileView {
+        id: netDevView
+        path: "/proc/net/dev"
+        blockLoading: false
+        onLoaded: {
+            let totalRx = 0;
+            let totalTx = 0;
+            let bestIface = "";
+            let bestBytes = -1;
+            let lines = text().trim().split("\n");
+            for (let i = 2; i < lines.length; i++) {
+                let sep = lines[i].indexOf(":");
+                if (sep === -1) continue;
+                let iface = lines[i].slice(0, sep).trim();
+                if (iface === "lo" || iface.startsWith("docker") || iface.startsWith("veth") || iface.startsWith("br-")) continue;
+                let cols = lines[i].slice(sep + 1).trim().split(/\s+/);
+                if (cols.length >= 9) {
+                    let rx = Number(cols[0]) || 0;
+                    let tx = Number(cols[8]) || 0;
+                    totalRx += rx;
+                    totalTx += tx;
+                    if ((rx + tx) > bestBytes) {
+                        bestBytes = rx + tx;
+                        bestIface = iface;
+                    }
+                }
+            }
+            let nowMs = Date.now();
+            if (root._prevRxBytes >= 0 && root._lastNetSampleMs > 0) {
+                let dt = Math.max(0.5, (nowMs - root._lastNetSampleMs) / 1000.0);
+                let rxRate = Math.max(0, (totalRx - root._prevRxBytes) / dt);
+                let txRate = Math.max(0, (totalTx - root._prevTxBytes) / dt);
+                root.rxRateText = root._formatNetRate(rxRate);
+                root.txRateText = root._formatNetRate(txRate);
+            }
+            root.rxBytes = totalRx;
+            root.txBytes = totalTx;
+            if (bestIface !== "") root.activeNetIface = bestIface;
+            root._prevRxBytes = totalRx;
+            root._prevTxBytes = totalTx;
+            root._lastNetSampleMs = nowMs;
+        }
+    }
+
+    property Timer netTrafficTimer: Timer {
+        interval: 2000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: netDevView.reload()
     }
 
     Component.onCompleted: {

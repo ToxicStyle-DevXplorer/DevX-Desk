@@ -270,81 +270,92 @@ Item {
     // =========================================================================
     // 1. БЫСТРЫЙ ОПРОС (ТОЛЬКО КОГДА ВИДЖЕТ РАСКРЫТ)
     // =========================================================================
-    Process {
+    QtObject {
         id: fastTelemetryProc
-        command: ["sh", "-c",
-            "awk '" +
-            "  FILENAME==\"/proc/stat\" && $1 ~ /^cpu[0-9]+$/ { tot=0; for(i=2;i<=NF;i++) tot+=$i; cores=cores tot \":\" $5 \" \" } " +
-            "  FILENAME==\"/proc/cpuinfo\" && /^cpu MHz/ { fsum+=$4; fn++ } " +
-            "  FILENAME==\"/proc/meminfo\" && $1==\"SwapTotal:\" { st=$2 } " +
-            "  FILENAME==\"/proc/meminfo\" && $1==\"SwapFree:\" { sf=$2 } " +
-            "  FILENAME==\"/proc/diskstats\" && $3 ~ /^(nvme0n1|sda|vda)$/ { dr+=$6; dw+=$10 } " +
-            "  END { " +
-            "    printf \"%s\\n\", cores; " +
-            "    if(fn>0) printf \"%.2fGHz\\n\", (fsum/fn)/1000; else print \"--GHz\"; " +
-            "    if(st>0) printf \"%.2f|%.1fG\\n\", (st-sf)/st, (st-sf)/1048576; else print \"0.00|0G\"; " +
-            "    printf \"%s|%s\\n\", dr+0, dw+0; " +
-            "  }' /proc/stat /proc/cpuinfo /proc/meminfo /proc/diskstats; " +
-            "BAT_DIR=$(echo /sys/class/power_supply/BAT* | awk '{print $1}'); " +
-            "WATTS='0.0W'; BTIME='--'; " +
-            "if [ -d \"$BAT_DIR\" ]; then " +
-            "  read -r PW < \"$BAT_DIR/power_now\" 2>/dev/null || PW=0; " +
-            "  if [ \"${PW:-0}\" -le 0 ] 2>/dev/null; then " +
-            "    read -r CUR < \"$BAT_DIR/current_now\" 2>/dev/null || CUR=0; " +
-            "    read -r VOL < \"$BAT_DIR/voltage_now\" 2>/dev/null || VOL=0; " +
-            "    PW=$(( (CUR * VOL) / 1000000 )); " +
-            "  fi; " +
-            "  read -r EN < \"$BAT_DIR/energy_now\" 2>/dev/null || read -r EN < \"$BAT_DIR/charge_now\" 2>/dev/null || EN=0; " +
-            "  read -r EF < \"$BAT_DIR/energy_full\" 2>/dev/null || read -r EF < \"$BAT_DIR/charge_full\" 2>/dev/null || EF=1; " +
-            "  read -r ST < \"$BAT_DIR/status\" 2>/dev/null || ST=''; " +
-            "  if [ \"${PW:-0}\" -gt 0 ] 2>/dev/null; then " +
-            "    W_INT=$(( PW / 100000 )); " +
-            "    W_VAL=\"$((W_INT / 10)).$((W_INT % 10))\"; " +
-            "    if [ \"$ST\" = 'Charging' ]; then " +
-            "      WATTS=\"+${W_VAL}W\"; " +
-            "      DIFF=$(( EF > EN ? EF - EN : 0 )); " +
-            "      MINS=$(( (DIFF * 60) / PW )); " +
-            "    else " +
-            "      WATTS=\"-${W_VAL}W\"; " +
-            "      MINS=$(( (EN * 60) / PW )); " +
-            "    fi; " +
-            "    H=$((MINS/60)); M=$((MINS%60)); " +
-            "    [ $H -gt 0 ] && BTIME=\"${H}h${M}m\" || BTIME=\"${M}m\"; " +
-            "  fi; " +
-            "fi; " +
-            "CONS=0; " +
-            "for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode; do [ -r \"$f\" ] && read -r CONS < \"$f\" && break; done; " +
-            "if [ \"$CONS\" = '0' ]; then " +
-            "  for f in /sys/class/power_supply/BAT*/charge_control_end_threshold /sys/class/power_supply/BAT*/charge_stop_threshold; do " +
-            "    if [ -r \"$f\" ]; then read -r TH < \"$f\"; [ \"${TH:-100}\" -lt 100 ] 2>/dev/null && CONS=1; break; fi; " +
-            "  done; " +
-            "fi; " +
-            "IGPU=-1; NVME=-1; FAN=0; PWM_W=0; " +
-            "for d in /sys/class/hwmon/hwmon*; do " +
-            "  [ -r \"$d/name\" ] || continue; " +
-            "  read -r HNAME < \"$d/name\"; " +
-            "  [ \"$HNAME\" = 'amdgpu' ] && [ -r \"$d/temp1_input\" ] && read -r IGPU < \"$d/temp1_input\"; " +
-            "  [ \"$HNAME\" = 'nvme' ] && [ -r \"$d/temp1_input\" ] && read -r NVME < \"$d/temp1_input\"; " +
-            "  [ -r \"$d/fan1_input\" ] && read -r FAN < \"$d/fan1_input\"; " +
-            "  [ -w \"$d/pwm1_enable\" ] && PWM_W=1; " +
-            "done; " +
-            "printf \"%s|%s|%s\\n%s|%s|%s|%s\\n\" \"$WATTS\" \"$BTIME\" \"$CONS\" \"$IGPU\" \"$NVME\" \"$FAN\" \"$PWM_W\""
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let lines = text.trim().split("\n");
-                if (lines.length < 6) return;
+        property bool running: false
+        property real _batPower: 0
+        property real _batCurr: 0
+        property real _batVolt: 0
+        property real _batEn: 0
+        property real _batFull: 1
+        property string _batSt: ""
 
-                let corePairs = lines[0].trim().split(" ").filter(s => s.indexOf(":") !== -1);
-                let count = corePairs.length;
+        function _updateBatCalc() {
+            let pw = _batPower > 0 ? _batPower : ((_batCurr * _batVolt) / 1000000);
+            if (pw > 0) {
+                let wInt = Math.floor(pw / 100000);
+                let wVal = Math.floor(wInt / 10) + "." + (wInt % 10);
+                let mins = 0;
+                if (_batSt === "Charging") {
+                    root.powerWattsText = "+" + wVal + "W";
+                    let diff = _batFull > _batEn ? (_batFull - _batEn) : 0;
+                    mins = Math.floor((diff * 60) / pw);
+                } else {
+                    root.powerWattsText = "-" + wVal + "W";
+                    mins = Math.floor((_batEn * 60) / pw);
+                }
+                let h = Math.floor(mins / 60);
+                let m = mins % 60;
+                root.batTimeLeft = h > 0 ? (h + "h" + m + "m") : (m + "m");
+            } else {
+                root.powerWattsText = "0.0W";
+                root.batTimeLeft = "--";
+            }
+        }
+
+        function trigger() {
+            if (!root.isCurrentTab) return;
+            sysStatView.reload();
+            sysCpuInfoView.reload();
+            sysMemView.reload();
+            sysDiskView.reload();
+            sysBatPowerView.reload();
+            
+            sysBatEnView.reload(); sysBatFullView.reload(); sysBatStView.reload();
+            sysConsView.reload();
+            sysIgpuView.reload();
+            sysNvmeView.reload();
+            
+
+            let cHist = root.cpuHistory.slice(1);
+            cHist.push(SystemState.cpuUsage);
+            root.cpuHistory = cHist;
+
+            let rHist = root.ramHistory.slice(1);
+            rHist.push(SystemState.ramPercent);
+            root.ramHistory = rHist;
+        }
+
+        onRunningChanged: {
+            if (running) {
+                trigger();
+                running = false;
+            }
+        }
+    }
+
+    FileView {
+        id: sysStatView
+        path: "/proc/stat"
+        blockLoading: false
+        onLoaded: {
+            let corePairs = [];
+            for (let line of text().split("\n")) {
+                if (/^cpu\d+\s/.test(line)) {
+                    let cols = line.trim().split(/\s+/).slice(1).map(Number);
+                    let tot = cols.reduce((a, b) => a + b, 0);
+                    let idl = cols[3] || 0;
+                    corePairs.push([tot, idl]);
+                }
+            }
+            let count = corePairs.length;
+            if (count > 0) {
                 let newLoads = new Array(count);
                 let newTotals = new Array(count);
                 let newIdles = new Array(count);
-
                 for (let i = 0; i < count; i++) {
-                    let sep = corePairs[i].indexOf(":");
-                    let tot = Number(corePairs[i].slice(0, sep)) || 0;
-                    let idl = Number(corePairs[i].slice(sep + 1)) || 0;
+                    let tot = corePairs[i][0];
+                    let idl = corePairs[i][1];
                     newTotals[i] = tot;
                     newIdles[i] = idl;
                     if (root._prevCoreTotals.length > i) {
@@ -355,69 +366,95 @@ Item {
                         newLoads[i] = 0.1;
                     }
                 }
-                if (count > 0) {
-                    root.coreLoads = newLoads;
-                    root._prevCoreTotals = newTotals;
-                    root._prevCoreIdles = newIdles;
-                }
-
-                root.cpuFreqGhz = lines[1].trim();
-
-                let zr = lines[2].split("|");
-                if (zr.length >= 2) {
-                    root.zramRatio = parseFloat(zr[0]) || 0;
-                    root.zramText = zr[1];
-                }
-
-                let nowMs = Date.now();
-                let dk = lines[3].split("|");
-                if (dk.length >= 2) {
-                    let rSec = Number(dk[0]) || 0;
-                    let wSec = Number(dk[1]) || 0;
-                    if (root._prevReadSectors >= 0 && root._lastIoSampleMs > 0) {
-                        let dtSec = Math.max(0.5, (nowMs - root._lastIoSampleMs) / 1000.0);
-                        let rMb = Math.max(0, ((rSec - root._prevReadSectors) * 512) / (dtSec * 1048576));
-                        let wMb = Math.max(0, ((wSec - root._prevWriteSectors) * 512) / (dtSec * 1048576));
-                        root.diskReadRate = rMb.toFixed(1) + "M/s";
-                        root.diskWriteRate = wMb.toFixed(1) + "M/s";
-                        root.diskReadActivity = Math.min(1.0, rMb / 60.0);
-                        root.diskWriteActivity = Math.min(1.0, wMb / 60.0);
-                        root.diskActivity = Math.min(1.0, (rMb + wMb) / 120.0);
-                    }
-                    root._prevReadSectors = rSec;
-                    root._prevWriteSectors = wSec;
-                    root._lastIoSampleMs = nowMs;
-                }
-
-                let bt = lines[4].split("|");
-                if (bt.length >= 3) {
-                    root.powerWattsText = bt[0];
-                    root.batTimeLeft = bt[1];
-                    if (Date.now() > root._ignorePollUntilMs) {
-                        root.conservationMode = (bt[2].trim() === "1");
-                    }
-                }
-
-                let th = lines[5].split("|");
-                if (th.length >= 4) {
-                    let rawIgpu = parseInt(th[0], 10);
-                    let rawNvme = parseInt(th[1], 10);
-                    root.igpuTemp = rawIgpu > 0 ? Math.round(rawIgpu / 1000) : -1;
-                    root.nvmeTemp = rawNvme > 0 ? Math.round(rawNvme / 1000) : -1;
-                    root.fanRpm = parseInt(th[2], 10) || 0;
-                    root.fanPwmWritable = (th[3].trim() === "1");
-                }
-
-                let cHist = root.cpuHistory.slice(1);
-                cHist.push(SystemState.cpuUsage);
-                root.cpuHistory = cHist;
-
-                let rHist = root.ramHistory.slice(1);
-                rHist.push(SystemState.ramPercent);
-                root.ramHistory = rHist;
+                root.coreLoads = newLoads;
+                root._prevCoreTotals = newTotals;
+                root._prevCoreIdles = newIdles;
             }
         }
     }
+
+    FileView {
+        id: sysCpuInfoView
+        path: "/proc/cpuinfo"
+        blockLoading: false
+        onLoaded: {
+            let fsum = 0;
+            let fn = 0;
+            for (let line of text().split("\n")) {
+                if (line.startsWith("cpu MHz")) {
+                    let idx = line.indexOf(":");
+                    if (idx !== -1) {
+                        fsum += parseFloat(line.slice(idx + 1)) || 0;
+                        fn++;
+                    }
+                }
+            }
+            root.cpuFreqGhz = fn > 0 ? ((fsum / fn) / 1000).toFixed(2) + "GHz" : "--GHz";
+        }
+    }
+
+    FileView {
+        id: sysMemView
+        path: "/proc/meminfo"
+        blockLoading: false
+        onLoaded: {
+            let st = 0;
+            let sf = 0;
+            for (let line of text().split("\n")) {
+                if (line.startsWith("SwapTotal:")) st = parseInt(line.split(/\s+/)[1]) || 0;
+                else if (line.startsWith("SwapFree:")) sf = parseInt(line.split(/\s+/)[1]) || 0;
+            }
+            if (st > 0) {
+                root.zramRatio = (st - sf) / st;
+                root.zramText = ((st - sf) / 1048576).toFixed(1) + "G";
+            } else {
+                root.zramRatio = 0;
+                root.zramText = "0G";
+            }
+        }
+    }
+
+    FileView {
+        id: sysDiskView
+        path: "/proc/diskstats"
+        blockLoading: false
+        onLoaded: {
+            let rSec = 0;
+            let wSec = 0;
+            for (let line of text().split("\n")) {
+                let cols = line.trim().split(/\s+/);
+                if (cols.length >= 10 && /^(nvme0n1|sda|vda)$/.test(cols[2])) {
+                    rSec += Number(cols[5]) || 0;
+                    wSec += Number(cols[9]) || 0;
+                }
+            }
+            let nowMs = Date.now();
+            if (root._prevReadSectors >= 0 && root._lastIoSampleMs > 0) {
+                let dtSec = Math.max(0.5, (nowMs - root._lastIoSampleMs) / 1000.0);
+                let rMb = Math.max(0, ((rSec - root._prevReadSectors) * 512) / (dtSec * 1048576));
+                let wMb = Math.max(0, ((wSec - root._prevWriteSectors) * 512) / (dtSec * 1048576));
+                root.diskReadRate = rMb.toFixed(1) + "M/s";
+                root.diskWriteRate = wMb.toFixed(1) + "M/s";
+                root.diskReadActivity = Math.min(1.0, rMb / 60.0);
+                root.diskWriteActivity = Math.min(1.0, wMb / 60.0);
+                root.diskActivity = Math.min(1.0, (rMb + wMb) / 120.0);
+            }
+            root._prevReadSectors = rSec;
+            root._prevWriteSectors = wSec;
+            root._lastIoSampleMs = nowMs;
+        }
+    }
+
+    FileView { id: sysBatPowerView; path: "/sys/class/power_supply/BAT0/power_now"; blockLoading: false; onLoaded: { fastTelemetryProc._batPower = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
+    
+    
+    FileView { id: sysBatEnView; path: "/sys/class/power_supply/BAT0/energy_now"; blockLoading: false; onLoaded: { fastTelemetryProc._batEn = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatFullView; path: "/sys/class/power_supply/BAT0/energy_full"; blockLoading: false; onLoaded: { fastTelemetryProc._batFull = Number(text().trim()) || 1; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatStView; path: "/sys/class/power_supply/BAT0/status"; blockLoading: false; onLoaded: { fastTelemetryProc._batSt = text().trim(); fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysConsView; path: "/sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode"; blockLoading: false; onLoaded: { if (Date.now() > root._ignorePollUntilMs) { let v = parseInt(text().trim(), 10); root.conservationMode = (v === 1 || (v > 1 && v < 100)); } } }
+    FileView { id: sysIgpuView; path: "/sys/class/hwmon/hwmon4/temp1_input"; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.igpuTemp = v > 0 ? Math.round(v / 1000) : -1; } }
+    FileView { id: sysNvmeView; path: "/sys/class/hwmon/hwmon3/temp1_input"; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.nvmeTemp = v > 0 ? Math.round(v / 1000) : -1; } }
+    
 
     // =========================================================================
     // 2. ФОНОВЫЙ ОПРОС (12 СЕК): USB, SYSTEMD, ЯДРО, РАЗДЕЛЫ, ТОП RAM
