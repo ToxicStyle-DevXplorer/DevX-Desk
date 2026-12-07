@@ -37,7 +37,7 @@ RowLayout {
             }
 
             Text {
-                text: wall.isScanning
+                text: (wall.isScanning && wall.allWallpapers.length === 0)
                       ? "..."
                       : (wall.wallpapers.length + "/" + wall.allWallpapers.length)
                 font.family: Theme.fontMono

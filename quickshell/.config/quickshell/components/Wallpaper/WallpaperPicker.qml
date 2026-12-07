@@ -230,6 +230,20 @@ PanelWindow {
         return false;
     }
 
+    function enrichWallpapersWithLab(list) {
+        if (!Array.isArray(list)) return [];
+        for (let i = 0; i < list.length; i++) {
+            let item = list[i];
+            if (item && !item._labPalette) {
+                let pal = item.palette || [];
+                let labs = new Array(pal.length);
+                for (let j = 0; j < pal.length; j++) labs[j] = hexToLab(pal[j]);
+                item._labPalette = labs;
+            }
+        }
+        return list;
+    }
+
     function rebuildFilteredList() {
         let q = searchQuery.trim().toLowerCase();
         let hasCluster = selectedClusterHex !== "";
@@ -237,34 +251,26 @@ PanelWindow {
 
         wallpapers = allWallpapers.filter(item => {
             if (!isAllowedPath(item.path)) return false;
-
             if (onlyFavorites && !favoritePaths[item.path]) return false;
-
             if (mediaFilter === "static" && (item.isVideo || item.isAnimated)) return false;
             if (mediaFilter === "live" && !item.isVideo && !item.isAnimated) return false;
-
             if (q !== "") {
                 let fname = (item.path || "").split("/").pop().toLowerCase();
                 if (fname.indexOf(q) === -1) return false;
             }
             if (hasCluster) {
                 if (item.broken) return false;
-                let pal = item.palette || [];
+                let labs = item._labPalette || [];
                 let matched = false;
-                for (let i = 0; i < pal.length; i++) {
-                    if (labDistance(targetLab, hexToLab(pal[i])) <= 32.0) {
-                        matched = true;
-                        break;
-                    }
+                for (let i = 0; i < labs.length; i++) {
+                    if (labDistance(targetLab, labs[i]) <= 32.0) { matched = true; break; }
                 }
                 if (!matched) return false;
             }
             return true;
         });
 
-        if (currentIndex >= wallpapers.length) {
-            currentIndex = Math.max(0, wallpapers.length - 1);
-        }
+        if (currentIndex >= wallpapers.length) currentIndex = Math.max(0, wallpapers.length - 1);
         syncHeroPreview();
         wallpaperGridPaneInst.grid.positionViewAtIndex(currentIndex, GridView.Contain);
     }
@@ -289,6 +295,11 @@ PanelWindow {
         wallpaperGridPaneInst.grid.positionViewAtIndex(currentIndex, GridView.Contain);
     }
 
+    Component.onCompleted: {
+        indexCacheView.reload();
+        wsCacheView.reload();
+    }
+
     onVisibleChanged: {
         if (visible) {
             peekMode = false;
@@ -296,6 +307,7 @@ PanelWindow {
             deleteTargetPath = "";
             selectedAccentHex = "";
             userOverrodeScheme = false;
+            if (allWallpapers.length === 0) indexCacheView.reload();
             loadWsBindings();
             startScan();
             keyScope.forceActiveFocus();
@@ -311,6 +323,30 @@ PanelWindow {
     // ВНЕШНИЙ PYTHON-АНАЛИЗАТОР (СКАНИРУЕТ ПО ОЧЕРЕДИ ТОЛЬКО 2 ПАПКИ), КРОП И УДАЛЕНИЕ
     // =========================================================================
     property int scanGen: 0
+
+    function saveIndexCache(walls, clusters) {
+        let payload = JSON.stringify({ wallpapers: walls, filterClusters: clusters }, (k, v) => k === "_labPalette" ? undefined : v);
+        Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.cache\" && TMP=\"$HOME/.cache/devx-wall-index.json.tmp.$$\" && printf '%s' \"$1\" > \"$TMP\" && mv -f \"$TMP\" \"$HOME/.cache/devx-wall-index.json\"", "sh", payload]);
+    }
+
+    FileView {
+        id: indexCacheView
+        path: Quickshell.env("HOME") + "/.cache/devx-wall-index.json"
+        blockLoading: false
+        onLoaded: {
+            if (wallWindow.allWallpapers.length > 0) return;
+            try {
+                let parsed = JSON.parse(text().trim() || "{}");
+                let cachedWalls = Array.isArray(parsed.wallpapers) ? parsed.wallpapers : [];
+                let cachedClusters = Array.isArray(parsed.filterClusters) ? parsed.filterClusters : [];
+                if (cachedWalls.length > 0) {
+                    wallWindow.allWallpapers = wallWindow.enrichWallpapersWithLab(cachedWalls);
+                    wallWindow.filterClusters = cachedClusters;
+                    wallWindow.rebuildFilteredList();
+                }
+            } catch (e) {}
+        }
+    }
 
     function startScan() {
         scanGen += 1;
@@ -333,7 +369,6 @@ PanelWindow {
                     mergedWalls.push(item);
                 }
             }
-
             let seenHex = {};
             let mergedClusters = [];
             for (let j = 0; j < pendingClusters.length; j++) {
@@ -343,14 +378,13 @@ PanelWindow {
                     mergedClusters.push(c);
                 }
             }
-
-            allWallpapers = mergedWalls;
+            allWallpapers = enrichWallpapersWithLab(mergedWalls);
             filterClusters = mergedClusters;
             isScanning = false;
             rebuildFilteredList();
+            saveIndexCache(mergedWalls, mergedClusters);
             return;
         }
-
         if (scanProc.running) return;
         let targetDir = wallpaperDirs[scanQueueIndex].replace(/\/+$/, "");
         scanProc.runGen = scanGen;
@@ -363,23 +397,14 @@ PanelWindow {
         id: scanProc
         property int runGen: 0
         property string stdoutBuf: ""
-        stdout: StdioCollector {
-            onStreamFinished: {
-                scanProc.stdoutBuf = text;
-            }
-        }
+        stdout: StdioCollector { onStreamFinished: scanProc.stdoutBuf = text }
         onExited: (exitCode, exitStatus) => {
             if (scanProc.runGen !== wallWindow.scanGen) return;
             try {
                 let parsed = JSON.parse((scanProc.stdoutBuf || "").trim() || "{}");
-                let walls = Array.isArray(parsed.wallpapers) ? parsed.wallpapers : [];
-                let clusters = Array.isArray(parsed.filterClusters) ? parsed.filterClusters : [];
-                wallWindow.pendingWallpapers = wallWindow.pendingWallpapers.concat(walls);
-                wallWindow.pendingClusters = wallWindow.pendingClusters.concat(clusters);
-            } catch (e) {
-                console.warn("WallpaperPicker JSON parse failed:", e);
-            }
-
+                wallWindow.pendingWallpapers = wallWindow.pendingWallpapers.concat(Array.isArray(parsed.wallpapers) ? parsed.wallpapers : []);
+                wallWindow.pendingClusters = wallWindow.pendingClusters.concat(Array.isArray(parsed.filterClusters) ? parsed.filterClusters : []);
+            } catch (e) {}
             wallWindow.scanQueueIndex += 1;
             Qt.callLater(wallWindow.scanNextDir);
         }
@@ -494,48 +519,28 @@ PanelWindow {
     // ПРИВЯЗКИ К ВОРКСПЕЙСАМ И ЗАПУСК DEVX-WALL НА ВСЮ СИСТЕМУ
     // =========================================================================
     function loadWsBindings() {
-        wsLoadProc.command = ["sh", "-c", "cat \"$HOME/.cache/devx-wall-ws.json\" 2>/dev/null || echo '{}'"];
-        wsLoadProc.running = true;
+        wsCacheView.reload();
     }
 
     function saveWsBindings() {
-        let payload = JSON.stringify({
-            defaultWall: defaultGlobalWallpaper,
-            workspaces: wsWallpaperMap,
-            favorites: favoritePaths
-        });
-        Quickshell.execDetached([
-            "sh",
-            "-c",
-            "mkdir -p \"$HOME/.cache\" && printf '%s' \"$1\" > \"$HOME/.cache/devx-wall-ws.json\"",
-            "sh",
-            payload
-        ]);
+        let payload = JSON.stringify({ defaultWall: defaultGlobalWallpaper, workspaces: wsWallpaperMap, favorites: favoritePaths });
+        Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.cache\" && TMP=\"$HOME/.cache/devx-wall-ws.json.tmp.$$\" && printf '%s' \"$1\" > \"$TMP\" && mv -f \"$TMP\" \"$HOME/.cache/devx-wall-ws.json\"", "sh", payload]);
     }
 
-    function unbindWorkspace(wsKey) {
-        if (!wsKey || !wsWallpaperMap[wsKey]) return;
-        let nextMap = Object.assign({}, wsWallpaperMap);
-        delete nextMap[wsKey];
-        wsWallpaperMap = nextMap;
-        saveWsBindings();
-        flashStatus("UNBOUND WS 0" + wsKey);
-    }
-
-    Process {
-        id: wsLoadProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    let parsed = JSON.parse(text.trim() || "{}");
-                    wallWindow.defaultGlobalWallpaper = parsed.defaultWall || "";
-                    wallWindow.wsWallpaperMap = parsed.workspaces || {};
-                    wallWindow.favoritePaths = parsed.favorites || {};
-                    wallWindow.rebuildFilteredList();
-                } catch (e) {
-                    wallWindow.wsWallpaperMap = {};
-                    wallWindow.favoritePaths = {};
-                }
+    FileView {
+        id: wsCacheView
+        path: Quickshell.env("HOME") + "/.cache/devx-wall-ws.json"
+        blockLoading: false
+        onLoaded: {
+            try {
+                let parsed = JSON.parse(text().trim() || "{}");
+                wallWindow.defaultGlobalWallpaper = parsed.defaultWall || "";
+                wallWindow.wsWallpaperMap = parsed.workspaces || {};
+                wallWindow.favoritePaths = parsed.favorites || {};
+                wallWindow.rebuildFilteredList();
+            } catch (e) {
+                wallWindow.wsWallpaperMap = {};
+                wallWindow.favoritePaths = {};
             }
         }
     }

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -52,7 +51,7 @@ GridView {
                 id: cardSource
                 anchors.fill: parent
                 anchors.margins: 1.5
-                visible: false
+                clip: true
 
                 Image {
                     id: thumbImg
@@ -100,20 +99,13 @@ GridView {
             }
 
             Rectangle {
-                id: cardMask
-                anchors.fill: cardSource
-                radius: 12.5
-                visible: false
-                layer.enabled: true
-            }
-
-            MultiEffect {
-                anchors.fill: cardSource
-                source: cardSource
-                maskEnabled: true
-                maskSource: cardMask
-                maskThresholdMin: 0.5
-                maskSpreadAtMin: 1.0
+                anchors.fill: parent
+                anchors.margins: -4
+                radius: 18
+                color: "transparent"
+                border.width: 5.5
+                border.color: Theme.bgBase
+                z: 9
             }
 
             Row {
