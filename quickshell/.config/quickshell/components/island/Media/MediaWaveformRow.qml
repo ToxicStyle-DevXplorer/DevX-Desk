@@ -3,31 +3,22 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
-import "../../theme"
-import "../../services"
+import "../../../../theme"
+import "../../../../services"
+import ".."
 
 RowLayout {
-    required property var pomoRoot
+    required property var mediaRoot
     Layout.fillWidth: true
-    spacing: pomoRoot.gridGap
-
-    readonly property real barRatio: {
-        if (pomoRoot.activeMode === "POMO") return pomoRoot.timerProgress;
-        if (pomoRoot.activeMode === "BREATH") return pomoRoot.breathProgress;
-        return (pomoRoot.swDeciseconds % 600) / 600.0;
-    }
+    spacing: mediaRoot.gridGap
 
     Text {
         Layout.preferredWidth: 28
-        text: (waveMa.containsMouse && pomoRoot.activeMode === "POMO" && pomoRoot.timerTotal > 0)
-              ? pomoRoot.fmtMMSS(Math.round((waveMa.mouseX / Math.max(1, waveMa.width)) * pomoRoot.timerTotal))
-              : (pomoRoot.activeMode === "POMO"
-                 ? pomoRoot.fmtMMSS(Math.max(0, pomoRoot.timerTotal - pomoRoot.timerLeft))
-                 : (pomoRoot.activeMode === "BREATH"
-                    ? pomoRoot.breathPhases[pomoRoot.breathPhaseIdx]
-                    : pomoRoot.fmtMMSS(Math.floor(pomoRoot.swDeciseconds / 10))))
+        text: waveMa.containsMouse && mediaRoot.durationSec > 0
+              ? mediaRoot.fmtTime((waveMa.mouseX / Math.max(1, waveMa.width)) * mediaRoot.durationSec)
+              : mediaRoot.fmtTime(mediaRoot.positionSec)
         font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-        color: (waveMa.containsMouse && pomoRoot.activeMode === "POMO") ? Theme.accentPrimary : Theme.textSecondary
+        color: waveMa.containsMouse ? Theme.accentPrimary : Theme.textSecondary
         Behavior on color { ColorAnimation { duration: 150 } }
     }
 
@@ -37,31 +28,28 @@ RowLayout {
         Layout.preferredHeight: 24
 
         property real flowPhase: 0.0
-        property real energySmooth: pomoRoot.isAnyRunning ? 1.0 : 0.0
+        property real energySmooth: mediaRoot.isPlaying ? 1.0 : 0.0
         property real hoverSmooth: waveMa.containsMouse ? 1.0 : 0.0
-        property real smoothProgress: parent.barRatio
+        property real smoothProgress: mediaRoot.playbackProgress
 
         Behavior on energySmooth { NumberAnimation { duration: 360; easing.type: Easing.OutExpo } }
         Behavior on hoverSmooth { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         Behavior on smoothProgress {
             enabled: !waveMa.pressed
-            NumberAnimation {
-                duration: pomoRoot.activeMode === "BREATH" ? 900 : 140
-                easing.type: pomoRoot.activeMode === "BREATH" ? Easing.InOutSine : Easing.OutQuad
-            }
+            NumberAnimation { duration: 140; easing.type: Easing.OutQuad }
         }
 
-        onSmoothProgressChanged: if (pomoRoot.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
-        onEnergySmoothChanged: if (pomoRoot.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
-        onHoverSmoothChanged: if (pomoRoot.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
-        onWidthChanged: if (pomoRoot.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+        onSmoothProgressChanged: if (mediaRoot.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+        onEnergySmoothChanged: if (mediaRoot.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+        onHoverSmoothChanged: if (mediaRoot.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
+        onWidthChanged: if (mediaRoot.isCurrentTab && waveCanvas.visible) waveCanvas.requestPaint()
 
         Timer {
-            interval: 33 // ~30 FPS плавный поток волны как в MediaFilter
-            running: pomoRoot.isCurrentTab && (waveContainer.energySmooth > 0.01 || waveContainer.hoverSmooth > 0.01)
+            interval: 33 // ~30 FPS плавный поток волны
+            running: mediaRoot.isCurrentTab && (waveContainer.energySmooth > 0.01 || waveContainer.hoverSmooth > 0.01)
             repeat: true
             onTriggered: {
-                waveContainer.flowPhase += pomoRoot.activeMode === "STOPWATCH" ? 0.24 : 0.18;
+                waveContainer.flowPhase += 0.16 + mediaRoot.bassEnergy * 0.14;
                 waveCanvas.requestPaint();
             }
         }
@@ -89,16 +77,21 @@ RowLayout {
                 let hover = waveContainer.hoverSmooth;
                 let mx = waveMa.mouseX;
                 let my = waveMa.mouseY;
-                let acc = pomoRoot.modeAccent;
+                let acc = Theme.accentPrimary;
                 let offCol = Theme.matrixOff;
+                let bars = mediaRoot.cavaBars;
+                let bLen = bars ? bars.length : 0;
 
                 function sampleY(x, phaseShift, ampScale) {
                     let ratio = x / w;
+                    let barIdx = bLen > 0 ? Math.min(bLen - 1, Math.floor(ratio * bLen)) : 0;
+                    let spec = bLen > 0 ? (bars[barIdx] || 0.2) : 0.2;
+
+                    // Затухание амплитуды у краёв и усиление ближе к головке
                     let edgeEnv = Math.sin(Math.PI * Math.min(1, Math.max(0, ratio)));
-                    let harmonic = 0.35 + 0.22 * Math.sin(ratio * 14.0 - waveContainer.flowPhase * 0.7);
                     let wave = Math.sin(x * 0.085 - waveContainer.flowPhase + phaseShift) * 0.65
                              + Math.cos(x * 0.17 + waveContainer.flowPhase * 1.3 - phaseShift) * 0.35;
-                    let disp = wave * (2.0 + harmonic * 7.5) * edgeEnv * energy * ampScale;
+                    let disp = wave * (2.0 + spec * 7.5) * edgeEnv * energy * ampScale;
 
                     // Магнитное притяжение струны к курсору мыши
                     if (hover > 0.01) {
@@ -131,7 +124,7 @@ RowLayout {
                     return endY;
                 }
 
-                // 1. Будущий отрезок: минималистичный Glyph-горизонт из микроточек
+                // 1. Будущий трек: минималистичный Glyph-горизонт из микроточек
                 let dotStep = 8;
                 for (let dx = Math.ceil((headX + 5) / dotStep) * dotStep; dx < w - 2; dx += dotStep) {
                     let ripple = Math.sin(dx * 0.12 - waveContainer.flowPhase * 0.8) * 1.2 * energy;
@@ -146,7 +139,7 @@ RowLayout {
                     ctx.fill();
                 }
 
-                // 2. Пройденный отрезок: двухфазный плазменный филамент (без save/clip/restore)
+                // 2. Пройденный трек: двухфазный плазменный филамент (без save/clip/restore)
                 let orbY = midY;
                 if (headX > 1) {
                     if (energy > 0.04) {
@@ -188,8 +181,9 @@ RowLayout {
                 } else {
                     orbY = sampleY(headX, 0.0, 1.0);
                 }
-                let pulse = 0.5 + 0.5 * Math.sin(waveContainer.flowPhase * 0.8);
-                let orbR = 3.4 + hover * 1.6 + (pulse * 0.9 * energy);
+
+                // 3. Гравитационное кольцо-индикатор в точке воспроизведения
+                let orbR = 3.4 + hover * 1.6 + (mediaRoot.bassEnergy * 1.2 * energy);
 
                 // Мягкое внешнее гало
                 ctx.beginPath();
@@ -214,9 +208,9 @@ RowLayout {
             }
         }
 
-        // Тонкий вертикальный прицел при наведении мышью для точной перемотки (POMO)
+        // Тонкий вертикальный прицел при наведении мышью для точной перемотки
         Rectangle {
-            visible: waveMa.containsMouse && pomoRoot.activeMode === "POMO" && pomoRoot.timerTotal > 0
+            visible: waveMa.containsMouse && mediaRoot.durationSec > 0
             x: Math.max(0, Math.min(parent.width - 1, waveMa.mouseX))
             y: 2
             width: 1
@@ -229,18 +223,12 @@ RowLayout {
             id: waveMa
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: pomoRoot.activeMode === "POMO" ? Qt.PointingHandCursor : Qt.ArrowCursor
+            cursorShape: Qt.PointingHandCursor
             onPositionChanged: (mouse) => {
                 waveCanvas.requestPaint();
-                if (pressed && pomoRoot.activeMode === "POMO") {
-                    pomoRoot.scrubPomoRatio(mouse.x / Math.max(1, width));
-                }
+                if (pressed) mediaRoot.seekToRatio(mouse.x / Math.max(1, width));
             }
-            onPressed: (mouse) => {
-                if (pomoRoot.activeMode === "POMO") {
-                    pomoRoot.scrubPomoRatio(mouse.x / Math.max(1, width));
-                }
-            }
+            onPressed: (mouse) => mediaRoot.seekToRatio(mouse.x / Math.max(1, width))
             onExited: waveCanvas.requestPaint()
         }
     }
@@ -248,9 +236,7 @@ RowLayout {
     Text {
         Layout.preferredWidth: 28
         horizontalAlignment: Text.AlignRight
-        text: pomoRoot.activeMode === "POMO"
-              ? pomoRoot.fmtMMSS(pomoRoot.timerTotal)
-              : (pomoRoot.activeMode === "BREATH" ? (pomoRoot.breathSecLeft + "s") : "1:00")
+        text: mediaRoot.fmtTime(mediaRoot.durationSec)
         font.family: Theme.fontMono; font.pixelSize: 8
         color: Theme.textSecondary
     }

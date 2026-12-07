@@ -5,6 +5,12 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
 import "../../services"
+import "Devx"
+import "Media"
+import "Network"
+import "Pomo"
+import "System"
+import "Weather"
 
 PanelWindow {
     id: islandWindow
