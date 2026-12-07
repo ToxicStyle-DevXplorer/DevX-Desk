@@ -78,43 +78,162 @@ Rectangle {
         }
     }
 
+    property var _appIconCache: ({})
+
+    readonly property var appIconRules: [
+        // --- 10: IDE, редакторы кода и инструменты разработки ---
+        { re: /(vscodium|codium)/, prio: 10, glyph: "" },
+        { re: /(\bcode\b|code-oss|visual-studio-code|cursor)/, prio: 10, glyph: "󰨞" },
+        { re: /(\bzed\b|dev\.zed\.zed)/, prio: 10, glyph: "󰬡" },
+        { re: /(neovim|nvim|neovide)/, prio: 10, glyph: "" },
+        { re: /(\bvim\b|gvim)/, prio: 10, glyph: "" },
+        { re: /(emacs)/, prio: 10, glyph: "" },
+        { re: /(sublime_text|sublime)/, prio: 10, glyph: "" },
+        { re: /(pycharm)/, prio: 10, glyph: "" },
+        { re: /(goland)/, prio: 10, glyph: "" },
+        { re: /(rustrover)/, prio: 10, glyph: "" },
+        { re: /(webstorm)/, prio: 10, glyph: "" },
+        { re: /(clion)/, prio: 10, glyph: "" },
+        { re: /(android-studio)/, prio: 10, glyph: "" },
+        { re: /(jetbrains|intellij|idea|datagrip|rider|phpstorm|rubymine)/, prio: 10, glyph: "" },
+        { re: /(qtcreator)/, prio: 10, glyph: "" },
+        { re: /(kate|kwrite)/, prio: 10, glyph: "" },
+        { re: /(lapce|helix)/, prio: 10, glyph: "" },
+        { re: /(geany|mousepad|gedit|gnome-text-editor|leafpad|featherpad)/, prio: 10, glyph: "󰷈" },
+        { re: /(postman|insomnia|bruno|hoppscotch)/, prio: 10, glyph: "󰛮" },
+        { re: /(dbeaver|beekeeper|pgadmin)/, prio: 10, glyph: "" },
+        { re: /(gitkraken|sublime_merge|gitahead|gitg)/, prio: 10, glyph: "" },
+        { re: /(meld|kompare)/, prio: 10, glyph: "" },
+
+        // --- 9: Браузеры ---
+        { re: /(firefox|librewolf|floorp|waterfox)/, prio: 9, glyph: "󰈹" },
+        { re: /(\bzen\b|zen-browser|zen_browser)/, prio: 9, glyph: "󰈹" },
+        { re: /(google-chrome|chromium|thorium|ungoogled-chromium)/, prio: 9, glyph: "" },
+        { re: /(brave)/, prio: 9, glyph: "󰖟" },
+        { re: /(vivaldi)/, prio: 9, glyph: "" },
+        { re: /(opera)/, prio: 9, glyph: "" },
+        { re: /(microsoft-edge|\bedge\b)/, prio: 9, glyph: "" },
+        { re: /(tor-browser|torbrowser)/, prio: 9, glyph: "" },
+        { re: /(qutebrowser|epiphany|falkon|midori|nyxt)/, prio: 9, glyph: "󰖟" },
+
+        // --- 8: Мессенджеры, соцсети и почта ---
+        { re: /(telegram|ayugram|kotatogram|64gram)/, prio: 8, glyph: "" },
+        { re: /(discord|vesktop|armcord|webcord|dorion)/, prio: 8, glyph: "󰙯" },
+        { re: /(whatsapp|wasistlos|zapzap)/, prio: 8, glyph: "" },
+        { re: /(slack)/, prio: 8, glyph: "" },
+        { re: /(signal)/, prio: 8, glyph: "󰭹" },
+        { re: /(element|nheko|fractal|cinny)/, prio: 8, glyph: "󰘨" },
+        { re: /(skype)/, prio: 8, glyph: "" },
+        { re: /(viber)/, prio: 8, glyph: "󰭹" },
+        { re: /(\bteams\b|teams-for-linux)/, prio: 8, glyph: "󰊻" },
+        { re: /(\bzoom\b)/, prio: 8, glyph: "" },
+        { re: /(thunderbird|betterbird)/, prio: 8, glyph: "" },
+        { re: /(geary|evolution|mailspring|kmail|claws-mail)/, prio: 8, glyph: "󰇮" },
+        { re: /(mattermost|rocketchat|zulip|hexchat|weechat)/, prio: 8, glyph: "󰭹" },
+
+        // --- 7: Музыка, видео и аудио ---
+        { re: /(spotify)/, prio: 7, glyph: "" },
+        { re: /(youtube-music|freetube|pear-desktop)/, prio: 7, glyph: "" },
+        { re: /(vlc)/, prio: 7, glyph: "󰕼" },
+        { re: /(mpv)/, prio: 7, glyph: "" },
+        { re: /(celluloid|haruna|smplayer|totem|dragon|clapper)/, prio: 7, glyph: "󰎁" },
+        { re: /(stremio|kodi|plex)/, prio: 7, glyph: "󰿎" },
+        { re: /(cider|amberol|rhythmbox|elisa|lollypop|strawberry|clementine|audacious|deadbeef|feishin|tauon)/, prio: 7, glyph: "󰎈" },
+        { re: /(audacity|tenacity)/, prio: 7, glyph: "󰋋" },
+        { re: /(ardour|lmms|reaper|bitwig|calf|carla)/, prio: 7, glyph: "󰎄" },
+
+        // --- 6: Игры и лаунчеры ---
+        { re: /(steam)/, prio: 6, glyph: "󰓓" },
+        { re: /(prismlauncher|minecraft|modrinth|atlauncher|multimc)/, prio: 6, glyph: "󰍳" },
+        { re: /(lutris|heroic|gamescope|osu)/, prio: 6, glyph: "󰊗" },
+        { re: /(bottles|wine|protontricks)/, prio: 6, glyph: "󰡶" },
+        { re: /(retroarch|duckstation|pcsx2|rpcs3|dolphin-emu|yuzu|ryujinx|ppsspp|citra)/, prio: 6, glyph: "󰖺" },
+
+        // --- 5: Графика, 3D, видеомонтаж и стриминг ---
+        { re: /(blender)/, prio: 5, glyph: "󰂫" },
+        { re: /(gimp)/, prio: 5, glyph: "" },
+        { re: /(inkscape)/, prio: 5, glyph: "" },
+        { re: /(krita)/, prio: 5, glyph: "" },
+        { re: /(figma)/, prio: 5, glyph: "" },
+        { re: /(\bobs\b|obsproject)/, prio: 5, glyph: "󰑋" },
+        { re: /(kdenlive)/, prio: 5, glyph: "" },
+        { re: /(resolve|shotcut|openshot|pitivi|handbrake)/, prio: 5, glyph: "󰕧" },
+        { re: /(darktable|rawtherapee|digikam)/, prio: 5, glyph: "󰄄" },
+        { re: /(aseprite|libresprite|pinta|mypaint)/, prio: 5, glyph: "󰏘" },
+        { re: /(freecad|openscad|prusaslicer|orcaslicer|cura)/, prio: 5, glyph: "" },
+        { re: /(loupe|gwenview|\beog\b|swayimg|\bfeh\b|\bimv\b|nomacs|ristretto|viewnior)/, prio: 5, glyph: "󰋩" },
+
+        // --- 4: Заметки, PDF, книги и офис ---
+        { re: /(obsidian)/, prio: 4, glyph: "" },
+        { re: /(logseq)/, prio: 4, glyph: "󱓧" },
+        { re: /(notion|joplin|anytype|appflowy|trilium|standard-notes|xournalpp|rnote)/, prio: 4, glyph: "󰠮" },
+        { re: /(zathura|okular|evince|papers|sioyek|mupdf|qpdfview)/, prio: 4, glyph: "󰈦" },
+        { re: /(calibre|foliate|koreader)/, prio: 4, glyph: "󰗚" },
+        { re: /(libreoffice-writer|swriter)/, prio: 4, glyph: "" },
+        { re: /(libreoffice-calc|scalc)/, prio: 4, glyph: "" },
+        { re: /(libreoffice-impress|simpress)/, prio: 4, glyph: "" },
+        { re: /(libreoffice|soffice)/, prio: 4, glyph: "" },
+        { re: /(onlyoffice|desktopeditors|wps)/, prio: 4, glyph: "󰈙" },
+        { re: /(anki)/, prio: 4, glyph: "󰘸" },
+
+        // --- 3: Файловые менеджеры и архиваторы ---
+        { re: /(thunar|dolphin|nautilus|nemo|pcmanfm|caja|spacefm|doublecmd|krusader)/, prio: 3, glyph: "󰉋" },
+        { re: /(yazi|ranger|\blf\b|\bmc\b|vifm|nnn)/, prio: 3, glyph: "󰉋" },
+        { re: /(file-roller|\bark\b|engrampa|xarchiver|peazip)/, prio: 3, glyph: "󰗄" },
+
+        // --- 2: Безопасность, торренты, виртуализация и система ---
+        { re: /(keepassxc|1password|gnome-keyring|seahorse)/, prio: 2, glyph: "󰌋" },
+        { re: /(bitwarden)/, prio: 2, glyph: "󰞀" },
+        { re: /(qbittorrent|transmission|deluge|fragments|motrix|aria2|nicotine)/, prio: 2, glyph: "󰇚" },
+        { re: /(docker|podman)/, prio: 2, glyph: "" },
+        { re: /(virt-manager|virtualbox|vmware|qemu|gnome-boxes)/, prio: 2, glyph: "󰍹" },
+        { re: /(btop|htop|missioncenter|gnome-system-monitor|ksysguard|plasma-systemmonitor|resources)/, prio: 2, glyph: "󰪧" },
+        { re: /(pavucontrol|easyeffects|helvum|qpwgraph|jamesdsp)/, prio: 2, glyph: "󰕾" },
+        { re: /(blueman|overskride)/, prio: 2, glyph: "󰂯" },
+        { re: /(nm-connection|nm-applet|iwgtk)/, prio: 2, glyph: "󰖩" },
+        { re: /(wireguard|protonvpn|mullvad|openvpn)/, prio: 2, glyph: "" },
+        { re: /(wireshark)/, prio: 2, glyph: "󰛳" },
+        { re: /(gparted|gnome-disks|partitionmanager|baobab|qdirstat|filelight)/, prio: 2, glyph: "󰋊" },
+        { re: /(pamac|bauh|octopi)/, prio: 2, glyph: "" },
+        { re: /(nwg-look|qt5ct|qt6ct|lxappearance|kvantummanager)/, prio: 2, glyph: "" },
+        { re: /(timeshift|bleachbit|stacer|grub-customizer)/, prio: 2, glyph: "󰒓" },
+
+        // --- 1: Терминалы ---
+        { re: /(ghostty)/, prio: 1, glyph: "󰊠" },
+        { re: /(kitty|alacritty|wezterm|foot|konsole|gnome-terminal|ptyxis|tilix|terminator|xterm|urxvt|\bst\b|st-256color|rio|warp)/, prio: 1, glyph: "" }
+    ]
+
+    function matchAppRule(text) {
+        if (!text) return null;
+        for (let i = 0; i < appIconRules.length; i++) {
+            if (appIconRules[i].re.test(text)) {
+                return { prio: appIconRules[i].prio, glyph: appIconRules[i].glyph };
+            }
+        }
+        return null;
+    }
+
     function clientInfoForWindow(w) {
         if (!w) return { prio: 0, glyph: "󰖯" };
         const ipc = w.lastIpcObject || {};
-        const cls = ((ipc["class"] || ipc.initialClass || w.appId || w.title || "") + "").toLowerCase();
+        const cls = ((ipc["class"] || ipc.initialClass || w.appId || "") + "").toLowerCase().trim();
+        const title = ((w.title || ipc.title || "") + "").toLowerCase().trim();
+        const cacheKey = cls !== "" ? ("c:" + cls) : ("t:" + title);
 
-        if (/(code|vscodium|cursor|zed|neovim|nvim|sublime|lapce|kate|idea|pycharm|clion|webstorm|goland|rustrover|android-studio|emacs|helix)/.test(cls)) {
-            return { prio: 10, glyph: "󰨞" };
-        }
-        if (/(firefox|zen|chromium|chrome|brave|vivaldi|opera|thorium|librewolf|floorp|qutebrowser|edge|waterfox)/.test(cls)) {
-            return { prio: 9, glyph: "󰈹" };
-        }
-        if (/(telegram|ayugram|kotatogram|discord|vesktop|webcord|slack|element|signal|whatsapp|viber|teams)/.test(cls)) {
-            return { prio: 8, glyph: "󰭹" };
-        }
-        if (/(spotify|vlc|mpv|celluloid|rhythmbox|elisa|amberol|cider|youtube-music|feishin|audacious|totem|stremio|kodi)/.test(cls)) {
-            return { prio: 7, glyph: "󰎈" };
-        }
-        if (/(steam|lutris|heroic|prism|minecraft|bottles|wine|gamescope|retroarch|osu)/.test(cls)) {
-            return { prio: 6, glyph: "󰊗" };
-        }
-        if (/(figma|blender|gimp|inkscape|krita|kdenlive|obs|resolve|darktable|aseprite)/.test(cls)) {
-            return { prio: 5, glyph: "󰏘" };
-        }
-        if (/(obsidian|logseq|notion|joplin|zathura|okular|evince|sioyek|calibre|foliate|libreoffice|soffice|onlyoffice)/.test(cls)) {
-            return { prio: 4, glyph: "󰈙" };
-        }
-        if (/(thunar|nautilus|dolphin|nemo|pcmanfm|yazi|ranger|lf|mc|doublecmd|krusader)/.test(cls)) {
-            return { prio: 3, glyph: "󰉋" };
-        }
-        if (/(qbittorrent|transmission|deluge|aria2|virt-manager|virtualbox|vmware|docker|podman|btop|htop|pavucontrol|easyeffects|blueman|nm-connection|wireshark|gparted)/.test(cls)) {
-            return { prio: 2, glyph: "󰒓" };
-        }
-        if (/(kitty|alacritty|foot|wezterm|ghostty|konsole|gnome-terminal|xterm|st-256color|urxvt|tilix|terminator)/.test(cls)) {
-            return { prio: 1, glyph: "" };
+        if (_appIconCache[cacheKey]) {
+            return _appIconCache[cacheKey];
         }
 
-        return { prio: 0, glyph: "󰖯" };
+        let res = matchAppRule(cls);
+        if (!res && title !== "") {
+            res = matchAppRule(title);
+        }
+        if (!res) {
+            res = { prio: 0, glyph: "󰖯" };
+        }
+
+        _appIconCache[cacheKey] = res;
+        return res;
     }
 
     function wsBestGlyph(wsId) {

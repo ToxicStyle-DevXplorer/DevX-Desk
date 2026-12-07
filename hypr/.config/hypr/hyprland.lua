@@ -30,7 +30,7 @@ hl.monitor({
 ---------------------
 local terminal    = "kitty"
 local fileManager = "dolphin"
-local menu        = "fuzzel"
+local menu = "/home/noname/.local/bin/devx-menu"
 local editor      = "zeditor"
 
 -------------------
@@ -159,6 +159,7 @@ hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("quickshell ipc call devx toggle
 hl.bind(mainMod .. " + L",      hl.dsp.exec_cmd("quickshell ipc call devx lock"))
 hl.bind(mainMod .. " + O",      hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
 
+
 -- Dynamic Island (Quickshell IPC)
 hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("quickshell ipc call island toggle"))
 --  
@@ -175,6 +176,9 @@ hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("quickshell ipc call island ope
 hl.bind(mainMod .. " + ALT + bracketright", hl.dsp.exec_cmd("quickshell ipc call island next"))
 hl.bind(mainMod .. " + ALT + bracketleft",  hl.dsp.exec_cmd("quickshell ipc call island prev"))
 hl.bind(mainMod .. " + ALT + Return",       hl.dsp.exec_cmd("quickshell ipc call island action"))
+
+-- Пикер логотипов Fastfetch (Super+U)
+hl.bind(mainMod .. " + U", hl.dsp.exec_cmd("/home/noname/.local/bin/ffpick"))
 
 -- Скриншоты (область по Super+Shift+S, весь экран по Print)
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c 'AREA=$(slurp) || exit 0; mkdir -p \"$HOME/Pictures/Screenshots\" && grim -g \"$AREA\" - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy'"))
