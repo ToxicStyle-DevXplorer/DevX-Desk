@@ -180,7 +180,7 @@ hl.bind(mainMod .. " + ALT + Return",       hl.dsp.exec_cmd("quickshell ipc call
 hl.bind(mainMod .. " + U", hl.dsp.exec_cmd("/home/noname/.local/bin/ffpick"))
 
 -- Скриншоты (область по Super+Shift+S, весь экран по Print)
-hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c 'AREA=$(slurp) || exit 0; mkdir -p \"$HOME/Pictures/Screenshots\" && grim -g \"$AREA\" - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy'"))
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c '$HOME/.config/scripts/devx-screenshot.sh'"))
 hl.bind("Print",                    hl.dsp.exec_cmd("sh -c 'mkdir -p \"$HOME/Pictures/Screenshots\" && grim - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy'"))
 
 -- Навигация по окнам

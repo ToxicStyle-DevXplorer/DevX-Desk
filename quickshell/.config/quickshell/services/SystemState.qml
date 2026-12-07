@@ -459,7 +459,7 @@ Singleton {
     function runQuickAction(action) {
         root.dashboardOpen = false;
         if (action === "screenshot") {
-            Quickshell.execDetached(["sh", "-c", "sleep 0.25 && AREA=$(slurp) || exit 0; mkdir -p \"$HOME/Pictures/Screenshots\" && grim -g \"$AREA\" - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy"]);
+            Quickshell.execDetached(["sh", "-c", "sleep 0.2 && $HOME/.config/scripts/devx-screenshot.sh"]);
         } else if (action === "record") {
             root.toggleScreenRecord();
         } else if (action === "wallpapers") {
