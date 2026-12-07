@@ -41,3 +41,7 @@ output_path = "~/.config/zed/themes/devx-matugen.json"
 input_path = "~/.config/matugen/templates/browser-userChrome.css"
 output_path = "~/.cache/wal/devx-browser.css"
 post_hook = "sh -c 'mkdir -p \"$HOME/.cache/wal\"; for d in \"$HOME/.zen\"/*/ \"$HOME/.mozilla/firefox\"/*/; do [ -d \"$d\" ] || continue; mkdir -p \"${d}chrome\" && cp -f \"$HOME/.cache/wal/devx-browser.css\" \"${d}chrome/userChrome.css\"; done; exit 0'"
+
+[templates.fastfetch]
+input_path = "~/.config/matugen/templates/fastfetch.jsonc"
+output_path = "~/.config/fastfetch/config.jsonc"

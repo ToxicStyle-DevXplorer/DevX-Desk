@@ -103,14 +103,7 @@ Singleton {
     // --- Раскладка и состояние окон / оверлеев ---
     property string layout: "EN"
     property string _lastLayout: ""
-    property FileView overviewTriggerFile: FileView {
-        path: Quickshell.env("HOME") + "/.cache/devx-overview-toggle"
-        watchChanges: true
-        onFileChanged: SystemState.toggleOverview()
-    }
-
     property bool overviewOpen: false
-    function toggleOverview() { overviewOpen = !overviewOpen; }
     property bool wallpaperPickerOpen: false
     property bool controlCenterOpen: false
     property bool dashboardOpen: false
@@ -209,6 +202,7 @@ Singleton {
     property IpcHandler ipc: IpcHandler {
         target: "devx"
 
+        function toggleOverview(): void { root.toggleOverview(); }
         function toggleWall(): void { root.toggleWallpaperPicker(); }
         function toggleCc(): void { root.toggleControlCenter(); }
         function toggleDash(): void { root.toggleDashboard(); }
@@ -392,10 +386,17 @@ Singleton {
     }
 
     function closeAllOverlays() {
+        root.overviewOpen = false;
         root.wallpaperPickerOpen = false;
         root.controlCenterOpen = false;
         root.dashboardOpen = false;
         root.powerMenuOpen = false;
+    }
+
+    function toggleOverview() {
+        let next = !root.overviewOpen;
+        closeAllOverlays();
+        root.overviewOpen = next;
     }
 
     function toggleWallpaperPicker() {
