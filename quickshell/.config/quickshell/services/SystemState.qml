@@ -210,7 +210,7 @@ Singleton {
         function toggleBar(): void { root.toggleBar(); }
         function toggleRecord(): void { root.toggleScreenRecord(); }
         function toggleDnd(): void { NotifService.toggleDnd(); }
-        function lock(): void { root.closeAllOverlays(); root.locked = true; }
+        function lock(): void { root.closeAllOverlays(); Quickshell.execDetached(["quickshell", "-p", Quickshell.shellPath("lock.qml")]); }
     }
 
     function formatTimeSec(sec) {
@@ -437,10 +437,10 @@ Singleton {
     function runPowerAction(action) {
         root.powerMenuOpen = false;
         if (action === "lock") {
-            root.locked = true;
+            Quickshell.execDetached(["quickshell", "-p", Quickshell.shellPath("lock.qml")]);
         } else if (action === "suspend") {
             if (root.lockOnSuspend) {
-                root.locked = true;
+                Quickshell.execDetached(["quickshell", "-p", Quickshell.shellPath("lock.qml")]);
                 Quickshell.execDetached(["sh", "-c", "sleep 0.35 && systemctl suspend"]);
             } else {
                 Quickshell.execDetached(["systemctl", "suspend"]);
@@ -452,7 +452,7 @@ Singleton {
         } else if (action === "poweroff") {
             Quickshell.execDetached(["systemctl", "poweroff"]);
         } else if (action === "logout") {
-            Quickshell.execDetached(["hyprctl", "dispatch", "exit"]);
+            Quickshell.execDetached(["sh", "-c", "export HYPRLAND_INSTANCE_SIGNATURE=\"${HYPRLAND_INSTANCE_SIGNATURE:-$(ls -1t \"$XDG_RUNTIME_DIR/hypr\" 2>/dev/null | head -n1)}\"; hyprctl dispatch exit || uwsm stop || loginctl terminate-session \"$XDG_SESSION_ID\""]);
         }
     }
 

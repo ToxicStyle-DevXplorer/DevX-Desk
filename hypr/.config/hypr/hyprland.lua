@@ -40,8 +40,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"$HOME/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/anime.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || QT_SCALE_FACTOR=1.25 quickshell &'")
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("hypridle")
-    hl.exec_cmd("wl-paste --type text --watch cliphist store")
-    hl.exec_cmd("wl-paste --type image --watch cliphist store")
+    hl.exec_cmd("python3 /home/noname/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
 end)
 
 -------------------------------
@@ -141,28 +140,28 @@ hl.gesture({
 local mainMod = "SUPER"
 
 -- Основные приложения и оверлеи DevX-Desk
-hl.bind(mainMod .. " + Q",      hl.dsp.exec_cmd(terminal))
-hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))
-hl.bind(mainMod .. " + D",      hl.dsp.exec_cmd(editor))
-hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd(fileManager))
-hl.bind(mainMod .. " + R",      hl.dsp.exec_cmd(menu))
-hl.bind(mainMod .. " + W",      hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))
-hl.bind(mainMod .. " + A",      hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))
-hl.bind(mainMod .. " + F",      hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))
-hl.bind(mainMod .. " + Tab",    hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
-hl.bind(mainMod .. " + grave",  hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
-hl.bind(mainMod .. " + C",      hl.dsp.window.close())
-hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
-hl.bind(mainMod .. " + P",      hl.dsp.window.pseudo())
-hl.bind(mainMod .. " + J",      hl.dsp.layout("togglesplit"))
-hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))
-hl.bind(mainMod .. " + L",      hl.dsp.exec_cmd("quickshell ipc call devx lock"))
-hl.bind(mainMod .. " + O",      hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
+hl.bind(mainMod .. " + Q",         hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(editor))
+hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileManager))
+hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
+hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
+hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))
+hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))
+hl.bind(mainMod .. " + F",         hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))
+hl.bind(mainMod .. " + Tab",       hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
+-- hl.bind(mainMod .. " + grave",  hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
+hl.bind(mainMod .. " + C",         hl.dsp.window.close())
+hl.bind(mainMod .. " + P",         hl.dsp.window.pseudo())
+hl.bind(mainMod .. " + J",         hl.dsp.layout("togglesplit"))
+hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))
+hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("quickshell ipc call devx lock"))
+hl.bind(mainMod .. " + O",         hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
 
 
 -- Dynamic Island (Quickshell IPC)
 hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("quickshell ipc call island toggle"))
---  
 
 -- Быстрый вызов конкретных вкладок острова
 hl.bind(mainMod .. " + ALT + M", hl.dsp.exec_cmd("quickshell ipc call island open media"))
@@ -270,4 +269,11 @@ hl.window_rule({
     match     = { class = "^(kitty)$" },
     animation = "popin 92%",
     opacity   = "1.0 0.95",
+})
+
+-- Блюр для оверлеев Quickshell
+hl.layer_rule({
+    name  = "quickshell-blur",
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard)$" },
+    blur  = true,
 })

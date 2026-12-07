@@ -7,7 +7,6 @@ import "components/island"
 import "components/Telemetry"
 import "components/ControlCenter"
 import "components/Power"
-import "components/LockScreen"
 import "components/Wallpaper"
 import "components/Overview"
 import "components/Shared"
@@ -15,7 +14,6 @@ import "components/Shared"
 ShellRoot {
     Bar {}
     MainIsland {}
-    LockScreen {}
 
     Loader {
         id: overviewLoader

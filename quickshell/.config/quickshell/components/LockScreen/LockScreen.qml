@@ -41,7 +41,6 @@ WlSessionLock {
         user: Quickshell.env("USER") || "noname"
 
         onPamMessage: {
-            console.log("[LockScreen] PAM message:", message, "required:", responseRequired, "isError:", messageIsError);
             if (messageIsError && message !== "") {
                 authState.errorMsg = message;
             }
@@ -52,7 +51,6 @@ WlSessionLock {
 
         onCompleted: (result) => {
             pamWatchdog.stop();
-            console.log("[LockScreen] PAM completed:", result);
             authState.busy = false;
             if (result === PamResult.Success) {
                 authState.passwordBuffer = "";
@@ -70,7 +68,6 @@ WlSessionLock {
 
         onError: (err) => {
             pamWatchdog.stop();
-            console.error("[LockScreen] PAM error:", err, PamError.toString(err));
             authState.busy = false;
             authState.passwordBuffer = "";
             authState.fail = true;
@@ -120,7 +117,6 @@ WlSessionLock {
             busy = true;
             fail = false;
             errorMsg = "";
-            console.log("[LockScreen] Submitting PAM for:", pam.user);
             pamWatchdog.restart();
             let started = pam.start();
             if (started === false) {
@@ -175,7 +171,6 @@ WlSessionLock {
             onTriggered: root.blink = !root.blink
         }
 
-        // ---- Поэтапное включение приборки ----
         property real knurl: 0
         property real test: 0
         property real face: 0
@@ -210,7 +205,6 @@ WlSessionLock {
             PauseAnimation { duration: 80 }
         }
 
-        // ---- Тахометр (32 глифа) ----
         readonly property int n: 32
         property real wave: 0
         NumberAnimation on wave {
@@ -231,7 +225,6 @@ WlSessionLock {
         }
         function deg(v) { return -84 + 168 * v; }
 
-        // ---- Внешнее кольцо питания (↑ для выбора, ←→, Enter) ----
         readonly property var powerActions: [
             { t: "sleep",     a: 37, go: () => SystemState.runPowerAction("suspend") },
             { t: "reboot",    a: 52, go: () => SystemState.runPowerAction("reboot") },
@@ -263,160 +256,28 @@ WlSessionLock {
             return false;
         }
 
-        function trySubmit() {
-            if (authState.busy || authState.ok) return;
-            authState.submit();
-        }
-
         Connections {
             target: authState
             function onLockOpened() {
                 root.pm = -1;
                 bootSequence.restart();
-                pwd.forceActiveFocus();
-                focusRetryTimer.restart();
+                stage.forceActiveFocus();
             }
             function onAuthFailed() {
                 deniedAnim.restart();
-                pwd.forceActiveFocus();
-                focusRetryTimer.restart();
-            }
-            function onPasswordBufferChanged() {
-                if (pwd.text !== authState.passwordBuffer) {
-                    pwd.text = authState.passwordBuffer;
-                }
+                stage.forceActiveFocus();
             }
         }
 
         Component.onCompleted: {
             bootSequence.restart();
-            pwd.forceActiveFocus();
-            focusRetryTimer.restart();
+            stage.forceActiveFocus();
         }
 
         onVisibleChanged: {
-            if (visible) {
-                pwd.forceActiveFocus();
-                focusRetryTimer.restart();
-            }
+            if (visible) stage.forceActiveFocus();
         }
 
-        // ---- Корневой FocusScope + невидимый TextInput для надёжного захвата клавиатуры в Wayland ----
-        FocusScope {
-            id: keyCapture
-            anchors.fill: parent
-            focus: true
-            enabled: !authState.busy && !authState.ok
-
-            TextInput {
-                id: pwd
-                width: 1
-                height: 1
-                opacity: 0
-                focus: true
-                enabled: !authState.busy && !authState.ok
-                echoMode: TextInput.Password
-                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-
-                onTextChanged: {
-                    if (authState.busy || authState.ok) return;
-                    if (text !== authState.passwordBuffer) {
-                        authState.passwordBuffer = text;
-                        authState.fail = false;
-                        authState.errorMsg = "";
-                    }
-                }
-
-                onAccepted: root.trySubmit()
-
-                Keys.onReturnPressed: (e) => {
-                    root.trySubmit();
-                    e.accepted = true;
-                }
-
-                Keys.onEnterPressed: (e) => {
-                    root.trySubmit();
-                    e.accepted = true;
-                }
-
-                Keys.onPressed: (e) => {
-                    if (root.handleKey(e)) {
-                        e.accepted = true;
-                    } else if (e.key === Qt.Key_Escape) {
-                        authState.passwordBuffer = "";
-                        authState.fail = false;
-                        authState.errorMsg = "";
-                        e.accepted = true;
-                    }
-                }
-            }
-
-            // Резервный перехват, если фокус временно на FocusScope, а не на TextInput
-            Keys.onPressed: (e) => {
-                if (!pwd.activeFocus) {
-                    pwd.forceActiveFocus();
-                }
-                if (root.handleKey(e)) {
-                    e.accepted = true;
-                    return;
-                }
-                if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-                    root.trySubmit();
-                    e.accepted = true;
-                    return;
-                }
-                if (e.key === Qt.Key_Escape) {
-                    authState.passwordBuffer = "";
-                    authState.fail = false;
-                    authState.errorMsg = "";
-                    e.accepted = true;
-                    return;
-                }
-                if (e.key === Qt.Key_Backspace) {
-                    if (e.modifiers & Qt.ControlModifier) {
-                        authState.passwordBuffer = "";
-                    } else if (authState.passwordBuffer.length > 0) {
-                        authState.passwordBuffer = authState.passwordBuffer.slice(0, -1);
-                    }
-                    authState.fail = false;
-                    authState.errorMsg = "";
-                    e.accepted = true;
-                    return;
-                }
-                if (e.text && e.text.length > 0 &&
-                    !(e.modifiers & Qt.ControlModifier) &&
-                    !(e.modifiers & Qt.AltModifier) &&
-                    !(e.modifiers & Qt.MetaModifier)) {
-                    let code = e.text.charCodeAt(0);
-                    if (code >= 32 && code !== 127) {
-                        authState.passwordBuffer += e.text;
-                        authState.fail = false;
-                        authState.errorMsg = "";
-                        e.accepted = true;
-                    }
-                }
-            }
-        }
-
-        Timer {
-            id: focusRetryTimer
-            interval: 60
-            repeat: false
-            onTriggered: {
-                if (sessionLock.locked) {
-                    pwd.forceActiveFocus();
-                }
-            }
-        }
-
-        Timer {
-            interval: 120
-            running: sessionLock.locked && !pwd.activeFocus
-            repeat: true
-            onTriggered: pwd.forceActiveFocus()
-        }
-
-        // ---- Переиспользуемые компоненты ----
         component Lb: Text {
             property real px: 12
             font {
@@ -521,9 +382,10 @@ WlSessionLock {
             }
         }
 
-        // ---- Виртуальный холст 1920×1080 ----
-        Item {
+        // ---- Виртуальный холст 1920×1080 с прямым захватом клавиш ----
+        FocusScope {
             id: stage
+            focus: true
             readonly property real s: Math.min(root.width / 1920, root.height / 1080)
             width: s > 0 ? root.width / s : 1920
             height: s > 0 ? root.height / s : 1080
@@ -531,6 +393,44 @@ WlSessionLock {
             transformOrigin: Item.TopLeft
             opacity: authState.ok ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+
+            Keys.onPressed: (e) => {
+                if (authState.busy || authState.ok) {
+                    e.accepted = true;
+                    return;
+                }
+                if (root.handleKey(e)) {
+                    e.accepted = true;
+                } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                    authState.submit();
+                    e.accepted = true;
+                } else if (e.key === Qt.Key_Escape) {
+                    authState.passwordBuffer = "";
+                    authState.fail = false;
+                    authState.errorMsg = "";
+                    e.accepted = true;
+                } else if (e.key === Qt.Key_Backspace) {
+                    if (e.modifiers & Qt.ControlModifier) {
+                        authState.passwordBuffer = "";
+                    } else if (authState.passwordBuffer.length > 0) {
+                        authState.passwordBuffer = authState.passwordBuffer.slice(0, -1);
+                    }
+                    authState.fail = false;
+                    authState.errorMsg = "";
+                    e.accepted = true;
+                } else if (e.text && e.text.length > 0 &&
+                           !(e.modifiers & Qt.ControlModifier) &&
+                           !(e.modifiers & Qt.AltModifier) &&
+                           !(e.modifiers & Qt.MetaModifier)) {
+                    let code = e.text.charCodeAt(0);
+                    if (code >= 32 && code !== 127) {
+                        authState.passwordBuffer += e.text;
+                        authState.fail = false;
+                        authState.errorMsg = "";
+                        e.accepted = true;
+                    }
+                }
+            }
 
             Item {
                 id: bgSource
@@ -579,7 +479,7 @@ WlSessionLock {
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: pwd.forceActiveFocus()
+                onClicked: stage.forceActiveFocus()
             }
 
             // ---- ДИСК-ПРИБОРКА В НИЖНЕЙ ЧАСТИ ЭКРАНА ----
@@ -782,7 +682,6 @@ WlSessionLock {
                 }
             }
 
-            // Верхний левый угол
             Column {
                 x: 44
                 y: 36
@@ -798,7 +697,6 @@ WlSessionLock {
                 Lb { px: 11; text: "lockscreen" }
             }
 
-            // Верхний правый угол: CAPS, BAT, LAYOUT
             Row {
                 anchors { right: parent.right; rightMargin: 44 }
                 y: 40
