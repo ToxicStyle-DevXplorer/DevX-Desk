@@ -3,8 +3,8 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
-import "../../../../theme"
-import "../../../../services"
+import "../../../theme"
+import "../../../services"
 import ".."
 
 Rectangle {

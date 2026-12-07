@@ -282,7 +282,7 @@ Rectangle {
                             font.family: Theme.fontMono
                             font.pixelSize: 9
                             font.bold: true
-                            color: isAct ? "#090D16" : Theme.textPrimary
+                            color: parent.isAct ? "#090D16" : Theme.textPrimary
                         }
 
                         MouseArea {
@@ -304,11 +304,11 @@ Rectangle {
 
                         Text {
                             anchors.centerIn: parent
-                            text: isAct ? dash.formatCountdown(dash.fanBoostSecondsLeft) : "MAX 1M"
+                            text: parent.isAct ? dash.formatCountdown(dash.fanBoostSecondsLeft) : "MAX 1M"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
                             font.bold: true
-                            color: isAct ? "#090D16" : Theme.textPrimary
+                            color: parent.isAct ? "#090D16" : Theme.textPrimary
                         }
 
                         MouseArea {
@@ -332,11 +332,11 @@ Rectangle {
 
                         Text {
                             anchors.centerIn: parent
-                            text: isAct ? dash.formatCountdown(dash.fanBoostSecondsLeft) : "MAX 3M"
+                            text: parent.isAct ? dash.formatCountdown(dash.fanBoostSecondsLeft) : "MAX 3M"
                             font.family: Theme.fontMono
                             font.pixelSize: 9
                             font.bold: true
-                            color: isAct ? "#090D16" : Theme.textPrimary
+                            color: parent.isAct ? "#090D16" : Theme.textPrimary
                         }
 
                         MouseArea {
