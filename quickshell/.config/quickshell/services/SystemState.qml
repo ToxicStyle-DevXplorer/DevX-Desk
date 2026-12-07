@@ -103,6 +103,14 @@ Singleton {
     // --- Раскладка и состояние окон / оверлеев ---
     property string layout: "EN"
     property string _lastLayout: ""
+    property FileView overviewTriggerFile: FileView {
+        path: Quickshell.env("HOME") + "/.cache/devx-overview-toggle"
+        watchChanges: true
+        onFileChanged: SystemState.toggleOverview()
+    }
+
+    property bool overviewOpen: false
+    function toggleOverview() { overviewOpen = !overviewOpen; }
     property bool wallpaperPickerOpen: false
     property bool controlCenterOpen: false
     property bool dashboardOpen: false

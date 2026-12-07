@@ -9,12 +9,36 @@ import "components/ControlCenter"
 import "components/Power"
 import "components/LockScreen"
 import "components/Wallpaper"
+import "components/Overview"
 import "components/Shared"
 
 ShellRoot {
     Bar {}
     MainIsland {}
     LockScreen {}
+
+    Loader {
+        id: overviewLoader
+        active: false
+        sourceComponent: WorkspaceOverview {}
+        Component.onCompleted: if (SystemState.overviewOpen) active = true
+        Connections {
+            target: SystemState
+            function onOverviewOpenChanged() {
+                if (SystemState.overviewOpen) {
+                    ovUnloadTimer.stop();
+                    overviewLoader.active = true;
+                } else {
+                    ovUnloadTimer.start();
+                }
+            }
+        }
+        Timer {
+            id: ovUnloadTimer
+            interval: 450
+            onTriggered: if (!SystemState.overviewOpen) overviewLoader.active = false
+        }
+    }
 
     Loader {
         id: wallpaperLoader

@@ -150,6 +150,7 @@ hl.bind(mainMod .. " + W",      hl.dsp.exec_cmd("quickshell ipc call devx toggle
 hl.bind(mainMod .. " + A",      hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))
 hl.bind(mainMod .. " + F",      hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))
 hl.bind(mainMod .. " + Tab",    hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
+hl.bind(mainMod .. " + grave",  hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
 hl.bind(mainMod .. " + C",      hl.dsp.window.close())
 hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + P",      hl.dsp.window.pseudo())
