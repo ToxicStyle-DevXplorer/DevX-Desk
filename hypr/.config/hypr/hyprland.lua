@@ -30,7 +30,8 @@ hl.monitor({
 ---------------------
 local terminal    = "kitty"
 local fileManager = "dolphin"
-local menu = "/home/noname/.local/bin/devx-menu"
+local fileOverlay = "quickshell ipc call filemanager toggle"
+local menu        = "/home/noname/.local/bin/devx-menu"
 local editor      = "zeditor"
 
 -------------------
@@ -143,7 +144,8 @@ local mainMod = "SUPER"
 hl.bind(mainMod .. " + Q",         hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(editor))
-hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileManager))
+hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileOverlay))
+hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
 hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
@@ -274,6 +276,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager)$" },
     blur  = true,
+    ignore_alpha = 0.25,
 })

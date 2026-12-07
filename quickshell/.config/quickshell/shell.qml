@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import "components/FileManager"
 import "theme"
 import "services"
 import "components/Bar"
@@ -12,6 +13,8 @@ import "components/Overview"
 import "components/Shared"
 
 ShellRoot {
+    FileManager {}
+
     Bar {}
     MainIsland {}
 
