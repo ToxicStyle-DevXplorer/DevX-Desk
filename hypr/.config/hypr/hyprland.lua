@@ -147,7 +147,7 @@ local mainMod = "SUPER"
 hl.bind(mainMod .. " + Q",         hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(editor))
-hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileOverlay))
+hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))

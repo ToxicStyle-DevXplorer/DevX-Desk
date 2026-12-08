@@ -22,10 +22,7 @@ def run_cmd(cmd):
 
 
 def backup_file(path: Path):
-    if path.exists():
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        shutil.copy2(path, f"{path}.bak.{ts}")
-
+    return
 
 def format_hz(hz_val: float) -> str:
     if abs(hz_val - round(hz_val)) < 0.05:

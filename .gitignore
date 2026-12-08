@@ -22,3 +22,6 @@ quickshell-code.tar.gz
 Thumbs.db
 .vscode/
 .idea/
+
+# Backup files
+*.bak*
