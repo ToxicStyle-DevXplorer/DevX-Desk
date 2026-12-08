@@ -1,0 +1,286 @@
+local ok, colors = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
+if not ok then
+    colors = {
+        active_1 = "rgba(e3b7f4ee)",
+        active_2 = "rgba(f5b8d0ee)",
+        inactive = "rgba(4c444d88)",
+    }
+end
+
+------------------
+---- MONITORS ----
+------------------
+hl.monitor({
+    output   = "eDP-1",
+    mode     = "1920x1200@60",
+    position = "0x0",
+    scale    = "1.25",
+})
+
+-- Автонастройка для любых внешних мониторов и других машин
+hl.monitor({
+    output   = "",
+    mode     = "preferred",
+    position = "auto",
+    scale    = "1",
+})
+
+---------------------
+---- MY PROGRAMS ----
+---------------------
+local terminal    = "kitty"
+local fileManager = "dolphin"
+local fileOverlay     = "quickshell ipc call filemanager toggle"
+local settingsOverlay = "quickshell ipc call settings toggle"
+local menu        = "/home/noname/.local/bin/devx-menu"
+local editor      = "zeditor"
+
+-------------------
+---- AUTOSTART ----
+-------------------
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"$HOME/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/anime.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || QT_SCALE_FACTOR=1.25 quickshell &'")
+    hl.exec_cmd("systemctl --user start hyprpolkitagent")
+    hl.exec_cmd("hypridle")
+    hl.exec_cmd("python3 /home/noname/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
+end)
+
+-------------------------------
+---- ENVIRONMENT VARIABLES ----
+-------------------------------
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Classic")
+hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
+hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("TERMINAL", "kitty")
+
+-----------------------
+---- LOOK AND FEEL ----
+-----------------------
+hl.config({
+    general = {
+        gaps_in     = 5,
+        gaps_out    = 14,
+        border_size = 2,
+        col = {
+            active_border   = { colors = { colors.active_1, colors.active_2 }, angle = 45 },
+            inactive_border = colors.inactive,
+        },
+        resize_on_border = false,
+        allow_tearing    = false,
+        layout           = "dwindle",
+    },
+
+    decoration = {
+        rounding         = 10,
+        rounding_power   = 2,
+        active_opacity   = 1.0,
+        inactive_opacity = 1.0,
+        shadow = {
+            enabled      = true,
+            range        = 4,
+            render_power = 3,
+            color        = 0xee1a1a1a,
+        },
+        blur = {
+            enabled  = true,
+            size     = 8,
+            passes   = 3,
+            vibrancy = 0.1696,
+        },
+    },
+
+    animations = {
+        enabled = true,
+    },
+
+    dwindle = {
+        preserve_split = true,
+    },
+
+    misc = {
+        force_default_wallpaper = 0,
+        disable_hyprland_logo   = true,
+    },
+
+    layers = {
+        allow_new_top_layers_over_existing_fullscreen = true,
+    },
+
+    input = {
+        kb_layout    = "us,ru",
+        kb_options   = "grp:win_space_toggle",
+        follow_mouse = 1,
+        sensitivity  = 0,
+        touchpad = {
+            natural_scroll = false,
+        },
+    },
+})
+
+-- Анимации
+hl.curve("jelly",        { type = "bezier", points = { {0.22, 1.24}, {0.36, 1.0} } })
+hl.curve("easeOutQuint", { type = "bezier", points = { {0.23, 1}, {0.32, 1} } })
+hl.curve("quick",        { type = "bezier", points = { {0.15, 0}, {0.1, 1}  } })
+hl.curve("easy",         { type = "spring", mass = 1, stiffness = 238.12, damping = 24.21 })
+
+hl.animation({ leaf = "global",     enabled = true, speed = 10,   bezier = "easeOutQuint" })
+hl.animation({ leaf = "border",     enabled = true, speed = 5.39, bezier = "easeOutQuint" })
+hl.animation({ leaf = "windows",    enabled = true, speed = 4.79, spring = "easy" })
+hl.animation({ leaf = "windowsIn",  enabled = true, speed = 4.1,  spring = "easy",   style = "popin 87%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.49, bezier = "quick",  style = "popin 87%" })
+hl.animation({ leaf = "fade",       enabled = true, speed = 3.03, bezier = "quick" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 4.0,  bezier = "jelly",  style = "slidevert" })
+
+hl.gesture({
+    fingers   = 3,
+    direction = "horizontal",
+    action    = "workspace",
+})
+
+---------------------
+---- KEYBINDINGS ----
+---------------------
+local mainMod = "SUPER"
+
+-- Основные приложения и оверлеи DevX-Desk
+hl.bind(mainMod .. " + Q",         hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(editor))
+hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileOverlay))
+hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
+hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
+hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
+hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
+hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))
+hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))
+hl.bind(mainMod .. " + F",         hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))
+hl.bind(mainMod .. " + Tab",       hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
+-- hl.bind(mainMod .. " + grave",  hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
+hl.bind(mainMod .. " + C",         hl.dsp.window.close())
+hl.bind(mainMod .. " + P",         hl.dsp.window.pseudo())
+hl.bind(mainMod .. " + J",         hl.dsp.layout("togglesplit"))
+hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))
+hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("quickshell ipc call devx lock"))
+hl.bind(mainMod .. " + O",         hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
+
+
+-- Dynamic Island (Quickshell IPC)
+hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("quickshell ipc call island toggle"))
+
+-- Быстрый вызов конкретных вкладок острова
+hl.bind(mainMod .. " + ALT + M", hl.dsp.exec_cmd("quickshell ipc call island open media"))
+hl.bind(mainMod .. " + ALT + P", hl.dsp.exec_cmd("quickshell ipc call island open pomo"))
+hl.bind(mainMod .. " + ALT + N", hl.dsp.exec_cmd("quickshell ipc call island open notifs"))
+hl.bind(mainMod .. " + ALT + D", hl.dsp.exec_cmd("quickshell ipc call island open devx"))
+hl.bind(mainMod .. " + ALT + F", hl.dsp.exec_cmd("quickshell ipc call island open feeds"))
+hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("quickshell ipc call island open weather"))
+
+-- Листание вкладок и быстрое действие (onMiddleAction)
+hl.bind(mainMod .. " + ALT + bracketright", hl.dsp.exec_cmd("quickshell ipc call island next"))
+hl.bind(mainMod .. " + ALT + bracketleft",  hl.dsp.exec_cmd("quickshell ipc call island prev"))
+hl.bind(mainMod .. " + ALT + Return",       hl.dsp.exec_cmd("quickshell ipc call island action"))
+
+-- Пикер логотипов Fastfetch (Super+U)
+hl.bind(mainMod .. " + U", hl.dsp.exec_cmd("/home/noname/.local/bin/ffpick"))
+
+-- Скриншоты (область по Super+Shift+S, весь экран по Print)
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c '$HOME/.config/scripts/devx-screenshot.sh'"))
+hl.bind("Print",                    hl.dsp.exec_cmd("sh -c 'mkdir -p \"$HOME/Pictures/Screenshots\" && grim - | tee \"$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png\" | wl-copy'"))
+
+-- Навигация по окнам
+hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
+hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
+hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }))
+hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }))
+
+-- Рабочие столы [0-9]
+for i = 1, 10 do
+    local key = i % 10
+    hl.bind(mainMod .. " + " .. key,         hl.dsp.focus({ workspace = i }))
+    hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
+end
+
+-- Скролл рабочих столов и управление окнами мышью
+hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
+hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))
+hl.bind(mainMod .. " + mouse:272",  hl.dsp.window.drag(),   { mouse = true })
+hl.bind(mainMod .. " + mouse:273",  hl.dsp.window.resize(), { mouse = true })
+
+-- Мультимедиа и яркость
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      { locked = true, repeating = true })
+hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true, repeating = true })
+hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"),                  { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"),                  { locked = true, repeating = true })
+hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),       { locked = true })
+hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
+
+--------------------------------
+---- WINDOWS AND WORKSPACES ----
+--------------------------------
+hl.window_rule({
+    name  = "suppress-maximize-events",
+    match = { class = ".*" },
+    suppress_event = "maximize",
+})
+
+hl.window_rule({
+    name  = "fix-xwayland-drags",
+    match = {
+        class      = "^$",
+        title      = "^$",
+        xwayland   = true,
+        float      = true,
+        fullscreen = false,
+        pin        = false,
+    },
+    no_focus = true,
+})
+
+hl.window_rule({
+    name  = "float-polkit-and-utils",
+    match = {
+        class = "^(hyprpolkitagent|org\\.kde\\.polkit-kde-authentication-agent-1|pavucontrol|org\\.pulseaudio\\.pavucontrol|blueman-manager|nm-connection-editor|xdg-desktop-portal-gtk)$",
+    },
+    float  = true,
+    center = true,
+})
+
+hl.window_rule({
+    name  = "float-file-dialogs",
+    match = {
+        title = "^(Open File|Select a File|Choose wallpaper|Open Folder|Save As|Library|File Upload)(.*)$",
+    },
+    float  = true,
+    center = true,
+})
+
+hl.window_rule({
+    name  = "picture-in-picture",
+    match = {
+        title = "^(Picture-in-Picture|Картинка в картинке)$",
+    },
+    float             = true,
+    pin               = true,
+    keep_aspect_ratio = true,
+})
+
+hl.window_rule({
+    name      = "kitty-motion",
+    match     = { class = "^(kitty)$" },
+    animation = "popin 92%",
+    opacity   = "1.0 0.95",
+})
+
+-- Блюр для оверлеев Quickshell
+hl.layer_rule({
+    name  = "quickshell-blur",
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-settings)$" },
+    blur  = true,
+    ignore_alpha = 0.25,
+})

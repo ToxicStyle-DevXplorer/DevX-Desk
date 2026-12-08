@@ -30,7 +30,8 @@ hl.monitor({
 ---------------------
 local terminal    = "kitty"
 local fileManager = "dolphin"
-local fileOverlay = "quickshell ipc call filemanager toggle"
+local fileOverlay     = "quickshell ipc call filemanager toggle"
+local settingsOverlay = "quickshell ipc call settings toggle"
 local menu        = "/home/noname/.local/bin/devx-menu"
 local editor      = "zeditor"
 
@@ -38,7 +39,7 @@ local editor      = "zeditor"
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"$HOME/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/anime.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || QT_SCALE_FACTOR=1.25 quickshell &'")
+    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"$HOME/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/anime.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || QT_SCALE_FACTOR=1 quickshell &'")
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("python3 /home/noname/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
@@ -47,8 +48,10 @@ end)
 -------------------------------
 ---- ENVIRONMENT VARIABLES ----
 -------------------------------
-hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("XCURSOR_SIZE", "16")
+hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Classic")
+hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
+hl.env("HYPRCURSOR_SIZE", "16")
 hl.env("TERMINAL", "kitty")
 
 -----------------------
@@ -145,14 +148,15 @@ hl.bind(mainMod .. " + Q",         hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(editor))
 hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileOverlay))
+hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
-hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
-hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
+hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
+hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))
 hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))
 hl.bind(mainMod .. " + F",         hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))
-hl.bind(mainMod .. " + Tab",       hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
+hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
 -- hl.bind(mainMod .. " + grave",  hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
 hl.bind(mainMod .. " + C",         hl.dsp.window.close())
 hl.bind(mainMod .. " + P",         hl.dsp.window.pseudo())
@@ -276,7 +280,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-settings)$" },
     blur  = true,
     ignore_alpha = 0.25,
 })
