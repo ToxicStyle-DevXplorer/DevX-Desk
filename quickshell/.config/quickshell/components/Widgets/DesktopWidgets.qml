@@ -104,10 +104,11 @@ Scope {
 
     Process { id: saveProc }
 
-    Repeater {
-        model: !scope.editMode ? scope.widgets : []
-        delegate: PanelWindow {
+    Variants {
+        model: scope.widgets
+        PanelWindow {
             required property var modelData
+            visible: !scope.editMode
             color: "transparent"
             anchors { top: true; left: true }
             margins.left: modelData.x || 48

@@ -5,8 +5,8 @@
       "id": "w_battery_1",
       "type": "battery",
       "size": "4x2",
-      "x": 1113,
-      "y": 188,
+      "x": 754,
+      "y": 540,
       "styleMode": "dark",
       "opacity": 0.92,
       "imagePath": ""
@@ -17,9 +17,9 @@
       "styleMode": "auto",
       "opacity": 0.92,
       "id": "w_1796820581951",
-      "x": 563,
-      "y": 629,
-      "imagePath": ""
+      "x": 1188,
+      "y": 551,
+      "imagePath": "/home/noname/Pictures/glyph_1795149574.png"
     },
     {
       "type": "photo",
@@ -27,9 +27,9 @@
       "styleMode": "auto",
       "opacity": 0.92,
       "id": "w_1796820583792",
-      "x": 352,
-      "y": 644,
-      "imagePath": ""
+      "x": 544,
+      "y": 551,
+      "imagePath": "/home/noname/Pictures/glyph_1795302059.png"
     },
     {
       "type": "screentime",
@@ -37,8 +37,8 @@
       "styleMode": "auto",
       "opacity": 0.92,
       "id": "w_1796820592837",
-      "x": 143,
-      "y": 371,
+      "x": 1004,
+      "y": 344,
       "imagePath": ""
     },
     {
@@ -47,8 +47,18 @@
       "styleMode": "auto",
       "opacity": 0.92,
       "id": "w_1796820607075",
-      "x": 563,
-      "y": 364,
+      "x": 547,
+      "y": 439,
+      "imagePath": ""
+    },
+    {
+      "type": "screentime",
+      "size": "4x1",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "id": "w_1796820719034",
+      "x": 769,
+      "y": 773,
       "imagePath": ""
     }
   ]
