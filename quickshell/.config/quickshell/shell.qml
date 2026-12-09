@@ -13,12 +13,14 @@ import "components/Power"
 import "components/Wallpaper"
 import "components/Overview"
 import "components/Shared"
+import "./components/Widgets"
 
+// внутри ShellRoot { ... }
 ShellRoot {
     FileManager {}
     Settings {}
     YouTubeOverlay {}
-
+    DesktopWidgets {}
     Bar {}
     MainIsland {}
 

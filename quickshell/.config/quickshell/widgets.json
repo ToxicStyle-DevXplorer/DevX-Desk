@@ -1,0 +1,12 @@
+{
+  "batteryCircles": {
+    "enabled": true,
+    "size": "4x2",
+    "x": 48,
+    "y": 48,
+    "editMode": false,
+    "styleMode": "dark",
+    "opacity": 0.92,
+    "pinned": true
+  }
+}
