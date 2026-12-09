@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import "components/FileManager"
 import "components/Settings"
+import "components/YouTube"
 import "theme"
 import "services"
 import "components/Bar"
@@ -16,6 +17,7 @@ import "components/Shared"
 ShellRoot {
     FileManager {}
     Settings {}
+    YouTubeOverlay {}
 
     Bar {}
     MainIsland {}

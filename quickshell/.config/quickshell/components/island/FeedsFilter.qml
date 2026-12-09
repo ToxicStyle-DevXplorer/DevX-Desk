@@ -27,8 +27,9 @@ Item {
     property real logoSpinAngle: 0
 
     // --- Интерактивные состояния ---
-    property string activeFxCalc: "" // "", "USD/UZS", "EUR/USD", "BTC", "TON"
+    property string activeFxCalc: "" // "", "USD/UZS", "EUR/USD", "USD/CNY", "BTC"
     property string _lastFxCalc: ""
+    property bool fxReversed: false   // true = ввод в CNY / UZS / USD (обратная конвертация)
     property string fxInputAmount: "100"
     property bool torrentPaused: false
     property int rssIndex: 0
@@ -46,10 +47,10 @@ Item {
 
     // Статичная модель ключей валют
     readonly property var fxDefinitions: [
-        { pair: "USD/UZS", key: "fxUsdUzs", prefix: "",  unit: "UZS" },
-        { pair: "EUR/USD", key: "fxEurUsd", prefix: "$", unit: "USD" },
-        { pair: "BTC",     key: "fxBtcUsd", prefix: "", unit: "USD" },
-        { pair: "TON",     key: "fxTonUsd", prefix: "", unit: "USD" }
+        { pair: "USD/UZS", base: "USD", quote: "UZS", key: "fxUsdUzs", prefix: "",  unit: "UZS" },
+        { pair: "EUR/USD", base: "EUR", quote: "USD", key: "fxEurUsd", prefix: "$", unit: "USD" },
+        { pair: "USD/CNY", base: "USD", quote: "CNY", key: "fxUsdCny", prefix: "¥", unit: "CNY" },
+        { pair: "BTC",     base: "BTC", quote: "USD", key: "fxBtcUsd", prefix: "",  unit: "USD" }
     ]
 
     readonly property var rssItems: {
@@ -65,6 +66,7 @@ Item {
     onExpandedChanged: {
         if (!expanded && activeFxCalc !== "") {
             activeFxCalc = "";
+            fxReversed = false;
         }
     }
 
@@ -87,15 +89,39 @@ Item {
         return isNaN(v) ? 0 : v;
     }
 
-    function formatConverted(pair, amountStr) {
+    function getInputCurrencyLabel(pair, reversed) {
+        let def = fxDefinitions.find(d => d.pair === pair);
+        if (!def) return "AMT";
+        return reversed ? def.quote : def.base;
+    }
+
+    function formatConverted(pair, amountStr, reversed) {
         let amt = parseFloat(String(amountStr).replace(",", ".")) || 0;
         let def = fxDefinitions.find(d => d.pair === pair);
         if (!def) return "0";
         let rate = parseNumericRate(SystemState[def.key]);
         if (rate <= 0) return "--";
+
+        if (reversed) {
+            let inv = amt / rate;
+            if (pair === "USD/UZS") {
+                return "$" + inv.toFixed(2) + " USD";
+            }
+            if (pair === "EUR/USD") {
+                return "€" + inv.toFixed(2) + " EUR";
+            }
+            if (pair === "USD/CNY") {
+                return "$" + inv.toFixed(2) + " USD";
+            }
+            return (inv >= 0.01 ? inv.toFixed(5) : inv.toFixed(7)) + " BTC";
+        }
+
         let res = amt * rate;
         if (pair === "USD/UZS") {
             return Math.round(res).toLocaleString() + " UZS";
+        }
+        if (pair === "USD/CNY") {
+            return "¥" + res.toFixed(2) + " CNY";
         }
         return "$" + (res >= 100 ? res.toFixed(2) : res.toFixed(4));
     }
@@ -223,7 +249,6 @@ Item {
                                                    ? Math.max(0.06, Math.min(1.0, Number(SystemState.torrentProgress) || 0.08))
                                                    : ((root.rssIndex + 1) / Math.max(1, root.rssItems.length))
 
-                    // Мягкий внешний контур активности
                     Rectangle {
                         anchors.centerIn: parent
                         width: 44
@@ -239,7 +264,6 @@ Item {
                         Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
                     }
 
-                    // Внешняя орбита с 6 маркерами
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
@@ -269,7 +293,6 @@ Item {
                         }
                     }
 
-                    // Внутренняя встречная орбита
                     Item {
                         anchors.fill: parent
                         anchors.margins: 4
@@ -298,7 +321,6 @@ Item {
                         }
                     }
 
-                    // Векторная дуга прогресса торрента / позиции RSS
                     Shape {
                         anchors.fill: parent
                         preferredRendererType: Shape.CurveRenderer
@@ -323,7 +345,6 @@ Item {
                         }
                     }
 
-                    // Центральная капсула с векторной эмблемой сетевого потока (Globe + Signal Node)
                     Rectangle {
                         width: 28
                         height: 28
@@ -357,14 +378,12 @@ Item {
                                 let cy = height / 2;
                                 let r = 6.2;
 
-                                // Внешний контур сферы
                                 ctx.strokeStyle = accentCol;
                                 ctx.lineWidth = 1.25;
                                 ctx.beginPath();
                                 ctx.arc(cx, cy, r, 0, Math.PI * 2);
                                 ctx.stroke();
 
-                                // Экватор и меридиан
                                 ctx.strokeStyle = Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.65);
                                 ctx.lineWidth = 1.0;
                                 ctx.beginPath();
@@ -376,7 +395,6 @@ Item {
                                 ctx.ellipse(cx - r * 0.48, cy - r, r * 0.96, r * 2);
                                 ctx.stroke();
 
-                                // Узел сигнала в правом верхнем секторе
                                 let nx = cx + r * 0.68;
                                 let ny = cy - r * 0.68;
                                 ctx.fillStyle = Theme.bgElevated;
@@ -462,8 +480,13 @@ Item {
                                 onClicked: (mouse) => {
                                     if (mouse.button === Qt.RightButton) {
                                         root.copyText(SystemState[modelData.key], modelData.pair);
+                                    } else if (fxCard.isSelected) {
+                                        root.activeFxCalc = "";
+                                        root.fxReversed = false;
                                     } else {
-                                        root.activeFxCalc = fxCard.isSelected ? "" : modelData.pair;
+                                        // Для USD/CNY сразу ставим ввод в китайских юанях (CNY -> USD)
+                                        root.fxReversed = (modelData.pair === "USD/CNY");
+                                        root.activeFxCalc = modelData.pair;
                                     }
                                 }
                             }
@@ -473,7 +496,7 @@ Item {
             }
 
             // =================================================================
-            // ВЫДВИЖНОЙ МИНИ-КОНВЕРТЕР ВАЛЮТ (ОТКРЫВАЕТСЯ ПО КЛИКУ НА КАРТОЧКУ)
+            // ВЫДВИЖНОЙ ДВУСТОРОННИЙ КОНВЕРТЕР ВАЛЮТ (CNY ⇄ USD И ДР.)
             // =================================================================
             Rectangle {
                 id: fxDrawer
@@ -492,9 +515,30 @@ Item {
 
                 readonly property string shownFxCalc: root.activeFxCalc !== "" ? root.activeFxCalc : root._lastFxCalc
 
+                Timer {
+                    id: fxFocusTimer
+                    interval: 35
+                    onTriggered: {
+                        if (root.activeFxCalc !== "") {
+                            fxAmtInput.forceActiveFocus();
+                            fxAmtInput.selectAll();
+                        }
+                    }
+                }
+
+                Connections {
+                    target: root
+                    function onActiveFxCalcChanged() {
+                        if (root.activeFxCalc !== "") fxFocusTimer.restart();
+                    }
+                    function onFxReversedChanged() {
+                        if (root.activeFxCalc !== "") fxFocusTimer.restart();
+                    }
+                }
+
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 8
+                    anchors.leftMargin: 6
                     anchors.rightMargin: 6
                     spacing: root.gridGap
                     opacity: root.activeFxCalc !== "" ? 1.0 : 0.0
@@ -504,14 +548,41 @@ Item {
                     }
                     Behavior on opacity { NumberAnimation { duration: root.animFast } }
 
-                    Text {
-                        text: fxDrawer.shownFxCalc.split("/")[0] + ":"
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                        color: Theme.accentPrimary
+                    // Кликабельная кнопка-бейдж выбора валюты ввода (CNY ⇄ / USD ⇄)
+                    Rectangle {
+                        Layout.preferredWidth: swapCurrencyLbl.implicitWidth + 10
+                        Layout.preferredHeight: 20
+                        radius: 5
+                        color: swapHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.18) : Theme.bgCard
+                        border.width: 1
+                        border.color: swapHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                        scale: swapMa.pressed ? 0.92 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+
+                        Text {
+                            id: swapCurrencyLbl
+                            anchors.centerIn: parent
+                            text: root.getInputCurrencyLabel(fxDrawer.shownFxCalc, root.fxReversed) + " ⇄"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 8
+                            font.bold: true
+                            color: Theme.accentPrimary
+                        }
+
+                        HoverHandler { id: swapHover }
+                        MouseArea {
+                            id: swapMa
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.fxReversed = !root.fxReversed
+                        }
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: 70
+                        Layout.preferredWidth: 74
                         Layout.preferredHeight: 20
                         radius: 5
                         color: Theme.bgCard
@@ -531,14 +602,17 @@ Item {
                             text: root.fxInputAmount
                             selectByMouse: true
                             clip: true
+                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                            validator: RegularExpressionValidator { regularExpression: /^[0-9]*[.,]?[0-9]*$/ }
                             onTextChanged: root.fxInputAmount = text
-                            onVisibleChanged: {
-                                if (visible) {
-                                    forceActiveFocus();
-                                    selectAll();
-                                }
+                            Keys.onEscapePressed: {
+                                root.activeFxCalc = "";
+                                root.fxReversed = false;
                             }
-                            Keys.onEscapePressed: root.activeFxCalc = ""
+                            Keys.onTabPressed: (event) => {
+                                root.fxReversed = !root.fxReversed;
+                                event.accepted = true;
+                            }
                         }
                     }
 
@@ -551,7 +625,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        text: root.formatConverted(fxDrawer.shownFxCalc, root.fxInputAmount)
+                        text: root.formatConverted(fxDrawer.shownFxCalc, root.fxInputAmount, root.fxReversed)
                         font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
                         color: "#22C55E"
                     }
@@ -573,7 +647,7 @@ Item {
                             id: copyResMa
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.copyText(root.formatConverted(fxDrawer.shownFxCalc, root.fxInputAmount), "RESULT")
+                            onClicked: root.copyText(root.formatConverted(fxDrawer.shownFxCalc, root.fxInputAmount, root.fxReversed), "RESULT")
                         }
                     }
                 }
@@ -608,7 +682,6 @@ Item {
                             color: SystemState.torrentActiveCount > 0 ? (root.torrentPaused ? "#F59E0B" : "#22C55E") : Theme.textSecondary
                             Behavior on color { ColorAnimation { duration: root.animFast } }
 
-                            // Лёгкое покачивание иконки при активном скачивании
                             property real dlOffset: 0
                             transform: Translate { y: torrentGlyph.dlOffset }
 
@@ -643,7 +716,6 @@ Item {
                                 Layout.fillWidth: true
                             }
 
-                            // Тонкий индикатор прогресса загрузки
                             Rectangle {
                                 visible: SystemState.torrentActiveCount > 0
                                 Layout.fillWidth: true
@@ -663,7 +735,6 @@ Item {
                             }
                         }
 
-                        // Кнопка быстрой паузы/возобновления торрентов
                         Rectangle {
                             visible: SystemState.torrentActiveCount > 0
                             Layout.preferredWidth: 24
@@ -858,7 +929,6 @@ Item {
                         }
                     }
 
-                    // Стрелки перелистывания новостей, если заголовков несколько
                     Row {
                         visible: root.rssItems.length > 1
                         spacing: 3

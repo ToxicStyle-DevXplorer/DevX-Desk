@@ -149,6 +149,7 @@ hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(editor))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
+hl.bind(mainMod .. " + Y",         hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
 hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
@@ -156,7 +157,7 @@ hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))
 hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))
 hl.bind(mainMod .. " + F",         hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))
-hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
+hl.bind("CTRL + SHIFT + grave", hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
 -- hl.bind(mainMod .. " + grave",  hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
 hl.bind(mainMod .. " + C",         hl.dsp.window.close())
 hl.bind(mainMod .. " + P",         hl.dsp.window.pseudo())
@@ -183,7 +184,7 @@ hl.bind(mainMod .. " + ALT + bracketleft",  hl.dsp.exec_cmd("quickshell ipc call
 hl.bind(mainMod .. " + ALT + Return",       hl.dsp.exec_cmd("quickshell ipc call island action"))
 
 -- Пикер логотипов Fastfetch (Super+U)
-hl.bind(mainMod .. " + U", hl.dsp.exec_cmd("/home/noname/.local/bin/ffpick"))
+hl.bind(mainMod .. " + K", hl.dsp.exec_cmd("/home/noname/.local/bin/ffpick"))
 
 -- Скриншоты (область по Super+Shift+S, весь экран по Print)
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c '$HOME/.config/scripts/devx-screenshot.sh'"))
@@ -280,7 +281,25 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-settings)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-settings|devx-youtube)$" },
     blur  = true,
     ignore_alpha = 0.25,
+})
+
+
+-- YouTube mpv floating & PiP rules
+hl.window_rule({
+    name   = "mpv-floating",
+    match  = { class = "^mpv$" },
+    float  = true,
+    center = true,
+})
+
+hl.window_rule({
+    name              = "mpv-pip",
+    match             = { class = "^mpv-pip$" },
+    float             = true,
+    pin               = true,
+    keep_aspect_ratio = true,
+    no_initial_focus  = true,
 })

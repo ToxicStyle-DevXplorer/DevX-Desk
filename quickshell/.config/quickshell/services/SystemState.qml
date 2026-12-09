@@ -723,7 +723,7 @@ Singleton {
     property string fxUsdUzs: "--"
     property string fxEurUsd: "--"
     property string fxBtcUsd: "--"
-    property string fxTonUsd: "--"
+    property string fxUsdCny: "--"
     property string torrentSummary: "IDLE"
     property string torrentSpeed: "0 KB/s"
     property int torrentActiveCount: 0
@@ -744,7 +744,7 @@ Singleton {
             root.fxUsdUzs = p[7];
             root.fxEurUsd = p[8];
             root.fxBtcUsd = p[9];
-            root.fxTonUsd = p[10];
+            root.fxUsdCny = p[10];
             root.torrentActiveCount = parseInt(p[11]) || 0;
             root.torrentSummary = p[12];
             root.torrentSpeed = p[13];
@@ -783,18 +783,18 @@ Singleton {
             "    except Exception:\n" +
             "        return ['--°', 'OFFLINE', '↑--° ↓--°', '0', 'NO DATA', '--%', '-- km/h']\n" +
             "def get_fx():\n" +
-            "    u_uzs, e_usd, btc, ton = '--', '--', '--', '--'\n" +
+            "    u_uzs, e_usd, btc, u_cny = '--', '--', '--', '--'\n" +
             "    try:\n" +
             "        fx = json.loads(urllib.request.urlopen('https://open.er-api.com/v6/latest/USD', timeout=4).read().decode())['rates']\n" +
             "        u_uzs = f\"{round(fx['UZS']):,}\".replace(',', ' ')\n" +
             "        e_usd = f\"{1/fx['EUR']:.2f}\"\n" +
+            "        u_cny = f\"{fx['CNY']:.2f}\"\n" +
             "    except Exception: pass\n" +
             "    try:\n" +
-            "        cg = json.loads(urllib.request.urlopen('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,the-open-network&vs_currencies=usd', timeout=4).read().decode())\n" +
+            "        cg = json.loads(urllib.request.urlopen('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd', timeout=4).read().decode())\n" +
             "        btc = f\"${cg['bitcoin']['usd']:,}\"\n" +
-            "        ton = f\"${cg['the-open-network']['usd']:.2f}\"\n" +
             "    except Exception: pass\n" +
-            "    return [u_uzs, e_usd, btc, ton]\n" +
+            "    return [u_uzs, e_usd, btc, u_cny]\n" +
             "def get_torrents():\n" +
             "    try:\n" +
             "        qb = json.loads(urllib.request.urlopen('http://127.0.0.1:8080/api/v2/torrents/info?filter=active', timeout=1.5).read().decode())\n" +
