@@ -3,32 +3,48 @@ import json
 import re
 import subprocess
 import sys
+import time
+from datetime import date
 from pathlib import Path
 
 CONFIG_PATH = Path.home() / ".config/quickshell/widgets.json"
+SCREENTIME_PATH = Path.home() / ".config/quickshell/screentime.json"
 
-DEFAULT_CONFIG = {
-    "batteryCircles": {
-        "enabled": True,
+DEFAULT_WIDGETS = [
+    {
+        "id": "w_battery_1",
+        "type": "battery",
         "size": "2x2",
         "x": 48,
         "y": 48,
-        "editMode": False,
         "styleMode": "auto",
-        "opacity": 0.92
+        "opacity": 0.92,
+        "imagePath": ""
     }
-}
+]
 
 def load_config():
     if CONFIG_PATH.exists():
         try:
             data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            cfg = DEFAULT_CONFIG.copy()
-            cfg["batteryCircles"] = {**DEFAULT_CONFIG["batteryCircles"], **data.get("batteryCircles", {})}
-            return cfg
+            if "widgets" in data and isinstance(data["widgets"], list):
+                return {"editMode": bool(data.get("editMode", False)), "widgets": data["widgets"]}
+            if "batteryCircles" in data:
+                bc = data["batteryCircles"]
+                w = {
+                    "id": "w_battery_1",
+                    "type": "battery",
+                    "size": bc.get("size", "2x2"),
+                    "x": bc.get("x", 48),
+                    "y": bc.get("y", 48),
+                    "styleMode": bc.get("styleMode", "auto"),
+                    "opacity": bc.get("opacity", 0.92),
+                    "imagePath": ""
+                }
+                return {"editMode": bool(bc.get("editMode", False)), "widgets": [w] if bc.get("enabled", True) else []}
         except Exception:
             pass
-    return DEFAULT_CONFIG
+    return {"editMode": False, "widgets": DEFAULT_WIDGETS}
 
 def save_config(data):
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -36,24 +52,15 @@ def save_config(data):
 
 def guess_type(name: str, kind: str = "", icon: str = "") -> str:
     s = f"{name} {kind} {icon}".lower()
-    if any(k in s for k in ["bud", "airpod", "tws", "freebud", "galaxy buds", "earbud"]):
-        return "buds"
-    if any(k in s for k in ["headphone", "headset", "audio-head", "wh-", "xm4", "xm5", "qc", "jbl", "sony", "bose"]):
-        return "headphones"
-    if any(k in s for k in ["mouse", "input-mouse", "mx master", "viper", "g pro", "deathadder", "basilisk", "lift", "pebble"]):
-        return "mouse"
-    if any(k in s for k in ["keyboard", "input-keyboard", "keychron", "kbd", "mx keys"]):
-        return "keyboard"
-    if any(k in s for k in ["watch", "wear", "garmin"]):
-        return "watch"
-    if any(k in s for k in ["band", "fit", "mi band", "ring"]):
-        return "band"
-    if any(k in s for k in ["phone", "pixel", "galaxy s", "galaxy a", "iphone", "oneplus", "xiaomi", "android"]):
-        return "phone"
-    if any(k in s for k in ["gamepad", "controller", "dualsense", "xbox", "input-gaming"]):
-        return "gamepad"
-    if any(k in s for k in ["bat", "laptop", "notebook", "battery"]):
-        return "laptop"
+    if any(k in s for k in ["bud", "airpod", "tws", "freebud", "galaxy buds", "earbud"]): return "buds"
+    if any(k in s for k in ["headphone", "headset", "audio-head", "wh-", "xm4", "xm5", "qc", "jbl", "sony", "bose"]): return "headphones"
+    if any(k in s for k in ["mouse", "input-mouse", "mx master", "viper", "g pro", "deathadder", "basilisk", "lift", "pebble"]): return "mouse"
+    if any(k in s for k in ["keyboard", "input-keyboard", "keychron", "kbd", "mx keys"]): return "keyboard"
+    if any(k in s for k in ["watch", "wear", "garmin"]): return "watch"
+    if any(k in s for k in ["band", "fit", "mi band", "ring"]): return "band"
+    if any(k in s for k in ["phone", "pixel", "galaxy s", "galaxy a", "iphone", "oneplus", "xiaomi", "android"]): return "phone"
+    if any(k in s for k in ["gamepad", "controller", "dualsense", "xbox", "input-gaming"]): return "gamepad"
+    if any(k in s for k in ["bat", "laptop", "notebook", "battery"]): return "laptop"
     return "device"
 
 def get_bt_icons():
@@ -73,82 +80,96 @@ def get_bt_icons():
     return icons
 
 def get_upower_devices():
-    devices = []
-    seen = set()
+    devices, seen = [], set()
     bt_icons = get_bt_icons()
     try:
         out = subprocess.check_output(["upower", "-d"], text=True, stderr=subprocess.DEVNULL)
     except Exception:
         out = ""
-
-    blocks = out.split("Device: ")
-    for block in blocks[1:]:
+    for block in out.split("Device: ")[1:]:
         lines = block.splitlines()
         dev_path = lines[0].strip()
-        if "DisplayDevice" in dev_path or "line_power" in dev_path:
-            continue
-
-        model = ""
-        pct = None
-        state = ""
-        kind = ""
-        icon_name = ""
-
+        if "DisplayDevice" in dev_path or "line_power" in dev_path: continue
+        model, pct, state, kind, icon_name = "", None, "", "", ""
         for line in lines:
             l = line.strip()
-            if l.startswith("model:"):
-                model = l.split(":", 1)[1].strip()
-            elif l.startswith("native-path:") and not model:
-                model = l.split(":", 1)[1].strip()
-            elif l.startswith("icon-name:"):
-                icon_name = l.split(":", 1)[1].strip()
+            if l.startswith("model:"): model = l.split(":", 1)[1].strip()
+            elif l.startswith("native-path:") and not model: model = l.split(":", 1)[1].strip()
+            elif l.startswith("icon-name:"): icon_name = l.split(":", 1)[1].strip()
             elif l.startswith("percentage:"):
                 m = re.search(r"(\d+)", l)
-                if m:
-                    pct = int(m.group(1))
-            elif l.startswith("state:"):
-                state = l.split(":", 1)[1].strip().lower()
+                if m: pct = int(m.group(1))
+            elif l.startswith("state:"): state = l.split(":", 1)[1].strip().lower()
             elif re.match(r"^(battery|mouse|keyboard|gaming-input|headphones|headset|phone|media-player|wearable)\b", l):
                 kind = l.split()[0]
-
-        if pct is None:
-            continue
-        if not model:
-            model = dev_path.split("/")[-1]
-
-        bt_icon = bt_icons.get(model.lower(), "")
-        dev_type = guess_type(model, kind, f"{icon_name} {bt_icon}")
+        if pct is None: continue
+        if not model: model = dev_path.split("/")[-1]
+        dev_type = guess_type(model, kind, f"{icon_name} {bt_icons.get(model.lower(), '')}")
         key = (model.lower(), pct)
-        if key in seen:
-            continue
+        if key in seen: continue
         seen.add(key)
-
-        devices.append({
-            "name": model,
-            "percentage": max(0, min(100, pct)),
-            "charging": state in ("charging", "fully-charged"),
-            "type": dev_type
-        })
-
+        devices.append({"name": model, "percentage": max(0, min(100, pct)), "charging": state in ("charging", "fully-charged"), "type": dev_type})
     if not any(d["type"] == "laptop" for d in devices):
         ps_dir = Path("/sys/class/power_supply")
         if ps_dir.exists():
             for p in sorted(ps_dir.iterdir()):
-                cap_file = p / "capacity"
-                if cap_file.exists():
+                if (p / "capacity").exists():
                     try:
-                        pct = int(cap_file.read_text().strip())
-                        status = (p / "status").read_text().strip().lower() if (p / "status").exists() else ""
-                        devices.insert(0, {
-                            "name": p.name,
-                            "percentage": max(0, min(100, pct)),
-                            "charging": status in ("charging", "full"),
-                            "type": guess_type(p.name, "battery")
-                        })
+                        pct = int((p / "capacity").read_text().strip())
+                        st = (p / "status").read_text().strip().lower() if (p / "status").exists() else ""
+                        devices.insert(0, {"name": p.name, "percentage": max(0, min(100, pct)), "charging": st in ("charging", "full"), "type": guess_type(p.name, "battery")})
                     except Exception:
                         pass
-
     return devices
+
+def update_and_get_screentime():
+    today = date.today().isoformat()
+    now = time.time()
+    data = {"date": today, "last_ts": now, "apps": {}}
+    if SCREENTIME_PATH.exists():
+        try:
+            old = json.loads(SCREENTIME_PATH.read_text(encoding="utf-8"))
+            if old.get("date") == today:
+                data = old
+        except Exception:
+            pass
+
+    dt = min(30.0, max(0.0, now - data.get("last_ts", now)))
+    data["last_ts"] = now
+
+    try:
+        aw = json.loads(subprocess.check_output(["hyprctl", "activewindow", "-j"], text=True, stderr=subprocess.DEVNULL))
+        app_name = aw.get("class") or aw.get("initialClass") or ""
+        if app_name:
+            clean = app_name.split(".")[-1].capitalize()
+            data["apps"][clean] = data["apps"].get(clean, 0.0) + dt
+    except Exception:
+        pass
+
+    try:
+        SCREENTIME_PATH.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+    total_sec = sum(data["apps"].values())
+    sorted_apps = sorted(data["apps"].items(), key=lambda x: x[1], reverse=True)
+    top = []
+    colors = ["#3b82f6", "#06b6d4", "#4ade80"]
+    for i, (name, sec) in enumerate(sorted_apps[:3]):
+        top.append({"name": name, "seconds": int(sec), "color": colors[i]})
+    other_sec = max(0, int(total_sec - sum(a["seconds"] for a in top)))
+    return {"totalSeconds": int(total_sec), "apps": top, "otherSeconds": other_sec}
+
+def list_images():
+    exts = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+    items = []
+    for folder_name in ["Downloads", "Pictures", "Изображения", "Загрузки"]:
+        p = Path.home() / folder_name
+        if p.exists():
+            for f in sorted(p.iterdir(), key=lambda x: x.stat().st_mtime if x.exists() else 0, reverse=True):
+                if f.is_file() and f.suffix.lower() in exts:
+                    items.append({"name": f.name, "path": str(f), "folder": folder_name})
+    return items[:40]
 
 def main():
     args = sys.argv[1:]
@@ -159,11 +180,34 @@ def main():
         idx = args.index("--save-config")
         payload = json.loads(args[idx + 1])
         cfg = load_config()
-        cfg["batteryCircles"] = {**cfg["batteryCircles"], **payload}
+        if "editMode" in payload: cfg["editMode"] = bool(payload["editMode"])
+        if "widgets" in payload: cfg["widgets"] = payload["widgets"]
         save_config(cfg)
         print(json.dumps({"ok": True, "config": cfg}, ensure_ascii=False))
         return
-    print(json.dumps({"devices": get_upower_devices()}, ensure_ascii=False))
+    if "--add-widget" in args:
+        idx = args.index("--add-widget")
+        w = json.loads(args[idx + 1])
+        cfg = load_config()
+        offset = (len(cfg["widgets"]) % 5) * 28
+        w.setdefault("id", f"w_{int(time.time()*1000)}")
+        w.setdefault("x", 60 + offset)
+        w.setdefault("y", 60 + offset)
+        w.setdefault("styleMode", "auto")
+        w.setdefault("opacity", 0.92)
+        w.setdefault("imagePath", "")
+        cfg["widgets"].append(w)
+        save_config(cfg)
+        print(json.dumps({"ok": True, "config": cfg}, ensure_ascii=False))
+        return
+    if "--list-images" in args:
+        print(json.dumps({"images": list_images()}, ensure_ascii=False))
+        return
+
+    print(json.dumps({
+        "devices": get_upower_devices(),
+        "screentime": update_and_get_screentime()
+    }, ensure_ascii=False))
 
 if __name__ == "__main__":
     main()

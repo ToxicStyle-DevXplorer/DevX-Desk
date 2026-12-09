@@ -47,6 +47,8 @@ PanelWindow {
 
     // --- Виджеты (Файловый менеджер паков: "" -> корень, "galaxy" -> Galaxy OneStyle) ---
     property string widgetFolder: ""
+    property string widgetSubType: "battery"
+    property var activeWidgets: []
     property var widgetDevices: []
     property bool wEnabled: true
     property string wSize: "2x2"
@@ -103,16 +105,22 @@ PanelWindow {
 
     function saveWidgetSettings(extra) {
         const payload = Object.assign({
-            enabled: root.wEnabled,
-            size: root.wSize,
             editMode: root.wEditMode,
-            styleMode: root.wStyle,
-            opacity: root.wOpacity,
-            x: root.wPosX,
-            y: root.wPosY
+            widgets: root.activeWidgets
         }, extra || {})
         wSaveProc.command = ["python3", root.widgetsScriptPath, "--save-config", JSON.stringify(payload)]
         wSaveProc.running = false; wSaveProc.running = true
+    }
+
+    function addWidgetToDesktop(wType, wSize) {
+        const payload = JSON.stringify({
+            type: wType,
+            size: wSize,
+            styleMode: root.wStyle,
+            opacity: root.wOpacity
+        })
+        wAddProc.command = ["python3", root.widgetsScriptPath, "--add-widget", payload]
+        wAddProc.running = false; wAddProc.running = true
     }
 
     function selectMonitor(idx) {
@@ -226,15 +234,20 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    const bc = JSON.parse(this.text).batteryCircles || {}
-                    root.wEnabled = bc.enabled !== undefined ? bc.enabled : true
-                    root.wSize = bc.size || "2x2"
-                    root.wEditMode = !!bc.editMode
-                    root.wStyle = bc.styleMode || "auto"
-                    root.wOpacity = bc.opacity !== undefined ? bc.opacity : 0.92
-                    root.wPosX = bc.x !== undefined ? bc.x : 48
-                    root.wPosY = bc.y !== undefined ? bc.y : 48
+                    const data = JSON.parse(this.text)
+                    root.wEditMode = !!data.editMode
+                    root.activeWidgets = data.widgets || []
                 } catch (e) {}
+            }
+        }
+    }
+    Process {
+        id: wAddProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                Quickshell.execDetached(["quickshell", "ipc", "call", "widgets", "reload"])
+                root.reloadWidgetsState()
+                root.notify("Widget added to desktop")
             }
         }
     }
@@ -713,116 +726,176 @@ PanelWindow {
                                 anchors.fill: parent
                                 spacing: 12
 
-                                // Навигационная строка "← Widgets / Galaxy OneStyle" + Switch
                                 Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 56
-                                    radius: 24
+                                    Layout.fillWidth: true; height: 54; radius: 24
                                     color: root.glass(Theme.bgElevated, 0.58)
-
                                     RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 16; spacing: 10
-
+                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 8
                                         Rectangle {
-                                            height: 34; width: backRow.implicitWidth + 20; radius: 17
-                                            color: root.glass(Theme.bgBase, 0.7)
+                                            height: 32; width: backR.implicitWidth + 18; radius: 16; color: root.glass(Theme.bgBase, 0.7)
                                             RowLayout {
-                                                id: backRow; anchors.centerIn: parent; spacing: 6
-                                                Text { text: "\uf053"; color: Theme.textPrimary; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                                id: backR; anchors.centerIn: parent; spacing: 6
+                                                Text { text: ""; color: Theme.textPrimary; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
                                                 Text { text: "Packs"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                                             }
                                             MouseArea { anchors.fill: parent; onClicked: root.widgetFolder = "" }
                                         }
 
-                                        Text { text: "Galaxy OneStyle  /  Battery Status (Circles)"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 14; font.bold: true }
-                                        Item { Layout.fillWidth: true }
-
-                                        // One UI Switch показа виджета
-                                        Rectangle {
-                                            width: 52; height: 28; radius: 14
-                                            color: root.wEnabled ? Theme.accentPrimary : root.glass(Theme.bgBase, 0.7)
-                                            Rectangle {
-                                                width: 22; height: 22; radius: 11; y: 3
-                                                x: root.wEnabled ? 27 : 3
-                                                color: "#ffffff"
-                                                Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                        Repeater {
+                                            model: [
+                                                { id: "battery", label: "Battery" },
+                                                { id: "photo", label: "Images" },
+                                                { id: "screentime", label: "Screen Time" }
+                                            ]
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                height: 32; width: tLbl.implicitWidth + 24; radius: 16
+                                                readonly property bool act: root.widgetSubType === modelData.id
+                                                color: act ? Theme.accentPrimary : root.glass(Theme.bgBase, 0.5)
+                                                Text { id: tLbl; anchors.centerIn: parent; text: modelData.label; color: act ? Theme.bgBase : Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: act }
+                                                MouseArea { anchors.fill: parent; onClicked: root.widgetSubType = modelData.id }
                                             }
-                                            MouseArea { anchors.fill: parent; onClicked: { root.wEnabled = !root.wEnabled; root.saveWidgetSettings() } }
                                         }
+
+                                        Item { Layout.fillWidth: true }
+                                        Text { text: "On desktop: " + root.activeWidgets.length; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                                     }
                                 }
 
-                                // 4 карточки выбора размера One UI (2X1, 2X2, 4X1, 4X2)
                                 Flickable {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    contentHeight: galleryCol.implicitHeight
-                                    clip: true
+                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                    contentHeight: galCol.implicitHeight; clip: true
 
                                     ColumnLayout {
-                                        id: galleryCol
-                                        width: parent.width
-                                        spacing: 12
+                                        id: galCol; width: parent.width; spacing: 12
 
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 12
-
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26
-                                                color: root.wSize === "2x1" ? root.glass(Theme.accentPrimary, 0.16) : root.glass(Theme.bgElevated, 0.55)
-                                                border.width: root.wSize === "2x1" ? 2 : 0; border.color: Theme.accentPrimary
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 8
-                                                    BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "2X1"; color: root.wSize === "2x1" ? Theme.accentPrimary : Theme.textSecondary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "battery"
+                                            Layout.fillWidth: true; spacing: 12
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 12
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 8
+                                                        BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "2x1") }
                                                 }
-                                                MouseArea { anchors.fill: parent; onClicked: { root.wSize = "2x1"; root.saveWidgetSettings() } }
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 190; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 8
+                                                        BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "2x2") }
+                                                }
                                             }
-
                                             Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 190; radius: 26
-                                                color: root.wSize === "2x2" ? root.glass(Theme.accentPrimary, 0.16) : root.glass(Theme.bgElevated, 0.55)
-                                                border.width: root.wSize === "2x2" ? 2 : 0; border.color: Theme.accentPrimary
+                                                Layout.fillWidth: true; Layout.preferredHeight: 128; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
                                                 ColumnLayout {
                                                     anchors.centerIn: parent; spacing: 8
-                                                    BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "2X2"; color: root.wSize === "2x2" ? Theme.accentPrimary : Theme.textSecondary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                                                 }
-                                                MouseArea { anchors.fill: parent; onClicked: { root.wSize = "2x2"; root.saveWidgetSettings() } }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "4x1") }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 190; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 8
+                                                    BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "4x2") }
                                             }
                                         }
 
-                                        Rectangle {
-                                            Layout.fillWidth: true; Layout.preferredHeight: 128; radius: 26
-                                            color: root.wSize === "4x1" ? root.glass(Theme.accentPrimary, 0.16) : root.glass(Theme.bgElevated, 0.55)
-                                            border.width: root.wSize === "4x1" ? 2 : 0; border.color: Theme.accentPrimary
-                                            ColumnLayout {
-                                                anchors.centerIn: parent; spacing: 8
-                                                BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
-                                                Text { Layout.alignment: Qt.AlignHCenter; text: "4X1"; color: root.wSize === "4x1" ? Theme.accentPrimary : Theme.textSecondary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "photo"
+                                            Layout.fillWidth: true; spacing: 12
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 12
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 140; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 8
+                                                        PhotoWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.85 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("photo", "2x1") }
+                                                }
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 8
+                                                        PhotoWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2 (Square)"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("photo", "2x2") }
+                                                }
                                             }
-                                            MouseArea { anchors.fill: parent; onClicked: { root.wSize = "4x1"; root.saveWidgetSettings() } }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 8
+                                                    PhotoWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("photo", "4x2") }
+                                            }
                                         }
 
-                                        Rectangle {
-                                            Layout.fillWidth: true; Layout.preferredHeight: 190; radius: 26
-                                            color: root.wSize === "4x2" ? root.glass(Theme.accentPrimary, 0.16) : root.glass(Theme.bgElevated, 0.55)
-                                            border.width: root.wSize === "4x2" ? 2 : 0; border.color: Theme.accentPrimary
-                                            ColumnLayout {
-                                                anchors.centerIn: parent; spacing: 8
-                                                BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
-                                                Text { Layout.alignment: Qt.AlignHCenter; text: "4X2"; color: root.wSize === "4x2" ? Theme.accentPrimary : Theme.textSecondary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "screentime"
+                                            Layout.fillWidth: true; spacing: 12
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 12
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        ScreenTimeWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "2x1") }
+                                                }
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        ScreenTimeWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "2x2") }
+                                                }
                                             }
-                                            MouseArea { anchors.fill: parent; onClicked: { root.wSize = "4x2"; root.saveWidgetSettings() } }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    ScreenTimeWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "4x1") }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    ScreenTimeWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "4x2") }
+                                            }
                                         }
                                     }
                                 }
 
-                                // Нижняя панель действий
                                 RowLayout {
                                     Layout.fillWidth: true; spacing: 10
-
                                     RowLayout {
                                         spacing: 6
                                         Repeater {
@@ -833,28 +906,14 @@ PanelWindow {
                                                 readonly property bool isSel: root.wStyle === modelData
                                                 color: isSel ? Theme.accentPrimary : root.glass(Theme.bgElevated, 0.65)
                                                 Text { anchors.centerIn: parent; text: modelData.toUpperCase(); color: isSel ? Theme.bgBase : Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
-                                                MouseArea { anchors.fill: parent; onClicked: { root.wStyle = modelData; root.saveWidgetSettings() } }
+                                                MouseArea { anchors.fill: parent; onClicked: root.wStyle = modelData }
                                             }
                                         }
                                     }
-
-                                    Rectangle {
-                                        height: 36; width: 110; radius: 18; color: root.glass(Theme.bgElevated, 0.65)
-                                        Text { anchors.centerIn: parent; text: "Reset Pos"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 12 }
-                                        MouseArea { anchors.fill: parent; onClicked: { root.wPosX = 48; root.wPosY = 48; root.saveWidgetSettings({ x: 48, y: 48 }) } }
-                                    }
-
                                     Item { Layout.fillWidth: true }
-
                                     Rectangle {
-                                        height: 40; width: 200; radius: 20
-                                        color: Theme.accentPrimary
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "Move on Desktop"
-                                            color: Theme.bgBase
-                                            font.family: "sans-serif"; font.pixelSize: 13; font.bold: true
-                                        }
+                                        height: 40; width: 210; radius: 20; color: Theme.accentPrimary
+                                        Text { anchors.centerIn: parent; text: "Move on Desktop"; color: Theme.bgBase; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
                                         MouseArea {
                                             anchors.fill: parent
                                             onClicked: {
