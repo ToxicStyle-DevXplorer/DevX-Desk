@@ -23,6 +23,7 @@ Item {
     readonly property color bgCard: styleMode === "auto" ? sysCard : (useDark ? "#1c1f26" : "#f7f8fa")
     readonly property color fgPrimary: styleMode === "auto" ? sysText : (useDark ? "#f4f6fa" : "#15171c")
     readonly property color accent: styleMode === "auto" ? sysAcc : "#3b82f6"
+    readonly property color onAcc: isBright(accent) ? "#111318" : "#ffffff"
 
     // Tic Tac Toe state
     property var board: previewMode ? ["", "X", "", "", "O", "", "", "", ""] : ["", "", "", "", "", "", "", "", ""]
@@ -155,7 +156,7 @@ Item {
     // 2. DINO GAME
     Rectangle {
         visible: root.variant === "dino"
-        anchors.fill: parent; radius: 26; color: "#64748b"
+        anchors.fill: parent; radius: 26; color: root.styleMode === "auto" ? Qt.darker(root.accent, 2.0) : "#64748b"
         Canvas {
             id: dinoCanvas
             anchors.fill: parent
@@ -192,7 +193,7 @@ Item {
     // 3. TRUTH & DARE
     Rectangle {
         visible: root.variant === "truth_dare"
-        anchors.fill: parent; radius: width / 2; color: "#2563eb"
+        anchors.fill: parent; radius: width / 2; color: root.styleMode === "auto" ? root.accent : "#2563eb"
         Text {
             anchors.top: parent.top; anchors.topMargin: 16; anchors.horizontalCenter: parent.horizontalCenter
             text: root.tdLabel; color: "#ffffff"; font.pixelSize: 13; font.weight: Font.Black
@@ -222,7 +223,7 @@ Item {
     Rectangle {
         visible: root.variant === "dice_2x2" || root.variant === "dice_1x1"
         anchors.fill: parent; radius: root.is1x1 ? 22 : 30
-        color: root.variant === "dice_2x2" ? "#f43f5e" : "#3b82f6"
+        color: root.styleMode === "auto" ? (root.variant === "dice_2x2" ? Qt.darker(root.accent, 1.15) : root.accent) : (root.variant === "dice_2x2" ? "#f43f5e" : "#3b82f6")
         Rectangle {
             anchors.centerIn: parent
             width: root.is1x1 ? 58 : 96; height: width; radius: root.is1x1 ? 14 : 22

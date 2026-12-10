@@ -178,6 +178,8 @@ Scope {
                         case "weatherpack": return weatherPackComp
                         case "calcpack":    return calcPackComp
                         case "telpack":     return telPackComp
+                        case "githubpack":  return githubPackComp
+                        case "skillspack":  return skillsPackComp
                         default:           return batComp
                     }
                 }
@@ -216,6 +218,8 @@ Scope {
             Component { id: weatherPackComp; WeatherPackWidget { variant: modelData.size || "w_location"; styleMode: modelData.styleMode || "auto" } }
             Component { id: calcPackComp; CalculatorPackWidget { variant: modelData.size || "calc_1"; styleMode: modelData.styleMode || "auto" } }
             Component { id: telPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; sysStats: scope.sysStats } }
+            Component { id: githubPackComp; GitHubPackWidget { variant: modelData.size || "gh_overview"; styleMode: modelData.styleMode || "auto" } }
+            Component { id: skillsPackComp; SkillsPackWidget { variant: modelData.size || "sk_cpp"; styleMode: modelData.styleMode || "auto" } }
     Component { id: calPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders; onAddRequested: scope.addModalOpen = true } }
 
             MouseArea {
@@ -286,6 +290,8 @@ Scope {
                             case "weatherpack": return eWeatherPackComp
                             case "calcpack":    return eCalcPackComp
                             case "telpack":     return eTelPackComp
+                            case "githubpack":  return eGithubPackComp
+                            case "skillspack":  return eSkillsPackComp
                             default:           return eBatComp
                         }
                     }
@@ -309,6 +315,8 @@ Scope {
                 Component { id: eWeatherPackComp; WeatherPackWidget { variant: modelData.size || "w_location"; styleMode: modelData.styleMode || "auto" } }
                 Component { id: eCalcPackComp; CalculatorPackWidget { variant: modelData.size || "calc_1"; styleMode: modelData.styleMode || "auto" } }
                 Component { id: eTelPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; sysStats: scope.sysStats } }
+                Component { id: eGithubPackComp; GitHubPackWidget { variant: modelData.size || "gh_overview"; styleMode: modelData.styleMode || "auto" } }
+                Component { id: eSkillsPackComp; SkillsPackWidget { variant: modelData.size || "sk_cpp"; styleMode: modelData.styleMode || "auto" } }
                 Component { id: eCalPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders } }
 
                 MouseArea {

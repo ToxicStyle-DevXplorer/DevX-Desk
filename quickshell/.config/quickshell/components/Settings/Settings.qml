@@ -47,6 +47,8 @@ PanelWindow {
 
     // --- Виджеты (Файловый менеджер паков: "" -> корень, "galaxy" -> Galaxy OneStyle) ---
     property string widgetFolder: ""
+    property string ghUserInput: ""
+    Process { id: ghSaveProc }
     property string widgetSubType: "battery"
     property var activeWidgets: []
     property var widgetDevices: []
@@ -765,7 +767,9 @@ PanelWindow {
                                                 { id: "music", label: "Music" },
                                                 { id: "Weather", label: "Weather" },
                                                 { id: "Calculator", label: "Calculator" },
-                                                { id: "Telemetry", label: "Telemetry" }
+                                                { id: "Telemetry", label: "Telemetry" },
+                                                { id: "GitHub", label: "GitHub" },
+                                                { id: "Skills", label: "Skills" }
                                             ]
                                             delegate: Rectangle {
                                                 required property var modelData
@@ -1164,6 +1168,94 @@ PanelWindow {
                                                             Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
                                                         }
                                                         MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("telpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        
+                                        // GITHUB PACK
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "GitHub"; Layout.fillWidth: true; spacing: 14
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 54; radius: 18; color: root.glass(Theme.bgElevated, 0.7)
+                                                RowLayout {
+                                                    anchors.fill: parent; anchors.margins: 10; spacing: 10
+                                                    Text { text: "GitHub:"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    Rectangle {
+                                                        Layout.fillWidth: true; Layout.fillHeight: true; radius: 12; color: root.glass(Theme.bgBase, 0.7)
+                                                        TextInput {
+                                                            id: ghIn; anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                                                            verticalAlignment: TextInput.AlignVCenter; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 12; clip: true
+                                                            onTextChanged: root.ghUserInput = text
+                                                            Text { visible: ghIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Enter GitHub username..."; color: Theme.textSecondary; opacity: 0.6; font.pixelSize: 12 }
+                                                        }
+                                                    }
+                                                    Rectangle {
+                                                        width: 88; Layout.fillHeight: true; radius: 12; color: Theme.accentPrimary
+                                                        Text { anchors.centerIn: parent; text: "Connect"; color: Theme.bgBase; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            onClicked: {
+                                                                var u = ghIn.text.trim()
+                                                                if (u !== "") {
+                                                                    ghSaveProc.command = ["sh", "-c", "mkdir -p ~/.config/quickshell && printf '%s' '" + u + "' > ~/.config/quickshell/github_user.txt && rm -f /tmp/devx_gh_*.json"]
+                                                                    ghSaveProc.running = true
+                                                                    root.ghUserInput = u
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Repeater {
+                                                model: [
+                                                    { v: "gh_overview", lbl: "GitHub Overview 4x2" },
+                                                    { v: "gh_heatmap", lbl: "GitHub Contributions 4x2" },
+                                                    { v: "gh_streak", lbl: "GitHub Streak 4x2" },
+                                                    { v: "gh_pinned", lbl: "GitHub Pinned Repos 4x2" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        GitHubPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: root.ghUserInput === ""; usernameOverride: root.ghUserInput; scale: 0.82 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("githubpack", modelData.v) }
+                                                }
+                                            }
+                                        }
+
+                                        // SKILLS PACK (43 x 1x1)
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "Skills"; Layout.fillWidth: true; spacing: 14
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 4; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { v: "sk_cpp", lbl: "C++" }, { v: "sk_python", lbl: "Python" }, { v: "sk_js", lbl: "JS" }, { v: "sk_html", lbl: "HTML5" },
+                                                        { v: "sk_css", lbl: "CSS3" }, { v: "sk_tailwind", lbl: "Tailwind" }, { v: "sk_sqlite", lbl: "SQLite" }, { v: "sk_godot", lbl: "Godot" },
+                                                        { v: "sk_arch", lbl: "Arch" }, { v: "sk_linux", lbl: "Linux" }, { v: "sk_nvim", lbl: "Neovim" }, { v: "sk_git", lbl: "Git" },
+                                                        { v: "sk_obsidian", lbl: "Obsidian" }, { v: "sk_ts", lbl: "TypeScript" }, { v: "sk_rust", lbl: "Rust" }, { v: "sk_go", lbl: "Go" },
+                                                        { v: "sk_c", lbl: "C" }, { v: "sk_qt", lbl: "Qt/QML" }, { v: "sk_bash", lbl: "Bash" }, { v: "sk_react", lbl: "React" },
+                                                        { v: "sk_next", lbl: "Next.js" }, { v: "sk_vue", lbl: "Vue" }, { v: "sk_node", lbl: "Node.js" }, { v: "sk_docker", lbl: "Docker" },
+                                                        { v: "sk_k8s", lbl: "K8s" }, { v: "sk_pg", lbl: "Postgres" }, { v: "sk_redis", lbl: "Redis" }, { v: "sk_hypr", lbl: "Hyprland" },
+                                                        { v: "sk_wayland", lbl: "Wayland" }, { v: "sk_cmake", lbl: "CMake" }, { v: "sk_llvm", lbl: "LLVM" }, { v: "sk_verilog", lbl: "Verilog" },
+                                                        { v: "sk_matlab", lbl: "MATLAB" }, { v: "sk_pytorch", lbl: "PyTorch" }, { v: "sk_tf", lbl: "TF" }, { v: "sk_vite", lbl: "Vite" },
+                                                        { v: "sk_svelte", lbl: "Svelte" }, { v: "sk_graphql", lbl: "GraphQL" }, { v: "sk_nginx", lbl: "Nginx" }, { v: "sk_figma", lbl: "Figma" },
+                                                        { v: "sk_blender", lbl: "Blender" }, { v: "sk_vscode", lbl: "VSCode" }, { v: "sk_gh", lbl: "GitHub" }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 132; radius: 22; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            SkillsPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.9 }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 10; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("skillspack", modelData.v) }
                                                     }
                                                 }
                                             }
