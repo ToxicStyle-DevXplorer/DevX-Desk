@@ -166,6 +166,7 @@ Scope {
                         case "analog":     return analogComp
                         case "dualclock":  return dualComp
                         case "dualanalog": return dualAnaComp
+                        case "calpack":    return calPackComp
                         default:           return batComp
                     }
                 }
@@ -195,6 +196,7 @@ Scope {
             Component { id: analogComp; AnalogClockWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
             Component { id: dualComp; DualClockWidget { sizeMode: modelData.size || "4x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
             Component { id: dualAnaComp; DualAnalogWidget { styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+            Component { id: calPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders; onAddRequested: scope.addModalOpen = true } }
 
             MouseArea {
                 anchors.fill: parent
@@ -254,6 +256,7 @@ Scope {
                             case "analog":     return eAnalogComp
                             case "dualclock":  return eDualComp
                             case "dualanalog": return eDualAnaComp
+                            case "calpack":    return eCalPackComp
                             default:           return eBatComp
                         }
                     }
@@ -268,6 +271,7 @@ Scope {
                 Component { id: eAnalogComp; AnalogClockWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
                 Component { id: eDualComp; DualClockWidget { sizeMode: modelData.size || "4x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
                 Component { id: eDualAnaComp; DualAnalogWidget { styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+                Component { id: eCalPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders } }
 
                 MouseArea {
                     anchors.fill: parent

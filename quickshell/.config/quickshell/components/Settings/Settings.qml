@@ -753,7 +753,7 @@ PanelWindow {
                                                 { id: "battery", label: "Battery" },
                                                 { id: "photo", label: "Images" },
                                                 { id: "screentime", label: "Screen Time" },
-                                                { id: "month", label: "Month" },
+                                                { id: "calendar", label: "Calendar" },
                                                 { id: "today", label: "Today" },
                                                 { id: "reminders", label: "Reminders" },
                                                 { id: "activity", label: "Activity" },
@@ -908,29 +908,71 @@ PanelWindow {
                                             }
                                         }
 
-                                        // 4) MONTH (2x2, 4x2)
+                                                                                // 4) CALENDAR (все 20+ виджетов календаря)
                                         ColumnLayout {
-                                            visible: root.widgetSubType === "month"
+                                            visible: root.widgetSubType === "calendar"
                                             Layout.fillWidth: true; spacing: 12
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    MonthCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { id: "month_2x2", name: "Month 2x2", wtype: "month", wsize: "2x2", sc: 0.78 },
+                                                        { id: "date_big", name: "Date Big 2x2", wtype: "calpack", wsize: "date_big", sc: 0.78 },
+                                                        { id: "date_time_box", name: "Date Time Box 2x2", wtype: "calpack", wsize: "date_time_box", sc: 0.78 },
+                                                        { id: "date_time_block", name: "Date Time Block 2x2", wtype: "calpack", wsize: "date_time_block", sc: 0.78 },
+                                                        { id: "date_dot_2", name: "Date Dot Matrix 2x2", wtype: "calpack", wsize: "date_dot_2", sc: 0.78 },
+                                                        { id: "day_stack", name: "Day Stack 2x2", wtype: "calpack", wsize: "day_stack", sc: 0.78 },
+                                                        { id: "cal_day", name: "Calendar Day 2x2", wtype: "calpack", wsize: "cal_day", sc: 0.78 },
+                                                        { id: "date_slash", name: "Date Slash 2x2", wtype: "calpack", wsize: "date_slash", sc: 0.78 },
+                                                        { id: "flip_date", name: "Flip Date 2x2", wtype: "calpack", wsize: "flip_date", sc: 0.78 },
+                                                        { id: "day_prog", name: "Day Progress 2x2", wtype: "calpack", wsize: "day_prog", sc: 0.78 },
+                                                        { id: "month_prog", name: "Month Progress 2x2", wtype: "calpack", wsize: "month_prog", sc: 0.78 },
+                                                        { id: "year_prog", name: "Year Progress 2x2", wtype: "calpack", wsize: "year_prog", sc: 0.78 },
+                                                        { id: "cal_mini", name: "Calendar Mini 1x1", wtype: "calpack", wsize: "cal_mini", sc: 1.0 },
+                                                        { id: "day_oval", name: "Day Oval 2x1", wtype: "calpack", wsize: "day_oval", sc: 0.85 },
+                                                        { id: "date_oval", name: "Date Oval 2x1", wtype: "calpack", wsize: "date_oval", sc: 0.85 },
+                                                        { id: "date_oval_2", name: "Date Oval 2 (2x1)", wtype: "calpack", wsize: "date_oval_2", sc: 0.85 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            MonthCalendarWidget { visible: modelData.wtype === "month"; Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
+                                                            CalendarPackWidget { visible: modelData.wtype === "calpack"; Layout.alignment: Qt.AlignHCenter; variant: modelData.wsize; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop(modelData.wtype, modelData.wsize) }
+                                                    }
                                                 }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("month", "2x2") }
                                             }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    MonthCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+
+                                            // Широкие 4x2 календарные виджеты
+                                            Repeater {
+                                                model: [
+                                                    { id: "two_cal", name: "Two Calendars 4x2", wtype: "month", wsize: "4x2" },
+                                                    { id: "five_days", name: "5 Days Calendar 4x2", wtype: "calpack", wsize: "five_days" },
+                                                    { id: "cal_month", name: "Calendar Month 4x2", wtype: "calpack", wsize: "cal_month" },
+                                                    { id: "event_cal", name: "Event Calendar 4x2", wtype: "calpack", wsize: "event_cal" },
+                                                    { id: "cal_large", name: "Calendar Large 4x2", wtype: "calpack", wsize: "cal_large" },
+                                                    { id: "cal_bar", name: "Calendar Bar 4x2", wtype: "calpack", wsize: "cal_bar" },
+                                                    { id: "cal_bar_2", name: "Calendar Bar 2 (4x2)", wtype: "calpack", wsize: "cal_bar_2" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        MonthCalendarWidget { visible: modelData.wtype === "month"; Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                        CalendarPackWidget { visible: modelData.wtype === "calpack"; Layout.alignment: Qt.AlignHCenter; variant: modelData.wsize; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop(modelData.wtype, modelData.wsize) }
                                                 }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("month", "4x2") }
                                             }
                                         }
+
 
                                         // 5) TODAY (2x1, 2x2, 4x2)
                                         ColumnLayout {
