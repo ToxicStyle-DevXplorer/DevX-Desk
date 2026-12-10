@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import Quickshell.Io
-import "../../theme"
+import "../../../theme"
 
 Item {
     id: root
@@ -27,7 +27,8 @@ Item {
     readonly property color sysAcc: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 1.0)
     readonly property bool useDark: styleMode === "dark" || (styleMode === "auto" && !isBright(sysCard))
 
-    readonly property color bgCard: styleMode === "auto" ? sysCard : (useDark ? "#1e1f24" : "#f2f2f7")
+    readonly property color _bgBase: styleMode === "auto" ? sysCard : (useDark ? "#1e1f24" : "#f2f2f7")
+    readonly property color bgCard: surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgBase.r, _bgBase.g, _bgBase.b, Math.max(0, Math.min(1, surfaceOpacity)))
     readonly property color fgPrimary: styleMode === "auto" ? sysText : (useDark ? "#f2f2f7" : "#1c1c1e")
     readonly property color fgMuted: Qt.rgba(fgPrimary.r, fgPrimary.g, fgPrimary.b, 0.58)
     readonly property color accCol: styleMode === "auto" ? sysAcc : "#5e5ce6"

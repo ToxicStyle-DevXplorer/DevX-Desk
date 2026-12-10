@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../theme"
+import "../../../theme"
 
 Item {
     id: root
@@ -11,8 +11,9 @@ Item {
     property date nowDate: new Date()
 
     readonly property bool useLight: styleMode === "light"
-    readonly property color bgCol: styleMode === "light" ? "#fafafb"
+    readonly property color _bgColRaw: styleMode === "light" ? "#fafafb"
                                  : (styleMode === "dark" ? "#1c1e24" : Qt.rgba(Theme.bgElevated.r, Theme.bgElevated.g, Theme.bgElevated.b, 1.0))
+    readonly property color bgCol: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgColRaw.r, _bgColRaw.g, _bgColRaw.b, root.surfaceOpacity)
     readonly property color fgPrimary: useLight ? "#111318" : (styleMode === "dark" ? "#f9fafb" : Theme.textPrimary)
     readonly property color tickCol: useLight ? "#9ca3af" : Theme.textSecondary
 

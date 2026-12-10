@@ -6,6 +6,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
 import "../Widgets"
+import "../Widgets/OneUI"
+import "../Widgets/MaterialYou"
 
 PanelWindow {
     id: root
@@ -65,6 +67,8 @@ PanelWindow {
     property string ghUserInput: ""
     Process { id: ghSaveProc }
     property string widgetSubType: "battery"
+    property string m3SubType: "all"
+    property string wBgMode: "solid"
     property var activeWidgets: []
     property var widgetDevices: []
     property bool wEnabled: true
@@ -72,6 +76,7 @@ PanelWindow {
     property bool wEditMode: false
     property string wStyle: "auto"
     property real wOpacity: 0.92
+    property real wScale: 1.0
     property int wPosX: 48
     property int wPosY: 48
 
@@ -584,7 +589,8 @@ PanelWindow {
             type: wType,
             size: wSize,
             styleMode: root.wStyle,
-            opacity: root.wOpacity
+            opacity: root.wOpacity,
+            scale: root.wScale
         }
         if (wStyle) obj.style = wStyle
         const payload = JSON.stringify(obj)
@@ -2610,6 +2616,83 @@ PanelWindow {
                                     }
                                 }
 
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 48
+                                    radius: root.r(20)
+                                    color: root.glass(root.cSurface, 0.58)
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 10
+                                        Text { text: "Background"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                        Repeater {
+                                            model: [
+                                                { id: "solid", label: "Solid", op: 1.0 },
+                                                { id: "blur", label: "Blur", op: 0.55 },
+                                                { id: "none", label: "Transparent", op: 0.0 }
+                                            ]
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                height: 30; width: bgChipTxt.implicitWidth + 18; radius: root.r(15)
+                                                readonly property bool act: (modelData.id === "none" && root.wOpacity <= 0.01) || (modelData.id === "solid" && root.wOpacity >= 0.99) || (modelData.id === "blur" && root.wOpacity > 0.01 && root.wOpacity < 0.99)
+                                                color: act ? root.accent : root.glass(root.cBg, 0.55)
+                                                Text { id: bgChipTxt; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        root.wBgMode = modelData.id
+                                                        root.wOpacity = modelData.op
+                                                        root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { opacity: modelData.op }))
+                                                        root.saveWidgetSettings({ widgets: root.activeWidgets })
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        SSlider {
+                                            ui: root
+                                            Layout.fillWidth: true
+                                            from: 0.0; to: 1.0; stepSize: 0.02
+                                            value: root.wOpacity
+                                            onMoved: (v) => {
+                                                root.wOpacity = v
+                                                root.wBgMode = v <= 0.01 ? "none" : (v >= 0.99 ? "solid" : "blur")
+                                                root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { opacity: v }))
+                                                root.saveWidgetSettings({ widgets: root.activeWidgets })
+                                            }
+                                        }
+                                        Text {
+                                            text: root.wOpacity <= 0.01 ? "Off" : Math.round(root.wOpacity * 100) + "%"
+                                            color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true
+                                            Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 44
+                                    radius: root.r(20)
+                                    color: root.glass(root.cSurface, 0.58)
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 10
+                                        Text { text: "Size"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                        SSlider {
+                                            ui: root
+                                            Layout.fillWidth: true
+                                            from: 0.5; to: 2.0; stepSize: 0.05
+                                            value: root.wScale
+                                            onMoved: (v) => {
+                                                let r = Math.round(v * 20) / 20
+                                                root.wScale = r
+                                                root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { scale: r }))
+                                                root.saveWidgetSettings({ widgets: root.activeWidgets })
+                                            }
+                                        }
+                                        Text {
+                                            text: Math.round(root.wScale * 100) + "%"
+                                            color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true
+                                            Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight
+                                        }
+                                    }
+                                }
                                 RowLayout {
                                     Layout.fillWidth: true; spacing: 10
                                     RowLayout {
@@ -2654,12 +2737,16 @@ PanelWindow {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 52
+                                    Layout.preferredHeight: m3NavFlow.implicitHeight + 20
                                     radius: root.r(24)
                                     color: root.glass(root.cSurface, 0.58)
 
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
+                                    Flow {
+                                        id: m3NavFlow
+                                        anchors.left: parent.left; anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 6
+
                                         Rectangle {
                                             height: 32; width: m3BackR.implicitWidth + 18; radius: root.r(16); color: root.glass(root.cBg, 0.7)
                                             RowLayout {
@@ -2669,11 +2756,27 @@ PanelWindow {
                                             }
                                             MouseArea { anchors.fill: parent; onClicked: root.widgetFolder = "" }
                                         }
-                                        Rectangle {
-                                            height: 32; width: m3TitleLbl.implicitWidth + 22; radius: root.r(16); color: root.accent
-                                            Text { id: m3TitleLbl; anchors.centerIn: parent; text: "Material You 3"; color: root.onAccent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+
+                                        Repeater {
+                                            model: [
+                                                { id: "all", label: "All" },
+                                                { id: "battery", label: "Battery" },
+                                                { id: "clock", label: "Clock & Calendar" },
+                                                { id: "music", label: "Music" },
+                                                { id: "screentime", label: "Screen Time" },
+                                                { id: "weather", label: "Weather & Moon" },
+                                                { id: "shapes", label: "Shapes (Photo)" }
+                                            ]
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                height: 32; width: m3TabLbl.implicitWidth + 22; radius: root.r(16)
+                                                readonly property bool act: root.m3SubType === modelData.id
+                                                color: act ? root.accent : root.glass(root.cBg, 0.5)
+                                                Text { id: m3TabLbl; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
+                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.m3SubType = modelData.id }
+                                            }
                                         }
-                                        Item { Layout.fillWidth: true }
+
                                         Rectangle {
                                             height: 32; width: m3CntLbl.implicitWidth + 20; radius: root.r(16); color: root.glass(root.accent, 0.14)
                                             Text { id: m3CntLbl; anchors.centerIn: parent; text: "On desktop: " + root.activeWidgets.length; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
@@ -2687,7 +2790,10 @@ PanelWindow {
                                     ColumnLayout {
                                         id: m3Col; width: parent.width; spacing: 14
                                         // Material You 3: Battery Pack (20 widgets)
-                                        Text { text: "Battery"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                        ColumnLayout {
+                                            visible: root.m3SubType === "all" || root.m3SubType === "battery"
+                                            Layout.fillWidth: true; spacing: 14
+                                            Text { text: "Battery"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
                                         GridLayout {
                                             Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
                                             Repeater {
@@ -2716,7 +2822,7 @@ PanelWindow {
                                                     Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
                                                     ColumnLayout {
                                                         anchors.centerIn: parent; spacing: 6
-                                                        M3BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
+                                                        M3BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
                                                         Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
                                                     }
                                                     MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3batpack", modelData.v) }
@@ -2727,13 +2833,17 @@ PanelWindow {
                                             Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
                                             ColumnLayout {
                                                 anchors.centerIn: parent; spacing: 6
-                                                M3BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: "m3_dev_info_large"; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
+                                                M3BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: "m3_dev_info_large"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
                                                 Text { Layout.alignment: Qt.AlignHCenter; text: "+ Device Info Large 4x2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
                                             }
                                             MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3batpack", "m3_dev_info_large") }
                                         }
+                                        }
                                         // Material You 3: Calendars & Clock (14 widgets)
-                                        Text { text: "Calendars & Clock"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                        ColumnLayout {
+                                            visible: root.m3SubType === "all" || root.m3SubType === "clock"
+                                            Layout.fillWidth: true; spacing: 14
+                                            Text { text: "Calendars & Clock"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
                                         GridLayout {
                                             Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
                                             Repeater {
@@ -2757,14 +2867,196 @@ PanelWindow {
                                                     Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
                                                     ColumnLayout {
                                                         anchors.centerIn: parent; spacing: 6
-                                                        M3CalendarPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
+                                                        M3CalendarPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
                                                         Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
                                                     }
                                                     MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3calpack", modelData.v) }
                                                 }
                                             }
                                         }
+                                        }
+                                        // Material You 3: Music (10 widgets)
+                                        ColumnLayout {
+                                            visible: root.m3SubType === "all" || root.m3SubType === "music"
+                                            Layout.fillWidth: true; spacing: 14
+                                            Text { text: "Music"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Repeater {
+                                                    model: [
+                                                        { v: "m3_music_compact", lbl: "Music Compact 2x2", sc: 0.78 },
+                                                        { v: "m3_music_mascot", lbl: "Music Mascot 2x2", sc: 0.78 },
+                                                        { v: "m3_music_simple", lbl: "Music Simple 2x2", sc: 0.78 },
+                                                        { v: "m3_music_art", lbl: "Music Art 2x2", sc: 0.78 },
+                                                        { v: "m3_music_player", lbl: "Music Player 2x2", sc: 0.78 },
+                                                        { v: "m3_music_lyrics", lbl: "Lyrics 2x2", sc: 0.78 },
+                                                        { v: "m3_music_oval", lbl: "Music Oval 2x1", sc: 0.9 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            M3MusicPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3musicpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                            Repeater {
+                                                model: [
+                                                    { v: "m3_music_large", lbl: "Music Large 4x2" },
+                                                    { v: "m3_music_bar", lbl: "Music Bar 4x2" },
+                                                    { v: "m3_music_lyrics_2", lbl: "Lyrics 2 (4x2)" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        M3MusicPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3musicpack", modelData.v) }
+                                                }
+                                            }
+                                        }
+
+                                        // Material You 3: Screen Time (4 widgets)
+                                        ColumnLayout {
+                                            visible: root.m3SubType === "all" || root.m3SubType === "screentime"
+                                            Layout.fillWidth: true; spacing: 14
+                                            Text { text: "Screen Time"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Repeater {
+                                                    model: [
+                                                        { v: "m3_st_bar", lbl: "Screen Time Bar 2x2", sc: 0.78 },
+                                                        { v: "m3_st_ring", lbl: "Screen Time Ring 2x2", sc: 0.78 },
+                                                        { v: "m3_st_mini", lbl: "Screen Time Mini 1x1", sc: 0.95 },
+                                                        { v: "m3_st_face", lbl: "Screen Time Face 2x2", sc: 0.78 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            M3ScreenTimePackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3stpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Material You 3: Weather & NASA Moon (20 widgets)
+                                        ColumnLayout {
+                                            visible: root.m3SubType === "all" || root.m3SubType === "weather"
+                                            Layout.fillWidth: true; spacing: 14
+                                            Text { text: "Weather & NASA Moon"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Repeater {
+                                                    model: [
+                                                        { v: "m3_w_detailed", lbl: "Weather Detailed 2x2", sc: 0.78 },
+                                                        { v: "m3_w_simple", lbl: "Weather Simple 2x2", sc: 0.78 },
+                                                        { v: "m3_w_flower", lbl: "Weather Flower 2x2", sc: 0.78 },
+                                                        { v: "m3_w_today", lbl: "Weather Today 2x2", sc: 0.78 },
+                                                        { v: "m3_w_visibility", lbl: "Visibility 2x2", sc: 0.78 },
+                                                        { v: "m3_w_pressure", lbl: "Pressure 2x2", sc: 0.78 },
+                                                        { v: "m3_w_wind", lbl: "Wind Speed 2x2", sc: 0.78 },
+                                                        { v: "m3_w_sun", lbl: "Sunset/SunRise 2x2", sc: 0.78 },
+                                                        { v: "m3_w_humidity", lbl: "Humidity 2x2", sc: 0.78 },
+                                                        { v: "m3_w_shape", lbl: "Weather Shape 2x2", sc: 0.78 },
+                                                        { v: "m3_w_3day", lbl: "Weather 3-Day 2x2", sc: 0.78 },
+                                                        { v: "m3_w_condition", lbl: "Weather Condition 2x2", sc: 0.78 },
+                                                        { v: "m3_w_circle", lbl: "Weather Circle 2x2", sc: 0.78 },
+                                                        { v: "m3_w_aqi", lbl: "Air Quality 2x2", sc: 0.78 },
+                                                        { v: "m3_w_uv", lbl: "UV Index 2x2", sc: 0.78 },
+                                                        { v: "m3_w_moonphase", lbl: "Moonphase (NASA) 2x2", sc: 0.78 },
+                                                        { v: "m3_w_moon_icon", lbl: "Moon Phase (NASA) 2x2", sc: 0.78 },
+                                                        { v: "m3_w_oval", lbl: "Weather Oval 2x1", sc: 0.9 },
+                                                        { v: "m3_w_moonrise", lbl: "Moonrise 2x1", sc: 0.9 },
+                                                        { v: "m3_w_moonset", lbl: "Moonset 2x1", sc: 0.9 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            M3WeatherPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3weatherpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                            Repeater {
+                                                model: [
+                                                    { v: "m3_w_details_4x2", lbl: "Weather Details 4x2" },
+                                                    { v: "m3_w_pill_4x2", lbl: "Weather Pill 4x2" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        M3WeatherPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3weatherpack", modelData.v) }
+                                                }
+                                            }
+                                        }
+                                        // Material You 3: Shapes (28 widgets)
+                                        ColumnLayout {
+                                            visible: root.m3SubType === "all" || root.m3SubType === "shapes"
+                                            Layout.fillWidth: true; spacing: 14
+                                            Text { text: "Shapes"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Repeater {
+                                                    model: [
+                                                        { v: "m3_shape_hexagon", lbl: "Hexagon 2x2" },
+                                                        { v: "m3_shape_puff", lbl: "Puff 2x2" },
+                                                        { v: "m3_shape_flower", lbl: "Flower 2x2" },
+                                                        { v: "m3_shape_wavy_circle", lbl: "Wavy Circle 2x2" },
+                                                        { v: "m3_shape_quatrefoil", lbl: "Quatrefoil 2x2" },
+                                                        { v: "m3_shape_leaf", lbl: "Leaf 2x2" },
+                                                        { v: "m3_shape_polygon", lbl: "Polygon 2x2" },
+                                                        { v: "m3_shape_heart", lbl: "Heart 2x2" },
+                                                        { v: "m3_shape_hourglass", lbl: "Hourglass 2x2" },
+                                                        { v: "m3_shape_wave", lbl: "Wave 2x2" },
+                                                        { v: "m3_shape_daisy", lbl: "Daisy 2x2" },
+                                                        { v: "m3_shape_clover", lbl: "Clover 2x2" },
+                                                        { v: "m3_shape_squircle", lbl: "Squircle 2x2" },
+                                                        { v: "m3_shape_blossom", lbl: "Blossom 2x2" },
+                                                        { v: "m3_shape_cloud", lbl: "Cloud 2x2" },
+                                                        { v: "m3_shape_four_petal", lbl: "Four Petal 2x2" },
+                                                        { v: "m3_shape_star", lbl: "Star 2x2" },
+                                                        { v: "m3_shape_pentagon", lbl: "Pentagon 2x2" },
+                                                        { v: "m3_shape_pinched_square", lbl: "Pinched Square 2x2" },
+                                                        { v: "m3_shape_gear", lbl: "Gear 2x2" },
+                                                        { v: "m3_shape_four_star", lbl: "Four Star 2x2" },
+                                                        { v: "m3_shape_soft_square", lbl: "Soft Square 2x2" },
+                                                        { v: "m3_shape_circle", lbl: "Circle 2x2" },
+                                                        { v: "m3_shape_rounded_square", lbl: "Rounded Square 2x2" },
+                                                        { v: "m3_shape_cushion", lbl: "Cushion 2x2" },
+                                                        { v: "m3_shape_blob", lbl: "Blob 2x2" },
+                                                        { v: "m3_shape_diamond", lbl: "Diamond 2x2" },
+                                                        { v: "m3_shape_slanted_rect", lbl: "Slanted Rectangle 2x2" }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            M3ShapesPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3shapespack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                        }
                                         Rectangle {
+                                            visible: root.m3SubType === "all"
                                             Layout.fillWidth: true; Layout.preferredHeight: 160; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
                                             ColumnLayout {
                                                 anchors.centerIn: parent; spacing: 6
@@ -2776,6 +3068,83 @@ PanelWindow {
                                     }
                                 }
 
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 48
+                                    radius: root.r(20)
+                                    color: root.glass(root.cSurface, 0.58)
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 10
+                                        Text { text: "Background"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                        Repeater {
+                                            model: [
+                                                { id: "solid", label: "Solid", op: 1.0 },
+                                                { id: "blur", label: "Blur", op: 0.55 },
+                                                { id: "none", label: "Transparent", op: 0.0 }
+                                            ]
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                height: 30; width: bgChipTxt.implicitWidth + 18; radius: root.r(15)
+                                                readonly property bool act: (modelData.id === "none" && root.wOpacity <= 0.01) || (modelData.id === "solid" && root.wOpacity >= 0.99) || (modelData.id === "blur" && root.wOpacity > 0.01 && root.wOpacity < 0.99)
+                                                color: act ? root.accent : root.glass(root.cBg, 0.55)
+                                                Text { id: bgChipTxt; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        root.wBgMode = modelData.id
+                                                        root.wOpacity = modelData.op
+                                                        root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { opacity: modelData.op }))
+                                                        root.saveWidgetSettings({ widgets: root.activeWidgets })
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        SSlider {
+                                            ui: root
+                                            Layout.fillWidth: true
+                                            from: 0.0; to: 1.0; stepSize: 0.02
+                                            value: root.wOpacity
+                                            onMoved: (v) => {
+                                                root.wOpacity = v
+                                                root.wBgMode = v <= 0.01 ? "none" : (v >= 0.99 ? "solid" : "blur")
+                                                root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { opacity: v }))
+                                                root.saveWidgetSettings({ widgets: root.activeWidgets })
+                                            }
+                                        }
+                                        Text {
+                                            text: root.wOpacity <= 0.01 ? "Off" : Math.round(root.wOpacity * 100) + "%"
+                                            color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true
+                                            Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 44
+                                    radius: root.r(20)
+                                    color: root.glass(root.cSurface, 0.58)
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 10
+                                        Text { text: "Size"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                        SSlider {
+                                            ui: root
+                                            Layout.fillWidth: true
+                                            from: 0.5; to: 2.0; stepSize: 0.05
+                                            value: root.wScale
+                                            onMoved: (v) => {
+                                                let r = Math.round(v * 20) / 20
+                                                root.wScale = r
+                                                root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { scale: r }))
+                                                root.saveWidgetSettings({ widgets: root.activeWidgets })
+                                            }
+                                        }
+                                        Text {
+                                            text: Math.round(root.wScale * 100) + "%"
+                                            color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true
+                                            Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight
+                                        }
+                                    }
+                                }
                                 RowLayout {
                                     Layout.fillWidth: true; spacing: 10
                                     RowLayout {
@@ -2840,49 +3209,120 @@ PanelWindow {
                                     subtitle: root.sty.name + " · " + root.mot.name + " motion · " + (root.isDark ? "Dark" : "Light")
                                     icon: ""
 
-                                    RowLayout {
+                                    Item {
+                                        id: prevBox
                                         Layout.fillWidth: true
-                                        spacing: 14
+                                        Layout.preferredHeight: 148
+
+                                        property int prevSel: 0
+                                        property bool prevWifi: true
+                                        property bool prevBt: true
+                                        property int prevBat: 84
+
+                                        function runPrimary() {
+                                            if (prevSel === 0) prevWifi = !prevWifi
+                                            else if (prevSel === 1) prevBt = !prevBt
+                                            else prevBat = prevBat >= 100 ? 20 : Math.min(100, prevBat + 15)
+                                        }
+
+                                        function resetPreview() {
+                                            prevWifi = true
+                                            prevBt = true
+                                            prevBat = 84
+                                            prevSel = 0
+                                        }
 
                                         Rectangle {
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 132
-                                            radius: root.r(22)
-                                            color: root.glass(root.cBg, 0.6)
-                                            Column {
-                                                anchors.fill: parent; anchors.margins: 8; spacing: 2
+                                            id: prevList
+                                            anchors.left: parent.left
+                                            anchors.right: prevControls.left
+                                            anchors.rightMargin: 16
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            height: prevCol.implicitHeight + 12
+                                            radius: ui.radius
+                                            color: ui.cardAlt
+                                            border.width: 1
+                                            border.color: ui.border
+
+                                            ColumnLayout {
+                                                id: prevCol
+                                                anchors.fill: parent
+                                                anchors.margins: 6
+                                                spacing: 2
+
                                                 Repeater {
                                                     model: [
-                                                        { t: "Wi-Fi", s: "Home_5G · Connected", i: "", c: "#3b82f6" },
-                                                        { t: "Bluetooth", s: "2 devices", i: "", c: "#8b5cf6" },
-                                                        { t: "Battery", s: "84% · 6 h left", i: "", c: "#10b981" }
-                                                    ]
-                                                    delegate: Rectangle {
-                                                        required property var modelData
-                                                        required property int index
-                                                        width: parent.width; height: 38; radius: root.r(14)
-                                                        color: index === 0 ? (root.selKind === "fill" ? root.glass(root.accent, 0.3)
-                                                               : (root.selKind === "tint" ? root.glass(root.accent, 0.14) : root.glass(root.cText, 0.06))) : "transparent"
-                                                        border.width: (index === 0 && root.selKind === "outline") ? 1.5 : 0
-                                                        border.color: root.accent
-                                                        Rectangle {
-                                                            visible: index === 0 && root.selKind === "indicator"
-                                                            width: 3; height: 16; radius: 1.5; color: root.accent
-                                                            anchors.left: parent.left; anchors.leftMargin: 2; anchors.verticalCenter: parent.verticalCenter
+                                                        {
+                                                            title: "Wi-Fi",
+                                                            sub: prevBox.prevWifi ? "Home_5G · Connected" : "Off",
+                                                            ico: "󰖩",
+                                                            bg: prevBox.prevWifi ? ui.accent : ui.chipBg,
+                                                            fg: prevBox.prevWifi ? "#ffffff" : ui.subtext
+                                                        },
+                                                        {
+                                                            title: "Bluetooth",
+                                                            sub: prevBox.prevBt ? "2 devices" : "Off",
+                                                            ico: "󰂯",
+                                                            bg: prevBox.prevBt ? "#8b5cf6" : ui.chipBg,
+                                                            fg: prevBox.prevBt ? "#ffffff" : ui.subtext
+                                                        },
+                                                        {
+                                                            title: "Battery",
+                                                            sub: prevBox.prevBat + "% · " + Math.max(1, Math.round(prevBox.prevBat * 7 / 100)) + " h left",
+                                                            ico: "󰁹",
+                                                            bg: prevBox.prevBat <= 20 ? "#ef4444" : (prevBox.prevBat <= 45 ? "#f59e0b" : "#10b981"),
+                                                            fg: "#ffffff"
                                                         }
-                                                        Row {
-                                                            anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10; spacing: 10
+                                                    ]
+
+                                                    delegate: Rectangle {
+                                                        Layout.fillWidth: true
+                                                        Layout.preferredHeight: 42
+                                                        radius: Math.max(8, ui.radius - 4)
+                                                        color: prevBox.prevSel === index ? Qt.rgba(ui.accent.r, ui.accent.g, ui.accent.b, 0.16) : "transparent"
+                                                        border.width: prevBox.prevSel === index ? 1 : 0
+                                                        border.color: Qt.rgba(ui.accent.r, ui.accent.g, ui.accent.b, 0.35)
+
+                                                        RowLayout {
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 8
+                                                            anchors.rightMargin: 8
+                                                            spacing: 10
+
                                                             Rectangle {
-                                                                width: 24; height: 24; anchors.verticalCenter: parent.verticalCenter
-                                                                radius: root.iconKind === "circle" ? 12 : (root.iconKind === "squircle" ? 7 : (root.iconKind === "square" ? 4 : 0))
-                                                                color: root.iconKind === "plain" ? "transparent" : modelData.c
-                                                                Text { anchors.centerIn: parent; text: modelData.i; color: root.iconKind === "plain" ? root.accent : "#ffffff"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                                                Layout.preferredWidth: 28
+                                                                Layout.preferredHeight: 28
+                                                                radius: 14
+                                                                color: modelData.bg
+                                                                Text {
+                                                                    anchors.centerIn: parent
+                                                                    text: modelData.ico
+                                                                    color: modelData.fg
+                                                                    font.pixelSize: 14
+                                                                }
                                                             }
+
                                                             Column {
-                                                                anchors.verticalCenter: parent.verticalCenter
-                                                                Text { text: modelData.t; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                                Text { text: modelData.s; color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(10) }
+                                                                Layout.fillWidth: true
+                                                                spacing: 1
+                                                                Text {
+                                                                    text: modelData.title
+                                                                    color: ui.text
+                                                                    font.pixelSize: 13
+                                                                    font.weight: Font.DemiBold
+                                                                }
+                                                                Text {
+                                                                    text: modelData.sub
+                                                                    color: ui.subtext
+                                                                    font.pixelSize: 11
+                                                                }
                                                             }
+                                                        }
+
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: prevBox.prevSel = index
                                                         }
                                                     }
                                                 }
@@ -2890,19 +3330,79 @@ PanelWindow {
                                         }
 
                                         ColumnLayout {
-                                            Layout.preferredWidth: 240
+                                            id: prevControls
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 250
                                             spacing: 12
-                                            RowLayout {
-                                                spacing: 12
-                                                SToggle { ui: root; checked: true; onToggled: (v) => checked = v }
-                                                SToggle { ui: root; checked: false; onToggled: (v) => checked = v }
-                                                Item { Layout.fillWidth: true }
+
+                                            Row {
+                                                spacing: 14
+                                                Row {
+                                                    spacing: 6
+                                                    SText {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        text: "Wi-Fi"
+                                                        color: ui.subtext
+                                                        font.pixelSize: 12
+                                                    }
+                                                    SToggle {
+                                                        ui: root.ui
+                                                        checked: prevBox.prevWifi
+                                                        onToggled: (v) => { prevBox.prevWifi = v; prevBox.prevSel = 0 }
+                                                    }
+                                                }
+                                                Row {
+                                                    spacing: 6
+                                                    SText {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        text: "BT"
+                                                        color: ui.subtext
+                                                        font.pixelSize: 12
+                                                    }
+                                                    SToggle {
+                                                        ui: root.ui
+                                                        checked: prevBox.prevBt
+                                                        onToggled: (v) => { prevBox.prevBt = v; prevBox.prevSel = 1 }
+                                                    }
+                                                }
                                             }
-                                            SSlider { ui: root; value: 0.62; onMoved: (v) => value = v }
+
                                             RowLayout {
+                                                Layout.fillWidth: true
                                                 spacing: 8
-                                                SButton { ui: root; text: "Primary" }
-                                                SButton { ui: root; text: "Tonal"; primary: false }
+                                                SSlider {
+                                                    ui: root.ui
+                                                    Layout.fillWidth: true
+                                                    from: 5
+                                                    to: 100
+                                                    stepSize: 1
+                                                    value: prevBox.prevBat
+                                                    onMoved: (v) => { prevBox.prevBat = Math.round(v); prevBox.prevSel = 2 }
+                                                }
+                                                SText {
+                                                    text: prevBox.prevBat + "%"
+                                                    color: ui.subtext
+                                                    font.pixelSize: 12
+                                                    Layout.preferredWidth: 34
+                                                    horizontalAlignment: Text.AlignRight
+                                                }
+                                            }
+
+                                            Row {
+                                                spacing: 8
+                                                SButton {
+                                                    ui: root.ui
+                                                    text: "Primary"
+                                                    primary: true
+                                                    onClicked: prevBox.runPrimary()
+                                                }
+                                                SButton {
+                                                    ui: root.ui
+                                                    text: "Tonal"
+                                                    primary: false
+                                                    onClicked: prevBox.resetPreview()
+                                                }
                                             }
                                         }
                                     }

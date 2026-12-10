@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../theme"
+import "../../../theme"
 
 Item {
     id: root
@@ -21,11 +21,12 @@ Item {
     }
 
     readonly property bool useLight: styleMode !== "dark"
-    readonly property color cardBg: {
+    readonly property color _cardBgRaw: {
         if (styleMode === "dark") return Qt.rgba(0.11, 0.12, 0.14, surfaceOpacity)
         if (styleMode === "light") return Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity)
         return Qt.alpha(Theme.bgElevated, surfaceOpacity)
     }
+    readonly property color cardBg: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_cardBgRaw.r, _cardBgRaw.g, _cardBgRaw.b, root.surfaceOpacity)
     readonly property color fgMain: styleMode === "dark" ? "#f9fafb" : (styleMode === "light" ? "#111318" : Theme.textPrimary)
     readonly property color fgSub: styleMode === "dark" ? "#9ca3af" : (styleMode === "light" ? "#6b7280" : Theme.textSecondary)
     readonly property color blueAcc: styleMode === "auto" ? Theme.accentPrimary : "#3b82f6"

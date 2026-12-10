@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../theme"
+import "../../../theme"
 
 Rectangle {
     id: card
@@ -19,11 +19,12 @@ Rectangle {
     readonly property int padV: Math.round(cellSize * 0.23)
 
     readonly property bool useLight: styleMode === "light"
-    readonly property color cardBg: {
+    readonly property color _cardBgRaw: {
         if (styleMode === "light") return Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity)
         if (styleMode === "dark")  return Qt.rgba(0.11, 0.12, 0.14, surfaceOpacity)
         return Qt.alpha(Theme.bgElevated, surfaceOpacity)
     }
+    readonly property color cardBg: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_cardBgRaw.r, _cardBgRaw.g, _cardBgRaw.b, root.surfaceOpacity)
     readonly property color fgPrimary: useLight ? "#111318" : Theme.textPrimary
     readonly property color fgIcon: useLight ? "#5f6368" : Theme.textSecondary
     readonly property color trackColor: useLight ? "#e4e6eb" : Qt.alpha(Theme.textPrimary, 0.14)

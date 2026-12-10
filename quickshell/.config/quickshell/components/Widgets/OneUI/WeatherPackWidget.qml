@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import Quickshell.Io
-import "../../theme"
+import "../../../theme"
 
 Item {
     id: root
@@ -23,13 +23,16 @@ Item {
     readonly property color sysCard: Qt.rgba(Theme.bgElevated.r, Theme.bgElevated.g, Theme.bgElevated.b, 1.0)
     readonly property color sysText: Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 1.0)
     readonly property bool useDark: styleMode === "dark" || (styleMode === "auto" && !isBright(sysCard))
-    readonly property color bgCard: styleMode === "auto" ? sysCard : (useDark ? "#1c1f26" : "#f7f8fa")
+    readonly property color _bgCardRaw: styleMode === "auto" ? sysCard : (useDark ? "#1c1f26" : "#f7f8fa")
+    readonly property color bgCard: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgCardRaw.r, _bgCardRaw.g, _bgCardRaw.b, root.surfaceOpacity)
     readonly property color fgPrimary: styleMode === "auto" ? sysText : (useDark ? "#f4f6fa" : "#15171c")
     readonly property color fgMuted: Qt.rgba(fgPrimary.r, fgPrimary.g, fgPrimary.b, 0.58)
     readonly property color sysAcc: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 1.0)
     readonly property color barTrack: styleMode === "auto" ? Qt.rgba(fgPrimary.r, fgPrimary.g, fgPrimary.b, 0.12) : (useDark ? "#2d323e" : "#e2e5ea")
-    readonly property color blueTop: styleMode === "auto" ? Qt.darker(sysAcc, 2.2) : "#0f275c"
-    readonly property color blueBot: styleMode === "auto" ? Qt.darker(sysAcc, 1.35) : "#1c4899"
+    readonly property color _blueTopRaw: styleMode === "auto" ? Qt.darker(sysAcc, 2.2) : "#0f275c"
+    readonly property color blueTop: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_blueTopRaw.r, _blueTopRaw.g, _blueTopRaw.b, root.surfaceOpacity)
+    readonly property color _blueBotRaw: styleMode === "auto" ? Qt.darker(sysAcc, 1.35) : "#1c4899"
+    readonly property color blueBot: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_blueBotRaw.r, _blueBotRaw.g, _blueBotRaw.b, root.surfaceOpacity)
     readonly property color humAcc: styleMode === "auto" ? sysAcc : "#10b981"
 
     property int temp: 24
@@ -45,7 +48,12 @@ Item {
     property int windDir: 0
     property string sunrise: "6:30"
     property string sunset: "7:00"
-    property string moonUrl: ""
+    property string moonUrl: "file://" + Quickshell.env("HOME") + "/.cache/quickshell/astro/moon.jpg"
+    property string sunUrl: "file://" + Quickshell.env("HOME") + "/.cache/quickshell/astro/sun.jpg"
+    property string moonrise12: "7:20 AM"
+    property string moonset12: "7:20 PM"
+    property string moonrise24: "7:20"
+    property string moonset24: "19:20"
     property string moonPhaseName: "Full Moon"
     property real moonAge: 14.7
     property string timeStr: Qt.formatTime(new Date(), "hh:mm")
@@ -96,14 +104,19 @@ Item {
 
     Process {
         id: moonProc
-        command: ["python3", "-c", "import json,os,time,datetime,urllib.request\ncache='/tmp/devx_moon.json'\nimg='/tmp/devx_moon.jpg'\nif os.path.exists(cache) and os.path.exists(img) and time.time()-os.path.getmtime(cache)<3600:\n    print(open(cache).read()); exit()\ntry:\n    ts=datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:00')\n    d=json.loads(urllib.request.urlopen(f'https://svs.gsfc.nasa.gov/api/dialamoon/{ts}',timeout=5).read())\n    u=d.get('image',{}).get('url','')\n    if u:\n        urllib.request.urlretrieve(u,img)\n    age=float(d.get('age',14.7))\n    ph=float(d.get('phase',100))\n    name='New Moon' if age<1.8 or age>27.7 else ('Waxing Crescent' if age<6.4 else ('First Quarter' if age<8.4 else ('Waxing Gibbous' if age<13.8 else ('Full Moon' if age<15.8 else ('Waning Gibbous' if age<21.1 else ('Last Quarter' if age<23.1 else 'Waning Crescent'))))))\n    out={'img':'file://'+img if os.path.exists(img) else '','name':name,'age':age,'phase':round(ph)}\n    s=json.dumps(out); open(cache,'w').write(s); print(s)\nexcept Exception:\n    print('{}')"]
+        command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/scripts/astro_fetch.py"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     var o = JSON.parse(text.trim())
-                    if (o.img) root.moonUrl = o.img
-                    if (o.name) root.moonPhaseName = o.name
-                    if (o.age !== undefined) root.moonAge = o.age
+                    if (o.moonImg) root.moonUrl = o.moonImg
+                    if (o.sunImg) root.sunUrl = o.sunImg
+                    if (o.phaseName) root.moonPhaseName = o.phaseName
+                    if (o.ageDays !== undefined) root.moonAge = o.ageDays
+                    if (o.moonrise12) root.moonrise12 = o.moonrise12
+                    if (o.moonset12) root.moonset12 = o.moonset12
+                    if (o.moonrise24) root.moonrise24 = o.moonrise24
+                    if (o.moonset24) root.moonset24 = o.moonset24
                 } catch(e) {}
             }
         }
@@ -165,12 +178,52 @@ Item {
             visible: false
             layer.enabled: true
         }
+        Rectangle {
+            anchors.fill: parent; radius: width / 2
+            color: "#0d111a"; border.width: 1; border.color: Qt.rgba(0.82, 0.88, 1.0, 0.22)
+            visible: moonImg.status === Image.Ready
+        }
         MultiEffect {
             anchors.fill: parent
             source: moonImg
+            brightness: 0.24
+            contrast: 0.12
             maskEnabled: true
             maskSource: moonMask
             visible: moonImg.status === Image.Ready
+        }
+    }
+
+    component NasaSunCanvas : Item {
+        property real sunSize: 34
+        property color fallbackColor: "#eab308"
+        width: sunSize; height: sunSize
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width * 1.12; height: parent.height * 1.12
+            radius: width / 2
+            color: "transparent"
+            border.width: 2
+            border.color: Qt.rgba(1.0, 0.58, 0.12, 0.38)
+            visible: sunImg.status === Image.Ready
+        }
+        Rectangle {
+            anchors.fill: parent; radius: width / 2
+            color: fallbackColor
+            visible: sunImg.status !== Image.Ready
+        }
+        Image {
+            id: sunImg; anchors.fill: parent
+            source: root.sunUrl
+            fillMode: Image.PreserveAspectCrop; asynchronous: true; visible: false
+        }
+        Rectangle {
+            id: sunMask; anchors.fill: parent; radius: width / 2; visible: false; layer.enabled: true
+        }
+        MultiEffect {
+            anchors.fill: parent; source: sunImg
+            maskEnabled: true; maskSource: sunMask
+            visible: sunImg.status === Image.Ready
         }
     }
 
@@ -336,13 +389,13 @@ Item {
         Column {
             x: 0; y: 24; width: 89; spacing: 18
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.sunrise; color: root.fgPrimary; font.pixelSize: 15; font.weight: Font.Bold }
-            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 34; height: 34; radius: 17; color: "#eab308" }
+            NasaSunCanvas { anchors.horizontalCenter: parent.horizontalCenter; sunSize: 36; fallbackColor: "#eab308" }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Sunrise"; color: root.fgMuted; font.pixelSize: 11 }
         }
         Column {
             x: 91; y: 24; width: 89; spacing: 18
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.sunset; color: root.fgPrimary; font.pixelSize: 15; font.weight: Font.Bold }
-            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 34; height: 34; radius: 17; color: "#f43f5e" }
+            NasaSunCanvas { anchors.horizontalCenter: parent.horizontalCenter; sunSize: 36; fallbackColor: "#f43f5e" }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Sunset"; color: root.fgMuted; font.pixelSize: 11 }
         }
     }
@@ -356,13 +409,13 @@ Item {
         Rectangle { x: 178; y: 22; width: 1; height: 136; color: Qt.rgba(1,1,1,0.18) }
         Column {
             x: 204; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-            Text { text: "10:10 PM"; color: "#ffffff"; font.pixelSize: 16; font.weight: Font.Bold }
+            Text { text: root.moonrise12; color: "#ffffff"; font.pixelSize: 16; font.weight: Font.Bold }
             Text { text: "Moonrise"; color: Qt.rgba(1,1,1,0.68); font.pixelSize: 11 }
             Item { width: 1; height: 6 }
             Text { text: root.moonPhaseName; color: "#ffffff"; font.pixelSize: 18; font.weight: Font.Bold }
             Item { width: 1; height: 6 }
             Text { text: "Moonset"; color: Qt.rgba(1,1,1,0.68); font.pixelSize: 11 }
-            Text { text: "11:00 AM"; color: "#ffffff"; font.pixelSize: 16; font.weight: Font.Bold }
+            Text { text: root.moonset12; color: "#ffffff"; font.pixelSize: 16; font.weight: Font.Bold }
         }
     }
 
@@ -372,7 +425,7 @@ Item {
         anchors.fill: parent; radius: 43; color: root.bgCard
         border.color: Qt.rgba(root.fgPrimary.r, root.fgPrimary.g, root.fgPrimary.b, 0.08); border.width: 1
         readonly property bool isRise: root.variant === "w_sunrise"
-        Rectangle { x: 18; anchors.verticalCenter: parent.verticalCenter; width: 46; height: 46; radius: 23; color: parent.isRise ? "#eab308" : "#f43f5e" }
+        NasaSunCanvas { x: 18; anchors.verticalCenter: parent.verticalCenter; sunSize: 46; fallbackColor: parent.isRise ? "#eab308" : "#f43f5e" }
         Column {
             x: 78; anchors.verticalCenter: parent.verticalCenter; spacing: 1
             Text { text: parent.isRise ? root.sunrise : root.sunset; color: root.fgPrimary; font.pixelSize: 18; font.weight: Font.Bold }
@@ -397,10 +450,10 @@ Item {
             GradientStop { position: 0.0; color: root.variant === "w_moonrise" ? root.blueTop : "#4b6296" }
             GradientStop { position: 1.0; color: root.variant === "w_moonrise" ? root.blueBot : "#7389b8" }
         }
-        CrescentIcon { x: 20; anchors.verticalCenter: parent.verticalCenter; iconSize: 38 }
+        FullMoonCanvas { x: 18; anchors.verticalCenter: parent.verticalCenter; moonSize: 44 }
         Column {
             x: 72; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-            Text { text: parent.isRise ? "4:49" : "3:40"; color: "#ffffff"; font.pixelSize: 18; font.weight: Font.Bold }
+            Text { text: parent.isRise ? root.moonrise24 : root.moonset24; color: "#ffffff"; font.pixelSize: 18; font.weight: Font.Bold }
             Text { text: parent.isRise ? "Moonrise" : "Moonset"; color: Qt.rgba(1,1,1,0.75); font.pixelSize: 11 }
         }
     }

@@ -249,6 +249,7 @@ def main():
         w.setdefault("y", 60 + offset)
         w.setdefault("styleMode", "auto")
         w.setdefault("opacity", 0.92)
+        w.setdefault("scale", 1.0)
         w.setdefault("imagePath", "")
         cfg["widgets"].append(w)
         save_config(cfg)

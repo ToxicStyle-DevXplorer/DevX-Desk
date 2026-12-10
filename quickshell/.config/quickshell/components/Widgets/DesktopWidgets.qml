@@ -4,6 +4,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
+import "OneUI"
+import "MaterialYou"
 
 Scope {
     id: scope
@@ -65,6 +67,15 @@ Scope {
         let arr = scope.widgets.slice()
         for (let i = 0; i < arr.length; i++) {
             if (arr[i].id === id) { arr[i] = Object.assign({}, arr[i], { imagePath: imgPath }); break }
+        }
+        scope.widgets = arr; scope.persistWidgets()
+    }
+
+    function updateWidgetScale(id, ns) {
+        let clamped = Math.max(0.5, Math.min(2.0, Math.round(ns * 10) / 10))
+        let arr = scope.widgets.slice()
+        for (let i = 0; i < arr.length; i++) {
+            if (arr[i].id === id) { arr[i] = Object.assign({}, arr[i], { scale: clamped }); break }
         }
         scope.widgets = arr; scope.persistWidgets()
     }
@@ -147,8 +158,11 @@ Scope {
             margins.left: modelData.x || 48
             margins.top: modelData.y || 48
 
-            implicitWidth: loader.item ? loader.item.implicitWidth : 180
-            implicitHeight: loader.item ? loader.item.implicitHeight : 180
+            readonly property real wScale: modelData.scale !== undefined ? modelData.scale : 1.0
+            readonly property real baseW: loader.item ? loader.item.implicitWidth : 180
+            readonly property real baseH: loader.item ? loader.item.implicitHeight : 180
+            implicitWidth: Math.round(baseW * wScale)
+            implicitHeight: Math.round(baseH * wScale)
 
             WlrLayershell.namespace: "devx-widget-" + modelData.id
             WlrLayershell.layer: WlrLayer.Bottom
@@ -157,6 +171,8 @@ Scope {
 
             Loader {
                 id: loader
+                transformOrigin: Item.TopLeft
+                scale: wScale
                 sourceComponent: {
                     switch (modelData.type) {
                         case "photo":      return photoComp
@@ -180,7 +196,13 @@ Scope {
                         case "telpack":     return telPackComp
                         case "githubpack":  return githubPackComp
                         case "skillspack":  return skillsPackComp
-                        default:           return batComp
+                        
+                                    case "m3batpack": return m3BatPackComp;
+                                    case "m3calpack": return m3CalPackComp;
+                                    case "m3musicpack": return m3MusicPackComp;
+                                    case "m3shapespack": return m3ShapesPackComp;
+                                    case "m3stpack": return m3StPackComp;
+                                    case "m3weatherpack": return m3WeatherPackComp;default:           return batComp
                     }
                 }
             }
@@ -220,11 +242,17 @@ Scope {
             Component { id: telPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; sysStats: scope.sysStats } }
             Component { id: githubPackComp; GitHubPackWidget { variant: modelData.size || "gh_overview"; styleMode: modelData.styleMode || "auto" } }
             Component { id: skillsPackComp; SkillsPackWidget { variant: modelData.size || "sk_cpp"; styleMode: modelData.styleMode || "auto" } }
+            Component { id: m3BatPackComp; M3BatteryPackWidget { variant: modelData.size || "m3_bat_progress"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
+            Component { id: m3MusicPackComp; M3MusicPackWidget { variant: modelData.size || "m3_music_compact"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
+            Component { id: m3StPackComp; M3ScreenTimePackWidget { variant: modelData.size || "m3_st_bar"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; screenData: scope.screenData } }
+            Component { id: m3WeatherPackComp; M3WeatherPackWidget { variant: modelData.size || "m3_w_detailed"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
+            Component { id: m3ShapesPackComp; M3ShapesPackWidget { variant: modelData.size || "m3_shape_hexagon"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; imagePath: modelData.imagePath || "" } }
+            Component { id: m3CalPackComp; M3CalendarPackWidget { variant: modelData.size || "m3_three_date"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
     Component { id: calPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders; onAddRequested: scope.addModalOpen = true } }
 
             MouseArea {
                 anchors.fill: parent
-                enabled: modelData.type === "photo"
+                enabled: modelData.type === "photo" || modelData.type === "m3shapespack"
                 acceptedButtons: Qt.LeftButton
                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: scope.openPhotoPicker(modelData.id)
@@ -264,11 +292,16 @@ Scope {
                 id: dragItem
                 required property var modelData
                 x: modelData.x || 48; y: modelData.y || 48
-                width: eLoader.item ? eLoader.item.implicitWidth : 180
-                height: eLoader.item ? eLoader.item.implicitHeight : 180
+                readonly property real wScale: modelData.scale !== undefined ? modelData.scale : 1.0
+                readonly property real baseW: eLoader.item ? eLoader.item.implicitWidth : 180
+                readonly property real baseH: eLoader.item ? eLoader.item.implicitHeight : 180
+                width: Math.round(baseW * wScale)
+                height: Math.round(baseH * wScale)
 
                 Loader {
                     id: eLoader
+                    transformOrigin: Item.TopLeft
+                    scale: dragItem.wScale
                     sourceComponent: {
                         switch (modelData.type) {
                             case "photo":      return ePhotoComp
@@ -292,7 +325,13 @@ Scope {
                             case "telpack":     return eTelPackComp
                             case "githubpack":  return eGithubPackComp
                             case "skillspack":  return eSkillsPackComp
-                            default:           return eBatComp
+                            
+                                    case "m3batpack": return eM3BatPackComp;
+                                    case "m3calpack": return eM3CalPackComp;
+                            case "m3musicpack": return eM3MusicPackComp;
+                            case "m3shapespack": return eM3ShapesPackComp;
+                            case "m3stpack": return eM3StPackComp;
+                            case "m3weatherpack": return eM3WeatherPackComp;default:           return eBatComp
                         }
                     }
                 }
@@ -318,6 +357,12 @@ Scope {
                 Component { id: eGithubPackComp; GitHubPackWidget { variant: modelData.size || "gh_overview"; styleMode: modelData.styleMode || "auto" } }
                 Component { id: eSkillsPackComp; SkillsPackWidget { variant: modelData.size || "sk_cpp"; styleMode: modelData.styleMode || "auto" } }
                 Component { id: eCalPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders } }
+                Component { id: eM3BatPackComp; M3BatteryPackWidget { variant: modelData.size || "m3_bat_progress"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
+                Component { id: eM3MusicPackComp; M3MusicPackWidget { variant: modelData.size || "m3_music_compact"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
+                Component { id: eM3StPackComp; M3ScreenTimePackWidget { variant: modelData.size || "m3_st_bar"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; screenData: scope.screenData } }
+                Component { id: eM3WeatherPackComp; M3WeatherPackWidget { variant: modelData.size || "m3_w_detailed"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
+                Component { id: eM3ShapesPackComp; M3ShapesPackWidget { variant: modelData.size || "m3_shape_hexagon"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; imagePath: modelData.imagePath || "" } }
+                Component { id: eM3CalPackComp; M3CalendarPackWidget { variant: modelData.size || "m3_three_date"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
 
                 MouseArea {
                     anchors.fill: parent
@@ -328,12 +373,81 @@ Scope {
                     onReleased: scope.updateWidgetPos(modelData.id, dragItem.x, dragItem.y)
                 }
 
+                // Рамка с 4 угловыми скобками для изменения размера
+                Canvas {
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+                    onPaint: {
+                        var ctx = getContext("2d")
+                        ctx.reset()
+                        var w = width, h = height, c = 16, r = 10
+                        ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.25)
+                        ctx.lineWidth = 1.5
+                        ctx.strokeRect(1, 1, w - 2, h - 2)
+                        ctx.strokeStyle = "#ffffff"
+                        ctx.lineWidth = 3.5
+                        ctx.lineCap = "round"
+                        // Top-Left
+                        ctx.beginPath(); ctx.moveTo(2, c); ctx.lineTo(2, r); ctx.quadraticCurveTo(2, 2, r, 2); ctx.lineTo(c, 2); ctx.stroke()
+                        // Top-Right
+                        ctx.beginPath(); ctx.moveTo(w - c, 2); ctx.lineTo(w - r, 2); ctx.quadraticCurveTo(w - 2, 2, w - 2, r); ctx.lineTo(w - 2, c); ctx.stroke()
+                        // Bottom-Left
+                        ctx.beginPath(); ctx.moveTo(2, h - c); ctx.lineTo(2, h - r); ctx.quadraticCurveTo(2, h - 2, r, h - 2); ctx.lineTo(c, h - 2); ctx.stroke()
+                        // Bottom-Right
+                        ctx.beginPath(); ctx.moveTo(w - c, h - 2); ctx.lineTo(w - r, h - 2); ctx.quadraticCurveTo(w - 2, h - 2, w - 2, h - r); ctx.lineTo(w - 2, h - c); ctx.stroke()
+                    }
+                }
+
+                // Ручки по 4 углам (тянешь мышкой от центра — меняется масштаб)
+                Repeater {
+                    model: [
+                        { ax: -1, ay: -1, cur: Qt.SizeFDiagCursor },
+                        { ax:  1, ay: -1, cur: Qt.SizeBDiagCursor },
+                        { ax: -1, ay:  1, cur: Qt.SizeBDiagCursor },
+                        { ax:  1, ay:  1, cur: Qt.SizeFDiagCursor }
+                    ]
+                    delegate: Item {
+                        required property var modelData
+                        width: 24; height: 24
+                        x: modelData.ax < 0 ? -12 : dragItem.width - 12
+                        y: modelData.ay < 0 ? -12 : dragItem.height - 12
+                        MouseArea {
+                            anchors.fill: parent
+                            preventStealing: true
+                            cursorShape: modelData.cur
+                            property real startX: 0
+                            property real startScale: 1.0
+                            onPressed: (m) => {
+                                startX = mapToItem(editWin.contentItem, m.x, m.y).x
+                                startScale = dragItem.wScale
+                            }
+                            onPositionChanged: (m) => {
+                                if (!pressed) return
+                                var curX = mapToItem(editWin.contentItem, m.x, m.y).x
+                                var dx = (curX - startX) * modelData.ax
+                                var ns = Math.max(0.5, Math.min(2.0, Math.round((startScale + dx / 160.0) * 20) / 20))
+                                dragItem.width = Math.round(dragItem.baseW * ns)
+                                dragItem.height = Math.round(dragItem.baseH * ns)
+                                eLoader.scale = ns
+                            }
+                            onReleased: (m) => {
+                                var curX = mapToItem(editWin.contentItem, m.x, m.y).x
+                                var dx = (curX - startX) * modelData.ax
+                                var ns = Math.max(0.5, Math.min(2.0, Math.round((startScale + dx / 160.0) * 20) / 20))
+                                scope.updateWidgetScale(dragItem.modelData.id, ns)
+                            }
+                        }
+                    }
+                }
+
                 Rectangle {
-                    width: 26; height: 26; radius: 13
-                    anchors.top: parent.top; anchors.right: parent.right; anchors.margins: -6
+                    width: 24; height: 24; radius: 12
+                    anchors.top: parent.top; anchors.right: parent.right; anchors.margins: -8
                     color: "#ef4444"
-                    Text { anchors.centerIn: parent; text: "×"; color: "#ffffff"; font.pixelSize: 15; font.bold: true }
-                    MouseArea { anchors.fill: parent; onClicked: scope.removeWidget(modelData.id) }
+                    Text { anchors.centerIn: parent; text: "×"; color: "#ffffff"; font.pixelSize: 14; font.bold: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: scope.removeWidget(modelData.id) }
                 }
             }
         }

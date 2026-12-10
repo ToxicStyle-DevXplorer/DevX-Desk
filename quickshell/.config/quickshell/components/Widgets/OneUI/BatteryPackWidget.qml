@@ -1,12 +1,13 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../theme"
+import "../../../theme"
 
 Item {
     id: root
 
     property string variant: "bat_prog"
     property string styleMode: "auto"
+    property real surfaceOpacity: 1.0
     property var devices: []
     property var sysStats: ({ memUsed: 6.5, memTotal: 16.0, memPct: 40, diskUsed: 90.1, diskTotal: 256.0, diskPct: 35 })
 
@@ -15,7 +16,8 @@ Item {
     readonly property int pct: d1.percentage !== undefined ? d1.percentage : 75
     readonly property bool chg: !!d1.charging
 
-    readonly property color cardBg: styleMode === "dark" ? "#1c1e24" : (styleMode === "light" ? "#fafafb" : Qt.rgba(Theme.bgElevated.r, Theme.bgElevated.g, Theme.bgElevated.b, 1.0))
+    readonly property color _cardBgRaw: styleMode === "dark" ? "#1c1e24" : (styleMode === "light" ? "#fafafb" : Qt.rgba(Theme.bgElevated.r, Theme.bgElevated.g, Theme.bgElevated.b, 1.0))
+    readonly property color cardBg: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_cardBgRaw.r, _cardBgRaw.g, _cardBgRaw.b, root.surfaceOpacity)
     readonly property color fgMain: styleMode === "dark" ? "#f9fafb" : (styleMode === "light" ? "#111318" : Theme.textPrimary)
     readonly property color fgSub: styleMode === "dark" ? "#9ca3af" : (styleMode === "light" ? "#6b7280" : Theme.textSecondary)
     readonly property color trackBg: styleMode === "light" ? "#e5e7eb" : Qt.rgba(fgMain.r, fgMain.g, fgMain.b, 0.14)
