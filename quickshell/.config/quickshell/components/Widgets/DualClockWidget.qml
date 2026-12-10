@@ -30,6 +30,11 @@ Item {
         return new Date(utcMs + offHours * 3600000)
     }
 
+    function onAccent(c) {
+        var lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        return lum > 0.55 ? "#111318" : "#ffffff"
+    }
+
     function fmtHm(d) {
         return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
     }
@@ -40,10 +45,10 @@ Item {
         return wd[d.getDay()] + ", " + d.getDate() + " " + mo[d.getMonth()]
     }
 
-    readonly property color leftBg: styleMode === "dark" ? Qt.rgba(0.12, 0.13, 0.16, surfaceOpacity) : Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity)
-    readonly property color leftFg: styleMode === "dark" ? "#f9fafb" : "#111318"
-    readonly property color rightBg: Qt.rgba(0.41, 0.35, 0.78, surfaceOpacity)
-    readonly property color rightFg: "#ffffff"
+    readonly property color leftBg: styleMode === "auto" ? Qt.alpha(Theme.bgElevated, surfaceOpacity) : (styleMode === "dark" ? Qt.rgba(0.12, 0.13, 0.16, surfaceOpacity) : Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity))
+    readonly property color leftFg: styleMode === "auto" ? Theme.textPrimary : (styleMode === "dark" ? "#f9fafb" : "#111318")
+    readonly property color rightBg: styleMode === "auto" ? Qt.alpha(Theme.accentPrimary, surfaceOpacity) : Qt.rgba(0.41, 0.35, 0.78, surfaceOpacity)
+    readonly property color rightFg: onAccent(rightBg)
 
     Canvas {
         id: bgCanvas

@@ -26,6 +26,11 @@ Item {
         return new Date(utcMs + offHours * 3600000)
     }
 
+    function onAccent(c) {
+        var lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        return lum > 0.55 ? "#111318" : "#ffffff"
+    }
+
     function diffText(off) {
         const d = off - offset1
         if (d === 0) return "Местный часовой пояс"
@@ -43,9 +48,9 @@ Item {
             ctx.beginPath()
             ctx.roundedRect(0, 0, width, height, 32, 32)
             ctx.clip()
-            ctx.fillStyle = Qt.rgba(0.98, 0.98, 0.99, card.surfaceOpacity)
+            ctx.fillStyle = card.styleMode === "auto" ? Qt.alpha(Theme.bgElevated, card.surfaceOpacity) : Qt.rgba(0.98, 0.98, 0.99, card.surfaceOpacity)
             ctx.fillRect(0, 0, width / 2, height)
-            ctx.fillStyle = Qt.rgba(0.41, 0.35, 0.78, card.surfaceOpacity)
+            ctx.fillStyle = card.styleMode === "auto" ? Qt.alpha(Theme.accentPrimary, card.surfaceOpacity) : Qt.rgba(0.41, 0.35, 0.78, card.surfaceOpacity)
             ctx.fillRect(width / 2, 0, width / 2, height)
             ctx.restore()
         }
@@ -108,8 +113,8 @@ Item {
             ColumnLayout {
                 anchors.centerIn: parent; spacing: 4
                 MiniDial { id: dial2; Layout.alignment: Qt.AlignHCenter; width: 102; height: 102; darkDial: true; d: card.timeInOffset(card.offset2) }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.city2; color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.diffText(card.offset2); color: Qt.rgba(1, 1, 1, 0.8); font.family: "sans-serif"; font.pixelSize: 10 }
+                Text { Layout.alignment: Qt.AlignHCenter; text: card.city2; color: card.styleMode === "auto" ? card.onAccent(Theme.accentPrimary) : "#ffffff"; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
+                Text { Layout.alignment: Qt.AlignHCenter; text: card.diffText(card.offset2); color: card.styleMode === "auto" ? Qt.alpha(card.onAccent(Theme.accentPrimary), 0.78) : Qt.rgba(1, 1, 1, 0.8); font.family: "sans-serif"; font.pixelSize: 10 }
             }
         }
     }

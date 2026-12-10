@@ -28,9 +28,9 @@ Item {
     }
     readonly property color fgMain: styleMode === "dark" ? "#f9fafb" : (styleMode === "light" ? "#111318" : Theme.textPrimary)
     readonly property color fgSub: styleMode === "dark" ? "#9ca3af" : (styleMode === "light" ? "#6b7280" : Theme.textSecondary)
-    readonly property color blueAcc: "#3b82f6"
-    readonly property color redAcc: "#f43f5e"
-    readonly property color cyanAcc: "#06b6d4"
+    readonly property color blueAcc: styleMode === "auto" ? Theme.accentPrimary : "#3b82f6"
+    readonly property color redAcc: styleMode === "auto" ? Qt.lighter(Theme.accentPrimary, 1.18) : "#f43f5e"
+    readonly property color cyanAcc: styleMode === "auto" ? Qt.darker(Theme.accentPrimary, 1.15) : "#06b6d4"
 
     readonly property bool is1x1: variant === "cal_mini"
     readonly property bool is2x1: variant === "day_oval" || variant === "date_oval" || variant === "date_oval_2"
@@ -43,6 +43,11 @@ Item {
     readonly property var mFull: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     readonly property var wUpper: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
     readonly property var wFull: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+    function onAccent(c) {
+        var lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        return lum > 0.55 ? "#111318" : "#ffffff"
+    }
 
     function pad2(n) { return String(n).padStart(2, "0") }
     function hhStr() { return pad2(nowDate.getHours()) }
@@ -115,8 +120,8 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true; radius: 26; color: root.blueAcc
             Column {
                 anchors.centerIn: parent; spacing: -6
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.hhStr(); color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 38; font.bold: true }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.mmStr(); color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 38; font.bold: true }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.hhStr(); color: root.onAccent(root.blueAcc); font.family: "sans-serif"; font.pixelSize: 38; font.bold: true }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.mmStr(); color: root.onAccent(root.blueAcc); font.family: "sans-serif"; font.pixelSize: 38; font.bold: true }
             }
         }
         ColumnLayout {
@@ -143,7 +148,7 @@ Item {
         }
         Rectangle {
             Layout.fillWidth: true; Layout.preferredHeight: 72; radius: 22; color: root.redAcc
-            Text { anchors.centerIn: parent; text: root.wUpper[root.nowDate.getDay()] + "DAY"; color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 22; font.bold: true }
+            Text { anchors.centerIn: parent; text: root.wFull[root.nowDate.getDay()].toUpperCase(); color: root.onAccent(root.redAcc); font.family: "sans-serif"; font.pixelSize: 22; font.bold: true }
         }
     }
 
@@ -219,13 +224,13 @@ Item {
                 Layout.alignment: Qt.AlignHCenter; spacing: 8
                 Rectangle {
                     width: 56; height: 56; radius: 14
-                    gradient: Gradient { GradientStop { position: 0.0; color: "#3b82f6" } GradientStop { position: 1.0; color: "#93c5fd" } }
-                    Text { anchors.centerIn: parent; text: root.hhStr(); color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 26; font.bold: true }
+                    gradient: Gradient { GradientStop { position: 0.0; color: root.blueAcc } GradientStop { position: 1.0; color: Qt.lighter(root.blueAcc, 1.35) } }
+                    Text { anchors.centerIn: parent; text: root.hhStr(); color: root.onAccent(root.blueAcc); font.family: "sans-serif"; font.pixelSize: 26; font.bold: true }
                 }
                 Rectangle {
                     width: 56; height: 56; radius: 14
-                    gradient: Gradient { GradientStop { position: 0.0; color: "#3b82f6" } GradientStop { position: 1.0; color: "#93c5fd" } }
-                    Text { anchors.centerIn: parent; text: root.mmStr(); color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 26; font.bold: true }
+                    gradient: Gradient { GradientStop { position: 0.0; color: root.blueAcc } GradientStop { position: 1.0; color: Qt.lighter(root.blueAcc, 1.35) } }
+                    Text { anchors.centerIn: parent; text: root.mmStr(); color: root.onAccent(root.blueAcc); font.family: "sans-serif"; font.pixelSize: 26; font.bold: true }
                 }
             }
             Text { Layout.alignment: Qt.AlignHCenter; text: root.dayNum() + " " + root.mUpper[root.nowDate.getMonth()]; color: root.fgMain; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
@@ -254,8 +259,8 @@ Item {
                         color: modelData.isToday ? root.blueAcc : Qt.alpha(root.fgMain, 0.06)
                         Column {
                             anchors.centerIn: parent; spacing: 4
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.wd; color: modelData.isToday ? "#ffffff" : root.fgSub; font.family: "sans-serif"; font.pixelSize: 10; font.bold: true }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.day; color: modelData.isToday ? "#ffffff" : root.fgMain; font.family: "sans-serif"; font.pixelSize: 16; font.bold: true }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.wd; color: modelData.isToday ? root.onAccent(root.blueAcc) : root.fgSub; font.family: "sans-serif"; font.pixelSize: 10; font.bold: true }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.day; color: modelData.isToday ? root.onAccent(root.blueAcc) : root.fgMain; font.family: "sans-serif"; font.pixelSize: 16; font.bold: true }
                         }
                     }
                 }
@@ -315,7 +320,7 @@ Item {
                     delegate: Item {
                         required property var modelData; Layout.fillWidth: true; Layout.preferredHeight: 18
                         Rectangle { visible: modelData.isToday; anchors.centerIn: parent; width: 17; height: 17; radius: 5; color: root.redAcc }
-                        Text { anchors.centerIn: parent; text: modelData.day; color: modelData.isToday ? "#ffffff" : (modelData.isSun ? root.redAcc : root.fgMain); font.family: "sans-serif"; font.pixelSize: 9; font.bold: modelData.isToday }
+                        Text { anchors.centerIn: parent; text: modelData.day; color: modelData.isToday ? root.onAccent(root.blueAcc) : (modelData.isSun ? root.redAcc : root.fgMain); font.family: "sans-serif"; font.pixelSize: 9; font.bold: modelData.isToday }
                     }
                 }
             }
@@ -348,7 +353,7 @@ Item {
             anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 16; spacing: 10
             Rectangle {
                 width: 56; height: 56; radius: 28; color: root.blueAcc
-                Text { anchors.centerIn: parent; text: root.dayNum(); color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 22; font.bold: true }
+                Text { anchors.centerIn: parent; text: root.dayNum(); color: root.onAccent(root.blueAcc); font.family: "sans-serif"; font.pixelSize: 22; font.bold: true }
             }
             Column {
                 spacing: 0
@@ -382,7 +387,7 @@ Item {
                     delegate: Item {
                         required property var modelData; Layout.fillWidth: true; Layout.preferredHeight: 19
                         Rectangle { visible: modelData.isToday; anchors.centerIn: parent; width: 17; height: 17; radius: 6; color: root.blueAcc }
-                        Text { anchors.centerIn: parent; text: modelData.day; color: modelData.isToday ? "#ffffff" : (modelData.isSun ? root.blueAcc : root.fgMain); font.family: "sans-serif"; font.pixelSize: 9; font.bold: modelData.isToday }
+                        Text { anchors.centerIn: parent; text: modelData.day; color: modelData.isToday ? root.onAccent(root.blueAcc) : (modelData.isSun ? root.blueAcc : root.fgMain); font.family: "sans-serif"; font.pixelSize: 9; font.bold: modelData.isToday }
                     }
                 }
             }
@@ -425,7 +430,7 @@ Item {
         }
         Rectangle {
             Layout.fillWidth: true; Layout.preferredHeight: 74; radius: 24; color: root.blueAcc
-            Text { anchors.centerIn: parent; text: root.dayNum() + " " + root.mFull[root.nowDate.getMonth()].toUpperCase() + " " + root.nowDate.getFullYear(); color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 22; font.bold: true }
+            Text { anchors.centerIn: parent; text: root.dayNum() + " " + root.mFull[root.nowDate.getMonth()].toUpperCase() + " " + root.nowDate.getFullYear(); color: root.onAccent(root.blueAcc); font.family: "sans-serif"; font.pixelSize: 22; font.bold: true }
         }
     }
 
@@ -434,8 +439,8 @@ Item {
         visible: root.variant === "cal_bar"
         anchors.fill: parent; spacing: 8
         Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; radius: 26; color: root.cardBg; Text { anchors.centerIn: parent; text: root.hmStr(); color: root.fgMain; font.family: "sans-serif"; font.pixelSize: 30; font.bold: true } }
-        Rectangle { Layout.preferredWidth: 82; Layout.fillHeight: true; radius: 26; color: root.blueAcc; Text { anchors.centerIn: parent; text: root.wUpper[root.nowDate.getDay()]; color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 22; font.bold: true } }
-        Rectangle { Layout.preferredWidth: 82; Layout.fillHeight: true; radius: 26; color: root.cyanAcc; Text { anchors.centerIn: parent; text: root.dayNum(); color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 26; font.bold: true } }
+        Rectangle { Layout.preferredWidth: 82; Layout.fillHeight: true; radius: 26; color: root.blueAcc; Text { anchors.centerIn: parent; text: root.wUpper[root.nowDate.getDay()]; color: root.onAccent(root.blueAcc); font.family: "sans-serif"; font.pixelSize: 22; font.bold: true } }
+        Rectangle { Layout.preferredWidth: 82; Layout.fillHeight: true; radius: 26; color: root.cyanAcc; Text { anchors.centerIn: parent; text: root.dayNum(); color: root.onAccent(root.cyanAcc); font.family: "sans-serif"; font.pixelSize: 26; font.bold: true } }
     }
 
     // 19. CALENDAR BAR 2 (4x1/4x2)
@@ -451,7 +456,7 @@ Item {
             }
             Rectangle {
                 Layout.preferredWidth: 108; Layout.fillHeight: true; radius: 30; color: root.redAcc
-                Text { anchors.centerIn: parent; text: root.dayNum(); color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 32; font.bold: true }
+                Text { anchors.centerIn: parent; text: root.dayNum(); color: root.onAccent(root.redAcc); font.family: "sans-serif"; font.pixelSize: 32; font.bold: true }
             }
         }
     }

@@ -12,6 +12,11 @@ Rectangle {
     signal addRequested()
     signal toggleDone(string remId)
 
+    function onAccent(c) {
+        var lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        return lum > 0.55 ? "#111318" : "#ffffff"
+    }
+
     readonly property bool useLight: styleMode === "light"
     readonly property color fgPrimary: useLight ? "#111318" : Theme.textPrimary
     readonly property color fgSecondary: useLight ? "#6b7280" : Theme.textSecondary
@@ -42,8 +47,8 @@ Rectangle {
             }
             Item { Layout.fillWidth: true }
             Rectangle {
-                width: 26; height: 26; radius: 13; color: "#4f86f7"
-                Text { anchors.centerIn: parent; text: "+"; color: "#ffffff"; font.pixelSize: 17; font.bold: true }
+                width: 26; height: 26; radius: 13; color: card.styleMode === "auto" ? Theme.accentPrimary : "#4f86f7"
+                Text { anchors.centerIn: parent; text: "+"; color: card.styleMode === "auto" ? card.onAccent(Theme.accentPrimary) : "#ffffff"; font.pixelSize: 17; font.bold: true }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.addRequested() }
             }
         }
@@ -69,7 +74,7 @@ Rectangle {
                         height: width; radius: width / 2
                         color: modelData.done ? "#4f86f7" : "transparent"
                         border.width: 1.5
-                        border.color: modelData.done ? "#4f86f7" : card.fgSecondary
+                        border.color: modelData.done ? (card.styleMode === "auto" ? Theme.accentPrimary : "#4f86f7") : card.fgSecondary
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor

@@ -112,13 +112,15 @@ PanelWindow {
         wSaveProc.running = false; wSaveProc.running = true
     }
 
-    function addWidgetToDesktop(wType, wSize) {
-        const payload = JSON.stringify({
+    function addWidgetToDesktop(wType, wSize, wStyle) {
+        const obj = {
             type: wType,
             size: wSize,
             styleMode: root.wStyle,
             opacity: root.wOpacity
-        })
+        }
+        if (wStyle) obj.style = wStyle
+        const payload = JSON.stringify(obj)
         wAddProc.command = ["python3", root.widgetsScriptPath, "--add-widget", payload]
         wAddProc.running = false; wAddProc.running = true
     }
@@ -757,8 +759,10 @@ PanelWindow {
                                                 { id: "today", label: "Today" },
                                                 { id: "reminders", label: "Reminders" },
                                                 { id: "activity", label: "Activity" },
-                                                { id: "analog", label: "Analog" },
-                                                { id: "dualclock", label: "Dual Clock" }
+                                                { id: "analog", label: "Clock" },
+                                                { id: "dualclock", label: "Dual Clock" },
+                                                { id: "games", label: "Games" },
+                                                { id: "music", label: "Music" }
                                             ]
                                             delegate: Rectangle {
                                                 required property var modelData
@@ -826,6 +830,52 @@ PanelWindow {
                                                     Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                                                 }
                                                 MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "4x2") }
+                                            }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { v: "dev_info", name: "Device Info 2x2", sc: 0.78 },
+                                                        { v: "bat_prog", name: "Battery Progress 2x2", sc: 0.78 },
+                                                        { v: "bat_cells", name: "Battery Cells 2x2", sc: 0.78 },
+                                                        { v: "bat_matrix", name: "Battery Matrix 2x2", sc: 0.78 },
+                                                        { v: "bat_bar", name: "Battery Bar 2x1", sc: 0.85 },
+                                                        { v: "bat_oval", name: "Battery Oval 2x1", sc: 0.85 },
+                                                        { v: "bat_oval2", name: "Battery Oval 2 (2x1)", sc: 0.85 },
+                                                        { v: "bat_oval3", name: "Battery Oval 3 (2x1)", sc: 0.85 },
+                                                        { v: "bat_oval4", name: "Battery Oval 4 (2x1)", sc: 0.85 },
+                                                        { v: "bat_horiz", name: "Battery Horizontal", sc: 0.85 },
+                                                        { v: "bat_vert", name: "Battery Vertical", sc: 0.78 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 190; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("batpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                            Repeater {
+                                                model: [
+                                                    { v: "dev_info_wide_c", name: "Device Info Wide (Circles) 4x2" },
+                                                    { v: "dev_info_wide_b", name: "Device Info Wide (Bars) 4x2" },
+                                                    { v: "bat_info_bar", name: "Battery Info Bar 4x1" },
+                                                    { v: "bat_dev_name", name: "Battery With Device Name 4x2" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 190; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: 0.82 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("batpack", modelData.v) }
+                                                }
                                             }
                                         }
 
@@ -906,9 +956,101 @@ PanelWindow {
                                                 }
                                                 MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "4x2") }
                                             }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { v: "st_bar", lbl: "Screen Time Bar 2x2", sc: 0.78 },
+                                                        { v: "st_ring", lbl: "Screen Time Ring 2x2", sc: 0.78 },
+                                                        { v: "st_oval", lbl: "Screen Time Oval 2x1", sc: 0.85 },
+                                                        { v: "st_oval_2", lbl: "Screen Time Oval 2 (2x1)", sc: 0.85 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            ScreenTimePackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("stpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
                                         }
 
-                                                                                // 4) CALENDAR (все 20+ виджетов календаря)
+                                                                                
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "games"; Layout.fillWidth: true; spacing: 12
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { v: "ttt_ai", lbl: "Tic Tac Toe (AI) 2x2", sc: 0.78 },
+                                                        { v: "ttt_2p", lbl: "Tic Tac Toe (2P) 2x2", sc: 0.78 },
+                                                        { v: "dino", lbl: "Dino Game 2x2", sc: 0.78 },
+                                                        { v: "truth_dare", lbl: "Truth & Dare 2x2", sc: 0.78 },
+                                                        { v: "dice_2x2", lbl: "Dice 2x2", sc: 0.78 },
+                                                        { v: "dice_1x1", lbl: "Dice Small 1x1", sc: 1.0 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            GamesPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("gamespack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "music"; Layout.fillWidth: true; spacing: 12
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { v: "music_player", lbl: "Music Player 2x2" },
+                                                        { v: "music_compact", lbl: "Music Compact 2x2" },
+                                                        { v: "music_simple", lbl: "Music Simple 2x2" },
+                                                        { v: "music_disk", lbl: "Music Disk 2x2" }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            MusicPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.78 }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("musicpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                            Repeater {
+                                                model: [
+                                                    { v: "music_large_2", lbl: "Music Large 2 (4x2)" },
+                                                    { v: "music_bar_2", lbl: "Music Bar 2 (4x2)" },
+                                                    { v: "music_large", lbl: "Music Large 4x2" },
+                                                    { v: "music_bar", lbl: "Music Bar 4x2" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        MusicPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("musicpack", modelData.v) }
+                                                }
+                                            }
+                                        }
+
+                                        // 4) CALENDAR (все 20+ виджетов календаря)
                                         ColumnLayout {
                                             visible: root.widgetSubType === "calendar"
                                             Layout.fillWidth: true; spacing: 12
@@ -1107,12 +1249,114 @@ PanelWindow {
                                                     MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("analog", "2x2") }
                                                 }
                                             }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { v: "analog_day", name: "Analog Day 2x2", sc: 0.78 },
+                                                        { v: "analog_clean", name: "Analog Clean 2x2", sc: 0.78 },
+                                                        { v: "analog_dots", name: "Analog Dots 2x2", sc: 0.78 },
+                                                        { v: "week_days", name: "Week Days 2x2", sc: 0.78 },
+                                                        { v: "analog_rays", name: "Analog Rays 2x2", sc: 0.78 },
+                                                        { v: "analog_big_nums", name: "Analog Big Nums 2x2", sc: 0.78 },
+                                                        { v: "analog_conc", name: "Matrix BCD 2x2", sc: 0.78 },
+                                                        { v: "hybrid_oval", name: "Hybrid Clock Oval 2x1", sc: 0.85 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            ClockPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("clockpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                            Repeater {
+                                                model: [
+                                                    { v: "analog_with_day", name: "Analog Clock With Day 4x2" },
+                                                    { v: "hybrid_large", name: "Hybrid Clock Large 4x2" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        ClockPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: 0.82 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("clockpack", modelData.v) }
+                                                }
+                                            }
                                         }
 
                                         // 9) DUAL CLOCK (2x1, 2x2, 4x1, 4x2)
-                                        ColumnLayout {
-                                            visible: root.widgetSubType === "dualclock"
-                                            Layout.fillWidth: true; spacing: 12
+                                    ColumnLayout {
+                                        visible: root.widgetSubType === "dualclock"; Layout.fillWidth: true; spacing: 12
+
+                                        GridLayout {
+                                            Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                            Repeater {
+                                                model: [
+                                                    { st: "digital_red", sz: "2x2", lbl: "Digital Red 2x2" },
+                                                    { st: "digital_boxed", sz: "2x2", lbl: "Digital Boxed 2x2" },
+                                                    { st: "digital_3d", sz: "2x2", lbl: "Digital 3D 2x2" },
+                                                    { st: "clock_calendar", sz: "2x2", lbl: "Clock Calendar 2x2" },
+                                                    { st: "time_stack", sz: "2x2", lbl: "Time Stack 2x2" },
+                                                    { st: "digital_geo", sz: "2x2", lbl: "Digital Geo 2x2" },
+                                                    { st: "digital_tall", sz: "2x2", lbl: "Digital Tall 2x2" },
+                                                    { st: "digital_block", sz: "2x2", lbl: "Digital Block 2x2" },
+                                                    { st: "clock_mini", sz: "1x1", lbl: "Clock Mini 1x1" },
+                                                    { st: "clock_vert", sz: "1x2", lbl: "Clock Vertical 1x2" },
+                                                    { st: "time_ampm", sz: "2x1", lbl: "Time AM/PM 2x1" },
+                                                    { st: "time_horiz", sz: "2x1", lbl: "Time Horizontal 2x1" },
+                                                    { st: "its_time", sz: "2x1", lbl: "It's Time 2x1" },
+                                                    { st: "time_pill", sz: "2x1", lbl: "Time Pill 2x1" },
+                                                    { st: "digital_sketch", sz: "2x2", lbl: "Digital Sketch 2x2" },
+                                                    { st: "digital_solid", sz: "2x2", lbl: "Digital Solid 2x2" },
+                                                    { st: "digital_nested", sz: "2x2", lbl: "Digital Nested 2x2" },
+                                                    { st: "digital_outline", sz: "2x2", lbl: "Digital Outline 2x2" },
+                                                    { st: "digital_serif", sz: "2x2", lbl: "Digital Serif 2x2" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 22; color: root.glass(Theme.bgBase, 0.45)
+                                                    ColumnLayout {
+                                                        anchors.fill: parent; anchors.margins: 10; spacing: 6
+                                                        Item {
+                                                            Layout.fillWidth: true; Layout.fillHeight: true
+                                                            DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: 1.0; scale: 0.82 }
+                                                        }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st) }
+                                                }
+                                            }
+                                        }
+                                        Repeater {
+                                            model: [
+                                                { st: "digital_large", sz: "4x2", lbl: "Digital Large 4x2" },
+                                                { st: "digital_stencil", sz: "4x2", lbl: "Digital Stencil 4x2" },
+                                                { st: "digital_thin", sz: "4x2", lbl: "Digital Thin 4x2" },
+                                                { st: "clock_mixed", sz: "4x2", lbl: "Clock Mixed 4x2" },
+                                                { st: "clock_bold", sz: "4x2", lbl: "Clock Bold 4x2" }
+                                            ]
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                Layout.fillWidth: true; Layout.preferredHeight: 190; radius: 22; color: root.glass(Theme.bgBase, 0.45)
+                                                ColumnLayout {
+                                                    anchors.fill: parent; anchors.margins: 10; spacing: 6
+                                                    Item {
+                                                        Layout.fillWidth: true; Layout.fillHeight: true
+                                                        DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: 1.0; scale: 0.80 }
+                                                    }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st) }
+                                            }
+                                        }
                                             Rectangle {
                                                 Layout.fillWidth: true; Layout.preferredHeight: 205; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
                                                 ColumnLayout {
@@ -1177,7 +1421,11 @@ PanelWindow {
                                                 readonly property bool isSel: root.wStyle === modelData
                                                 color: isSel ? Theme.accentPrimary : root.glass(Theme.bgElevated, 0.65)
                                                 Text { anchors.centerIn: parent; text: modelData.toUpperCase(); color: isSel ? Theme.bgBase : Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
-                                                MouseArea { anchors.fill: parent; onClicked: root.wStyle = modelData }
+                                                MouseArea { anchors.fill: parent; onClicked: {
+                                                    root.wStyle = modelData
+                                                    root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { styleMode: modelData }))
+                                                    root.saveWidgetSettings({ widgets: root.activeWidgets })
+                                                } }
                                             }
                                         }
                                     }

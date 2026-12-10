@@ -11,6 +11,11 @@ Rectangle {
     property var reminders: []
     signal addRequested()
 
+    function onAccent(c) {
+        var lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        return lum > 0.55 ? "#111318" : "#ffffff"
+    }
+
     readonly property bool useLight: styleMode === "light"
     readonly property color fgPrimary: useLight ? "#111318" : Theme.textPrimary
     readonly property color fgSecondary: useLight ? "#6b7280" : Theme.textSecondary
@@ -105,8 +110,8 @@ Rectangle {
                 Text { text: card.nowDate.getDate() + " " + card.monthsShort[card.nowDate.getMonth()]; color: card.fgPrimary; font.family: "sans-serif"; font.pixelSize: 15; font.bold: true }
                 Item { Layout.fillWidth: true }
                 Rectangle {
-                    width: 28; height: 28; radius: 14; color: "#4f86f7"
-                    Text { anchors.centerIn: parent; text: "+"; color: "#ffffff"; font.pixelSize: 18; font.bold: true }
+                    width: 28; height: 28; radius: 14; color: card.styleMode === "auto" ? Theme.accentPrimary : "#4f86f7"
+                    Text { anchors.centerIn: parent; text: "+"; color: card.styleMode === "auto" ? card.onAccent(Theme.accentPrimary) : "#ffffff"; font.pixelSize: 18; font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.addRequested() }
                 }
             }
@@ -123,7 +128,7 @@ Rectangle {
                     delegate: RowLayout {
                         required property var modelData
                         width: parent.width; spacing: 6
-                        Rectangle { width: 4; height: 12; radius: 2; color: "#4f86f7" }
+                        Rectangle { width: 4; height: 12; radius: 2; color: card.styleMode === "auto" ? Theme.accentPrimary : "#4f86f7" }
                         Text { Layout.fillWidth: true; elide: Text.ElideRight; text: modelData.title; color: card.fgPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.strikeout: !!modelData.done }
                         Text { text: modelData.time || ""; color: card.fgSecondary; font.family: "sans-serif"; font.pixelSize: 10 }
                     }

@@ -9,6 +9,7 @@ Scope {
     id: scope
 
     property var devices: []
+    property var sysStats: ({ memUsed: 6.5, memTotal: 16.0, memPct: 40, diskUsed: 90.1, diskTotal: 256.0, diskPct: 35 })
     property var screenData: ({ totalSeconds: 0, apps: [], otherSeconds: 0 })
     property var widgets: []
     property var reminders: []
@@ -111,6 +112,7 @@ Scope {
                 try {
                     const data = JSON.parse(this.text)
                     scope.devices = data.devices || []
+                    scope.sysStats = data.sys || scope.sysStats
                     scope.screenData = data.screentime || ({ totalSeconds: 0, apps: [], otherSeconds: 0 })
                 } catch (e) {}
             }
@@ -167,6 +169,12 @@ Scope {
                         case "dualclock":  return dualComp
                         case "dualanalog": return dualAnaComp
                         case "calpack":    return calPackComp
+                        case "batpack":    return batPackComp
+                        case "clockpack":  return clockPackComp
+                        case "digitalpack": return digitalPackComp
+                        case "stpack":      return stPackComp
+                        case "gamespack":   return gamesPackComp
+                        case "musicpack":   return musicPackComp
                         default:           return batComp
                     }
                 }
@@ -196,7 +204,13 @@ Scope {
             Component { id: analogComp; AnalogClockWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
             Component { id: dualComp; DualClockWidget { sizeMode: modelData.size || "4x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
             Component { id: dualAnaComp; DualAnalogWidget { styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
-            Component { id: calPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders; onAddRequested: scope.addModalOpen = true } }
+            Component { id: batPackComp; BatteryPackWidget { variant: modelData.size || "bat_prog"; styleMode: modelData.styleMode || "auto"; devices: scope.devices; sysStats: scope.sysStats } }
+            Component { id: clockPackComp; ClockPackWidget { variant: modelData.style || modelData.size || "analog_day"; styleMode: modelData.styleMode || "auto"; devices: scope.devices } }
+            Component { id: digitalPackComp; DigitalClockPackWidget { sizeMode: modelData.size || "2x2"; variant: modelData.style || "digital_red"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: 1.0 } }
+            Component { id: stPackComp; ScreenTimePackWidget { variant: modelData.size || "st_bar"; styleMode: modelData.styleMode || "auto"; screenData: scope.screenData } }
+    Component { id: gamesPackComp; GamesPackWidget { variant: modelData.size || "ttt_ai"; styleMode: modelData.styleMode || "auto" } }
+    Component { id: musicPackComp; MusicPackWidget { variant: modelData.size || "music_player"; styleMode: modelData.styleMode || "auto" } }
+    Component { id: calPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders; onAddRequested: scope.addModalOpen = true } }
 
             MouseArea {
                 anchors.fill: parent
@@ -257,6 +271,12 @@ Scope {
                             case "dualclock":  return eDualComp
                             case "dualanalog": return eDualAnaComp
                             case "calpack":    return eCalPackComp
+                            case "batpack":    return eBatPackComp
+                            case "clockpack":  return eClockPackComp
+                            case "digitalpack": return eDigitalPackComp
+                            case "stpack":      return eStPackComp
+                            case "gamespack":   return eGamesPackComp
+                            case "musicpack":   return eMusicPackComp
                             default:           return eBatComp
                         }
                     }
@@ -271,6 +291,12 @@ Scope {
                 Component { id: eAnalogComp; AnalogClockWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
                 Component { id: eDualComp; DualClockWidget { sizeMode: modelData.size || "4x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
                 Component { id: eDualAnaComp; DualAnalogWidget { styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+                Component { id: eBatPackComp; BatteryPackWidget { variant: modelData.size || "bat_prog"; styleMode: modelData.styleMode || "auto"; devices: scope.devices; sysStats: scope.sysStats } }
+                Component { id: eClockPackComp; ClockPackWidget { variant: modelData.style || modelData.size || "analog_day"; styleMode: modelData.styleMode || "auto"; devices: scope.devices } }
+                Component { id: eDigitalPackComp; DigitalClockPackWidget { sizeMode: modelData.size || "2x2"; variant: modelData.style || "digital_red"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: 1.0 } }
+                Component { id: eStPackComp; ScreenTimePackWidget { variant: modelData.size || "st_bar"; styleMode: modelData.styleMode || "auto"; screenData: scope.screenData } }
+                Component { id: eGamesPackComp; GamesPackWidget { variant: modelData.size || "ttt_ai"; styleMode: modelData.styleMode || "auto" } }
+                Component { id: eMusicPackComp; MusicPackWidget { variant: modelData.size || "music_player"; styleMode: modelData.styleMode || "auto" } }
                 Component { id: eCalPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders } }
 
                 MouseArea {

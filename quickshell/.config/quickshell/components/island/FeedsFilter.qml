@@ -972,7 +972,6 @@ Item {
                         font.family: Theme.fontMono; font.pixelSize: 7
                         color: Theme.textSecondary
                     }
-
                     Rectangle {
                         Layout.preferredHeight: 20
                         Layout.preferredWidth: refLbl.implicitWidth + 10

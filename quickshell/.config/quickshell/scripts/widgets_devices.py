@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -192,6 +193,38 @@ def list_images():
                     items.append({"name": f.name, "path": str(f), "folder": folder_name})
     return items[:40]
 
+
+def get_sys_stats():
+    mem_used_gb = 0.0
+    mem_total_gb = 16.0
+    try:
+        info = {}
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            k, v = line.split(":", 1)
+            info[k] = int(v.strip().split()[0])
+        total_kb = info.get("MemTotal", 1)
+        avail_kb = info.get("MemAvailable", 0)
+        mem_total_gb = round(total_kb / 1048576.0, 1)
+        mem_used_gb = round((total_kb - avail_kb) / 1048576.0, 1)
+    except Exception:
+        pass
+    disk_used_gb = 0.0
+    disk_total_gb = 256.0
+    try:
+        du = shutil.disk_usage("/")
+        disk_total_gb = round(du.total / (1024**3), 1)
+        disk_used_gb = round(du.used / (1024**3), 1)
+    except Exception:
+        pass
+    return {
+        "memUsed": mem_used_gb,
+        "memTotal": mem_total_gb,
+        "memPct": int(round((mem_used_gb / max(0.1, mem_total_gb)) * 100)),
+        "diskUsed": disk_used_gb,
+        "diskTotal": disk_total_gb,
+        "diskPct": int(round((disk_used_gb / max(0.1, disk_total_gb)) * 100)),
+    }
+
 def main():
     args = sys.argv[1:]
     if "--get-config" in args:
@@ -236,7 +269,8 @@ def main():
 
     print(json.dumps({
         "devices": get_upower_devices(),
-        "screentime": update_and_get_screentime()
+        "screentime": update_and_get_screentime(),
+        "sys": get_sys_stats()
     }, ensure_ascii=False))
 
 if __name__ == "__main__":
