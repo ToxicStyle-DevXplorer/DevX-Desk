@@ -1,0 +1,15 @@
+{
+  "styleId": "ios",
+  "animCurveMode": "auto",
+  "animSpeedScale": 1,
+  "radiusScale": 1,
+  "perfMode": "balanced",
+  "accentMode": "theme",
+  "customAccent": "#3b82f6",
+  "glassOpacityOverride": -1,
+  "reduceMotion": false,
+  "screenOffMinutes": 10,
+  "autoLockBeforeOff": true,
+  "lockDelaySeconds": 30,
+  "autoSuspendMinutes": 0
+}

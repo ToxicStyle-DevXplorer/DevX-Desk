@@ -1,4 +1,25 @@
 {
   "editMode": false,
-  "widgets": []
+  "widgets": [
+    {
+      "type": "batpack",
+      "size": "bat_matrix",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "id": "w_1796934471570",
+      "x": 60,
+      "y": 60,
+      "imagePath": ""
+    },
+    {
+      "type": "m3batpack",
+      "size": "m3_bat_progress",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "id": "w_1796934801025",
+      "x": 88,
+      "y": 88,
+      "imagePath": ""
+    }
+  ]
 }
