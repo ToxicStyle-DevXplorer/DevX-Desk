@@ -11,23 +11,45 @@ Scope {
     property var devices: []
     property var screenData: ({ totalSeconds: 0, apps: [], otherSeconds: 0 })
     property var widgets: []
+    property var reminders: []
     property bool editMode: false
 
     property bool pickerOpen: false
     property string pickerTargetId: ""
     property var availableImages: []
 
+    property bool addModalOpen: false
+
     readonly property string scriptPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/widgets_devices.py"
 
     function reloadAll() {
         cfgProc.running = false; cfgProc.running = true
         devProc.running = false; devProc.running = true
+        remGetProc.running = false; remGetProc.running = true
     }
 
     function persistWidgets() {
         const payload = JSON.stringify({ editMode: scope.editMode, widgets: scope.widgets })
         saveProc.command = ["python3", scope.scriptPath, "--save-config", payload]
         saveProc.running = false; saveProc.running = true
+    }
+
+    function persistReminders(items) {
+        scope.reminders = items
+        remSaveProc.command = ["python3", scope.scriptPath, "--save-reminders", JSON.stringify(items)]
+        remSaveProc.running = false; remSaveProc.running = true
+    }
+
+    function addReminder(title, timeStr) {
+        if (!title.trim()) return
+        let arr = scope.reminders.slice()
+        arr.unshift({ id: "r_" + Date.now(), title: title.trim(), time: timeStr.trim() || "Сегодня", done: false })
+        persistReminders(arr)
+    }
+
+    function toggleReminder(id) {
+        let arr = scope.reminders.map(r => r.id === id ? Object.assign({}, r, { done: !r.done }) : r)
+        persistReminders(arr)
     }
 
     function updateWidgetPos(id, nx, ny) {
@@ -96,6 +118,13 @@ Scope {
     }
 
     Process {
+        id: remGetProc; command: ["python3", scope.scriptPath, "--get-reminders"]
+        stdout: StdioCollector {
+            onStreamFinished: { try { scope.reminders = JSON.parse(this.text).reminders || [] } catch (e) {} }
+        }
+    }
+
+    Process {
         id: imgListProc; command: ["python3", scope.scriptPath, "--list-images"]
         stdout: StdioCollector {
             onStreamFinished: { try { scope.availableImages = JSON.parse(this.text).images || [] } catch (e) {} }
@@ -103,7 +132,9 @@ Scope {
     }
 
     Process { id: saveProc }
+    Process { id: remSaveProc }
 
+    // Закреплённые виджеты (Variants)
     Variants {
         model: scope.widgets
         PanelWindow {
@@ -125,23 +156,45 @@ Scope {
             Loader {
                 id: loader
                 sourceComponent: {
-                    if (modelData.type === "photo") return photoComp
-                    if (modelData.type === "screentime") return stComp
-                    return batComp
+                    switch (modelData.type) {
+                        case "photo":      return photoComp
+                        case "screentime": return stComp
+                        case "month":      return monthComp
+                        case "today":      return todayComp
+                        case "reminders":  return remComp
+                        case "activity":   return actComp
+                        case "analog":     return analogComp
+                        case "dualclock":  return dualComp
+                        case "dualanalog": return dualAnaComp
+                        default:           return batComp
+                    }
+                }
+            }
+            Component { id: batComp; BatteryCirclesWidget { devices: scope.devices; sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: photoComp; PhotoWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; imagePath: modelData.imagePath || "" } }
+            Component { id: stComp; ScreenTimeWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; screenData: scope.screenData } }
+            Component { id: monthComp; MonthCalendarWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component {
+                id: todayComp
+                TodayCalendarWidget {
+                    sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92
+                    reminders: scope.reminders
+                    onAddRequested: scope.addModalOpen = true
                 }
             }
             Component {
-                id: batComp
-                BatteryCirclesWidget { devices: scope.devices; sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 }
+                id: remComp
+                RemindersWidget {
+                    sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92
+                    reminders: scope.reminders
+                    onAddRequested: scope.addModalOpen = true
+                    onToggleDone: (rid) => scope.toggleReminder(rid)
+                }
             }
-            Component {
-                id: photoComp
-                PhotoWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; imagePath: modelData.imagePath || "" }
-            }
-            Component {
-                id: stComp
-                ScreenTimeWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; screenData: scope.screenData }
-            }
+            Component { id: actComp; ActivityWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: analogComp; AnalogClockWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: dualComp; DualClockWidget { sizeMode: modelData.size || "4x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+            Component { id: dualAnaComp; DualAnalogWidget { styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
 
             MouseArea {
                 anchors.fill: parent
@@ -153,6 +206,7 @@ Scope {
         }
     }
 
+    // Режим редактирования 1:1
     PanelWindow {
         id: editWin
         visible: scope.editMode
@@ -190,14 +244,30 @@ Scope {
                 Loader {
                     id: eLoader
                     sourceComponent: {
-                        if (modelData.type === "photo") return ePhotoComp
-                        if (modelData.type === "screentime") return eStComp
-                        return eBatComp
+                        switch (modelData.type) {
+                            case "photo":      return ePhotoComp
+                            case "screentime": return eStComp
+                            case "month":      return eMonthComp
+                            case "today":      return eTodayComp
+                            case "reminders":  return eRemComp
+                            case "activity":   return eActComp
+                            case "analog":     return eAnalogComp
+                            case "dualclock":  return eDualComp
+                            case "dualanalog": return eDualAnaComp
+                            default:           return eBatComp
+                        }
                     }
                 }
                 Component { id: eBatComp; BatteryCirclesWidget { devices: scope.devices; sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; border.width: 2; border.color: Theme.accentPrimary } }
                 Component { id: ePhotoComp; PhotoWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; imagePath: modelData.imagePath || "" } }
-                Component { id: eStComp; ScreenTimeWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; screenData: scope.screenData; border.width: 2; border.color: Theme.accentPrimary } }
+                Component { id: eStComp; ScreenTimeWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; screenData: scope.screenData } }
+                Component { id: eMonthComp; MonthCalendarWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eTodayComp; TodayCalendarWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; reminders: scope.reminders } }
+                Component { id: eRemComp; RemindersWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; reminders: scope.reminders } }
+                Component { id: eActComp; ActivityWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eAnalogComp; AnalogClockWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eDualComp; DualClockWidget { sizeMode: modelData.size || "4x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+                Component { id: eDualAnaComp; DualAnalogWidget { styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
 
                 MouseArea {
                     anchors.fill: parent
@@ -219,6 +289,71 @@ Scope {
         }
     }
 
+    // Модалка добавления события / напоминания (открывается по "+" на Today 4x2 или Reminders)
+    PanelWindow {
+        id: addRemWin
+        visible: scope.addModalOpen
+        color: Qt.rgba(0, 0, 0, 0.45)
+        anchors { top: true; bottom: true; left: true; right: true }
+        WlrLayershell.namespace: "devx-add-reminder"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+
+        MouseArea { anchors.fill: parent; onClicked: scope.addModalOpen = false }
+
+        Rectangle {
+            anchors.centerIn: parent; width: 400; height: 230; radius: 28
+            color: Qt.alpha(Theme.bgBase, 0.96); border.width: 1; border.color: Qt.alpha(Theme.textPrimary, 0.1)
+            MouseArea { anchors.fill: parent }
+
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 20; spacing: 12
+                Text { text: "Новое событие / напоминание"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 16; font.bold: true }
+
+                Rectangle {
+                    Layout.fillWidth: true; height: 42; radius: 16; color: Qt.alpha(Theme.bgElevated, 0.8)
+                    TextInput {
+                        id: remTitleIn; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
+                        verticalAlignment: TextInput.AlignVCenter; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 13; clip: true
+                        Text { visible: remTitleIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Название (например: Встреча)..."; color: Theme.textSecondary; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true; height: 42; radius: 16; color: Qt.alpha(Theme.bgElevated, 0.8)
+                    TextInput {
+                        id: remTimeIn; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
+                        verticalAlignment: TextInput.AlignVCenter; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 13; clip: true
+                        Text { visible: remTimeIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Время (например: Сегодня, 18:00)..."; color: Theme.textSecondary; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 10
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        height: 36; width: 90; radius: 18; color: Qt.alpha(Theme.bgElevated, 0.8)
+                        Text { anchors.centerIn: parent; text: "Отмена"; color: Theme.textSecondary; font.family: "sans-serif"; font.pixelSize: 12 }
+                        MouseArea { anchors.fill: parent; onClicked: scope.addModalOpen = false }
+                    }
+                    Rectangle {
+                        height: 36; width: 120; radius: 18; color: "#4f86f7"
+                        Text { anchors.centerIn: parent; text: "Добавить"; color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                scope.addReminder(remTitleIn.text, remTimeIn.text)
+                                remTitleIn.text = ""; remTimeIn.text = ""
+                                scope.addModalOpen = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Выбор фото из Downloads / Pictures
     PanelWindow {
         id: photoPickerWin
         visible: scope.pickerOpen

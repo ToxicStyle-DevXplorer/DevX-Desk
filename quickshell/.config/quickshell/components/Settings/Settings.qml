@@ -73,7 +73,7 @@ PanelWindow {
             id: "galaxy",
             name: "Galaxy OneStyle",
             subtitle: "One UI 7 · Battery & System",
-            count: "1 widget (4 sizes)",
+            count: "9 widgets · One UI 7",
             accent: "#1ed760",
             icon: "\uf07b"
         }
@@ -726,16 +726,23 @@ PanelWindow {
                                 anchors.fill: parent
                                 spacing: 12
 
-                                Rectangle {
-                                    Layout.fillWidth: true; height: 54; radius: 24
+                                                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: navFlow.implicitHeight + 20
+                                    radius: 24
                                     color: root.glass(Theme.bgElevated, 0.58)
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 8
+
+                                    Flow {
+                                        id: navFlow
+                                        anchors.left: parent.left; anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 6
+
                                         Rectangle {
                                             height: 32; width: backR.implicitWidth + 18; radius: 16; color: root.glass(Theme.bgBase, 0.7)
                                             RowLayout {
                                                 id: backR; anchors.centerIn: parent; spacing: 6
-                                                Text { text: ""; color: Theme.textPrimary; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
+                                                Text { text: "\uf053"; color: Theme.textPrimary; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
                                                 Text { text: "Packs"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                                             }
                                             MouseArea { anchors.fill: parent; onClicked: root.widgetFolder = "" }
@@ -745,20 +752,29 @@ PanelWindow {
                                             model: [
                                                 { id: "battery", label: "Battery" },
                                                 { id: "photo", label: "Images" },
-                                                { id: "screentime", label: "Screen Time" }
+                                                { id: "screentime", label: "Screen Time" },
+                                                { id: "month", label: "Month" },
+                                                { id: "today", label: "Today" },
+                                                { id: "reminders", label: "Reminders" },
+                                                { id: "activity", label: "Activity" },
+                                                { id: "analog", label: "Analog" },
+                                                { id: "dualclock", label: "Dual Clock" }
                                             ]
                                             delegate: Rectangle {
                                                 required property var modelData
-                                                height: 32; width: tLbl.implicitWidth + 24; radius: 16
+                                                height: 32; width: tLbl.implicitWidth + 20; radius: 16
                                                 readonly property bool act: root.widgetSubType === modelData.id
                                                 color: act ? Theme.accentPrimary : root.glass(Theme.bgBase, 0.5)
-                                                Text { id: tLbl; anchors.centerIn: parent; text: modelData.label; color: act ? Theme.bgBase : Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: act }
+                                                Text { id: tLbl; anchors.centerIn: parent; text: modelData.label; color: act ? Theme.bgBase : Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: act }
                                                 MouseArea { anchors.fill: parent; onClicked: root.widgetSubType = modelData.id }
                                             }
                                         }
 
-                                        Item { Layout.fillWidth: true }
-                                        Text { text: "On desktop: " + root.activeWidgets.length; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                        Rectangle {
+                                            height: 32; width: cntLbl.implicitWidth + 20; radius: 16
+                                            color: root.glass(Theme.accentPrimary, 0.14)
+                                            Text { id: cntLbl; anchors.centerIn: parent; text: "On desktop: " + root.activeWidgets.length; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                        }
                                     }
                                 }
 
@@ -889,6 +905,219 @@ PanelWindow {
                                                     Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                                                 }
                                                 MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "4x2") }
+                                            }
+                                        }
+
+                                        // 4) MONTH (2x2, 4x2)
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "month"
+                                            Layout.fillWidth: true; spacing: 12
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    MonthCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("month", "2x2") }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    MonthCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("month", "4x2") }
+                                            }
+                                        }
+
+                                        // 5) TODAY (2x1, 2x2, 4x2)
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "today"
+                                            Layout.fillWidth: true; spacing: 12
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 12
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        TodayCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("today", "2x1") }
+                                                }
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        TodayCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("today", "2x2") }
+                                                }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    TodayCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("today", "4x2") }
+                                            }
+                                        }
+
+                                        // 6) REMINDERS (2x1, 2x2, 4x2)
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "reminders"
+                                            Layout.fillWidth: true; spacing: 12
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 12
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        RemindersWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("reminders", "2x1") }
+                                                }
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        RemindersWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("reminders", "2x2") }
+                                                }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    RemindersWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("reminders", "4x2") }
+                                            }
+                                        }
+
+                                        // 7) ACTIVITY (2x1, 2x2, 4x2)
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "activity"
+                                            Layout.fillWidth: true; spacing: 12
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 12
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        ActivityWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("activity", "2x1") }
+                                                }
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        ActivityWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("activity", "2x2") }
+                                                }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    ActivityWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("activity", "4x2") }
+                                            }
+                                        }
+
+                                        // 8) ANALOG CLOCK (2x1, 2x2)
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "analog"
+                                            Layout.fillWidth: true; spacing: 12
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 12
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 140; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        AnalogClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("analog", "2x1") }
+                                                }
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        AnalogClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("analog", "2x2") }
+                                                }
+                                            }
+                                        }
+
+                                        // 9) DUAL CLOCK (2x1, 2x2, 4x1, 4x2)
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "dualclock"
+                                            Layout.fillWidth: true; spacing: 12
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    DualAnalogWidget { Layout.alignment: Qt.AlignHCenter; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2 (Analog)"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualanalog", "4x2") }
+                                            }
+                                            RowLayout {
+                                                Layout.fillWidth: true; spacing: 12
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        DualClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualclock", "2x1") }
+                                                }
+                                                Rectangle {
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        DualClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualclock", "2x2") }
+                                                }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 136; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    DualClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X1"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualclock", "4x1") }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    DualClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualclock", "4x2") }
                                             }
                                         }
                                     }

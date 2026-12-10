@@ -9,6 +9,27 @@ from pathlib import Path
 
 CONFIG_PATH = Path.home() / ".config/quickshell/widgets.json"
 SCREENTIME_PATH = Path.home() / ".config/quickshell/screentime.json"
+REMINDERS_PATH = Path.home() / ".config/quickshell/reminders.json"
+
+DEFAULT_REMINDERS = [
+    {"id": "r1", "title": "Домашняя работа", "time": "Сегодня, 18:00", "done": False},
+    {"id": "r2", "title": "Тренировка", "time": "Завтра, 14:00", "done": False},
+    {"id": "r3", "title": "Купить билеты", "time": "Завтра, 19:00", "done": False}
+]
+
+def load_reminders():
+    if REMINDERS_PATH.exists():
+        try:
+            data = json.loads(REMINDERS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+        except Exception:
+            pass
+    return DEFAULT_REMINDERS
+
+def save_reminders(items):
+    REMINDERS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    REMINDERS_PATH.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
 
 DEFAULT_WIDGETS = [
     {
@@ -199,6 +220,15 @@ def main():
         cfg["widgets"].append(w)
         save_config(cfg)
         print(json.dumps({"ok": True, "config": cfg}, ensure_ascii=False))
+        return
+    if "--get-reminders" in args:
+        print(json.dumps({"reminders": load_reminders()}, ensure_ascii=False))
+        return
+    if "--save-reminders" in args:
+        idx = args.index("--save-reminders")
+        items = json.loads(args[idx + 1])
+        save_reminders(items)
+        print(json.dumps({"ok": True, "reminders": items}, ensure_ascii=False))
         return
     if "--list-images" in args:
         print(json.dumps({"images": list_images()}, ensure_ascii=False))
