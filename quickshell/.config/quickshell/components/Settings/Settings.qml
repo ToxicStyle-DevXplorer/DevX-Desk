@@ -762,7 +762,10 @@ PanelWindow {
                                                 { id: "analog", label: "Clock" },
                                                 { id: "dualclock", label: "Dual Clock" },
                                                 { id: "games", label: "Games" },
-                                                { id: "music", label: "Music" }
+                                                { id: "music", label: "Music" },
+                                                { id: "Weather", label: "Weather" },
+                                                { id: "Calculator", label: "Calculator" },
+                                                { id: "Telemetry", label: "Telemetry" }
                                             ]
                                             delegate: Rectangle {
                                                 required property var modelData
@@ -1046,6 +1049,122 @@ PanelWindow {
                                                         Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                                                     }
                                                     MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("musicpack", modelData.v) }
+                                                }
+                                            }
+                                        }
+
+                                        
+                                        // WEATHER PACK
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "Weather"; Layout.fillWidth: true; spacing: 14
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Repeater {
+                                                    model: [
+                                                        { v: "w_location", lbl: "Weather Location 2x2", sc: 0.78 },
+                                                        { v: "w_forecast", lbl: "Weather Forecast 2x2", sc: 0.78 },
+                                                        { v: "w_aqi", lbl: "Air Quality 2x2", sc: 0.78 },
+                                                        { v: "w_uv", lbl: "UV Index 2x2", sc: 0.78 },
+                                                        { v: "w_humidity", lbl: "Humidity 2x2", sc: 0.78 },
+                                                        { v: "w_visibility", lbl: "Visibility 2x2", sc: 0.78 },
+                                                        { v: "w_wind", lbl: "Wind Speed 2x2", sc: 0.78 },
+                                                        { v: "w_sun_dual", lbl: "Sunset/SunRise 2x2", sc: 0.78 },
+                                                        { v: "w_moon_2x2", lbl: "Moonphase 2x2", sc: 0.78 },
+                                                        { v: "w_moon_1x1", lbl: "Moonphase 1x1", sc: 0.95 },
+                                                        { v: "w_oval", lbl: "Weather Oval 2x1", sc: 0.9 },
+                                                        { v: "w_sunrise", lbl: "SunRise 2x1", sc: 0.9 },
+                                                        { v: "w_sunset", lbl: "Sunset 2x1", sc: 0.9 },
+                                                        { v: "w_moonrise", lbl: "Moonrise 2x1", sc: 0.9 },
+                                                        { v: "w_moonset", lbl: "Moonset 2x1", sc: 0.9 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            WeatherPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("weatherpack", modelData.v) }
+                                                    }
+                                                }
+                                            }
+                                            Repeater {
+                                                model: [
+                                                    { v: "w_long", lbl: "Weather Long 4x2" },
+                                                    { v: "w_large", lbl: "Weather Large 4x2" },
+                                                    { v: "w_large_detail", lbl: "Weather Large Detail 4x2" },
+                                                    { v: "w_moon_dual", lbl: "Moonset/MoonRise 4x2" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                    ColumnLayout {
+                                                        anchors.centerIn: parent; spacing: 6
+                                                        WeatherPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
+                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                    }
+                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("weatherpack", modelData.v) }
+                                                }
+                                            }
+                                        }
+
+                                        // CALCULATOR PACK
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "Calculator"; Layout.fillWidth: true; spacing: 14
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 280; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 8
+                                                    CalculatorPackWidget { Layout.alignment: Qt.AlignHCenter; variant: "calc_1"; styleMode: root.wStyle; previewMode: true; scale: 0.68 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Calculator 1 (3x2)"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("calcpack", "calc_1") }
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent; spacing: 6
+                                                    CalculatorPackWidget { Layout.alignment: Qt.AlignHCenter; variant: "calc_2"; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
+                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Calculator 2 (4x2)"; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                                                }
+                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("calcpack", "calc_2") }
+                                            }
+                                        }
+
+                                        // TELEMETRY & COUNTERS PACK
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "Telemetry"; Layout.fillWidth: true; spacing: 14
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Repeater {
+                                                    model: [
+                                                        { v: "tel_mem_1x1", lbl: "Memory Small 1x1", sc: 0.95 },
+                                                        { v: "tel_disk_1x1", lbl: "Storage Small 1x1", sc: 0.95 },
+                                                        { v: "tel_mem_2x1", lbl: "Memory 1 (2x1)", sc: 0.9 },
+                                                        { v: "tel_disk_2x1", lbl: "Storage 1 (2x1)", sc: 0.9 },
+                                                        { v: "tel_dual_2x1", lbl: "Memory/Storage 2x1", sc: 0.9 },
+                                                        { v: "tel_cpu_1x1", lbl: "CPU Small 1x1", sc: 0.95 },
+                                                        { v: "tel_gpu_1x1", lbl: "GPU Small 1x1", sc: 0.95 },
+                                                        { v: "tel_cpu_2x1", lbl: "CPU 1 (2x1)", sc: 0.9 },
+                                                        { v: "tel_gpu_2x1", lbl: "GPU 1 (2x1)", sc: 0.9 },
+                                                        { v: "cnt_square", lbl: "Tap Counter Square 2x2", sc: 0.78 },
+                                                        { v: "cnt_oval_2", lbl: "Tap Counter Oval 2 (2x1)", sc: 0.9 },
+                                                        { v: "cnt_vert", lbl: "Tap Counter Vertical 1x2", sc: 0.78 },
+                                                        { v: "cnt_oval", lbl: "Tap Counter Oval 2x1", sc: 0.9 },
+                                                        { v: "cnt_dark", lbl: "Tap Counter 2x2", sc: 0.78 },
+                                                        { v: "age_tracker", lbl: "Age Tracker 2x2", sc: 0.78 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: 26; color: root.glass(Theme.bgElevated, 0.55)
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent; spacing: 6
+                                                            TelemetryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
+                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: Theme.accentPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.bold: true }
+                                                        }
+                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("telpack", modelData.v) }
+                                                    }
                                                 }
                                             }
                                         }

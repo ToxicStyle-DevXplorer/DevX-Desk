@@ -1,4 +1,55 @@
 {
   "editMode": false,
-  "widgets": []
+  "widgets": [
+    {
+      "type": "musicpack",
+      "size": "music_large",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "id": "w_1796904830113",
+      "x": 60,
+      "y": 60,
+      "imagePath": ""
+    },
+    {
+      "type": "telpack",
+      "size": "cnt_oval",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "id": "w_1796905550585",
+      "x": 681,
+      "y": 225,
+      "imagePath": ""
+    },
+    {
+      "type": "calcpack",
+      "size": "calc_1",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "id": "w_1796906386453",
+      "x": 367,
+      "y": 329,
+      "imagePath": ""
+    },
+    {
+      "type": "gamespack",
+      "size": "truth_dare",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "id": "w_1796906471881",
+      "x": 931,
+      "y": 342,
+      "imagePath": ""
+    },
+    {
+      "type": "gamespack",
+      "size": "dice_2x2",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "id": "w_1796906472191",
+      "x": 685,
+      "y": 470,
+      "imagePath": ""
+    }
+  ]
 }

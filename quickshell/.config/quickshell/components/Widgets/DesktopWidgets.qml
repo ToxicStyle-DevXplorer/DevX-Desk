@@ -175,6 +175,9 @@ Scope {
                         case "stpack":      return stPackComp
                         case "gamespack":   return gamesPackComp
                         case "musicpack":   return musicPackComp
+                        case "weatherpack": return weatherPackComp
+                        case "calcpack":    return calcPackComp
+                        case "telpack":     return telPackComp
                         default:           return batComp
                     }
                 }
@@ -210,6 +213,9 @@ Scope {
             Component { id: stPackComp; ScreenTimePackWidget { variant: modelData.size || "st_bar"; styleMode: modelData.styleMode || "auto"; screenData: scope.screenData } }
     Component { id: gamesPackComp; GamesPackWidget { variant: modelData.size || "ttt_ai"; styleMode: modelData.styleMode || "auto" } }
     Component { id: musicPackComp; MusicPackWidget { variant: modelData.size || "music_player"; styleMode: modelData.styleMode || "auto" } }
+            Component { id: weatherPackComp; WeatherPackWidget { variant: modelData.size || "w_location"; styleMode: modelData.styleMode || "auto" } }
+            Component { id: calcPackComp; CalculatorPackWidget { variant: modelData.size || "calc_1"; styleMode: modelData.styleMode || "auto" } }
+            Component { id: telPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; sysStats: scope.sysStats } }
     Component { id: calPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders; onAddRequested: scope.addModalOpen = true } }
 
             MouseArea {
@@ -277,6 +283,9 @@ Scope {
                             case "stpack":      return eStPackComp
                             case "gamespack":   return eGamesPackComp
                             case "musicpack":   return eMusicPackComp
+                            case "weatherpack": return eWeatherPackComp
+                            case "calcpack":    return eCalcPackComp
+                            case "telpack":     return eTelPackComp
                             default:           return eBatComp
                         }
                     }
@@ -297,6 +306,9 @@ Scope {
                 Component { id: eStPackComp; ScreenTimePackWidget { variant: modelData.size || "st_bar"; styleMode: modelData.styleMode || "auto"; screenData: scope.screenData } }
                 Component { id: eGamesPackComp; GamesPackWidget { variant: modelData.size || "ttt_ai"; styleMode: modelData.styleMode || "auto" } }
                 Component { id: eMusicPackComp; MusicPackWidget { variant: modelData.size || "music_player"; styleMode: modelData.styleMode || "auto" } }
+                Component { id: eWeatherPackComp; WeatherPackWidget { variant: modelData.size || "w_location"; styleMode: modelData.styleMode || "auto" } }
+                Component { id: eCalcPackComp; CalculatorPackWidget { variant: modelData.size || "calc_1"; styleMode: modelData.styleMode || "auto" } }
+                Component { id: eTelPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; sysStats: scope.sysStats } }
                 Component { id: eCalPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders } }
 
                 MouseArea {
