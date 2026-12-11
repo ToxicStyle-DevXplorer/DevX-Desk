@@ -1,16 +1,4 @@
 {
   "editMode": false,
-  "widgets": [
-    {
-      "type": "githubpack",
-      "size": "gh_heatmap",
-      "styleMode": "auto",
-      "opacity": 0,
-      "scale": 1,
-      "id": "w_1796942660989",
-      "x": 57,
-      "y": 10,
-      "imagePath": ""
-    }
-  ]
+  "widgets": []
 }

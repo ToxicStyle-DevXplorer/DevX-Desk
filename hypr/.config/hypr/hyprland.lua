@@ -14,7 +14,7 @@ hl.monitor({
     output   = "eDP-1",
     mode     = "1920x1200@60",
     position = "0x0",
-    scale    = "1.25",
+    scale    = "1",
 })
 
 -- Автонастройка для любых внешних мониторов и других машин
@@ -39,7 +39,7 @@ local editor      = "zeditor"
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"$HOME/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/anime.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || QT_SCALE_FACTOR=1.25 quickshell &'")
+    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"$HOME/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/anime.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || QT_SCALE_FACTOR=1 quickshell &'")
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("python3 /home/noname/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
@@ -151,8 +151,8 @@ hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
 hl.bind(mainMod .. " + Y",         hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
-hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
-hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1.25 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
+hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
+hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))
 hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))

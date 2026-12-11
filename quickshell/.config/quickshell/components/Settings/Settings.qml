@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
+import "../../services"
 import "../Widgets"
 import "../Widgets/OneUI"
 import "../Widgets/MaterialYou"
@@ -23,16 +24,12 @@ PanelWindow {
         function power(): void { root.openPowerMenu() }
         function powerAction(action: string): void { root.requestPower(action) }
         function setStyle(id: string): void { root.applyPreset(id) }
-        function tab(name: string): void {
-            const map = { display: 0, cursor: 1, keys: 2, widgets: 3, appearance: 4, motion: 5, power: 6 }
-            if (map[name] === undefined) return
-            if (!root.open) root.toggle()
-            root.switchTab(map[name])
-        }
+        function tab(name: string): void { root.openTab(name) }
         function perf(on: bool): void { root.perfMode = on }
     }
 
     property bool open: false
+    property bool animShown: false
     property int currentTab: 0
     property real tabReveal: 1.0
     property string statusMsg: ""
@@ -509,9 +506,52 @@ PanelWindow {
     }
     Timer { id: replayTimer; onTriggered: root.replayHide = false }
 
-    // Закрытие окна любым способом (Esc, крестик, IPC) — убираем оверлеи
+    Connections {
+        target: SystemState
+        function onSettingsTabRequested(tabName) { root.openTab(tabName) }
+    }
+
+    Timer {
+        id: deferredStateTimer
+        interval: 240
+        onTriggered: if (root.open) root.reloadState()
+    }
+
+    function openTab(name) {
+        const map = { display: 0, cursor: 1, keys: 2, widgets: 3, appearance: 4, motion: 5, power: 6 }
+        if (map[name] === undefined) return
+        const idx = map[name]
+        cancelCapture()
+        if (currentTab !== idx) {
+            tabDir = idx > currentTab ? 1 : -1
+            currentTab = idx
+        }
+        tabReveal = 1.0
+        tabRevealAnim.stop()
+        if (!root.open) {
+            root.open = true
+            nowMs = Date.now()
+            keyScope.forceActiveFocus()
+            if (idx === 3 || !lazyPages) {
+                if (idx === 3) widgetsVisited = true
+                reloadWidgetsState()
+            }
+            if (idx === 5 && hwInfo === "") { hwProc.running = false; hwProc.running = true }
+            if (idx <= 2) reloadState()
+            else deferredStateTimer.restart()
+        } else {
+            if (idx === 3) { widgetsVisited = true; reloadWidgetsState() }
+            if (idx === 5 && hwInfo === "") { hwProc.running = false; hwProc.running = true }
+        }
+    }
+
+    // Закрытие/открытие окна — чистый старт анимации и сброс оверлеев
     onOpenChanged: {
-        if (!open) {
+        if (open) {
+            Qt.callLater(() => { if (root.open) root.animShown = true })
+        } else {
+            root.animShown = false
+            deferredStateTimer.stop()
             powerMenuOpen = false
             if (pendingAction !== "") { pendingAction = ""; pendingTimer.stop() }
         }
@@ -1173,10 +1213,7 @@ PanelWindow {
             border.width: 1
             border.color: root.glass(root.cText, 0.07)
             clip: true
-            // Кэш в текстуру во время анимации появления — дешевле для слабых GPU
-            layer.enabled: root.perfMode && (opacity < 0.999)
-
-            readonly property bool shown: root.open && !root.replayHide
+            readonly property bool shown: root.animShown && !root.replayHide
             opacity: shown ? 1.0 : 0.0
             scale: (shown || !root.animWindow) ? 1.0 : root.mot.openScale
             transform: Translate {

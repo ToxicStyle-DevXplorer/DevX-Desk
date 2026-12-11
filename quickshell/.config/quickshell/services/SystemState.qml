@@ -110,6 +110,12 @@ Singleton {
     property bool powerMenuOpen: false
     property bool barVisible: true
     property bool locked: false
+    signal settingsTabRequested(string tabName)
+
+    function openSettingsTab(tabName) {
+        closeAllOverlays();
+        settingsTabRequested(tabName || "display");
+    }
 
     // --- Делегируемые свойства: NetworkService ---
     property bool wifiEnabled: NetworkService.wifiEnabled
