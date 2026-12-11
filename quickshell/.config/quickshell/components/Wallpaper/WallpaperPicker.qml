@@ -847,8 +847,8 @@ PanelWindow {
     Rectangle {
         id: modalBox
         anchors.centerIn: parent
-        width: Math.min(parent.width - 48, Math.round(1080 * wallWindow.winScale))
-        height: Math.min(parent.height - 64, Math.round(620 * wallWindow.winScale))
+        width: Math.min(parent.width - 36, Math.round(1280 * (wallWindow.winScale || 1.0)))
+        height: Math.min(parent.height - 48, Math.round(680 * (wallWindow.winScale || 1.0)))
         radius: wallWindow.r(24)
         color: Qt.alpha(wallWindow.cBgBase, wallWindow.panelAlpha)
         border.width: 1
@@ -868,11 +868,11 @@ PanelWindow {
             focus: true
 
             Keys.onEscapePressed: wallWindow.closeSearchOrPicker()
-            Keys.onReturnPressed: wallWindow.applyWallpaper(wallWindow.activeItem)
+            Keys.onReturnPressed: cdDeckInst.triggerDiscDrop("0.50,0.50")
             Keys.onLeftPressed: (event) => velocityCarouselInst.stepBy((event.modifiers & Qt.ShiftModifier) ? -5 : -1)
             Keys.onRightPressed: (event) => velocityCarouselInst.stepBy((event.modifiers & Qt.ShiftModifier) ? 5 : 1)
-            Keys.onUpPressed: velocityCarouselInst.cyclePalette(-1)
-            Keys.onDownPressed: velocityCarouselInst.cyclePalette(1)
+            Keys.onUpPressed: if (wallWindow.wallpapers.length > 0) wallWindow.currentIndex = (wallWindow.currentIndex - 1 + wallWindow.wallpapers.length) % wallWindow.wallpapers.length
+            Keys.onDownPressed: if (wallWindow.wallpapers.length > 0) wallWindow.currentIndex = (wallWindow.currentIndex + 1) % wallWindow.wallpapers.length
 
             Keys.onPressed: (event) => {
                 if (wallpaperHeaderInst.searchInput.activeFocus) return;
@@ -949,9 +949,11 @@ PanelWindow {
                 // =============================================================
                 // ОСНОВНАЯ ОБЛАСТЬ: СЛЕВА HERO PREVIEW, СПРАВА СЕТКА ОБОЕВ
                 // =============================================================
-                VelocityCarousel {
-                    id: velocityCarouselInst
+                Y2kCdDeckStage {
+                    id: cdDeckInst
                     wall: wallWindow
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
                 }
             }
         }

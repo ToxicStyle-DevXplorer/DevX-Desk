@@ -1,38 +1,4 @@
 {
   "editMode": false,
-  "widgets": [
-    {
-      "type": "batpack",
-      "size": "dev_info_wide_b",
-      "styleMode": "auto",
-      "opacity": 0,
-      "scale": 1.1,
-      "id": "w_1796964074419",
-      "x": 424,
-      "y": 155,
-      "imagePath": ""
-    },
-    {
-      "type": "month",
-      "size": "4x2",
-      "styleMode": "auto",
-      "opacity": 0,
-      "scale": 1,
-      "id": "w_1796964149212",
-      "x": 584,
-      "y": 406,
-      "imagePath": ""
-    },
-    {
-      "type": "m3batpack",
-      "size": "m3_bat_dots",
-      "styleMode": "auto",
-      "opacity": 0,
-      "scale": 1,
-      "id": "w_1796964166484",
-      "x": 5,
-      "y": 540,
-      "imagePath": ""
-    }
-  ]
+  "widgets": []
 }

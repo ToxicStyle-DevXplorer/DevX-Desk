@@ -53,7 +53,7 @@ RowLayout {
         readonly property int naturalWidth: allBtn.width + 8 + dotsRow.implicitWidth + 16
         readonly property int maxAllowedWidth: Math.max(
             110,
-            topBarRow.width - titlePill.width - favPill.width - mediaPill.width - searchPill.width - rndPill.width - closePill.width - 56
+            topBarRow.width - titlePill.width - favPill.width - searchPill.width - rndPill.width - closePill.width - 56
         )
 
         Layout.preferredWidth: Math.min(naturalWidth, maxAllowedWidth)
@@ -178,37 +178,6 @@ RowLayout {
         }
     }
 
-    // Фильтр типа медиа (ALL / STATIC / LIVE)
-    Rectangle {
-        id: mediaPill
-        Layout.preferredWidth: mediaTypeTxt.implicitWidth + 18
-        Layout.minimumWidth: mediaTypeTxt.implicitWidth + 18
-        Layout.preferredHeight: 30
-        radius: wall.r(15)
-        color: wall.mediaFilter !== "all" ? Qt.alpha(wall.cAccent, 0.18) : wall.glass(wall.cBgCard, 0.85)
-        border.width: 1
-        border.color: wall.mediaFilter !== "all" ? wall.cAccent : wall.cBorder
-
-        Text {
-            id: mediaTypeTxt
-            anchors.centerIn: parent
-            text: wall.mediaFilter === "all" ? "TYPE" : wall.mediaFilter.toUpperCase()
-            font.family: Theme.fontMono
-            font.pixelSize: wall.fs(9)
-            font.bold: true
-            color: wall.mediaFilter !== "all" ? wall.cAccent : wall.cSubtext
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                if (wall.mediaFilter === "all") wall.mediaFilter = "static";
-                else if (wall.mediaFilter === "static") wall.mediaFilter = "live";
-                else wall.mediaFilter = "all";
-            }
-        }
-    }
 
     Item { Layout.fillWidth: true }
 
