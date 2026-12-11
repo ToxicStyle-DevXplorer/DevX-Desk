@@ -25,6 +25,176 @@ PanelWindow {
 
     color: "transparent"
 
+    // =====================================================================
+    // ===  ДВИЖОК СТИЛЯ И АНИМАЦИЙ (синхронизируется с Settings devx-ui.json)
+    // =====================================================================
+    readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
+
+    property string stylePreset: "oneui"
+    property string colorMode: "dark"
+    property int autoDarkFrom: 19
+    property int autoDarkTo: 7
+    property string accentMode: "preset"
+    property color customAccent: "#3e91ff"
+    property bool dynamicColor: false
+    property real radiusOverride: -1
+    property real opacityOverride: -1
+    property real fontScale: 1.0
+    property string density: "normal"
+    property string iconStyle: "preset"
+    property string selStyle: "preset"
+    property string fontOverride: ""
+    property real winScale: 1.0
+    property bool solidSurfaces: false
+
+    property string animProfile: "auto"
+    property real animSpeed: 1.0
+    property real overshootMul: 1.0
+    property bool reduceMotion: false
+    property bool animWindow: true
+    property bool animTabs: true
+    property bool animHover: true
+    property string tabAnimOverride: "auto"
+    property bool perfMode: false
+
+    property real nowMs: Date.now()
+    property color sysBgBase: Theme.bgBase
+    property color sysBgCard: Theme.bgCard
+    property color sysBgElevated: Theme.bgElevated
+    property color sysAccent: Theme.accentPrimary
+    property color sysText: Theme.textPrimary
+    property color sysSubtext: Theme.textSecondary
+    property color sysBorder: Theme.borderDefault
+    property color sysBorderActive: Theme.borderActive
+
+    readonly property var uiCfgKeys: [
+        "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
+        "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle",
+        "fontOverride", "winScale", "solidSurfaces",
+        "animProfile", "animSpeed", "overshootMul", "reduceMotion", "animWindow", "animTabs", "animHover", "tabAnimOverride", "perfMode"
+    ]
+
+    readonly property var stylePresets: [
+        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: null, light: null },
+        { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, title: 26, dyn: false, dark: { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" }, light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
+        { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      anim: "m3",      border: 0, title: 26, dyn: true,  dark: { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" }, light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
+        { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      anim: "coloros", border: 0, title: 26, dyn: false, dark: { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" }, light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
+        { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, title: 26, dyn: false, dark: { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" }, light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
+        { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      anim: "ios",     border: 1, title: 28, dyn: false, dark: { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" }, light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
+        { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, title: 26, dyn: false, dark: { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" }, light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
+        { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, title: 22, dyn: false, dark: { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" }, light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
+        { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      anim: "macos",   border: 1, title: 22, dyn: false, dark: { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" }, light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
+        { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, title: 22, dyn: false, dark: { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" }, light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
+        { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      anim: "kde",     border: 1, title: 21, dyn: false, dark: { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" }, light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
+        { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      anim: "off",     border: 1, title: 22, dyn: false, dark: { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" }, light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
+    ]
+
+    readonly property var animProfiles: [
+        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
+        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.7,  tab: "slideX",  openScale: 0.86, openY: 0 },
+        { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  tab: "zoom",    openScale: 0.88, openY: 0 },
+        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  tab: "slideUp", openScale: 0.90, openY: 0 },
+        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3,  tab: "slideX",  openScale: 0.96, openY: 40 },
+        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  tab: "slideUp", openScale: 0.98, openY: 24 },
+        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  tab: "fade",    openScale: 0.97, openY: 0 },
+        { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  tab: "slideX",  openScale: 0.95, openY: 0 },
+        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 0.96, openY: 0 },
+        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.4,  tab: "zoom",    openScale: 0.70, openY: 0 },
+        { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 1.0,  openY: 0 },
+        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0 }
+    ]
+
+    readonly property var sty: findById(stylePresets, stylePreset, 1)
+    readonly property var mot: findById(animProfiles, reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
+    readonly property int nowHour: new Date(nowMs).getHours()
+    readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
+    readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? sysAccent
+                                       : (accentMode === "custom" ? customAccent : sty.accent)
+    readonly property color accent: {
+        const c = baseAccent
+        const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness
+        if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1)
+        if (sty.id === "system" && accentMode !== "custom") return c
+        if (!isDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1)
+        if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1)
+        return c
+    }
+    readonly property var pal: {
+        if (dynamicColor) {
+            const h = Math.max(0, baseAccent.hslHue)
+            return isDark
+                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
+                : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) }
+        }
+        if (sty.id === "system" || !sty.dark) return { bg: sysBgBase, surface: sysBgCard, text: sysText, dim: sysSubtext }
+        return isDark ? sty.dark : sty.light
+    }
+
+    readonly property color cBgBase: pal.bg
+    readonly property color cBgCard: pal.surface
+    readonly property color cBgElevated: sty.id === "system" ? sysBgElevated : Qt.lighter(pal.surface, isDark ? 1.18 : 0.95)
+    readonly property color cAccent: accent
+    readonly property color cText: pal.text
+    readonly property color cSubtext: pal.dim
+    readonly property color cBorder: sty.id === "system" ? sysBorder : glass(pal.text, 0.14)
+    readonly property color cBorderActive: sty.id === "system" ? sysBorderActive : Qt.alpha(accent, 0.48)
+    readonly property color onAccent: onColor(accent)
+
+    readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
+    readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
+    readonly property bool solid: solidSurfaces || perfMode
+    readonly property real panelAlpha: solid ? 1.0 : (opacityOverride >= 0 ? opacityOverride : sty.op)
+    readonly property real densK: density === "compact" ? 0.86 : (density === "comfy" ? 1.14 : 1.0)
+    readonly property string selKind: selStyle !== "preset" ? selStyle : sty.sel
+    readonly property int cardBorderW: sty.border
+
+    readonly property real durMul: mot.mul * animSpeed * (perfMode ? 0.6 : 1.0)
+    readonly property int easeStd: mot.std
+    readonly property int easeEmph: perfMode ? mot.std : mot.emph
+    readonly property real overshoot: mot.ov * overshootMul
+    readonly property bool hoverFx: animHover && !perfMode && durMul > 0
+
+    function findById(list, id, fallbackIdx) {
+        for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i]
+        return list[fallbackIdx]
+    }
+    function inRange(h, from, to) {
+        if (from === to) return false
+        return from < to ? (h >= from && h < to) : (h >= from || h < to)
+    }
+    function onColor(c) {
+        const col = Qt.lighter(c, 1.0)
+        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#101114" : "#ffffff"
+    }
+    function glass(c, alpha) {
+        return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card)))
+    }
+    function r(n) { return Math.max(0, Math.round(n * rMul)) }
+    function fs(n) { return Math.max(8, Math.round(n * fontScale)) }
+    function dur(ms) { return Math.round(ms * durMul) }
+    function applyUiCfg(d) {
+        if (!d) return
+        for (let i = 0; i < uiCfgKeys.length; i++) {
+            const k = uiCfgKeys[i]
+            if (d[k] !== undefined && d[k] !== null) dashWindow[k] = d[k]
+        }
+    }
+
+    FileView {
+        id: uiCfgFile
+        path: dashWindow.uiCfgPath
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try { dashWindow.applyUiCfg(JSON.parse(text().trim() || "{}")) } catch (e) {}
+        }
+    }
+
+    Component.onCompleted: {
+        uiCfgFile.reload()
+        nowMs = Date.now()
+    }
+
     // --- Состояния интерфейса ---
     property int scopeFilter: 0 // 0 = ALL, 1 = CPU, 2 = GPU, 3 = RAM
     property int hoveredCore: -1
@@ -112,7 +282,7 @@ PanelWindow {
     function thermalColor(val) {
         if (val >= 85) return "#F43F5E";
         if (val >= 62) return "#F59E0B";
-        return Theme.accentPrimary;
+        return dashWindow.cAccent;
     }
 
     function formatRate(bytesPerSec) {
@@ -268,8 +438,8 @@ PanelWindow {
 
     // Вращение турбины логотипа
     Timer {
-        interval: 33
-        running: dashWindow.visible
+        interval: dashWindow.perfMode ? 120 : 33
+        running: dashWindow.visible && !dashWindow.reduceMotion
         repeat: true
         onTriggered: {
             let loadFactor = Math.max(SystemState.cpuUsage, Math.max(0, dashWindow.gpuBusyPct)) / 100.0;
@@ -701,24 +871,25 @@ PanelWindow {
         Rectangle {
             id: consoleShell
             anchors.centerIn: parent
-            width: Math.min(parent.width - 32, 1020)
-            height: 478
-            radius: 24
-            color: Theme.bgBase
+            width: Math.min(parent.width - 32, Math.round(1020 * dashWindow.winScale))
+            height: Math.min(parent.height - 32, Math.round(478 * dashWindow.winScale))
+            radius: dashWindow.r(24)
+            color: Qt.alpha(dashWindow.cBgBase, dashWindow.panelAlpha)
             border.width: 1
-            border.color: Theme.borderActive
+            border.color: dashWindow.cBorderActive
             antialiasing: true
 
             opacity: dashWindow.isOpen ? 1.0 : 0.0
-            scale: dashWindow.isOpen ? 1.0 : 0.95
+            scale: (dashWindow.animWindow && !dashWindow.isOpen) ? dashWindow.mot.openScale : 1.0
 
-            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.08 } }
+            Behavior on color { ColorAnimation { duration: dashWindow.dur(220) } }
+            Behavior on opacity { NumberAnimation { duration: dashWindow.dur(180); easing.type: dashWindow.easeStd } }
+            Behavior on scale { NumberAnimation { duration: dashWindow.dur(260); easing.type: dashWindow.easeEmph; easing.overshoot: dashWindow.overshoot } }
 
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 1
-                radius: 23
+                radius: dashWindow.r(23)
                 color: "transparent"
                 border.width: 1
                 border.color: Qt.rgba(1, 1, 1, 0.06)
@@ -728,8 +899,8 @@ PanelWindow {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 10
+                anchors.margins: Math.round(12 * dashWindow.densK)
+                spacing: Math.round(10 * dashWindow.densK)
 
                 // =============================================================
                 // ВЕРХНЯЯ ТЕЛЕМЕТРИЧЕСКАЯ ШИНА: ТУРБИНА GPU/CPU + DEVX-DESK

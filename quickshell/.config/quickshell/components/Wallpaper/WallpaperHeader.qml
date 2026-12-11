@@ -20,8 +20,8 @@ RowLayout {
         Layout.preferredWidth: titlePillRow.implicitWidth + 24
         Layout.minimumWidth: titlePillRow.implicitWidth + 24
         Layout.preferredHeight: 30
-        radius: 15
-        color: Theme.accentPrimary
+        radius: wall.r(15)
+        color: wall.cAccent
 
         Row {
             id: titlePillRow
@@ -31,9 +31,9 @@ RowLayout {
             Text {
                 text: "󰸉 WALLPAPERS"
                 font.family: Theme.fontMono
-                font.pixelSize: 10
+                font.pixelSize: wall.fs(10)
                 font.bold: true
-                color: Theme.bgBase
+                color: wall.onAccent
             }
 
             Text {
@@ -41,9 +41,9 @@ RowLayout {
                       ? "..."
                       : (wall.wallpapers.length + "/" + wall.allWallpapers.length)
                 font.family: Theme.fontMono
-                font.pixelSize: 10
+                font.pixelSize: wall.fs(10)
                 font.bold: true
-                color: Theme.bgBase
+                color: wall.onAccent
             }
         }
     }
@@ -59,10 +59,10 @@ RowLayout {
         Layout.preferredWidth: Math.min(naturalWidth, maxAllowedWidth)
         Layout.minimumWidth: Math.min(naturalWidth, 110)
         Layout.preferredHeight: 30
-        radius: 15
-        color: Theme.bgCard
+        radius: wall.r(15)
+        color: wall.glass(wall.cBgCard, 0.85)
         border.width: 1
-        border.color: wall.selectedClusterHex !== "" ? Theme.accentPrimary : Theme.borderDefault
+        border.color: wall.selectedClusterHex !== "" ? wall.cAccent : wall.cBorder
 
         RowLayout {
             anchors.fill: parent
@@ -75,17 +75,17 @@ RowLayout {
                 Layout.preferredWidth: allTxt.implicitWidth + 12
                 Layout.minimumWidth: allTxt.implicitWidth + 12
                 Layout.preferredHeight: 20
-                radius: 10
-                color: wall.selectedClusterHex === "" ? Theme.accentPrimary : Theme.bgElevated
+                radius: wall.r(10)
+                color: wall.selectedClusterHex === "" ? wall.cAccent : wall.glass(wall.cBgElevated, 0.9)
 
                 Text {
                     id: allTxt
                     anchors.centerIn: parent
                     text: "ALL"
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: wall.fs(9)
                     font.bold: true
-                    color: wall.selectedClusterHex === "" ? Theme.bgBase : Theme.textSecondary
+                    color: wall.selectedClusterHex === "" ? wall.onAccent : wall.cSubtext
                 }
 
                 MouseArea {
@@ -130,13 +130,13 @@ RowLayout {
                             width: 16
                             height: 16
                             anchors.verticalCenter: parent.verticalCenter
-                            radius: 8
+                            radius: wall.r(8)
                             color: modelData.hex
                             border.width: active ? 2 : 1
                             border.color: active ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.25)
                             scale: active ? 1.15 : (cDotMouse.containsMouse ? 1.10 : 1.0)
 
-                            Behavior on scale { NumberAnimation { duration: 110 } }
+                            Behavior on scale { NumberAnimation { duration: wall.dur(110) } }
 
                             MouseArea {
                                 id: cDotMouse
@@ -158,17 +158,17 @@ RowLayout {
         Layout.preferredWidth: 30
         Layout.minimumWidth: 30
         Layout.preferredHeight: 30
-        radius: 15
-        color: wall.onlyFavorites ? Qt.alpha("#FACC15", 0.20) : Theme.bgCard
+        radius: wall.r(15)
+        color: wall.onlyFavorites ? Qt.alpha("#FACC15", 0.20) : wall.glass(wall.cBgCard, 0.85)
         border.width: 1
-        border.color: wall.onlyFavorites ? "#FACC15" : Theme.borderDefault
+        border.color: wall.onlyFavorites ? "#FACC15" : wall.cBorder
 
         Text {
             anchors.centerIn: parent
             text: "★"
             font.family: Theme.fontMono
-            font.pixelSize: 12
-            color: wall.onlyFavorites ? "#FACC15" : Theme.textSecondary
+            font.pixelSize: wall.fs(12)
+            color: wall.onlyFavorites ? "#FACC15" : wall.cSubtext
         }
 
         MouseArea {
@@ -184,19 +184,19 @@ RowLayout {
         Layout.preferredWidth: mediaTypeTxt.implicitWidth + 18
         Layout.minimumWidth: mediaTypeTxt.implicitWidth + 18
         Layout.preferredHeight: 30
-        radius: 15
-        color: wall.mediaFilter !== "all" ? Qt.alpha(Theme.accentPrimary, 0.18) : Theme.bgCard
+        radius: wall.r(15)
+        color: wall.mediaFilter !== "all" ? Qt.alpha(wall.cAccent, 0.18) : wall.glass(wall.cBgCard, 0.85)
         border.width: 1
-        border.color: wall.mediaFilter !== "all" ? Theme.accentPrimary : Theme.borderDefault
+        border.color: wall.mediaFilter !== "all" ? wall.cAccent : wall.cBorder
 
         Text {
             id: mediaTypeTxt
             anchors.centerIn: parent
             text: wall.mediaFilter === "all" ? "TYPE" : wall.mediaFilter.toUpperCase()
             font.family: Theme.fontMono
-            font.pixelSize: 9
+            font.pixelSize: wall.fs(9)
             font.bold: true
-            color: wall.mediaFilter !== "all" ? Theme.accentPrimary : Theme.textSecondary
+            color: wall.mediaFilter !== "all" ? wall.cAccent : wall.cSubtext
         }
 
         MouseArea {
@@ -217,12 +217,12 @@ RowLayout {
         Layout.preferredWidth: (wall.searchOpen || wall.searchQuery !== "") ? 175 : (searchIconTxt.implicitWidth + 18)
         Layout.minimumWidth: (wall.searchOpen || wall.searchQuery !== "") ? 175 : (searchIconTxt.implicitWidth + 18)
         Layout.preferredHeight: 30
-        radius: 15
-        color: Theme.bgCard
+        radius: wall.r(15)
+        color: wall.glass(wall.cBgCard, 0.85)
         border.width: 1
-        border.color: searchInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+        border.color: searchInput.activeFocus ? wall.cAccent : wall.cBorder
 
-        Behavior on Layout.preferredWidth { NumberAnimation { duration: 150 } }
+        Behavior on Layout.preferredWidth { NumberAnimation { duration: wall.dur(150) } }
 
         Text {
             id: searchIconTxt
@@ -230,9 +230,9 @@ RowLayout {
             visible: !wall.searchOpen && wall.searchQuery === ""
             text: "󰍉 SEARCH"
             font.family: Theme.fontMono
-            font.pixelSize: 9
+            font.pixelSize: wall.fs(9)
             font.bold: true
-            color: Theme.textSecondary
+            color: wall.cSubtext
         }
 
         MouseArea {
@@ -255,8 +255,8 @@ RowLayout {
             Text {
                 text: "󰍉"
                 font.family: Theme.fontMono
-                font.pixelSize: 10
-                color: Theme.accentPrimary
+                font.pixelSize: wall.fs(10)
+                color: wall.cAccent
             }
 
             TextInput {
@@ -264,8 +264,8 @@ RowLayout {
                 Layout.fillWidth: true
                 text: wall.searchQuery
                 font.family: Theme.fontMono
-                font.pixelSize: 10
-                color: Theme.textPrimary
+                font.pixelSize: wall.fs(10)
+                color: wall.cText
                 clip: true
                 selectByMouse: true
                 onTextChanged: wall.searchQuery = text
@@ -283,19 +283,19 @@ RowLayout {
         Layout.preferredWidth: rndTxt.implicitWidth + 18
         Layout.minimumWidth: rndTxt.implicitWidth + 18
         Layout.preferredHeight: 30
-        radius: 15
-        color: rndMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
+        radius: wall.r(15)
+        color: rndMouse.containsMouse ? wall.glass(wall.cBgElevated, 0.9) : wall.glass(wall.cBgCard, 0.85)
         border.width: 1
-        border.color: rndMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault
+        border.color: rndMouse.containsMouse ? wall.cAccent : wall.cBorder
 
         Text {
             id: rndTxt
             anchors.centerIn: parent
             text: "󰒟 RANDOM"
             font.family: Theme.fontMono
-            font.pixelSize: 9
+            font.pixelSize: wall.fs(9)
             font.bold: true
-            color: Theme.textPrimary
+            color: wall.cText
         }
 
         MouseArea {
@@ -312,18 +312,18 @@ RowLayout {
         Layout.preferredWidth: 30
         Layout.minimumWidth: 30
         Layout.preferredHeight: 30
-        radius: 15
-        color: closeMouse.containsMouse ? "#33F43F5E" : Theme.bgCard
+        radius: wall.r(15)
+        color: closeMouse.containsMouse ? "#33F43F5E" : wall.glass(wall.cBgCard, 0.85)
         border.width: 1
-        border.color: closeMouse.containsMouse ? "#F43F5E" : Theme.borderDefault
+        border.color: closeMouse.containsMouse ? "#F43F5E" : wall.cBorder
 
         Text {
             anchors.centerIn: parent
             text: "✕"
             font.family: Theme.fontMono
-            font.pixelSize: 11
+            font.pixelSize: wall.fs(11)
             font.bold: true
-            color: closeMouse.containsMouse ? "#F43F5E" : Theme.textSecondary
+            color: closeMouse.containsMouse ? "#F43F5E" : wall.cSubtext
         }
 
         MouseArea {

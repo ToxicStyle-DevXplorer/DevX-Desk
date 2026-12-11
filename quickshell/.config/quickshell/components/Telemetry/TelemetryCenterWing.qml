@@ -19,10 +19,10 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 132
-        radius: 18
-        color: Theme.bgCard
+        radius: dash.r(18)
+        color: dash.glass(dash.cBgCard, 0.85)
         border.width: 1
-        border.color: Theme.borderDefault
+        border.color: dash.cBorder
 
         ColumnLayout {
             anchors.fill: parent
@@ -36,31 +36,31 @@ ColumnLayout {
                 Text {
                     text: "SCOPE"
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: dash.fs(9)
                     font.bold: true
                     font.letterSpacing: 0.8
-                    color: Theme.textSecondary
+                    color: dash.cSubtext
                 }
 
                 Row {
                     spacing: 3
                     visible: dash.scopeFilter === 0 || dash.scopeFilter === 1
-                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 5; height: 5; radius: 2.5; color: dash.cpuAccent }
-                    Text { text: "CPU " + SystemState.cpuUsage + "%"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: dash.cpuAccent }
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 5; height: 5; radius: dash.r(2.5); color: dash.cpuAccent }
+                    Text { text: "CPU " + SystemState.cpuUsage + "%"; font.family: Theme.fontMono; font.pixelSize: dash.fs(8); font.bold: true; color: dash.cpuAccent }
                 }
 
                 Row {
                     spacing: 3
                     visible: (dash.scopeFilter === 0 || dash.scopeFilter === 2) && dash.gpuBusyPct >= 0
-                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 5; height: 5; radius: 2.5; color: dash.gpuAccent }
-                    Text { text: "GPU " + dash.gpuBusyPct + "%"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: dash.gpuAccent }
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 5; height: 5; radius: dash.r(2.5); color: dash.gpuAccent }
+                    Text { text: "GPU " + dash.gpuBusyPct + "%"; font.family: Theme.fontMono; font.pixelSize: dash.fs(8); font.bold: true; color: dash.gpuAccent }
                 }
 
                 Row {
                     spacing: 3
                     visible: dash.scopeFilter === 0 || dash.scopeFilter === 3
-                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 5; height: 5; radius: 2.5; color: dash.ramAccent }
-                    Text { text: "RAM " + dash.ramPercentSafe + "%"; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: dash.ramAccent }
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 5; height: 5; radius: dash.r(2.5); color: dash.ramAccent }
+                    Text { text: "RAM " + dash.ramPercentSafe + "%"; font.family: Theme.fontMono; font.pixelSize: dash.fs(8); font.bold: true; color: dash.ramAccent }
                 }
 
                 Item { Layout.fillWidth: true }
@@ -68,10 +68,10 @@ ColumnLayout {
                 Rectangle {
                     Layout.preferredHeight: 19
                     Layout.preferredWidth: modeRow.implicitWidth + 6
-                    radius: 9.5
-                    color: Theme.bgElevated
+                    radius: dash.r(9.5)
+                    color: dash.glass(dash.cBgElevated, 0.9)
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: dash.cBorder
 
                     Row {
                         id: modeRow
@@ -86,17 +86,17 @@ ColumnLayout {
                                 readonly property bool act: dash.scopeFilter === index
                                 width: mTxt.implicitWidth + 8
                                 height: 14
-                                radius: 7
-                                color: act ? Theme.accentPrimary : "transparent"
+                                radius: dash.r(7)
+                                color: act ? dash.cAccent : "transparent"
 
                                 Text {
                                     id: mTxt
                                     anchors.centerIn: parent
                                     text: modelData
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 7
+                                    font.pixelSize: dash.fs(7)
                                     font.bold: true
-                                    color: act ? "#090D16" : Theme.textSecondary
+                                    color: act ? dash.onAccent : dash.cSubtext
                                 }
 
                                 MouseArea {
@@ -113,10 +113,10 @@ ColumnLayout {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 11
-                color: Theme.bgElevated
+                radius: dash.r(11)
+                color: dash.glass(dash.cBgElevated, 0.9)
                 border.width: 1
-                border.color: Theme.borderDefault
+                border.color: dash.cBorder
 
                 Canvas {
                     id: scopeCanvas
@@ -212,10 +212,10 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 150
-        radius: 18
-        color: Theme.bgCard
+        radius: dash.r(18)
+        color: dash.glass(dash.cBgCard, 0.85)
         border.width: 1
-        border.color: Theme.borderDefault
+        border.color: dash.cBorder
 
         ColumnLayout {
             anchors.fill: parent
@@ -229,27 +229,27 @@ ColumnLayout {
                 Text {
                     text: "GRAPHICS GPU"
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: dash.fs(9)
                     font.bold: true
                     font.letterSpacing: 0.7
-                    color: Theme.textSecondary
+                    color: dash.cSubtext
                 }
 
                 Rectangle {
                     visible: dash.gpuClockMhz > 0
                     Layout.preferredWidth: sClkTxt.implicitWidth + 10
                     Layout.preferredHeight: 17
-                    radius: 5
-                    color: Theme.bgElevated
+                    radius: dash.r(5)
+                    color: dash.glass(dash.cBgElevated, 0.9)
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: dash.cBorder
 
                     Text {
                         id: sClkTxt
                         anchors.centerIn: parent
                         text: "SCLK " + dash.gpuClockMhz + "MHz"
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: dash.fs(8)
                         font.bold: true
                         color: dash.gpuAccent
                     }
@@ -259,18 +259,18 @@ ColumnLayout {
                     visible: dash.gpuMemClockMhz > 0
                     Layout.preferredWidth: mClkTxt.implicitWidth + 10
                     Layout.preferredHeight: 17
-                    radius: 5
-                    color: Theme.bgElevated
+                    radius: dash.r(5)
+                    color: dash.glass(dash.cBgElevated, 0.9)
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: dash.cBorder
 
                     Text {
                         id: mClkTxt
                         anchors.centerIn: parent
                         text: "MCLK " + dash.gpuMemClockMhz + "MHz"
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
-                        color: Theme.textSecondary
+                        font.pixelSize: dash.fs(8)
+                        color: dash.cSubtext
                     }
                 }
 
@@ -279,7 +279,7 @@ ColumnLayout {
                 Text {
                     text: dash.gpuBusyPct >= 0 ? (dash.gpuBusyPct + "%") : "--"
                     font.family: Theme.fontMono
-                    font.pixelSize: 18
+                    font.pixelSize: dash.fs(18)
                     font.bold: true
                     color: dash.gpuAccent
                 }
@@ -294,32 +294,32 @@ ColumnLayout {
                     Text {
                         text: "SHADER / CORE LOAD"
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
-                        color: Theme.textSecondary
+                        font.pixelSize: dash.fs(8)
+                        color: dash.cSubtext
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: (dash.igpuTemp >= 0 ? ("EDGE " + dash.igpuTemp + "°C") : "") +
                               (dash.gpuPowerWatts !== "--" ? (" · PWR " + dash.gpuPowerWatts) : "")
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: dash.fs(8)
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: dash.cText
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 6
-                    radius: 3
-                    color: Theme.bgElevated
+                    radius: dash.r(3)
+                    color: dash.glass(dash.cBgElevated, 0.9)
 
                     Rectangle {
                         width: Math.max(6, parent.width * Math.min(1.0, Math.max(0.0, (dash.gpuBusyPct >= 0 ? dash.gpuBusyPct : 0) / 100.0)))
                         height: parent.height
-                        radius: 3
+                        radius: dash.r(3)
                         color: dash.gpuAccent
-                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: dash.dur(240); easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -335,31 +335,31 @@ ColumnLayout {
                               ? ("VRAM " + dash.vramUsedGb.toFixed(2) + " / " + dash.vramTotalGb.toFixed(1) + " GB (" + dash.vramPercentSafe + "%)")
                               : "DEDICATED VRAM"
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: dash.fs(8)
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: dash.cText
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: dash.gttUsedGb > 0 ? ("GTT " + dash.gttUsedGb.toFixed(1) + "G") : ""
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
-                        color: Theme.textSecondary
+                        font.pixelSize: dash.fs(8)
+                        color: dash.cSubtext
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 6
-                    radius: 3
-                    color: Theme.bgElevated
+                    radius: dash.r(3)
+                    color: dash.glass(dash.cBgElevated, 0.9)
 
                     Rectangle {
                         width: Math.max(6, parent.width * Math.min(1.0, Math.max(0.0, dash.vramPercentSafe / 100.0)))
                         height: parent.height
-                        radius: 3
+                        radius: dash.r(3)
                         color: "#38BDF8"
-                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: dash.dur(240); easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -377,10 +377,10 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredWidth: 200
             Layout.fillHeight: true
-            radius: 16
-            color: Theme.bgCard
+            radius: dash.r(16)
+            color: dash.glass(dash.cBgCard, 0.85)
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: dash.cBorder
 
             ColumnLayout {
                 anchors.fill: parent
@@ -392,16 +392,16 @@ ColumnLayout {
                     Text {
                         text: "MEMORY"
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
+                        font.pixelSize: dash.fs(9)
                         font.bold: true
                         font.letterSpacing: 0.7
-                        color: Theme.textSecondary
+                        color: dash.cSubtext
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: dash.ramPercentSafe + "%"
                         font.family: Theme.fontMono
-                        font.pixelSize: 16
+                        font.pixelSize: dash.fs(16)
                         font.bold: true
                         color: dash.ramAccent
                     }
@@ -410,15 +410,15 @@ ColumnLayout {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 6
-                    radius: 3
-                    color: Theme.bgElevated
+                    radius: dash.r(3)
+                    color: dash.glass(dash.cBgElevated, 0.9)
 
                     Rectangle {
                         width: Math.max(6, parent.width * Math.min(1.0, Math.max(0.0, dash.ramPercentSafe / 100.0)))
                         height: parent.height
-                        radius: 3
+                        radius: dash.r(3)
                         color: dash.ramAccent
-                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: dash.dur(240); easing.type: Easing.OutCubic } }
                     }
                 }
 
@@ -429,16 +429,16 @@ ColumnLayout {
                     Text {
                         text: SystemState.ramUsedGb.toFixed(1) + "/" + SystemState.ramTotalGb.toFixed(1) + "G"
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
+                        font.pixelSize: dash.fs(9)
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: dash.cText
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: "ZRAM " + dash.zramText
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        color: Theme.textSecondary
+                        font.pixelSize: dash.fs(9)
+                        color: dash.cSubtext
                     }
                 }
             }
@@ -449,10 +449,10 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredWidth: 200
             Layout.fillHeight: true
-            radius: 16
-            color: Theme.bgCard
+            radius: dash.r(16)
+            color: dash.glass(dash.cBgCard, 0.85)
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: dash.cBorder
 
             ColumnLayout {
                 anchors.fill: parent
@@ -464,33 +464,33 @@ ColumnLayout {
                     Text {
                         text: "STORAGE"
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
+                        font.pixelSize: dash.fs(9)
                         font.bold: true
                         font.letterSpacing: 0.7
-                        color: Theme.textSecondary
+                        color: dash.cSubtext
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: SystemState.diskPercent + "%"
                         font.family: Theme.fontMono
-                        font.pixelSize: 16
+                        font.pixelSize: dash.fs(16)
                         font.bold: true
-                        color: SystemState.diskPercent >= 90 ? "#F43F5E" : Theme.textPrimary
+                        color: SystemState.diskPercent >= 90 ? "#F43F5E" : dash.cText
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 6
-                    radius: 3
-                    color: Theme.bgElevated
+                    radius: dash.r(3)
+                    color: dash.glass(dash.cBgElevated, 0.9)
 
                     Rectangle {
                         width: Math.max(6, parent.width * Math.min(1.0, Math.max(0.0, SystemState.diskPercent / 100.0)))
                         height: parent.height
-                        radius: 3
-                        color: SystemState.diskPercent >= 90 ? "#F43F5E" : Theme.accentPrimary
-                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        radius: dash.r(3)
+                        color: SystemState.diskPercent >= 90 ? "#F43F5E" : dash.cAccent
+                        Behavior on width { NumberAnimation { duration: dash.dur(240); easing.type: Easing.OutCubic } }
                     }
                 }
 
@@ -501,15 +501,15 @@ ColumnLayout {
                     Text {
                         text: dash.homeFreeSpace + " free"
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
+                        font.pixelSize: dash.fs(9)
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: dash.cText
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: "▲" + dash.diskReadRate + " ▼" + dash.diskWriteRate
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: dash.fs(8)
                         color: "#38BDF8"
                     }
                 }

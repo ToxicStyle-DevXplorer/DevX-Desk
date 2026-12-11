@@ -11,10 +11,10 @@ Rectangle {
     Layout.preferredWidth: 274
     Layout.minimumWidth: 260
     Layout.fillHeight: true
-    radius: 18
-    color: Theme.bgCard
+    radius: dash.r(18)
+    color: dash.glass(dash.cBgCard, 0.85)
     border.width: 1
-    border.color: Theme.borderDefault
+    border.color: dash.cBorder
 
     ColumnLayout {
         anchors.fill: parent
@@ -30,15 +30,15 @@ Rectangle {
                 Text {
                     text: "COMPUTE UNIT · " + dash.cpuGovernor.toUpperCase()
                     font.family: Theme.fontMono
-                    font.pixelSize: 8
+                    font.pixelSize: dash.fs(8)
                     font.bold: true
                     font.letterSpacing: 0.6
-                    color: Theme.textSecondary
+                    color: dash.cSubtext
                 }
                 Text {
                     text: dash.cpuFreqGhz + (SystemState.cpuTemp > 0 ? (" · " + SystemState.cpuTemp + "°C") : "")
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: dash.fs(10)
                     font.bold: true
                     color: dash.cpuAccent
                 }
@@ -52,15 +52,15 @@ Rectangle {
                     Layout.alignment: Qt.AlignBaseline
                     text: String(SystemState.cpuUsage)
                     font.family: Theme.fontMono
-                    font.pixelSize: 25
+                    font.pixelSize: dash.fs(25)
                     font.bold: true
-                    color: Theme.textPrimary
+                    color: dash.cText
                 }
                 Text {
                     Layout.alignment: Qt.AlignBaseline
                     text: "%"
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: dash.fs(11)
                     font.bold: true
                     color: dash.cpuAccent
                 }
@@ -88,18 +88,18 @@ Rectangle {
 
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 7
-                    color: isAct ? modelData.tint : Theme.bgElevated
+                    radius: dash.r(7)
+                    color: isAct ? modelData.tint : dash.glass(dash.cBgElevated, 0.9)
                     border.width: 1
-                    border.color: isAct ? modelData.tint : (profBtnMouse.containsMouse ? modelData.tint : Theme.borderDefault)
+                    border.color: isAct ? modelData.tint : (profBtnMouse.containsMouse ? modelData.tint : dash.cBorder)
 
                     Text {
                         anchors.centerIn: parent
                         text: modelData.label
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: dash.fs(8)
                         font.bold: true
-                        color: isAct ? "#090D16" : Theme.textPrimary
+                        color: isAct ? dash.onAccent : dash.cText
                     }
 
                     MouseArea {
@@ -118,10 +118,10 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 145
-            radius: 13
-            color: Theme.bgElevated
+            radius: dash.r(13)
+            color: dash.glass(dash.cBgElevated, 0.9)
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: dash.cBorder
 
             ColumnLayout {
                 anchors.fill: parent
@@ -136,18 +136,18 @@ Rectangle {
                               ? ("CORE " + dash.hoveredCore + " · " + Math.round(dash.coreLoads[dash.hoveredCore] * 100) + "%")
                               : "THREAD EQUALIZER"
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: dash.fs(8)
                         font.bold: true
                         font.letterSpacing: 0.7
-                        color: dash.hoveredCore >= 0 ? Theme.accentPrimary : Theme.textSecondary
+                        color: dash.hoveredCore >= 0 ? dash.cAccent : dash.cSubtext
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: dash.coreLoads.length + "T"
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: dash.fs(8)
                         font.bold: true
-                        color: Theme.accentPrimary
+                        color: dash.cAccent
                     }
                 }
 
@@ -174,7 +174,7 @@ Rectangle {
                                 required property real modelData
                                 required property int index
                                 readonly property real peakVal: (dash.corePeaks && dash.corePeaks.length > index) ? dash.corePeaks[index] : modelData
-                                readonly property color barCol: modelData >= 0.85 ? "#F43F5E" : (modelData >= 0.6 ? "#F59E0B" : Theme.accentPrimary)
+                                readonly property color barCol: modelData >= 0.85 ? "#F43F5E" : (modelData >= 0.6 ? "#F59E0B" : dash.cAccent)
                                 readonly property bool isHov: dash.hoveredCore === index
 
                                 Layout.fillWidth: true
@@ -182,7 +182,7 @@ Rectangle {
 
                                 Rectangle {
                                     anchors.fill: parent
-                                    radius: 3
+                                    radius: dash.r(3)
                                     color: isHov ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.03)
                                 }
 
@@ -190,11 +190,11 @@ Rectangle {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
-                                    radius: 3
+                                    radius: dash.r(3)
                                     height: Math.max(4, Math.round(parent.height * Math.max(0.05, Math.min(1.0, modelData))))
                                     color: barCol
                                     opacity: isHov ? 1.0 : 0.9
-                                    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                    Behavior on height { NumberAnimation { duration: dash.dur(180); easing.type: Easing.OutCubic } }
                                 }
 
                                 Rectangle {
@@ -203,10 +203,10 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: Math.max(5, Math.round(parent.height * Math.max(0.06, Math.min(0.98, peakVal))))
                                     height: 2
-                                    radius: 1
-                                    color: isHov ? Theme.textPrimary : barCol
+                                    radius: dash.r(1)
+                                    color: isHov ? dash.cText : barCol
                                     opacity: 0.75
-                                    Behavior on anchors.bottomMargin { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                                    Behavior on anchors.bottomMargin { NumberAnimation { duration: dash.dur(220); easing.type: Easing.OutCubic } }
                                 }
 
                                 MouseArea {
@@ -228,10 +228,10 @@ Rectangle {
             Layout.fillHeight: false
             Layout.preferredHeight: 74
             Layout.maximumHeight: 74
-            radius: 13
-            color: Theme.bgElevated
+            radius: dash.r(13)
+            color: dash.glass(dash.cBgElevated, 0.9)
             border.width: 1
-            border.color: dash.fanBoostActive ? "#38BDF8" : Theme.borderDefault
+            border.color: dash.fanBoostActive ? "#38BDF8" : dash.cBorder
 
             ColumnLayout {
                 anchors.fill: parent
@@ -244,8 +244,8 @@ Rectangle {
                     Text {
                         text: "iGPU " + (dash.igpuTemp >= 0 ? dash.igpuTemp + "°" : "--") + " · NVMe " + (dash.nvmeTemp >= 0 ? dash.nvmeTemp + "°" : "--")
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        color: Theme.textSecondary
+                        font.pixelSize: dash.fs(9)
+                        color: dash.cSubtext
                     }
                     Item { Layout.fillWidth: true }
                     Text {
@@ -253,9 +253,9 @@ Rectangle {
                               ? (dash.fanRpm + " RPM")
                               : (dash.fanBoostActive ? "TURBO MAX" : "FAN AUTO")
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
+                        font.pixelSize: dash.fs(9)
                         font.bold: true
-                        color: dash.fanBoostActive ? "#38BDF8" : Theme.accentPrimary
+                        color: dash.fanBoostActive ? "#38BDF8" : dash.cAccent
                     }
                 }
 
@@ -271,18 +271,18 @@ Rectangle {
                         readonly property bool isAct: !dash.fanBoostActive
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: 8
-                        color: isAct ? Theme.accentPrimary : Theme.bgCard
+                        radius: dash.r(8)
+                        color: isAct ? dash.cAccent : dash.glass(dash.cBgCard, 0.85)
                         border.width: 1
-                        border.color: isAct ? Theme.accentPrimary : Theme.borderActive
+                        border.color: isAct ? dash.cAccent : dash.cBorderActive
 
                         Text {
                             anchors.centerIn: parent
                             text: "AUTO"
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
+                            font.pixelSize: dash.fs(9)
                             font.bold: true
-                            color: parent.isAct ? "#090D16" : Theme.textPrimary
+                            color: parent.isAct ? dash.onAccent : dash.cText
                         }
 
                         MouseArea {
@@ -297,18 +297,18 @@ Rectangle {
                         readonly property bool isAct: dash.fanBoostActive && dash.fanBoostDuration === 60
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: 8
-                        color: isAct ? "#38BDF8" : Theme.bgCard
+                        radius: dash.r(8)
+                        color: isAct ? "#38BDF8" : dash.glass(dash.cBgCard, 0.85)
                         border.width: 1
-                        border.color: isAct ? "#38BDF8" : (fan1mMouse.containsMouse ? "#38BDF8" : Theme.borderActive)
+                        border.color: isAct ? "#38BDF8" : (fan1mMouse.containsMouse ? "#38BDF8" : dash.cBorderActive)
 
                         Text {
                             anchors.centerIn: parent
                             text: parent.isAct ? dash.formatCountdown(dash.fanBoostSecondsLeft) : "MAX 1M"
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
+                            font.pixelSize: dash.fs(9)
                             font.bold: true
-                            color: parent.isAct ? "#090D16" : Theme.textPrimary
+                            color: parent.isAct ? dash.onAccent : dash.cText
                         }
 
                         MouseArea {
@@ -325,18 +325,18 @@ Rectangle {
                         readonly property bool isAct: dash.fanBoostActive && dash.fanBoostDuration === 180
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: 8
-                        color: isAct ? "#38BDF8" : Theme.bgCard
+                        radius: dash.r(8)
+                        color: isAct ? "#38BDF8" : dash.glass(dash.cBgCard, 0.85)
                         border.width: 1
-                        border.color: isAct ? "#38BDF8" : (fan3mMouse.containsMouse ? "#38BDF8" : Theme.borderActive)
+                        border.color: isAct ? "#38BDF8" : (fan3mMouse.containsMouse ? "#38BDF8" : dash.cBorderActive)
 
                         Text {
                             anchors.centerIn: parent
                             text: parent.isAct ? dash.formatCountdown(dash.fanBoostSecondsLeft) : "MAX 3M"
                             font.family: Theme.fontMono
-                            font.pixelSize: 9
+                            font.pixelSize: dash.fs(9)
                             font.bold: true
-                            color: parent.isAct ? "#090D16" : Theme.textPrimary
+                            color: parent.isAct ? dash.onAccent : dash.cText
                         }
 
                         MouseArea {

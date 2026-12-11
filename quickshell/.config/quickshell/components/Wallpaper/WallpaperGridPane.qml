@@ -43,8 +43,8 @@ GridView {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 14
-                color: Theme.bgCard
+                radius: wall.r(14)
+                color: wall.glass(wall.cBgCard, 0.85)
             }
 
             Item {
@@ -63,7 +63,7 @@ GridView {
                     sourceSize: Qt.size(400, 250)
                     visible: !cardItem.isBroken && status === Image.Ready
                     opacity: status === Image.Ready ? 1.0 : 0.0
-                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                    Behavior on opacity { NumberAnimation { duration: wall.dur(150) } }
                 }
 
                 Loader {
@@ -90,9 +90,9 @@ GridView {
                         horizontalAlignment: Text.AlignHCenter
                         text: (cardItem.isFav ? "★ " : "") + cardItem.fileName
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
+                        font.pixelSize: wall.fs(9)
                         font.bold: cardItem.isSelected
-                        color: cardItem.isSelected ? Theme.accentPrimary : Theme.textPrimary
+                        color: cardItem.isSelected ? wall.cAccent : wall.cText
                         elide: Text.ElideMiddle
                     }
                 }
@@ -101,10 +101,10 @@ GridView {
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: -4
-                radius: 18
+                radius: wall.r(18)
                 color: "transparent"
                 border.width: 5.5
-                border.color: Theme.bgBase
+                border.color: wall.cBgBase
                 z: 9
             }
 
@@ -120,7 +120,7 @@ GridView {
                     visible: cardItem.resInfo.tag !== ""
                     height: 16
                     width: resTagTxt.implicitWidth + 8
-                    radius: 5
+                    radius: wall.r(5)
                     color: "#CC070A0F"
                     border.width: 1
                     border.color: cardItem.resInfo.color
@@ -130,7 +130,7 @@ GridView {
                         anchors.centerIn: parent
                         text: cardItem.resInfo.tag
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: wall.fs(8)
                         font.bold: true
                         color: cardItem.resInfo.color
                     }
@@ -140,19 +140,19 @@ GridView {
                     visible: Boolean(modelData.isVideo || modelData.isAnimated)
                     height: 16
                     width: mediaTagTxt.implicitWidth + 8
-                    radius: 5
+                    radius: wall.r(5)
                     color: "#CC070A0F"
                     border.width: 1
-                    border.color: Theme.accentPrimary
+                    border.color: wall.cAccent
 
                     Text {
                         id: mediaTagTxt
                         anchors.centerIn: parent
                         text: modelData.isVideo ? "VIDEO" : "GIF"
                         font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.pixelSize: wall.fs(8)
                         font.bold: true
-                        color: Theme.accentPrimary
+                        color: wall.cAccent
                     }
                 }
             }
@@ -165,8 +165,8 @@ GridView {
                 anchors.margins: 8
                 height: 16
                 width: wsPinTxt.implicitWidth + 8
-                radius: 5
-                color: wsPinMa.containsMouse ? "#F43F5E" : Theme.accentPrimary
+                radius: wall.r(5)
+                color: wsPinMa.containsMouse ? "#F43F5E" : wall.cAccent
                 z: 6
 
                 Text {
@@ -174,9 +174,9 @@ GridView {
                     anchors.centerIn: parent
                     text: wsPinMa.containsMouse ? "✕ WS 0" + cardItem.boundWs : "WS 0" + cardItem.boundWs
                     font.family: Theme.fontMono
-                    font.pixelSize: 8
+                    font.pixelSize: wall.fs(8)
                     font.bold: true
-                    color: Theme.bgBase
+                    color: wall.onAccent
                 }
 
                 MouseArea {
@@ -196,10 +196,10 @@ GridView {
                 anchors.bottomMargin: 30
                 height: 22
                 width: cardItem.itemPalette.length * 18 + 8
-                radius: 11
+                radius: wall.r(11)
                 color: "#D9070A0F"
                 border.width: 1
-                border.color: cardItem.isSelected ? Theme.accentPrimary : Qt.rgba(1, 1, 1, 0.16)
+                border.color: cardItem.isSelected ? wall.cAccent : Qt.rgba(1, 1, 1, 0.16)
                 z: 7
 
                 Row {
@@ -216,7 +216,7 @@ GridView {
 
                             width: 13
                             height: 13
-                            radius: 6.5
+                            radius: wall.r(6.5)
                             color: hexStr
                             border.width: isChosen ? 2 : 1
                             border.color: isChosen ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.35)
@@ -257,12 +257,12 @@ GridView {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 14
+                radius: wall.r(14)
                 color: "transparent"
                 border.width: isSelected ? 2 : 1
                 border.color: isBroken
                               ? "#F43F5E"
-                              : (isSelected ? Theme.accentPrimary : (isHovered ? Theme.borderActive : Theme.borderDefault))
+                              : (isSelected ? wall.cAccent : (isHovered ? wall.cBorderActive : wall.cBorder))
                 z: 10
             }
         }

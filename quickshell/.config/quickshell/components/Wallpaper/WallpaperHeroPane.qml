@@ -12,10 +12,10 @@ Rectangle {
     required property var wall
     Layout.preferredWidth: 380
     Layout.fillHeight: true
-    radius: 18
-    color: Theme.bgCard
+    radius: wall.r(18)
+    color: wall.glass(wall.cBgCard, 0.85)
     border.width: 1
-    border.color: Theme.borderDefault
+    border.color: wall.cBorder
 
     ColumnLayout {
         anchors.fill: parent
@@ -29,8 +29,8 @@ Rectangle {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 14
-                color: Theme.bgBase
+                radius: wall.r(14)
+                color: wall.onAccent
             }
 
             Item {
@@ -78,7 +78,7 @@ Rectangle {
             Rectangle {
                 id: heroMask
                 anchors.fill: heroSource
-                radius: 12.5
+                radius: wall.r(12.5)
                 visible: false
                 layer.enabled: true
             }
@@ -99,10 +99,10 @@ Rectangle {
                 anchors.margins: 10
                 height: 20
                 width: heroMetaTxt.implicitWidth + 12
-                radius: 6
+                radius: wall.r(6)
                 color: "#CC070A0F"
                 border.width: 1
-                border.color: Theme.borderActive
+                border.color: wall.cBorderActive
                 z: 5
 
                 Text {
@@ -113,9 +113,9 @@ Rectangle {
                              + (wall.activeItem.isVideo ? " • VIDEO" : ""))
                           : ""
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: wall.fs(9)
                     font.bold: true
-                    color: Theme.textPrimary
+                    color: wall.cText
                 }
             }
 
@@ -127,18 +127,18 @@ Rectangle {
                 anchors.margins: 10
                 width: 24
                 height: 24
-                radius: 8
+                radius: wall.r(8)
                 color: "#CC070A0F"
                 border.width: 1
-                border.color: wall.isActiveFavorite ? "#FACC15" : Theme.borderActive
+                border.color: wall.isActiveFavorite ? "#FACC15" : wall.cBorderActive
                 z: 11
 
                 Text {
                     anchors.centerIn: parent
                     text: wall.isActiveFavorite ? "★" : "☆"
                     font.family: Theme.fontMono
-                    font.pixelSize: 12
-                    color: wall.isActiveFavorite ? "#FACC15" : Theme.textSecondary
+                    font.pixelSize: wall.fs(12)
+                    color: wall.isActiveFavorite ? "#FACC15" : wall.cSubtext
                 }
 
                 MouseArea {
@@ -150,7 +150,7 @@ Rectangle {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 14
+                radius: wall.r(14)
                 color: "transparent"
                 border.width: 1.5
                 border.color: wall.confirmDelete ? "#F43F5E" : wall.previewAccent
@@ -169,9 +169,9 @@ Rectangle {
                       ? (wall.activeItem.path || "").split("/").pop()
                       : "NO WALLPAPER"
                 font.family: Theme.fontMono
-                font.pixelSize: 12
+                font.pixelSize: wall.fs(12)
                 font.bold: true
-                color: Theme.textPrimary
+                color: wall.cText
                 elide: Text.ElideMiddle
             }
 
@@ -185,7 +185,7 @@ Rectangle {
                             ? ("AUTO ACCENT // " + wall.previewAccent)
                             : ("SYSTEM ACCENT // " + wall.selectedAccentHex)))
                 font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.pixelSize: wall.fs(9)
                 font.bold: true
                 color: wall.confirmDelete ? "#F43F5E" : wall.previewAccent
                 elide: Text.ElideRight
@@ -196,10 +196,10 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             height: 48
-            radius: 12
-            color: Theme.bgBase
+            radius: wall.r(12)
+            color: wall.onAccent
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: wall.cBorder
 
             RowLayout {
                 anchors.fill: parent
@@ -210,19 +210,19 @@ Rectangle {
                 Rectangle {
                     Layout.preferredWidth: autoBtnTxt.implicitWidth + 16
                     Layout.preferredHeight: 26
-                    radius: 8
-                    color: wall.selectedAccentHex === "" ? Theme.accentPrimary : Theme.bgElevated
+                    radius: wall.r(8)
+                    color: wall.selectedAccentHex === "" ? wall.cAccent : wall.glass(wall.cBgElevated, 0.9)
                     border.width: 1
-                    border.color: wall.selectedAccentHex === "" ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: wall.selectedAccentHex === "" ? wall.cAccent : wall.cBorder
 
                     Text {
                         id: autoBtnTxt
                         anchors.centerIn: parent
                         text: "AUTO"
                         font.family: Theme.fontMono
-                        font.pixelSize: 9
+                        font.pixelSize: wall.fs(9)
                         font.bold: true
-                        color: wall.selectedAccentHex === "" ? Theme.bgBase : Theme.textSecondary
+                        color: wall.selectedAccentHex === "" ? wall.onAccent : wall.cSubtext
                     }
 
                     MouseArea {
@@ -248,13 +248,13 @@ Rectangle {
 
                             width: 24
                             height: 24
-                            radius: 12
+                            radius: wall.r(12)
                             color: hexStr
                             border.width: isChosen ? 2.5 : 1
                             border.color: isChosen ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.35)
                             scale: isChosen ? 1.15 : (heroSwMouse.containsMouse ? 1.08 : 1.0)
 
-                            Behavior on scale { NumberAnimation { duration: 100 } }
+                            Behavior on scale { NumberAnimation { duration: wall.dur(100) } }
 
                             MouseArea {
                                 id: heroSwMouse
@@ -279,18 +279,18 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 height: 32
-                radius: 10
-                color: schMa.containsMouse ? Theme.bgElevated : Theme.bgBase
+                radius: wall.r(10)
+                color: schMa.containsMouse ? wall.glass(wall.cBgElevated, 0.9) : wall.cBgBase
                 border.width: 1
-                border.color: schMa.containsMouse ? Theme.accentPrimary : Theme.borderDefault
+                border.color: schMa.containsMouse ? wall.cAccent : wall.cBorder
 
                 Text {
                     anchors.centerIn: parent
                     text: "󰏘 " + wall.matugenSchemes[wall.effectiveSchemeIndex].label
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: wall.fs(9)
                     font.bold: true
-                    color: Theme.textPrimary
+                    color: wall.cText
                 }
 
                 MouseArea {
@@ -309,18 +309,18 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 height: 32
-                radius: 10
-                color: wall.matugenMode === "light" ? Qt.alpha(Theme.accentPrimary, 0.18) : Theme.bgBase
+                radius: wall.r(10)
+                color: wall.matugenMode === "light" ? Qt.alpha(wall.cAccent, 0.18) : wall.cBgBase
                 border.width: 1
-                border.color: wall.matugenMode === "light" ? Theme.accentPrimary : Theme.borderDefault
+                border.color: wall.matugenMode === "light" ? wall.cAccent : wall.cBorder
 
                 Text {
                     anchors.centerIn: parent
                     text: wall.matugenMode === "dark" ? "󰖔 DARK" : "󰖨 LIGHT"
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: wall.fs(9)
                     font.bold: true
-                    color: Theme.textPrimary
+                    color: wall.cText
                 }
 
                 MouseArea {
@@ -336,17 +336,17 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 height: 32
-                radius: 10
-                color: trMa.containsMouse ? Theme.bgElevated : Theme.bgBase
+                radius: wall.r(10)
+                color: trMa.containsMouse ? wall.glass(wall.cBgElevated, 0.9) : wall.cBgBase
                 border.width: 1
-                border.color: Theme.borderDefault
+                border.color: wall.cBorder
 
                 Text {
                     anchors.centerIn: parent
                     text: "󰿣 " + wall.currentTransition.toUpperCase()
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
-                    color: Theme.textSecondary
+                    font.pixelSize: wall.fs(9)
+                    color: wall.cSubtext
                 }
 
                 MouseArea {
@@ -361,18 +361,18 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 height: 32
-                radius: 10
-                color: wall.targetWorkspace > 0 ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgBase
+                radius: wall.r(10)
+                color: wall.targetWorkspace > 0 ? Qt.alpha(wall.cAccent, 0.16) : wall.cBgBase
                 border.width: 1
-                border.color: wall.targetWorkspace > 0 ? Theme.accentPrimary : Theme.borderDefault
+                border.color: wall.targetWorkspace > 0 ? wall.cAccent : wall.cBorder
 
                 Text {
                     anchors.centerIn: parent
                     text: wall.targetWorkspace === 0 ? "WS: ALL" : ("WS: 0" + wall.targetWorkspace)
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: wall.fs(9)
                     font.bold: true
-                    color: wall.targetWorkspace > 0 ? Theme.accentPrimary : Theme.textSecondary
+                    color: wall.targetWorkspace > 0 ? wall.cAccent : wall.cSubtext
                 }
 
                 MouseArea {
@@ -403,25 +403,25 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: wall.confirmDelete ? 88 : 74
                 height: 38
-                radius: 11
+                radius: wall.r(11)
                 color: wall.confirmDelete
                        ? "#F43F5E"
-                       : (delMa.containsMouse ? "#33F43F5E" : Theme.bgBase)
+                       : (delMa.containsMouse ? "#33F43F5E" : wall.cBgBase)
                 border.width: 1
-                border.color: (wall.confirmDelete || delMa.containsMouse) ? "#F43F5E" : Theme.borderDefault
+                border.color: (wall.confirmDelete || delMa.containsMouse) ? "#F43F5E" : wall.cBorder
                 opacity: wall.activeItem ? 1.0 : 0.45
 
-                Behavior on Layout.preferredWidth { NumberAnimation { duration: 120 } }
+                Behavior on Layout.preferredWidth { NumberAnimation { duration: wall.dur(120) } }
 
                 Text {
                     anchors.centerIn: parent
                     text: wall.confirmDelete ? "CONFIRM?" : "󰆴 DEL [X]"
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: wall.fs(9)
                     font.bold: true
                     color: wall.confirmDelete
                            ? "#FFFFFF"
-                           : (delMa.containsMouse ? "#F43F5E" : Theme.textSecondary)
+                           : (delMa.containsMouse ? "#F43F5E" : wall.cSubtext)
                 }
 
                 MouseArea {
@@ -436,19 +436,19 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 86
                 height: 38
-                radius: 11
-                color: fitMa.containsMouse ? Theme.bgElevated : Theme.bgBase
+                radius: wall.r(11)
+                color: fitMa.containsMouse ? wall.glass(wall.cBgElevated, 0.9) : wall.cBgBase
                 border.width: 1
-                border.color: fitMa.containsMouse ? Theme.accentPrimary : Theme.borderDefault
+                border.color: fitMa.containsMouse ? wall.cAccent : wall.cBorder
                 opacity: wall.activeItem && !wall.activeItem.isVideo ? 1.0 : 0.45
 
                 Text {
                     anchors.centerIn: parent
                     text: wall.isCropping ? "CROP..." : "󰆞 FIT [C]"
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: wall.fs(9)
                     font.bold: true
-                    color: Theme.textPrimary
+                    color: wall.cText
                 }
 
                 MouseArea {
@@ -463,17 +463,17 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 height: 38
-                radius: 11
-                color: applyMa.containsMouse ? Qt.lighter(Theme.accentPrimary, 1.1) : Theme.accentPrimary
+                radius: wall.r(11)
+                color: applyMa.containsMouse ? Qt.lighter(wall.cAccent, 1.1) : wall.cAccent
                 opacity: wall.activeItem ? 1.0 : 0.45
 
                 Text {
                     anchors.centerIn: parent
                     text: "APPLY"
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: wall.fs(10)
                     font.bold: true
-                    color: Theme.bgBase
+                    color: wall.onAccent
                 }
 
                 MouseArea {

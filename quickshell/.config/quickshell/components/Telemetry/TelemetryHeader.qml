@@ -11,10 +11,10 @@ Rectangle {
     required property var dash
     Layout.fillWidth: true
     Layout.preferredHeight: 42
-    radius: 14
-    color: Theme.bgCard
+    radius: dash.r(14)
+    color: dash.glass(dash.cBgCard, 0.85)
     border.width: 1
-    border.color: Theme.borderDefault
+    border.color: dash.cBorder
 
     RowLayout {
         anchors.fill: parent
@@ -107,29 +107,29 @@ Rectangle {
         Text {
             text: "DevX-Desk"
             font.family: Theme.fontMono
-            font.pixelSize: 13
+            font.pixelSize: dash.fs(13)
             font.bold: true
             font.letterSpacing: 0.6
-            color: Theme.textPrimary
+            color: dash.cText
         }
 
         Rectangle {
             Layout.preferredWidth: Math.max(82, kBadge.implicitWidth + 26)
             Layout.preferredHeight: 22
-            radius: 7
-            color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.12)
+            radius: dash.r(7)
+            color: Qt.rgba(dash.cAccent.r, dash.cAccent.g, dash.cAccent.b, 0.12)
             border.width: 1
-            border.color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.45)
+            border.color: Qt.rgba(dash.cAccent.r, dash.cAccent.g, dash.cAccent.b, 0.45)
 
             Text {
                 id: kBadge
                 anchors.centerIn: parent
                 text: dash.kernelShort
                 font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.pixelSize: dash.fs(9)
                 font.bold: true
                 font.letterSpacing: 0.5
-                color: Theme.accentPrimary
+                color: dash.cAccent
             }
         }
 
@@ -137,7 +137,7 @@ Rectangle {
             visible: dash.failedUnitsCount > 0
             Layout.preferredWidth: fBadge.implicitWidth + 16
             Layout.preferredHeight: 22
-            radius: 7
+            radius: dash.r(7)
             color: Qt.rgba(0.96, 0.25, 0.37, 0.16)
             border.width: 1
             border.color: "#F43F5E"
@@ -147,7 +147,7 @@ Rectangle {
                 anchors.centerIn: parent
                 text: dash.failedUnitsCount + " FAILED"
                 font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.pixelSize: dash.fs(9)
                 font.bold: true
                 color: "#F43F5E"
             }
@@ -156,42 +156,42 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 1
             Layout.preferredHeight: 14
-            color: Theme.borderDefault
+            color: dash.cBorder
         }
 
         Text {
             text: "UP " + (SystemState.uptimeStr || "0m")
             font.family: Theme.fontMono
-            font.pixelSize: 9
-            color: Theme.textSecondary
+            font.pixelSize: dash.fs(9)
+            color: dash.cSubtext
         }
 
         Text {
             text: "·"
             font.family: Theme.fontMono
-            font.pixelSize: 9
-            color: Theme.textSecondary
+            font.pixelSize: dash.fs(9)
+            color: dash.cSubtext
         }
 
         Text {
             text: "LOAD " + dash.loadAvgText
             font.family: Theme.fontMono
-            font.pixelSize: 9
-            color: Theme.textSecondary
+            font.pixelSize: dash.fs(9)
+            color: dash.cSubtext
         }
 
         Text {
             text: "·"
             font.family: Theme.fontMono
-            font.pixelSize: 9
-            color: Theme.textSecondary
+            font.pixelSize: dash.fs(9)
+            color: dash.cSubtext
         }
 
         Text {
             text: "TASKS " + dash.procsCountText
             font.family: Theme.fontMono
-            font.pixelSize: 9
-            color: Theme.textSecondary
+            font.pixelSize: dash.fs(9)
+            color: dash.cSubtext
         }
 
         Item { Layout.fillWidth: true }
@@ -200,19 +200,19 @@ Rectangle {
             visible: typeof SystemState.openTaskManager === "function"
             Layout.preferredHeight: 28
             Layout.preferredWidth: tmTxt.implicitWidth + 16
-            radius: 14
-            color: tmMouse.containsMouse ? Theme.bgElevated : "transparent"
+            radius: dash.r(14)
+            color: tmMouse.containsMouse ? dash.glass(dash.cBgElevated, 0.9) : "transparent"
             border.width: 1
-            border.color: tmMouse.containsMouse ? Theme.borderActive : Theme.borderDefault
+            border.color: tmMouse.containsMouse ? dash.cBorderActive : dash.cBorder
 
             Text {
                 id: tmTxt
                 anchors.centerIn: parent
                 text: "Tasks ↗"
                 font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.pixelSize: dash.fs(9)
                 font.bold: true
-                color: tmMouse.containsMouse ? Theme.accentPrimary : Theme.textSecondary
+                color: tmMouse.containsMouse ? dash.cAccent : dash.cSubtext
             }
 
             MouseArea {
@@ -230,19 +230,19 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 28
-            radius: 14
-            color: syncMouse.containsMouse ? Theme.bgElevated : "transparent"
+            radius: dash.r(14)
+            color: syncMouse.containsMouse ? dash.glass(dash.cBgElevated, 0.9) : "transparent"
             border.width: 1
-            border.color: syncMouse.containsMouse ? Theme.borderActive : Theme.borderDefault
+            border.color: syncMouse.containsMouse ? dash.cBorderActive : dash.cBorder
 
             Text {
                 anchors.centerIn: parent
                 text: "↻"
                 font.family: Theme.fontMono
-                font.pixelSize: 13
+                font.pixelSize: dash.fs(13)
                 font.bold: true
                 rotation: dash.syncSpin
-                color: syncMouse.containsMouse ? Theme.accentPrimary : Theme.textSecondary
+                color: syncMouse.containsMouse ? dash.cAccent : dash.cSubtext
             }
 
             MouseArea {
@@ -257,22 +257,22 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 28
-            radius: 14
-            color: closeBtnMouse.containsMouse ? Theme.bgElevated : "transparent"
+            radius: dash.r(14)
+            color: closeBtnMouse.containsMouse ? dash.glass(dash.cBgElevated, 0.9) : "transparent"
             border.width: 1
-            border.color: closeBtnMouse.containsMouse ? Theme.borderActive : Theme.borderDefault
+            border.color: closeBtnMouse.containsMouse ? dash.cBorderActive : dash.cBorder
 
             scale: closeBtnMouse.pressed ? 0.9 : 1.0
-            Behavior on scale { NumberAnimation { duration: 100 } }
+            Behavior on scale { NumberAnimation { duration: dash.dur(100) } }
 
             Text {
                 anchors.centerIn: parent
                 text: "✕"
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: dash.fs(11)
                 rotation: closeBtnMouse.containsMouse ? 90 : 0
-                color: closeBtnMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
-                Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+                color: closeBtnMouse.containsMouse ? dash.cText : dash.cSubtext
+                Behavior on rotation { NumberAnimation { duration: dash.dur(180); easing.type: Easing.OutBack } }
             }
 
             MouseArea {

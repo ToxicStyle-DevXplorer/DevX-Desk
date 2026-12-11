@@ -575,17 +575,15 @@ PanelWindow {
             id: "galaxy",
             name: "Galaxy OneStyle",
             subtitle: "One UI 7 · Battery & System",
-            count: "9 widgets · One UI 7",
             accent: "#1ed760",
-            icon: "\uf07b"
+            icon: "\uf005"
         },
         {
             id: "material3",
             name: "Material You 3",
             subtitle: "Pixel · Dynamic Color",
-            count: "M3 Expressive · Ready",
             accent: root.accent,
-            icon: "\uf53f"
+            icon: "\uf009"
         }
     ]
 
@@ -919,31 +917,32 @@ PanelWindow {
         property bool checked: false
         signal toggled(bool value)
         readonly property string kind: ui.switchKind
-        implicitWidth: kind === "fluent" ? 40 : (kind === "ios" ? 50 : 52)
-        implicitHeight: kind === "fluent" ? 20 : (kind === "ios" ? 30 : 30)
+        implicitWidth: kind === "fluent" ? 42 : (kind === "ios" ? 50 : 52)
+        implicitHeight: kind === "fluent" ? 22 : (kind === "ios" ? 30 : 30)
         Rectangle {
             anchors.fill: parent; radius: height / 2
             color: tg.checked ? tg.ui.accent
-                 : (tg.kind === "ios" ? tg.ui.glass(tg.ui.cText, 0.2) : (tg.kind === "m3" ? tg.ui.glass(tg.ui.cText, 0.08) : "transparent"))
-            border.width: (!tg.checked && tg.kind !== "ios") ? (tg.kind === "fluent" ? 1 : 2) : 0
-            border.color: tg.ui.glass(tg.ui.cText, 0.6)
+                 : (tg.kind === "fluent" ? tg.ui.glass(tg.ui.cText, tgM.containsMouse ? 0.14 : 0.09)
+                    : tg.ui.glass(tg.ui.cText, tgM.containsMouse ? 0.22 : 0.16))
+            border.width: (!tg.checked && tg.kind === "fluent") ? 1 : 0
+            border.color: tg.ui.glass(tg.ui.cText, 0.42)
             Behavior on color { ColorAnimation { duration: tg.ui.dur(180) } }
         }
         Rectangle {
             id: thumb
-            readonly property real d: tg.kind === "m3" ? (tg.checked ? 22 : (tgM.pressed ? 26 : 14))
+            readonly property real d: tg.kind === "m3" ? (tg.checked ? 22 : (tgM.pressed ? 24 : 16))
                                     : (tg.kind === "fluent" ? (tgM.containsMouse ? 14 : 12) : tg.height - 6)
-            width: tg.kind === "ios" && tgM.pressed ? d + 6 : d
+            width: (tg.kind === "ios" || tg.kind === "oneui") && tgM.pressed ? d + 5 : d
             height: d; radius: d / 2
             anchors.verticalCenter: parent.verticalCenter
             x: tg.checked ? tg.width - width - (tg.height - d) / 2 : (tg.height - d) / 2
-            color: tg.kind === "ios" ? "#ffffff"
-                 : (tg.checked ? tg.ui.onAccent : tg.ui.glass(tg.ui.cText, tg.kind === "oneui" ? 0.0 : 0.7))
-            border.width: tg.kind === "oneui" && !tg.checked ? 2 : 0
-            border.color: tg.ui.glass(tg.ui.cText, 0.6)
+            color: tg.checked ? (tg.kind === "ios" ? "#ffffff" : tg.ui.onAccent)
+                 : ((tg.kind === "ios" || tg.kind === "oneui") ? (tg.ui.isDark ? "#e6e8ec" : "#ffffff") : tg.ui.glass(tg.ui.cText, 0.72))
+            opacity: tg.checked ? 1.0 : 0.92
             Behavior on x { NumberAnimation { duration: tg.ui.dur(260); easing.type: tg.ui.easeEmph; easing.overshoot: tg.ui.overshoot } }
             Behavior on width { NumberAnimation { duration: tg.ui.dur(160) } }
             Behavior on height { NumberAnimation { duration: tg.ui.dur(160) } }
+            Behavior on color { ColorAnimation { duration: tg.ui.dur(160) } }
         }
         MouseArea { id: tgM; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tg.toggled(!tg.checked) }
     }
@@ -1706,10 +1705,13 @@ PanelWindow {
                                         delegate: Rectangle {
                                             required property var modelData
                                             Layout.fillWidth: true
-                                            height: 120
+                                            height: 116
                                             radius: root.r(26)
-                                            color: packM.containsMouse ? root.glass(root.accent, 0.14) : root.glass(root.cSurface, 0.58)
+                                            color: packM.containsMouse ? root.glass(root.accent, 0.12) : root.glass(root.cSurface, 0.58)
+                                            border.width: 1
+                                            border.color: packM.containsMouse ? root.accent : root.glass(root.cText, 0.06)
                                             Behavior on color { ColorAnimation { duration: root.dur(150) } }
+                                            Behavior on border.color { ColorAnimation { duration: root.dur(150) } }
 
                                             RowLayout {
                                                 anchors.fill: parent
@@ -1717,14 +1719,14 @@ PanelWindow {
                                                 spacing: 16
 
                                                 Rectangle {
-                                                    width: 58; height: 58; radius: root.r(20)
-                                                    color: Qt.alpha(modelData.accent, 0.18)
+                                                    width: 56; height: 56; radius: root.r(18)
+                                                    color: Qt.alpha(modelData.accent, 0.16)
                                                     Text {
                                                         anchors.centerIn: parent
                                                         text: modelData.icon
                                                         color: modelData.accent
                                                         font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: root.fs(24)
+                                                        font.pixelSize: root.fs(22)
                                                     }
                                                 }
 
@@ -1733,14 +1735,13 @@ PanelWindow {
                                                     spacing: 3
                                                     Text { text: modelData.name; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(16); font.bold: true }
                                                     Text { text: modelData.subtitle; color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(12) }
-                                                    Text { text: modelData.count; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
                                                 }
 
                                                 Text {
                                                     text: "\uf054"
                                                     color: root.cTextDim
                                                     font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: root.fs(14)
+                                                    font.pixelSize: root.fs(13)
                                                 }
                                             }
 
@@ -1748,6 +1749,7 @@ PanelWindow {
                                                 id: packM
                                                 anchors.fill: parent
                                                 hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
                                                 onClicked: root.widgetFolder = modelData.id
                                             }
                                         }
@@ -1763,17 +1765,20 @@ PanelWindow {
                                 anchors.fill: parent
                                 spacing: 12
 
-                                                                Rectangle {
+                                // Однострочная панель категорий
+                                Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: navFlow.implicitHeight + 20
-                                    radius: root.r(24)
+                                    Layout.preferredHeight: 50
+                                    radius: root.r(20)
                                     color: root.glass(root.cSurface, 0.58)
+                                    border.width: 1
+                                    border.color: root.glass(root.cText, 0.06)
 
-                                    Flow {
-                                        id: navFlow
-                                        anchors.left: parent.left; anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 6
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        spacing: 8
 
                                         Rectangle {
                                             height: 32; width: backR.implicitWidth + 18; radius: root.r(16); color: root.glass(root.cBg, 0.7)
@@ -1782,35 +1787,59 @@ PanelWindow {
                                                 Text { text: "\uf053"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(10) }
                                                 Text { text: "Packs"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
                                             }
-                                            MouseArea { anchors.fill: parent; onClicked: root.widgetFolder = "" }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.widgetFolder = "" }
                                         }
 
-                                        Repeater {
-                                            model: [
-                                                { id: "battery", label: "Battery" },
-                                                { id: "photo", label: "Images" },
-                                                { id: "screentime", label: "Screen Time" },
-                                                { id: "calendar", label: "Calendar" },
-                                                { id: "today", label: "Today" },
-                                                { id: "reminders", label: "Reminders" },
-                                                { id: "activity", label: "Activity" },
-                                                { id: "analog", label: "Clock" },
-                                                { id: "dualclock", label: "Dual Clock" },
-                                                { id: "games", label: "Games" },
-                                                { id: "music", label: "Music" },
-                                                { id: "Weather", label: "Weather" },
-                                                { id: "Calculator", label: "Calculator" },
-                                                { id: "Telemetry", label: "Telemetry" },
-                                                { id: "GitHub", label: "GitHub" },
-                                                { id: "Skills", label: "Skills" }
-                                            ]
-                                            delegate: Rectangle {
-                                                required property var modelData
-                                                height: 32; width: tLbl.implicitWidth + 20; radius: root.r(16)
-                                                readonly property bool act: root.widgetSubType === modelData.id
-                                                color: act ? root.accent : root.glass(root.cBg, 0.5)
-                                                Text { id: tLbl; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
-                                                MouseArea { anchors.fill: parent; onClicked: root.widgetSubType = modelData.id }
+                                        Flickable {
+                                            id: galNavFlick
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 32
+                                            contentWidth: galNavRow.implicitWidth
+                                            contentHeight: 32
+                                            clip: true
+                                            boundsBehavior: Flickable.StopAtBounds
+                                            flickableDirection: Flickable.HorizontalFlick
+
+                                            WheelHandler {
+                                                onWheel: (e) => {
+                                                    const maxX = Math.max(0, galNavFlick.contentWidth - galNavFlick.width)
+                                                    const delta = e.angleDelta.y !== 0 ? e.angleDelta.y : e.angleDelta.x
+                                                    galNavFlick.contentX = Math.max(0, Math.min(maxX, galNavFlick.contentX - delta * 0.6))
+                                                }
+                                            }
+
+                                            Row {
+                                                id: galNavRow
+                                                spacing: 6
+                                                Repeater {
+                                                    model: [
+                                                        { id: "battery", label: "Battery" },
+                                                        { id: "photo", label: "Images" },
+                                                        { id: "screentime", label: "Screen Time" },
+                                                        { id: "calendar", label: "Calendar" },
+                                                        { id: "today", label: "Today" },
+                                                        { id: "reminders", label: "Reminders" },
+                                                        { id: "activity", label: "Activity" },
+                                                        { id: "analog", label: "Clock" },
+                                                        { id: "dualclock", label: "Dual Clock" },
+                                                        { id: "games", label: "Games" },
+                                                        { id: "music", label: "Music" },
+                                                        { id: "Weather", label: "Weather" },
+                                                        { id: "Calculator", label: "Calculator" },
+                                                        { id: "Telemetry", label: "Telemetry" },
+                                                        { id: "GitHub", label: "GitHub" },
+                                                        { id: "Skills", label: "Skills" }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        height: 32; width: tLbl.implicitWidth + 22; radius: root.r(16)
+                                                        readonly property bool act: root.widgetSubType === modelData.id
+                                                        color: act ? root.accent : root.glass(root.cBg, 0.5)
+                                                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                                        Text { id: tLbl; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
+                                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.widgetSubType = modelData.id }
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -1824,55 +1853,29 @@ PanelWindow {
 
                                 Flickable {
                                     Layout.fillWidth: true; Layout.fillHeight: true
-                                    contentHeight: galCol.implicitHeight; clip: true
+                                    contentHeight: galCol.implicitHeight + 6; clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                                     ColumnLayout {
-                                        id: galCol; width: parent.width; spacing: 12
+                                        id: galCol; width: parent.width - 8; spacing: 12
 
+                                        // BATTERY
                                         ColumnLayout {
                                             visible: root.widgetSubType === "battery"
                                             Layout.fillWidth: true; spacing: 12
-                                            RowLayout {
-                                                Layout.fillWidth: true; spacing: 12
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 8
-                                                        BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "2x1") }
-                                                }
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 190; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 8
-                                                        BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "2x2") }
-                                                }
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 128; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 8
-                                                    BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "4x1") }
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 190; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 8
-                                                    BatteryCirclesWidget { Layout.alignment: Qt.AlignHCenter; devices: root.widgetDevices; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("battery", "4x2") }
-                                            }
                                             GridLayout {
                                                 Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                WCard {
+                                                    ui: root; label: "Battery Circles 2x1"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("battery", "2x1")
+                                                    BatteryCirclesWidget { anchors.centerIn: parent; devices: root.widgetDevices; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
+                                                }
+                                                WCard {
+                                                    ui: root; label: "Battery Circles 2x2"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("battery", "2x2")
+                                                    BatteryCirclesWidget { anchors.centerIn: parent; devices: root.widgetDevices; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
+                                                }
                                                 Repeater {
                                                     model: [
                                                         { v: "dev_info", name: "Device Info 2x2", sc: 0.78 },
@@ -1887,17 +1890,23 @@ PanelWindow {
                                                         { v: "bat_horiz", name: "Battery Horizontal", sc: 0.85 },
                                                         { v: "bat_vert", name: "Battery Vertical", sc: 0.78 }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 190; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("batpack", modelData.v) }
+                                                        ui: root; label: modelData.name; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop("batpack", modelData.v)
+                                                        BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: modelData.sc }
                                                     }
                                                 }
+                                            }
+                                            WCard {
+                                                ui: root; label: "Battery Circles 4x1"; cardHeight: 156
+                                                onClicked: root.addWidgetToDesktop("battery", "4x1")
+                                                BatteryCirclesWidget { anchors.centerIn: parent; devices: root.widgetDevices; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
+                                            }
+                                            WCard {
+                                                ui: root; label: "Battery Circles 4x2"; cardHeight: 196
+                                                onClicked: root.addWidgetToDesktop("battery", "4x2")
+                                                BatteryCirclesWidget { anchors.centerIn: parent; devices: root.widgetDevices; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
                                             }
                                             Repeater {
                                                 model: [
@@ -1906,98 +1915,55 @@ PanelWindow {
                                                     { v: "bat_info_bar", name: "Battery Info Bar 4x1" },
                                                     { v: "bat_dev_name", name: "Battery With Device Name 4x2" }
                                                 ]
-                                                delegate: Rectangle {
+                                                delegate: WCard {
                                                     required property var modelData
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 190; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: 0.82 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("batpack", modelData.v) }
+                                                    ui: root; label: modelData.name; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop("batpack", modelData.v)
+                                                    BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: 0.82 }
                                                 }
                                             }
                                         }
 
+                                        // PHOTO
                                         ColumnLayout {
                                             visible: root.widgetSubType === "photo"
                                             Layout.fillWidth: true; spacing: 12
-                                            RowLayout {
-                                                Layout.fillWidth: true; spacing: 12
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 140; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 8
-                                                        PhotoWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.85 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("photo", "2x1") }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                WCard {
+                                                    ui: root; label: "Photo 2x1"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("photo", "2x1")
+                                                    PhotoWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.85 }
                                                 }
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 8
-                                                        PhotoWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2 (Square)"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("photo", "2x2") }
+                                                WCard {
+                                                    ui: root; label: "Photo 2x2 (Square)"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("photo", "2x2")
+                                                    PhotoWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
                                                 }
                                             }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 8
-                                                    PhotoWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("photo", "4x2") }
+                                            WCard {
+                                                ui: root; label: "Photo 4x2"; cardHeight: 204
+                                                onClicked: root.addWidgetToDesktop("photo", "4x2")
+                                                PhotoWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
                                             }
                                         }
 
+                                        // SCREEN TIME
                                         ColumnLayout {
                                             visible: root.widgetSubType === "screentime"
                                             Layout.fillWidth: true; spacing: 12
-                                            RowLayout {
-                                                Layout.fillWidth: true; spacing: 12
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        ScreenTimeWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "2x1") }
-                                                }
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        ScreenTimeWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "2x2") }
-                                                }
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 136; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    ScreenTimeWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "4x1") }
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    ScreenTimeWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("screentime", "4x2") }
-                                            }
                                             GridLayout {
                                                 Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                WCard {
+                                                    ui: root; label: "Screen Time 2x1"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("screentime", "2x1")
+                                                    ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                }
+                                                WCard {
+                                                    ui: root; label: "Screen Time 2x2"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("screentime", "2x2")
+                                                    ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                }
                                                 Repeater {
                                                     model: [
                                                         { v: "st_bar", lbl: "Screen Time Bar 2x2", sc: 0.78 },
@@ -2005,21 +1971,27 @@ PanelWindow {
                                                         { v: "st_oval", lbl: "Screen Time Oval 2x1", sc: 0.85 },
                                                         { v: "st_oval_2", lbl: "Screen Time Oval 2 (2x1)", sc: 0.85 }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            ScreenTimePackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("stpack", modelData.v) }
+                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop("stpack", modelData.v)
+                                                        ScreenTimePackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; scale: modelData.sc }
                                                     }
                                                 }
                                             }
+                                            WCard {
+                                                ui: root; label: "Screen Time 4x1"; cardHeight: 156
+                                                onClicked: root.addWidgetToDesktop("screentime", "4x1")
+                                                ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                            }
+                                            WCard {
+                                                ui: root; label: "Screen Time 4x2"; cardHeight: 204
+                                                onClicked: root.addWidgetToDesktop("screentime", "4x2")
+                                                ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                            }
                                         }
 
-                                                                                
+                                        // GAMES
                                         ColumnLayout {
                                             visible: root.widgetSubType === "games"; Layout.fillWidth: true; spacing: 12
                                             GridLayout {
@@ -2033,20 +2005,17 @@ PanelWindow {
                                                         { v: "dice_2x2", lbl: "Dice 2x2", sc: 0.78 },
                                                         { v: "dice_1x1", lbl: "Dice Small 1x1", sc: 1.0 }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            GamesPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("gamespack", modelData.v) }
+                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop("gamespack", modelData.v)
+                                                        GamesPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; scale: modelData.sc }
                                                     }
                                                 }
                                             }
                                         }
 
+                                        // MUSIC
                                         ColumnLayout {
                                             visible: root.widgetSubType === "music"; Layout.fillWidth: true; spacing: 12
                                             GridLayout {
@@ -2058,15 +2027,11 @@ PanelWindow {
                                                         { v: "music_simple", lbl: "Music Simple 2x2" },
                                                         { v: "music_disk", lbl: "Music Disk 2x2" }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            MusicPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.78 }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("musicpack", modelData.v) }
+                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop("musicpack", modelData.v)
+                                                        MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.78 }
                                                     }
                                                 }
                                             }
@@ -2077,25 +2042,20 @@ PanelWindow {
                                                     { v: "music_large", lbl: "Music Large 4x2" },
                                                     { v: "music_bar", lbl: "Music Bar 4x2" }
                                                 ]
-                                                delegate: Rectangle {
+                                                delegate: WCard {
                                                     required property var modelData
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        MusicPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("musicpack", modelData.v) }
+                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop("musicpack", modelData.v)
+                                                    MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
                                                 }
                                             }
                                         }
 
-                                        
                                         // WEATHER PACK
                                         ColumnLayout {
-                                            visible: root.widgetSubType === "Weather"; Layout.fillWidth: true; spacing: 14
+                                            visible: root.widgetSubType === "Weather"; Layout.fillWidth: true; spacing: 12
                                             GridLayout {
-                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
                                                 Repeater {
                                                     model: [
                                                         { v: "w_location", lbl: "Weather Location 2x2", sc: 0.78 },
@@ -2114,15 +2074,11 @@ PanelWindow {
                                                         { v: "w_moonrise", lbl: "Moonrise 2x1", sc: 0.9 },
                                                         { v: "w_moonset", lbl: "Moonset 2x1", sc: 0.9 }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            WeatherPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("weatherpack", modelData.v) }
+                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop("weatherpack", modelData.v)
+                                                        WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
                                                     }
                                                 }
                                             }
@@ -2133,47 +2089,35 @@ PanelWindow {
                                                     { v: "w_large_detail", lbl: "Weather Large Detail 4x2" },
                                                     { v: "w_moon_dual", lbl: "Moonset/MoonRise 4x2" }
                                                 ]
-                                                delegate: Rectangle {
+                                                delegate: WCard {
                                                     required property var modelData
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        WeatherPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("weatherpack", modelData.v) }
+                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop("weatherpack", modelData.v)
+                                                    WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
                                                 }
                                             }
                                         }
 
                                         // CALCULATOR PACK
                                         ColumnLayout {
-                                            visible: root.widgetSubType === "Calculator"; Layout.fillWidth: true; spacing: 14
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 280; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 8
-                                                    CalculatorPackWidget { Layout.alignment: Qt.AlignHCenter; variant: "calc_1"; styleMode: root.wStyle; previewMode: true; scale: 0.68 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Calculator 1 (3x2)"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("calcpack", "calc_1") }
+                                            visible: root.widgetSubType === "Calculator"; Layout.fillWidth: true; spacing: 12
+                                            WCard {
+                                                ui: root; label: "Calculator 1 (3x2)"; cardHeight: 276
+                                                onClicked: root.addWidgetToDesktop("calcpack", "calc_1")
+                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_1"; styleMode: root.wStyle; previewMode: true; scale: 0.68 }
                                             }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    CalculatorPackWidget { Layout.alignment: Qt.AlignHCenter; variant: "calc_2"; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Calculator 2 (4x2)"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("calcpack", "calc_2") }
+                                            WCard {
+                                                ui: root; label: "Calculator 2 (4x2)"; cardHeight: 196
+                                                onClicked: root.addWidgetToDesktop("calcpack", "calc_2")
+                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_2"; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
                                             }
                                         }
 
                                         // TELEMETRY & COUNTERS PACK
                                         ColumnLayout {
-                                            visible: root.widgetSubType === "Telemetry"; Layout.fillWidth: true; spacing: 14
+                                            visible: root.widgetSubType === "Telemetry"; Layout.fillWidth: true; spacing: 12
                                             GridLayout {
-                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
                                                 Repeater {
                                                     model: [
                                                         { v: "tel_mem_1x1", lbl: "Memory Small 1x1", sc: 0.95 },
@@ -2192,29 +2136,25 @@ PanelWindow {
                                                         { v: "cnt_dark", lbl: "Tap Counter 2x2", sc: 0.78 },
                                                         { v: "age_tracker", lbl: "Age Tracker 2x2", sc: 0.78 }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            TelemetryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("telpack", modelData.v) }
+                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop("telpack", modelData.v)
+                                                        TelemetryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
                                                     }
                                                 }
                                             }
                                         }
 
-                                        
                                         // GITHUB PACK
                                         ColumnLayout {
-                                            visible: root.widgetSubType === "GitHub"; Layout.fillWidth: true; spacing: 14
+                                            visible: root.widgetSubType === "GitHub"; Layout.fillWidth: true; spacing: 12
                                             Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 54; radius: root.r(18); color: root.glass(root.cSurface, 0.7)
+                                                Layout.fillWidth: true; Layout.preferredHeight: 54; radius: root.r(20); color: root.glass(root.cSurface, 0.62)
+                                                border.width: 1; border.color: root.glass(root.cText, 0.06)
                                                 RowLayout {
                                                     anchors.fill: parent; anchors.margins: 10; spacing: 10
-                                                    Text { text: "GitHub:"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                                    Text { text: "GitHub"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
                                                     Rectangle {
                                                         Layout.fillWidth: true; Layout.fillHeight: true; radius: root.r(12); color: root.glass(root.cBg, 0.7)
                                                         TextInput {
@@ -2224,18 +2164,14 @@ PanelWindow {
                                                             Text { visible: ghIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Enter GitHub username..."; color: root.cTextDim; opacity: 0.6; font.pixelSize: root.fs(12) }
                                                         }
                                                     }
-                                                    Rectangle {
-                                                        width: 88; Layout.fillHeight: true; radius: root.r(12); color: root.accent
-                                                        Text { anchors.centerIn: parent; text: "Connect"; color: root.onAccent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                        MouseArea {
-                                                            anchors.fill: parent
-                                                            onClicked: {
-                                                                var u = ghIn.text.trim()
-                                                                if (u !== "") {
-                                                                    ghSaveProc.command = ["sh", "-c", "mkdir -p ~/.config/quickshell && printf '%s' '" + u + "' > ~/.config/quickshell/github_user.txt && rm -f /tmp/devx_gh_*.json"]
-                                                                    ghSaveProc.running = true
-                                                                    root.ghUserInput = u
-                                                                }
+                                                    SButton {
+                                                        ui: root; implicitHeight: 34; text: "Connect"
+                                                        onClicked: {
+                                                            var u = ghIn.text.trim()
+                                                            if (u !== "") {
+                                                                ghSaveProc.command = ["sh", "-c", "mkdir -p ~/.config/quickshell && printf '%s' '" + u + "' > ~/.config/quickshell/github_user.txt && rm -f /tmp/devx_gh_*.json"]
+                                                                ghSaveProc.running = true
+                                                                root.ghUserInput = u
                                                             }
                                                         }
                                                     }
@@ -2248,22 +2184,18 @@ PanelWindow {
                                                     { v: "gh_streak", lbl: "GitHub Streak 4x2" },
                                                     { v: "gh_pinned", lbl: "GitHub Pinned Repos 4x2" }
                                                 ]
-                                                delegate: Rectangle {
+                                                delegate: WCard {
                                                     required property var modelData
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        GitHubPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: root.ghUserInput === ""; usernameOverride: root.ghUserInput; scale: 0.82 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("githubpack", modelData.v) }
+                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop("githubpack", modelData.v)
+                                                    GitHubPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: root.ghUserInput === ""; usernameOverride: root.ghUserInput; scale: 0.82 }
                                                 }
                                             }
                                         }
 
-                                        // SKILLS PACK (43 x 1x1)
+                                        // SKILLS PACK
                                         ColumnLayout {
-                                            visible: root.widgetSubType === "Skills"; Layout.fillWidth: true; spacing: 14
+                                            visible: root.widgetSubType === "Skills"; Layout.fillWidth: true; spacing: 12
                                             GridLayout {
                                                 Layout.fillWidth: true; columns: 4; columnSpacing: 12; rowSpacing: 12
                                                 Repeater {
@@ -2280,25 +2212,20 @@ PanelWindow {
                                                         { v: "sk_svelte", lbl: "Svelte" }, { v: "sk_graphql", lbl: "GraphQL" }, { v: "sk_nginx", lbl: "Nginx" }, { v: "sk_figma", lbl: "Figma" },
                                                         { v: "sk_blender", lbl: "Blender" }, { v: "sk_vscode", lbl: "VSCode" }, { v: "sk_gh", lbl: "GitHub" }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 132; radius: root.r(22); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            SkillsPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.9 }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(10); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("skillspack", modelData.v) }
+                                                        ui: root; label: modelData.lbl; cardHeight: 138
+                                                        onClicked: root.addWidgetToDesktop("skillspack", modelData.v)
+                                                        SkillsPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.9 }
                                                     }
                                                 }
                                             }
                                         }
 
-                                        // 4) CALENDAR (все 20+ виджетов календаря)
+                                        // CALENDAR
                                         ColumnLayout {
                                             visible: root.widgetSubType === "calendar"
                                             Layout.fillWidth: true; spacing: 12
-
                                             GridLayout {
                                                 Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
                                                 Repeater {
@@ -2320,21 +2247,15 @@ PanelWindow {
                                                         { id: "date_oval", name: "Date Oval 2x1", wtype: "calpack", wsize: "date_oval", sc: 0.85 },
                                                         { id: "date_oval_2", name: "Date Oval 2 (2x1)", wtype: "calpack", wsize: "date_oval_2", sc: 0.85 }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            MonthCalendarWidget { visible: modelData.wtype === "month"; Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
-                                                            CalendarPackWidget { visible: modelData.wtype === "calpack"; Layout.alignment: Qt.AlignHCenter; variant: modelData.wsize; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop(modelData.wtype, modelData.wsize) }
+                                                        ui: root; label: modelData.name; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop(modelData.wtype, modelData.wsize)
+                                                        MonthCalendarWidget { visible: modelData.wtype === "month"; anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
+                                                        CalendarPackWidget { visible: modelData.wtype === "calpack"; anchors.centerIn: parent; variant: modelData.wsize; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
                                                     }
                                                 }
                                             }
-
-                                            // Широкие 4x2 календарные виджеты
                                             Repeater {
                                                 model: [
                                                     { id: "two_cal", name: "Two Calendars 4x2", wtype: "month", wsize: "4x2" },
@@ -2345,156 +2266,104 @@ PanelWindow {
                                                     { id: "cal_bar", name: "Calendar Bar 4x2", wtype: "calpack", wsize: "cal_bar" },
                                                     { id: "cal_bar_2", name: "Calendar Bar 2 (4x2)", wtype: "calpack", wsize: "cal_bar_2" }
                                                 ]
-                                                delegate: Rectangle {
+                                                delegate: WCard {
                                                     required property var modelData
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        MonthCalendarWidget { visible: modelData.wtype === "month"; Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                        CalendarPackWidget { visible: modelData.wtype === "calpack"; Layout.alignment: Qt.AlignHCenter; variant: modelData.wsize; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop(modelData.wtype, modelData.wsize) }
+                                                    ui: root; label: modelData.name; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop(modelData.wtype, modelData.wsize)
+                                                    MonthCalendarWidget { visible: modelData.wtype === "month"; anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    CalendarPackWidget { visible: modelData.wtype === "calpack"; anchors.centerIn: parent; variant: modelData.wsize; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
                                                 }
                                             }
                                         }
 
-
-                                        // 5) TODAY (2x1, 2x2, 4x2)
+                                        // TODAY
                                         ColumnLayout {
                                             visible: root.widgetSubType === "today"
                                             Layout.fillWidth: true; spacing: 12
-                                            RowLayout {
-                                                Layout.fillWidth: true; spacing: 12
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        TodayCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("today", "2x1") }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                WCard {
+                                                    ui: root; label: "Today 2x1"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("today", "2x1")
+                                                    TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
                                                 }
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        TodayCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("today", "2x2") }
+                                                WCard {
+                                                    ui: root; label: "Today 2x2"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("today", "2x2")
+                                                    TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
                                                 }
                                             }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    TodayCalendarWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("today", "4x2") }
+                                            WCard {
+                                                ui: root; label: "Today 4x2"; cardHeight: 204
+                                                onClicked: root.addWidgetToDesktop("today", "4x2")
+                                                TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
                                             }
                                         }
 
-                                        // 6) REMINDERS (2x1, 2x2, 4x2)
+                                        // REMINDERS
                                         ColumnLayout {
                                             visible: root.widgetSubType === "reminders"
                                             Layout.fillWidth: true; spacing: 12
-                                            RowLayout {
-                                                Layout.fillWidth: true; spacing: 12
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        RemindersWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("reminders", "2x1") }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                WCard {
+                                                    ui: root; label: "Reminders 2x1"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("reminders", "2x1")
+                                                    RemindersWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
                                                 }
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        RemindersWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("reminders", "2x2") }
+                                                WCard {
+                                                    ui: root; label: "Reminders 2x2"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("reminders", "2x2")
+                                                    RemindersWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
                                                 }
                                             }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    RemindersWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("reminders", "4x2") }
+                                            WCard {
+                                                ui: root; label: "Reminders 4x2"; cardHeight: 204
+                                                onClicked: root.addWidgetToDesktop("reminders", "4x2")
+                                                RemindersWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
                                             }
                                         }
 
-                                        // 7) ACTIVITY (2x1, 2x2, 4x2)
+                                        // ACTIVITY
                                         ColumnLayout {
                                             visible: root.widgetSubType === "activity"
                                             Layout.fillWidth: true; spacing: 12
-                                            RowLayout {
-                                                Layout.fillWidth: true; spacing: 12
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        ActivityWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("activity", "2x1") }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                WCard {
+                                                    ui: root; label: "Activity 2x1"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("activity", "2x1")
+                                                    ActivityWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
                                                 }
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        ActivityWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("activity", "2x2") }
+                                                WCard {
+                                                    ui: root; label: "Activity 2x2"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("activity", "2x2")
+                                                    ActivityWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
                                                 }
                                             }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    ActivityWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("activity", "4x2") }
+                                            WCard {
+                                                ui: root; label: "Activity 4x2"; cardHeight: 204
+                                                onClicked: root.addWidgetToDesktop("activity", "4x2")
+                                                ActivityWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
                                             }
                                         }
 
-                                        // 8) ANALOG CLOCK (2x1, 2x2)
+                                        // ANALOG CLOCK
                                         ColumnLayout {
                                             visible: root.widgetSubType === "analog"
                                             Layout.fillWidth: true; spacing: 12
-                                            RowLayout {
-                                                Layout.fillWidth: true; spacing: 12
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 140; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        AnalogClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("analog", "2x1") }
-                                                }
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        AnalogClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("analog", "2x2") }
-                                                }
-                                            }
                                             GridLayout {
                                                 Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                WCard {
+                                                    ui: root; label: "Analog Clock 2x1"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("analog", "2x1")
+                                                    AnalogClockWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                }
+                                                WCard {
+                                                    ui: root; label: "Analog Clock 2x2"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("analog", "2x2")
+                                                    AnalogClockWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                }
                                                 Repeater {
                                                     model: [
                                                         { v: "analog_day", name: "Analog Day 2x2", sc: 0.78 },
@@ -2506,15 +2375,11 @@ PanelWindow {
                                                         { v: "analog_conc", name: "Matrix BCD 2x2", sc: 0.78 },
                                                         { v: "hybrid_oval", name: "Hybrid Clock Oval 2x1", sc: 0.85 }
                                                     ]
-                                                    delegate: Rectangle {
+                                                    delegate: WCard {
                                                         required property var modelData
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            ClockPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("clockpack", modelData.v) }
+                                                        ui: root; label: modelData.name; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop("clockpack", modelData.v)
+                                                        ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: modelData.sc }
                                                     }
                                                 }
                                             }
@@ -2523,247 +2388,95 @@ PanelWindow {
                                                     { v: "analog_with_day", name: "Analog Clock With Day 4x2" },
                                                     { v: "hybrid_large", name: "Hybrid Clock Large 4x2" }
                                                 ]
-                                                delegate: Rectangle {
+                                                delegate: WCard {
                                                     required property var modelData
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        ClockPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: 0.82 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.name; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("clockpack", modelData.v) }
+                                                    ui: root; label: modelData.name; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop("clockpack", modelData.v)
+                                                    ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: 0.82 }
                                                 }
                                             }
                                         }
 
-                                        // 9) DUAL CLOCK (2x1, 2x2, 4x1, 4x2)
-                                    ColumnLayout {
-                                        visible: root.widgetSubType === "dualclock"; Layout.fillWidth: true; spacing: 12
-
-                                        GridLayout {
-                                            Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                        // DUAL & DIGITAL CLOCK
+                                        ColumnLayout {
+                                            visible: root.widgetSubType === "dualclock"; Layout.fillWidth: true; spacing: 12
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { st: "digital_red", sz: "2x2", lbl: "Digital Red 2x2" },
+                                                        { st: "digital_boxed", sz: "2x2", lbl: "Digital Boxed 2x2" },
+                                                        { st: "digital_3d", sz: "2x2", lbl: "Digital 3D 2x2" },
+                                                        { st: "clock_calendar", sz: "2x2", lbl: "Clock Calendar 2x2" },
+                                                        { st: "time_stack", sz: "2x2", lbl: "Time Stack 2x2" },
+                                                        { st: "digital_geo", sz: "2x2", lbl: "Digital Geo 2x2" },
+                                                        { st: "digital_tall", sz: "2x2", lbl: "Digital Tall 2x2" },
+                                                        { st: "digital_block", sz: "2x2", lbl: "Digital Block 2x2" },
+                                                        { st: "clock_mini", sz: "1x1", lbl: "Clock Mini 1x1" },
+                                                        { st: "clock_vert", sz: "1x2", lbl: "Clock Vertical 1x2" },
+                                                        { st: "time_ampm", sz: "2x1", lbl: "Time AM/PM 2x1" },
+                                                        { st: "time_horiz", sz: "2x1", lbl: "Time Horizontal 2x1" },
+                                                        { st: "its_time", sz: "2x1", lbl: "It's Time 2x1" },
+                                                        { st: "time_pill", sz: "2x1", lbl: "Time Pill 2x1" },
+                                                        { st: "digital_sketch", sz: "2x2", lbl: "Digital Sketch 2x2" },
+                                                        { st: "digital_solid", sz: "2x2", lbl: "Digital Solid 2x2" },
+                                                        { st: "digital_nested", sz: "2x2", lbl: "Digital Nested 2x2" },
+                                                        { st: "digital_outline", sz: "2x2", lbl: "Digital Outline 2x2" },
+                                                        { st: "digital_serif", sz: "2x2", lbl: "Digital Serif 2x2" }
+                                                    ]
+                                                    delegate: WCard {
+                                                        required property var modelData
+                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st)
+                                                        DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: 1.0; scale: 0.82 }
+                                                    }
+                                                }
+                                                WCard {
+                                                    ui: root; label: "Dual Clock 2x1"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("dualclock", "2x1")
+                                                    DualClockWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                }
+                                                WCard {
+                                                    ui: root; label: "Dual Clock 2x2"; cardHeight: 204
+                                                    onClicked: root.addWidgetToDesktop("dualclock", "2x2")
+                                                    DualClockWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                }
+                                            }
                                             Repeater {
                                                 model: [
-                                                    { st: "digital_red", sz: "2x2", lbl: "Digital Red 2x2" },
-                                                    { st: "digital_boxed", sz: "2x2", lbl: "Digital Boxed 2x2" },
-                                                    { st: "digital_3d", sz: "2x2", lbl: "Digital 3D 2x2" },
-                                                    { st: "clock_calendar", sz: "2x2", lbl: "Clock Calendar 2x2" },
-                                                    { st: "time_stack", sz: "2x2", lbl: "Time Stack 2x2" },
-                                                    { st: "digital_geo", sz: "2x2", lbl: "Digital Geo 2x2" },
-                                                    { st: "digital_tall", sz: "2x2", lbl: "Digital Tall 2x2" },
-                                                    { st: "digital_block", sz: "2x2", lbl: "Digital Block 2x2" },
-                                                    { st: "clock_mini", sz: "1x1", lbl: "Clock Mini 1x1" },
-                                                    { st: "clock_vert", sz: "1x2", lbl: "Clock Vertical 1x2" },
-                                                    { st: "time_ampm", sz: "2x1", lbl: "Time AM/PM 2x1" },
-                                                    { st: "time_horiz", sz: "2x1", lbl: "Time Horizontal 2x1" },
-                                                    { st: "its_time", sz: "2x1", lbl: "It's Time 2x1" },
-                                                    { st: "time_pill", sz: "2x1", lbl: "Time Pill 2x1" },
-                                                    { st: "digital_sketch", sz: "2x2", lbl: "Digital Sketch 2x2" },
-                                                    { st: "digital_solid", sz: "2x2", lbl: "Digital Solid 2x2" },
-                                                    { st: "digital_nested", sz: "2x2", lbl: "Digital Nested 2x2" },
-                                                    { st: "digital_outline", sz: "2x2", lbl: "Digital Outline 2x2" },
-                                                    { st: "digital_serif", sz: "2x2", lbl: "Digital Serif 2x2" }
+                                                    { st: "digital_large", sz: "4x2", lbl: "Digital Large 4x2" },
+                                                    { st: "digital_stencil", sz: "4x2", lbl: "Digital Stencil 4x2" },
+                                                    { st: "digital_thin", sz: "4x2", lbl: "Digital Thin 4x2" },
+                                                    { st: "clock_mixed", sz: "4x2", lbl: "Clock Mixed 4x2" },
+                                                    { st: "clock_bold", sz: "4x2", lbl: "Clock Bold 4x2" }
                                                 ]
-                                                delegate: Rectangle {
+                                                delegate: WCard {
                                                     required property var modelData
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: root.r(22); color: root.glass(root.cBg, 0.45)
-                                                    ColumnLayout {
-                                                        anchors.fill: parent; anchors.margins: 10; spacing: 6
-                                                        Item {
-                                                            Layout.fillWidth: true; Layout.fillHeight: true
-                                                            DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: 1.0; scale: 0.82 }
-                                                        }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st) }
+                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st)
+                                                    DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: 1.0; scale: 0.80 }
                                                 }
                                             }
-                                        }
-                                        Repeater {
-                                            model: [
-                                                { st: "digital_large", sz: "4x2", lbl: "Digital Large 4x2" },
-                                                { st: "digital_stencil", sz: "4x2", lbl: "Digital Stencil 4x2" },
-                                                { st: "digital_thin", sz: "4x2", lbl: "Digital Thin 4x2" },
-                                                { st: "clock_mixed", sz: "4x2", lbl: "Clock Mixed 4x2" },
-                                                { st: "clock_bold", sz: "4x2", lbl: "Clock Bold 4x2" }
-                                            ]
-                                            delegate: Rectangle {
-                                                required property var modelData
-                                                Layout.fillWidth: true; Layout.preferredHeight: 190; radius: root.r(22); color: root.glass(root.cBg, 0.45)
-                                                ColumnLayout {
-                                                    anchors.fill: parent; anchors.margins: 10; spacing: 6
-                                                    Item {
-                                                        Layout.fillWidth: true; Layout.fillHeight: true
-                                                        DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: 1.0; scale: 0.80 }
-                                                    }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st) }
+                                            WCard {
+                                                ui: root; label: "Dual Analog 4x2"; cardHeight: 196
+                                                onClicked: root.addWidgetToDesktop("dualanalog", "4x2")
+                                                DualAnalogWidget { anchors.centerIn: parent; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
                                             }
-                                        }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    DualAnalogWidget { Layout.alignment: Qt.AlignHCenter; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2 (Analog)"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualanalog", "4x2") }
+                                            WCard {
+                                                ui: root; label: "Dual Clock 4x1"; cardHeight: 156
+                                                onClicked: root.addWidgetToDesktop("dualclock", "4x1")
+                                                DualClockWidget { anchors.centerIn: parent; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
                                             }
-                                            RowLayout {
-                                                Layout.fillWidth: true; spacing: 12
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 136; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        DualClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualclock", "2x1") }
-                                                }
-                                                Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 200; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        DualClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 2X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualclock", "2x2") }
-                                                }
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 136; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    DualClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X1"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualclock", "4x1") }
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 205; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                ColumnLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    DualClockWidget { Layout.alignment: Qt.AlignHCenter; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-                                                    Text { Layout.alignment: Qt.AlignHCenter; text: "+ Add 4X2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                }
-                                                MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("dualclock", "4x2") }
+                                            WCard {
+                                                ui: root; label: "Dual Clock 4x2"; cardHeight: 196
+                                                onClicked: root.addWidgetToDesktop("dualclock", "4x2")
+                                                DualClockWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
                                             }
                                         }
                                     }
                                 }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 48
-                                    radius: root.r(20)
-                                    color: root.glass(root.cSurface, 0.58)
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 10
-                                        Text { text: "Background"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                        Repeater {
-                                            model: [
-                                                { id: "solid", label: "Solid", op: 1.0 },
-                                                { id: "blur", label: "Blur", op: 0.55 },
-                                                { id: "none", label: "Transparent", op: 0.0 }
-                                            ]
-                                            delegate: Rectangle {
-                                                required property var modelData
-                                                height: 30; width: bgChipTxt.implicitWidth + 18; radius: root.r(15)
-                                                readonly property bool act: (modelData.id === "none" && root.wOpacity <= 0.01) || (modelData.id === "solid" && root.wOpacity >= 0.99) || (modelData.id === "blur" && root.wOpacity > 0.01 && root.wOpacity < 0.99)
-                                                color: act ? root.accent : root.glass(root.cBg, 0.55)
-                                                Text { id: bgChipTxt; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
-                                                MouseArea {
-                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        root.wBgMode = modelData.id
-                                                        root.wOpacity = modelData.op
-                                                        root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { opacity: modelData.op }))
-                                                        root.saveWidgetSettings({ widgets: root.activeWidgets })
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        SSlider {
-                                            ui: root
-                                            Layout.fillWidth: true
-                                            from: 0.0; to: 1.0; stepSize: 0.02
-                                            value: root.wOpacity
-                                            onMoved: (v) => {
-                                                root.wOpacity = v
-                                                root.wBgMode = v <= 0.01 ? "none" : (v >= 0.99 ? "solid" : "blur")
-                                                root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { opacity: v }))
-                                                root.saveWidgetSettings({ widgets: root.activeWidgets })
-                                            }
-                                        }
-                                        Text {
-                                            text: root.wOpacity <= 0.01 ? "Off" : Math.round(root.wOpacity * 100) + "%"
-                                            color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true
-                                            Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight
-                                        }
-                                    }
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 44
-                                    radius: root.r(20)
-                                    color: root.glass(root.cSurface, 0.58)
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 10
-                                        Text { text: "Size"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                        SSlider {
-                                            ui: root
-                                            Layout.fillWidth: true
-                                            from: 0.5; to: 2.0; stepSize: 0.05
-                                            value: root.wScale
-                                            onMoved: (v) => {
-                                                let r = Math.round(v * 20) / 20
-                                                root.wScale = r
-                                                root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { scale: r }))
-                                                root.saveWidgetSettings({ widgets: root.activeWidgets })
-                                            }
-                                        }
-                                        Text {
-                                            text: Math.round(root.wScale * 100) + "%"
-                                            color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true
-                                            Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight
-                                        }
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true; spacing: 10
-                                    RowLayout {
-                                        spacing: 6
-                                        Repeater {
-                                            model: ["auto", "light", "dark"]
-                                            delegate: Rectangle {
-                                                required property string modelData
-                                                height: 36; width: 68; radius: root.r(18)
-                                                readonly property bool isSel: root.wStyle === modelData
-                                                color: isSel ? root.accent : root.glass(root.cSurface, 0.65)
-                                                Text { anchors.centerIn: parent; text: modelData.toUpperCase(); color: isSel ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                MouseArea { anchors.fill: parent; onClicked: {
-                                                    root.wStyle = modelData
-                                                    root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { styleMode: modelData }))
-                                                    root.saveWidgetSettings({ widgets: root.activeWidgets })
-                                                } }
-                                            }
-                                        }
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Rectangle {
-                                        height: 40; width: 210; radius: root.r(20); color: root.accent
-                                        Text { anchors.centerIn: parent; text: "Move on Desktop"; color: root.onAccent; font.family: root.fontUi; font.pixelSize: root.fs(13); font.bold: true }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                root.wEditMode = true
-                                                root.saveWidgetSettings({ editMode: true })
-                                                root.open = false
-                                            }
-                                        }
-                                    }
-                                }
+                                WDock { ui: root }
                             }
 
                             // УРОВЕНЬ 2: Внутри папки "Material You 3"
@@ -2772,17 +2485,20 @@ PanelWindow {
                                 anchors.fill: parent
                                 spacing: 12
 
+                                // Однострочная панель категорий
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: m3NavFlow.implicitHeight + 20
-                                    radius: root.r(24)
+                                    Layout.preferredHeight: 50
+                                    radius: root.r(20)
                                     color: root.glass(root.cSurface, 0.58)
+                                    border.width: 1
+                                    border.color: root.glass(root.cText, 0.06)
 
-                                    Flow {
-                                        id: m3NavFlow
-                                        anchors.left: parent.left; anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 6
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        spacing: 8
 
                                         Rectangle {
                                             height: 32; width: m3BackR.implicitWidth + 18; radius: root.r(16); color: root.glass(root.cBg, 0.7)
@@ -2791,26 +2507,50 @@ PanelWindow {
                                                 Text { text: "\uf053"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(10) }
                                                 Text { text: "Packs"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
                                             }
-                                            MouseArea { anchors.fill: parent; onClicked: root.widgetFolder = "" }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.widgetFolder = "" }
                                         }
 
-                                        Repeater {
-                                            model: [
-                                                { id: "all", label: "All" },
-                                                { id: "battery", label: "Battery" },
-                                                { id: "clock", label: "Clock & Calendar" },
-                                                { id: "music", label: "Music" },
-                                                { id: "screentime", label: "Screen Time" },
-                                                { id: "weather", label: "Weather & Moon" },
-                                                { id: "shapes", label: "Shapes (Photo)" }
-                                            ]
-                                            delegate: Rectangle {
-                                                required property var modelData
-                                                height: 32; width: m3TabLbl.implicitWidth + 22; radius: root.r(16)
-                                                readonly property bool act: root.m3SubType === modelData.id
-                                                color: act ? root.accent : root.glass(root.cBg, 0.5)
-                                                Text { id: m3TabLbl; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
-                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.m3SubType = modelData.id }
+                                        Flickable {
+                                            id: m3NavFlick
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 32
+                                            contentWidth: m3NavRow.implicitWidth
+                                            contentHeight: 32
+                                            clip: true
+                                            boundsBehavior: Flickable.StopAtBounds
+                                            flickableDirection: Flickable.HorizontalFlick
+
+                                            WheelHandler {
+                                                onWheel: (e) => {
+                                                    const maxX = Math.max(0, m3NavFlick.contentWidth - m3NavFlick.width)
+                                                    const delta = e.angleDelta.y !== 0 ? e.angleDelta.y : e.angleDelta.x
+                                                    m3NavFlick.contentX = Math.max(0, Math.min(maxX, m3NavFlick.contentX - delta * 0.6))
+                                                }
+                                            }
+
+                                            Row {
+                                                id: m3NavRow
+                                                spacing: 6
+                                                Repeater {
+                                                    model: [
+                                                        { id: "all", label: "All" },
+                                                        { id: "battery", label: "Battery" },
+                                                        { id: "clock", label: "Clock & Calendar" },
+                                                        { id: "music", label: "Music" },
+                                                        { id: "screentime", label: "Screen Time" },
+                                                        { id: "weather", label: "Weather & Moon" },
+                                                        { id: "shapes", label: "Shapes (Photo)" }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        height: 32; width: m3TabLbl.implicitWidth + 22; radius: root.r(16)
+                                                        readonly property bool act: root.m3SubType === modelData.id
+                                                        color: act ? root.accent : root.glass(root.cBg, 0.5)
+                                                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                                        Text { id: m3TabLbl; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
+                                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.m3SubType = modelData.id }
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -2823,102 +2563,98 @@ PanelWindow {
 
                                 Flickable {
                                     Layout.fillWidth: true; Layout.fillHeight: true
-                                    contentHeight: m3Col.implicitHeight; clip: true
+                                    contentHeight: m3Col.implicitHeight + 6; clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
                                     ColumnLayout {
-                                        id: m3Col; width: parent.width; spacing: 14
-                                        // Material You 3: Battery Pack (20 widgets)
+                                        id: m3Col; width: parent.width - 8; spacing: 14
+
+                                        // Material You 3: Battery Pack
                                         ColumnLayout {
                                             visible: root.m3SubType === "all" || root.m3SubType === "battery"
-                                            Layout.fillWidth: true; spacing: 14
+                                            Layout.fillWidth: true; spacing: 12
                                             Text { text: "Battery"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
-                                        GridLayout {
-                                            Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
-                                            Repeater {
-                                                model: [
-                                                    { v: "m3_bat_progress", lbl: "Battery Progress 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_ring", lbl: "Battery Ring 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_bar", lbl: "Battery Bar 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_info", lbl: "Battery Info 2x2", sc: 0.78 },
-                                                    { v: "m3_dev_info", lbl: "Device Info 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_icons", lbl: "Battery Icons 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_bolt_mini", lbl: "Battery Bolt Mini 1x1", sc: 0.95 },
-                                                    { v: "m3_bat_phone_mini", lbl: "Battery Phone Mini 1x1", sc: 0.95 },
-                                                    { v: "m3_bat_matrix", lbl: "Battery Matrix 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_dots", lbl: "Battery Dots 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_data_2x2", lbl: "Battery Data 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_clock_2x2", lbl: "Battery Clock 2x2", sc: 0.78 },
-                                                    { v: "m3_bat_data_2x1", lbl: "Battery Data 2x1", sc: 0.9 },
-                                                    { v: "m3_bat_clock_1x2", lbl: "Battery Clock 1x2", sc: 0.78 },
-                                                    { v: "m3_bat_prog_bar_2x1", lbl: "Battery Progress Bar 2x1", sc: 0.9 },
-                                                    { v: "m3_bat_level_bar", lbl: "Battery Level Bar 2x1", sc: 0.9 },
-                                                    { v: "m3_bat_earbuds", lbl: "Battery Audio 2x1", sc: 0.9 },
-                                                    { v: "m3_bat_oval", lbl: "Battery Oval 2x1", sc: 0.9 },
-                                                    { v: "m3_bat_oval_2", lbl: "Battery Oval Dual 2x1", sc: 0.9 }
-                                                ]
-                                                delegate: Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        M3BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { v: "m3_bat_progress", lbl: "Battery Progress 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_ring", lbl: "Battery Ring 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_bar", lbl: "Battery Bar 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_info", lbl: "Battery Info 2x2", sc: 0.78 },
+                                                        { v: "m3_dev_info", lbl: "Device Info 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_icons", lbl: "Battery Icons 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_bolt_mini", lbl: "Battery Bolt Mini 1x1", sc: 0.95 },
+                                                        { v: "m3_bat_phone_mini", lbl: "Battery Phone Mini 1x1", sc: 0.95 },
+                                                        { v: "m3_bat_matrix", lbl: "Battery Matrix 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_dots", lbl: "Battery Dots 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_data_2x2", lbl: "Battery Data 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_clock_2x2", lbl: "Battery Clock 2x2", sc: 0.78 },
+                                                        { v: "m3_bat_data_2x1", lbl: "Battery Data 2x1", sc: 0.9 },
+                                                        { v: "m3_bat_clock_1x2", lbl: "Battery Clock 1x2", sc: 0.78 },
+                                                        { v: "m3_bat_prog_bar_2x1", lbl: "Battery Progress Bar 2x1", sc: 0.9 },
+                                                        { v: "m3_bat_level_bar", lbl: "Battery Level Bar 2x1", sc: 0.9 },
+                                                        { v: "m3_bat_earbuds", lbl: "Battery Audio 2x1", sc: 0.9 },
+                                                        { v: "m3_bat_oval", lbl: "Battery Oval 2x1", sc: 0.9 },
+                                                        { v: "m3_bat_oval_2", lbl: "Battery Oval Dual 2x1", sc: 0.9 }
+                                                    ]
+                                                    delegate: WCard {
+                                                        required property var modelData
+                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        onClicked: root.addWidgetToDesktop("m3batpack", modelData.v)
+                                                        M3BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
                                                     }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3batpack", modelData.v) }
                                                 }
                                             }
-                                        }
-                                        Rectangle {
-                                            Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                            ColumnLayout {
-                                                anchors.centerIn: parent; spacing: 6
-                                                M3BatteryPackWidget { Layout.alignment: Qt.AlignHCenter; variant: "m3_dev_info_large"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
-                                                Text { Layout.alignment: Qt.AlignHCenter; text: "+ Device Info Large 4x2"; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                            WCard {
+                                                ui: root; label: "Device Info Large 4x2"; cardHeight: 196
+                                                onClicked: root.addWidgetToDesktop("m3batpack", "m3_dev_info_large")
+                                                M3BatteryPackWidget { anchors.centerIn: parent; variant: "m3_dev_info_large"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
                                             }
-                                            MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3batpack", "m3_dev_info_large") }
                                         }
-                                        }
-                                        // Material You 3: Calendars & Clock (14 widgets)
+
+                                        // Material You 3: Calendars & Clock
                                         ColumnLayout {
                                             visible: root.m3SubType === "all" || root.m3SubType === "clock"
-                                            Layout.fillWidth: true; spacing: 14
+                                            Layout.fillWidth: true; spacing: 12
                                             Text { text: "Calendars & Clock"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
-                                        GridLayout {
-                                            Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
-                                            Repeater {
-                                                model: [
-                                                    { v: "m3_three_date", lbl: "Three Date 2x2", sc: 0.78 },
-                                                    { v: "m3_date_script", lbl: "Date Script 2x2", sc: 0.78 },
-                                                    { v: "m3_time_date_block", lbl: "Time Date Block 2x2", sc: 0.78 },
-                                                    { v: "m3_month_grid", lbl: "Month Grid 2x2", sc: 0.78 },
-                                                    { v: "m3_time_date_pills", lbl: "Time Date Pills 2x2", sc: 0.78 },
-                                                    { v: "m3_time_and_date", lbl: "Time & Date 2x2", sc: 0.78 },
-                                                    { v: "m3_date_greeting", lbl: "Date Greeting 2x2", sc: 0.78 },
-                                                    { v: "m3_time_date_card", lbl: "Time Date Card 2x2", sc: 0.78 },
-                                                    { v: "m3_time_date_badge", lbl: "Time Date Badge 2x2", sc: 0.78 },
-                                                    { v: "m3_week_row", lbl: "Week Row 2x2", sc: 0.78 },
-                                                    { v: "m3_day_face", lbl: "Day Face 2x2", sc: 0.78 },
-                                                    { v: "m3_month_day", lbl: "Month Day 2x2", sc: 0.78 },
-                                                    { v: "m3_big_day", lbl: "Big Day 2x2", sc: 0.78 },
-                                                    { v: "m3_date_time_big", lbl: "Date Time Big 2x2", sc: 0.78 }
-                                                ]
-                                                delegate: Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        M3CalendarPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+                                            GridLayout {
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
+                                                Repeater {
+                                                    model: [
+                                                        { v: "m3_three_date", lbl: "Three Date 2x2", sc: 0.78 },
+                                                        { v: "m3_date_script", lbl: "Date Script 2x2", sc: 0.78 },
+                                                        { v: "m3_time_date_block", lbl: "Time Date Block 2x2", sc: 0.78 },
+                                                        { v: "m3_month_grid", lbl: "Month Grid 2x2", sc: 0.78 },
+                                                        { v: "m3_time_date_pills", lbl: "Time Date Pills 2x2", sc: 0.78 },
+                                                        { v: "m3_time_and_date", lbl: "Time & Date 2x2", sc: 0.78 },
+                                                        { v: "m3_date_greeting", lbl: "Date Greeting 2x2", sc: 0.78 },
+                                                        { v: "m3_time_date_card", lbl: "Time Date Card 2x2", sc: 0.78 },
+                                                        { v: "m3_time_date_badge", lbl: "Time Date Badge 2x2", sc: 0.78 },
+                                                        { v: "m3_week_row", lbl: "Week Row 2x2", sc: 0.78 },
+                                                        { v: "m3_day_face", lbl: "Day Face 2x2", sc: 0.78 },
+                                                        { v: "m3_month_day", lbl: "Month Day 2x2", sc: 0.78 },
+                                                        { v: "m3_big_day", lbl: "Big Day 2x2", sc: 0.78 },
+                                                        { v: "m3_date_time_big", lbl: "Date Time Big 2x2", sc: 0.78 }
+                                                    ]
+                                                    delegate: WCard {
+                                                        required property var modelData
+                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        onClicked: root.addWidgetToDesktop("m3calpack", modelData.v)
+                                                        M3CalendarPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
                                                     }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3calpack", modelData.v) }
                                                 }
                                             }
                                         }
-                                        }
-                                        // Material You 3: Music (10 widgets)
+
+                                        // Material You 3: Music
                                         ColumnLayout {
                                             visible: root.m3SubType === "all" || root.m3SubType === "music"
-                                            Layout.fillWidth: true; spacing: 14
+                                            Layout.fillWidth: true; spacing: 12
                                             Text { text: "Music"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
                                             GridLayout {
-                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
                                                 Repeater {
                                                     model: [
                                                         { v: "m3_music_compact", lbl: "Music Compact 2x2", sc: 0.78 },
@@ -2929,14 +2665,11 @@ PanelWindow {
                                                         { v: "m3_music_lyrics", lbl: "Lyrics 2x2", sc: 0.78 },
                                                         { v: "m3_music_oval", lbl: "Music Oval 2x1", sc: 0.9 }
                                                     ]
-                                                    delegate: Rectangle {
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            M3MusicPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3musicpack", modelData.v) }
+                                                    delegate: WCard {
+                                                        required property var modelData
+                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        onClicked: root.addWidgetToDesktop("m3musicpack", modelData.v)
+                                                        M3MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
                                                     }
                                                 }
                                             }
@@ -2946,25 +2679,22 @@ PanelWindow {
                                                     { v: "m3_music_bar", lbl: "Music Bar 4x2" },
                                                     { v: "m3_music_lyrics_2", lbl: "Lyrics 2 (4x2)" }
                                                 ]
-                                                delegate: Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        M3MusicPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3musicpack", modelData.v) }
+                                                delegate: WCard {
+                                                    required property var modelData
+                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop("m3musicpack", modelData.v)
+                                                    M3MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
                                                 }
                                             }
                                         }
 
-                                        // Material You 3: Screen Time (4 widgets)
+                                        // Material You 3: Screen Time
                                         ColumnLayout {
                                             visible: root.m3SubType === "all" || root.m3SubType === "screentime"
-                                            Layout.fillWidth: true; spacing: 14
+                                            Layout.fillWidth: true; spacing: 12
                                             Text { text: "Screen Time"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
                                             GridLayout {
-                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
                                                 Repeater {
                                                     model: [
                                                         { v: "m3_st_bar", lbl: "Screen Time Bar 2x2", sc: 0.78 },
@@ -2972,26 +2702,23 @@ PanelWindow {
                                                         { v: "m3_st_mini", lbl: "Screen Time Mini 1x1", sc: 0.95 },
                                                         { v: "m3_st_face", lbl: "Screen Time Face 2x2", sc: 0.78 }
                                                     ]
-                                                    delegate: Rectangle {
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            M3ScreenTimePackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3stpack", modelData.v) }
+                                                    delegate: WCard {
+                                                        required property var modelData
+                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        onClicked: root.addWidgetToDesktop("m3stpack", modelData.v)
+                                                        M3ScreenTimePackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
                                                     }
                                                 }
                                             }
                                         }
 
-                                        // Material You 3: Weather & NASA Moon (20 widgets)
+                                        // Material You 3: Weather & NASA Moon
                                         ColumnLayout {
                                             visible: root.m3SubType === "all" || root.m3SubType === "weather"
-                                            Layout.fillWidth: true; spacing: 14
+                                            Layout.fillWidth: true; spacing: 12
                                             Text { text: "Weather & NASA Moon"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
                                             GridLayout {
-                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
                                                 Repeater {
                                                     model: [
                                                         { v: "m3_w_detailed", lbl: "Weather Detailed 2x2", sc: 0.78 },
@@ -3015,14 +2742,11 @@ PanelWindow {
                                                         { v: "m3_w_moonrise", lbl: "Moonrise 2x1", sc: 0.9 },
                                                         { v: "m3_w_moonset", lbl: "Moonset 2x1", sc: 0.9 }
                                                     ]
-                                                    delegate: Rectangle {
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            M3WeatherPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3weatherpack", modelData.v) }
+                                                    delegate: WCard {
+                                                        required property var modelData
+                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        onClicked: root.addWidgetToDesktop("m3weatherpack", modelData.v)
+                                                        M3WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
                                                     }
                                                 }
                                             }
@@ -3031,24 +2755,22 @@ PanelWindow {
                                                     { v: "m3_w_details_4x2", lbl: "Weather Details 4x2" },
                                                     { v: "m3_w_pill_4x2", lbl: "Weather Pill 4x2" }
                                                 ]
-                                                delegate: Rectangle {
-                                                    Layout.fillWidth: true; Layout.preferredHeight: 195; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent; spacing: 6
-                                                        M3WeatherPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
-                                                        Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                                    }
-                                                    MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3weatherpack", modelData.v) }
+                                                delegate: WCard {
+                                                    required property var modelData
+                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    onClicked: root.addWidgetToDesktop("m3weatherpack", modelData.v)
+                                                    M3WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
                                                 }
                                             }
                                         }
-                                        // Material You 3: Shapes (28 widgets)
+
+                                        // Material You 3: Shapes
                                         ColumnLayout {
                                             visible: root.m3SubType === "all" || root.m3SubType === "shapes"
-                                            Layout.fillWidth: true; spacing: 14
+                                            Layout.fillWidth: true; spacing: 12
                                             Text { text: "Shapes"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
                                             GridLayout {
-                                                Layout.fillWidth: true; columns: 2; columnSpacing: 14; rowSpacing: 14
+                                                Layout.fillWidth: true; columns: 2; columnSpacing: 12; rowSpacing: 12
                                                 Repeater {
                                                     model: [
                                                         { v: "m3_shape_hexagon", lbl: "Hexagon 2x2" },
@@ -3080,142 +2802,19 @@ PanelWindow {
                                                         { v: "m3_shape_diamond", lbl: "Diamond 2x2" },
                                                         { v: "m3_shape_slanted_rect", lbl: "Slanted Rectangle 2x2" }
                                                     ]
-                                                    delegate: Rectangle {
-                                                        Layout.fillWidth: true; Layout.preferredHeight: 175; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                                        ColumnLayout {
-                                                            anchors.centerIn: parent; spacing: 6
-                                                            M3ShapesPackWidget { Layout.alignment: Qt.AlignHCenter; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
-                                                            Text { Layout.alignment: Qt.AlignHCenter; text: "+ " + modelData.lbl; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                        }
-                                                        MouseArea { anchors.fill: parent; onClicked: root.addWidgetToDesktop("m3shapespack", modelData.v) }
+                                                    delegate: WCard {
+                                                        required property var modelData
+                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        onClicked: root.addWidgetToDesktop("m3shapespack", modelData.v)
+                                                        M3ShapesPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
                                                     }
                                                 }
-                                            }
-                                        }
-                                        Rectangle {
-                                            visible: root.m3SubType === "all"
-                                            Layout.fillWidth: true; Layout.preferredHeight: 160; radius: root.r(26); color: root.glass(root.cSurface, 0.55)
-                                            ColumnLayout {
-                                                anchors.centerIn: parent; spacing: 6
-                                                Text { Layout.alignment: Qt.AlignHCenter; text: "\uf53f"; color: root.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(28) }
-                                                Text { Layout.alignment: Qt.AlignHCenter; text: "Material You 3"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(16); font.bold: true }
-                                                Text { Layout.alignment: Qt.AlignHCenter; text: "Папка готова — скидывай виджеты, добавим сюда"; color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(12) }
                                             }
                                         }
                                     }
                                 }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 48
-                                    radius: root.r(20)
-                                    color: root.glass(root.cSurface, 0.58)
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 10
-                                        Text { text: "Background"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                        Repeater {
-                                            model: [
-                                                { id: "solid", label: "Solid", op: 1.0 },
-                                                { id: "blur", label: "Blur", op: 0.55 },
-                                                { id: "none", label: "Transparent", op: 0.0 }
-                                            ]
-                                            delegate: Rectangle {
-                                                required property var modelData
-                                                height: 30; width: bgChipTxt.implicitWidth + 18; radius: root.r(15)
-                                                readonly property bool act: (modelData.id === "none" && root.wOpacity <= 0.01) || (modelData.id === "solid" && root.wOpacity >= 0.99) || (modelData.id === "blur" && root.wOpacity > 0.01 && root.wOpacity < 0.99)
-                                                color: act ? root.accent : root.glass(root.cBg, 0.55)
-                                                Text { id: bgChipTxt; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
-                                                MouseArea {
-                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        root.wBgMode = modelData.id
-                                                        root.wOpacity = modelData.op
-                                                        root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { opacity: modelData.op }))
-                                                        root.saveWidgetSettings({ widgets: root.activeWidgets })
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        SSlider {
-                                            ui: root
-                                            Layout.fillWidth: true
-                                            from: 0.0; to: 1.0; stepSize: 0.02
-                                            value: root.wOpacity
-                                            onMoved: (v) => {
-                                                root.wOpacity = v
-                                                root.wBgMode = v <= 0.01 ? "none" : (v >= 0.99 ? "solid" : "blur")
-                                                root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { opacity: v }))
-                                                root.saveWidgetSettings({ widgets: root.activeWidgets })
-                                            }
-                                        }
-                                        Text {
-                                            text: root.wOpacity <= 0.01 ? "Off" : Math.round(root.wOpacity * 100) + "%"
-                                            color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true
-                                            Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight
-                                        }
-                                    }
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 44
-                                    radius: root.r(20)
-                                    color: root.glass(root.cSurface, 0.58)
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 14; spacing: 10
-                                        Text { text: "Size"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-                                        SSlider {
-                                            ui: root
-                                            Layout.fillWidth: true
-                                            from: 0.5; to: 2.0; stepSize: 0.05
-                                            value: root.wScale
-                                            onMoved: (v) => {
-                                                let r = Math.round(v * 20) / 20
-                                                root.wScale = r
-                                                root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { scale: r }))
-                                                root.saveWidgetSettings({ widgets: root.activeWidgets })
-                                            }
-                                        }
-                                        Text {
-                                            text: Math.round(root.wScale * 100) + "%"
-                                            color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true
-                                            Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight
-                                        }
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true; spacing: 10
-                                    RowLayout {
-                                        spacing: 6
-                                        Repeater {
-                                            model: ["auto", "light", "dark"]
-                                            delegate: Rectangle {
-                                                required property string modelData
-                                                height: 36; width: 68; radius: root.r(18)
-                                                readonly property bool isSel: root.wStyle === modelData
-                                                color: isSel ? root.accent : root.glass(root.cSurface, 0.65)
-                                                Text { anchors.centerIn: parent; text: modelData.toUpperCase(); color: isSel ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
-                                                MouseArea { anchors.fill: parent; onClicked: {
-                                                    root.wStyle = modelData
-                                                    root.activeWidgets = root.activeWidgets.map(w => Object.assign({}, w, { styleMode: modelData }))
-                                                    root.saveWidgetSettings({ widgets: root.activeWidgets })
-                                                } }
-                                            }
-                                        }
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Rectangle {
-                                        height: 40; width: 210; radius: root.r(20); color: root.accent
-                                        Text { anchors.centerIn: parent; text: "Move on Desktop"; color: root.onAccent; font.family: root.fontUi; font.pixelSize: root.fs(13); font.bold: true }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                root.wEditMode = true
-                                                root.saveWidgetSettings({ editMode: true })
-                                                root.open = false
-                                            }
-                                        }
-                                    }
-                                }
+                                WDock { ui: root }
                             }
                         }
                             }
@@ -3244,12 +2843,12 @@ PanelWindow {
                                     ui: root
                                     title: "Preview"
                                     subtitle: root.sty.name + " · " + root.mot.name + " motion · " + (root.isDark ? "Dark" : "Light")
-                                    icon: ""
+                                    icon: "\uf06e"
 
                                     Item {
                                         id: prevBox
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 148
+                                        Layout.preferredHeight: 152
 
                                         property int prevSel: 0
                                         property bool prevWifi: true
@@ -3276,10 +2875,10 @@ PanelWindow {
                                             anchors.rightMargin: 16
                                             anchors.verticalCenter: parent.verticalCenter
                                             height: prevCol.implicitHeight + 12
-                                            radius: ui.radius
-                                            color: ui.cardAlt
+                                            radius: root.r(20)
+                                            color: root.glass(root.cBg, 0.55)
                                             border.width: 1
-                                            border.color: ui.border
+                                            border.color: root.glass(root.cText, 0.08)
 
                                             ColumnLayout {
                                                 id: prevCol
@@ -3292,21 +2891,21 @@ PanelWindow {
                                                         {
                                                             title: "Wi-Fi",
                                                             sub: prevBox.prevWifi ? "Home_5G · Connected" : "Off",
-                                                            ico: "󰖩",
-                                                            bg: prevBox.prevWifi ? ui.accent : ui.chipBg,
-                                                            fg: prevBox.prevWifi ? "#ffffff" : ui.subtext
+                                                            ico: "\uf1eb",
+                                                            bg: prevBox.prevWifi ? root.accent : root.glass(root.cText, 0.12),
+                                                            fg: prevBox.prevWifi ? root.onAccent : root.cTextDim
                                                         },
                                                         {
                                                             title: "Bluetooth",
                                                             sub: prevBox.prevBt ? "2 devices" : "Off",
-                                                            ico: "󰂯",
-                                                            bg: prevBox.prevBt ? "#8b5cf6" : ui.chipBg,
-                                                            fg: prevBox.prevBt ? "#ffffff" : ui.subtext
+                                                            ico: "\uf293",
+                                                            bg: prevBox.prevBt ? "#8b5cf6" : root.glass(root.cText, 0.12),
+                                                            fg: prevBox.prevBt ? "#ffffff" : root.cTextDim
                                                         },
                                                         {
                                                             title: "Battery",
                                                             sub: prevBox.prevBat + "% · " + Math.max(1, Math.round(prevBox.prevBat * 7 / 100)) + " h left",
-                                                            ico: "󰁹",
+                                                            ico: "\uf240",
                                                             bg: prevBox.prevBat <= 20 ? "#ef4444" : (prevBox.prevBat <= 45 ? "#f59e0b" : "#10b981"),
                                                             fg: "#ffffff"
                                                         }
@@ -3315,10 +2914,10 @@ PanelWindow {
                                                     delegate: Rectangle {
                                                         Layout.fillWidth: true
                                                         Layout.preferredHeight: 42
-                                                        radius: Math.max(8, ui.radius - 4)
-                                                        color: prevBox.prevSel === index ? Qt.rgba(ui.accent.r, ui.accent.g, ui.accent.b, 0.16) : "transparent"
-                                                        border.width: prevBox.prevSel === index ? 1 : 0
-                                                        border.color: Qt.rgba(ui.accent.r, ui.accent.g, ui.accent.b, 0.35)
+                                                        radius: root.r(14)
+                                                        color: prevBox.prevSel === index ? root.glass(root.accent, 0.16) : "transparent"
+                                                        border.width: (prevBox.prevSel === index && root.selKind === "outline") ? 1 : 0
+                                                        border.color: root.accent
 
                                                         RowLayout {
                                                             anchors.fill: parent
@@ -3329,13 +2928,14 @@ PanelWindow {
                                                             Rectangle {
                                                                 Layout.preferredWidth: 28
                                                                 Layout.preferredHeight: 28
-                                                                radius: 14
-                                                                color: modelData.bg
+                                                                radius: root.iconKind === "circle" ? 14 : (root.iconKind === "squircle" ? 8 : (root.iconKind === "square" ? 4 : 0))
+                                                                color: root.iconKind === "plain" ? "transparent" : modelData.bg
                                                                 Text {
                                                                     anchors.centerIn: parent
                                                                     text: modelData.ico
-                                                                    color: modelData.fg
-                                                                    font.pixelSize: 14
+                                                                    color: root.iconKind === "plain" ? (prevBox.prevSel === index ? root.accent : root.cTextDim) : modelData.fg
+                                                                    font.family: "JetBrainsMono Nerd Font"
+                                                                    font.pixelSize: 13
                                                                 }
                                                             }
 
@@ -3344,14 +2944,16 @@ PanelWindow {
                                                                 spacing: 1
                                                                 Text {
                                                                     text: modelData.title
-                                                                    color: ui.text
-                                                                    font.pixelSize: 13
+                                                                    color: root.cText
+                                                                    font.family: root.fontUi
+                                                                    font.pixelSize: root.fs(13)
                                                                     font.weight: Font.DemiBold
                                                                 }
                                                                 Text {
                                                                     text: modelData.sub
-                                                                    color: ui.subtext
-                                                                    font.pixelSize: 11
+                                                                    color: root.cTextDim
+                                                                    font.family: root.fontUi
+                                                                    font.pixelSize: root.fs(11)
                                                                 }
                                                             }
                                                         }
@@ -3370,35 +2972,37 @@ PanelWindow {
                                             id: prevControls
                                             anchors.right: parent.right
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: 250
+                                            width: 252
                                             spacing: 12
 
                                             Row {
                                                 spacing: 14
                                                 Row {
-                                                    spacing: 6
+                                                    spacing: 8
                                                     SText {
+                                                        ui: root
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         text: "Wi-Fi"
-                                                        color: ui.subtext
-                                                        font.pixelSize: 12
+                                                        dim: true
+                                                        size: 12
                                                     }
                                                     SToggle {
-                                                        ui: root.ui
+                                                        ui: root
                                                         checked: prevBox.prevWifi
                                                         onToggled: (v) => { prevBox.prevWifi = v; prevBox.prevSel = 0 }
                                                     }
                                                 }
                                                 Row {
-                                                    spacing: 6
+                                                    spacing: 8
                                                     SText {
+                                                        ui: root
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         text: "BT"
-                                                        color: ui.subtext
-                                                        font.pixelSize: 12
+                                                        dim: true
+                                                        size: 12
                                                     }
                                                     SToggle {
-                                                        ui: root.ui
+                                                        ui: root
                                                         checked: prevBox.prevBt
                                                         onToggled: (v) => { prevBox.prevBt = v; prevBox.prevSel = 1 }
                                                     }
@@ -3409,7 +3013,7 @@ PanelWindow {
                                                 Layout.fillWidth: true
                                                 spacing: 8
                                                 SSlider {
-                                                    ui: root.ui
+                                                    ui: root
                                                     Layout.fillWidth: true
                                                     from: 5
                                                     to: 100
@@ -3418,10 +3022,11 @@ PanelWindow {
                                                     onMoved: (v) => { prevBox.prevBat = Math.round(v); prevBox.prevSel = 2 }
                                                 }
                                                 SText {
+                                                    ui: root
                                                     text: prevBox.prevBat + "%"
-                                                    color: ui.subtext
-                                                    font.pixelSize: 12
-                                                    Layout.preferredWidth: 34
+                                                    dim: true
+                                                    size: 12
+                                                    Layout.preferredWidth: 36
                                                     horizontalAlignment: Text.AlignRight
                                                 }
                                             }
@@ -3429,13 +3034,13 @@ PanelWindow {
                                             Row {
                                                 spacing: 8
                                                 SButton {
-                                                    ui: root.ui
+                                                    ui: root
                                                     text: "Primary"
                                                     primary: true
                                                     onClicked: prevBox.runPrimary()
                                                 }
                                                 SButton {
-                                                    ui: root.ui
+                                                    ui: root
                                                     text: "Tonal"
                                                     primary: false
                                                     onClicked: prevBox.resetPreview()
