@@ -1,3 +1,4 @@
+import "components/LockScreen"
 import QtQuick
 import Quickshell
 import "components/FileManager"

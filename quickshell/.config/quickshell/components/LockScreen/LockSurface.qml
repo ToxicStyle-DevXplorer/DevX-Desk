@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Effects
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
@@ -9,41 +9,192 @@ import "../../theme"
 WlSessionLockSurface {
     id: root
 
-    required property var auth // { buffer, fail, busy, leaving, errorMsg, submit() } из lock.qml
+    required property var auth
     property string layout: "EN"
+    property bool capsLockOn: false
+    property bool hasBattery: bat && bat.isLaptopBattery
+    property int batteryPercent: bat ? Math.round(bat.percentage * 100) : 100
 
-    // ---- Динамическая палитра (подхватывает цвета обоев + Theme) ----
-    property color extractedAccent: Theme.accentPrimary
-    property bool hasExtractedColor: false
+    signal powerActionRequested(string action)
 
-    readonly property color palAccent: hasExtractedColor ? extractedAccent : Theme.accentPrimary
-    readonly property color palAccentSoft: Qt.lighter(palAccent, 1.26)
-    readonly property color palAccentDeep: Qt.darker(palAccent, 1.42)
-    readonly property color palBg: Qt.tint(Theme.bgBase, Qt.rgba(palAccent.r, palAccent.g, palAccent.b, 0.14))
-    readonly property color palSurface: Qt.tint(Theme.bgElevated, Qt.rgba(palAccent.r, palAccent.g, palAccent.b, 0.16))
-    readonly property color palBorder: Qt.tint(Theme.borderDefault, Qt.rgba(palAccent.r, palAccent.g, palAccent.b, 0.28))
+    // =====================================================================
+    // ===  СТИЛЬ-ДВИЖОК (синхронизируется с ~/.config/quickshell/devx-ui.json)
+    // =====================================================================
+    readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
 
-    readonly property color mute: Theme.borderActive
-    readonly property color grey: Theme.textSecondary
-    readonly property color fg: Theme.textPrimary
-    readonly property color gold: "#DFBE7A"
-    readonly property color goldBright: "#F5DDA8"
-    readonly property color goldDark: "#8F6D32"
-    readonly property color red: "#F43F5E"
-    readonly property color green: "#22C55E"
-    readonly property color amber: "#FACC15"
+    property string stylePreset: "oneui"
+    property string colorMode: "dark"          // dark | light | auto
+    property int autoDarkFrom: 19
+    property int autoDarkTo: 7
+    property string accentMode: "preset"       // preset | system | custom
+    property color customAccent: "#3e91ff"
+    property bool dynamicColor: false
+    property real radiusOverride: -1
+    property real opacityOverride: -1
+    property real fontScale: 1.0
+    property string density: "normal"
+    property string iconStyle: "preset"
+    property string selStyle: "preset"
+    property string fontOverride: ""
+    property bool solidSurfaces: false
 
-    color: palBg
+    property string animProfile: "auto"
+    property real animSpeed: 1.0
+    property real overshootMul: 1.0
+    property bool reduceMotion: false
+    property bool animHover: true
+    property bool perfMode: false
 
+    readonly property var stylePresets: [
+        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",
+          icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, dyn: false, dark: null, light: null },
+        { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",
+          icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, dyn: false,
+          dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
+          light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
+        { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",
+          icon: "plain",    sel: "fill",      anim: "m3",      border: 0, dyn: true,
+          dark:  { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" },
+          light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
+        { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",
+          icon: "squircle", sel: "tint",      anim: "coloros", border: 0, dyn: false,
+          dark:  { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" },
+          light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
+        { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",
+          icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, dyn: false,
+          dark:  { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" },
+          light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
+        { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",
+          icon: "squircle", sel: "fill",      anim: "ios",     border: 1, dyn: false,
+          dark:  { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" },
+          light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
+        { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",
+          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, dyn: false,
+          dark:  { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" },
+          light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
+        { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text",
+          icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, dyn: false,
+          dark:  { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" },
+          light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
+        { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",
+          icon: "squircle", sel: "fill",      anim: "macos",   border: 1, dyn: false,
+          dark:  { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" },
+          light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
+        { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",
+          icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, dyn: false,
+          dark:  { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" },
+          light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
+        { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",
+          icon: "plain",    sel: "fill",      anim: "kde",     border: 1, dyn: false,
+          dark:  { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" },
+          light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
+        { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",
+          icon: "square",   sel: "tint",      anim: "off",     border: 1, dyn: false,
+          dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
+          light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
+    ]
+
+    readonly property var animProfiles: [
+        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15 },
+        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.7  },
+        { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9  },
+        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0  },
+        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3  },
+        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0  },
+        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6  },
+        { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0  },
+        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0  },
+        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.4  },
+        { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0  },
+        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0  }
+    ]
+
+    function findById(list, id, fallbackIdx) {
+        for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+        return list[fallbackIdx];
+    }
+    function inRange(h, from, to) {
+        if (from === to) return false;
+        return from < to ? (h >= from && h < to) : (h >= from || h < to);
+    }
+    function onColor(c) {
+        const col = Qt.lighter(c, 1.0);
+        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#101114" : "#ffffff";
+    }
+    function fs(n) { return Math.max(9, Math.round(n * fontScale)); }
+    function dur(ms) { return Math.round(ms * durMul); }
+    function glass(c, alpha) { return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card))); }
+
+    readonly property var sty: findById(stylePresets, stylePreset, 1)
+    readonly property var mot: findById(animProfiles, reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
+    readonly property int nowHour: now.getHours()
+    readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
+
+    readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? Theme.accentPrimary
+                                       : (accentMode === "custom" ? customAccent : sty.accent)
+    readonly property color accent: {
+        const c = baseAccent;
+        const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
+        if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1);
+        if (sty.id === "system" && accentMode !== "custom") return c;
+        if (!isDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1);
+        if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1);
+        return c;
+    }
+    readonly property var pal: {
+        if (dynamicColor) {
+            const h = Math.max(0, baseAccent.hslHue);
+            return isDark
+                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
+                : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
+        }
+        if (sty.id === "system" || !sty.dark) return { bg: Theme.bgBase, surface: Theme.bgElevated, text: Theme.textPrimary, dim: Theme.textSecondary };
+        return isDark ? sty.dark : sty.light;
+    }
+
+    readonly property color cBg: pal.bg
+    readonly property color cSurface: pal.surface
+    readonly property color cText: pal.text
+    readonly property color cTextDim: pal.dim
+    readonly property color onAccent: onColor(accent)
+    readonly property color cDanger: "#ef4444"
+    readonly property color cWarning: "#f59e0b"
+    readonly property color cSuccess: "#22c55e"
+
+    // Инвертируемые цвета для Drop Negative Flash (№6: accent <-> cText)
+    readonly property color stripFillColor: root.flash || root.auth.fail
+                                            ? root.cDanger
+                                            : (root.dropNegative ? root.cText : root.accent)
+    readonly property color stripTextColor: root.flash || root.auth.fail
+                                            ? "#ffffff"
+                                            : (root.dropNegative ? root.accent : root.onAccent)
+    readonly property color clockOutlineColor: root.flash || root.auth.fail
+                                               ? root.cDanger
+                                               : (root.dropNegative ? root.accent : root.cText)
+
+    readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
+    readonly property string fontMono: "JetBrainsMono Nerd Font"
+    readonly property bool solid: solidSurfaces || perfMode
+    readonly property real panelAlpha: solid ? 1.0 : (opacityOverride >= 0 ? opacityOverride : sty.op)
+    readonly property real densK: density === "compact" ? 0.90 : (density === "comfy" ? 1.12 : 1.0)
+
+    readonly property real durMul: mot.mul * animSpeed * (perfMode ? 0.6 : 1.0)
+    readonly property int easeStd: mot.std
+    readonly property int easeEmph: perfMode ? mot.std : mot.emph
+    readonly property real overshoot: mot.ov * overshootMul
+    readonly property bool hoverFx: animHover && !perfMode && durMul > 0
+
+    color: cBg
+
+    // =====================================================================
+    // ===  СИСТЕМНОЕ СОСТОЯНИЕ И ПРОЦЕССЫ  ================================
+    // =====================================================================
     readonly property var bat: UPower.displayDevice
     property date now: new Date()
     property string hostName: "NonameArch"
     property string kernelVer: ""
     property string uptimeStr: "0M"
-    property bool capsLockOn: false
-    property bool blink: true
 
-    // ---- Состояние лирики песен ----
     property bool mediaActive: false
     property bool mediaPlaying: false
     property string mediaArtist: ""
@@ -52,17 +203,37 @@ WlSessionLockSurface {
     property string lyricCurr: ""
     property string lyricNext: ""
 
-    // Плавный ход секундной стрелки (20 FPS)
+    function applyCfg(d) {
+        if (!d) return;
+        const keys = [
+            "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
+            "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle",
+            "fontOverride", "solidSurfaces", "animProfile", "animSpeed", "overshootMul", "reduceMotion",
+            "animHover", "perfMode"
+        ];
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (d[k] !== undefined && d[k] !== null) root[k] = d[k];
+        }
+    }
+
+    Process {
+        id: cfgLoadProc
+        running: true
+        command: ["sh", "-c", "cat \"$1\" 2>/dev/null || echo '{}'", "sh", root.uiCfgPath]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.applyCfg(JSON.parse(this.text || "{}")); } catch (e) {}
+            }
+        }
+    }
+
     Timer {
         running: !root.auth.leaving
         repeat: true
         interval: 50
         triggeredOnStart: true
-        onTriggered: {
-            let d = new Date();
-            root.now = d;
-            root.blink = (d.getMilliseconds() < 500);
-        }
+        onTriggered: root.now = new Date()
     }
 
     Process {
@@ -79,7 +250,7 @@ WlSessionLockSurface {
 
     Process {
         id: sysInfoProc
-        command: ["sh", "-c", "uname -r; awk '{m=int($1/60); h=int(m/60); m=m%60; if(h>0) printf \"%dH %02dM\",h,m; else printf \"%dM\",m}' /proc/uptime"]
+        command: ["sh", "-c", "uname -r; awk '{m=int($1/60); h=int(m/60); m=m%60; if(h>0) printf \"%dh %02dm\",h,m; else printf \"%dm\",m}' /proc/uptime"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
@@ -90,23 +261,6 @@ WlSessionLockSurface {
         }
     }
 
-    Process {
-        id: capsProc
-        command: ["sh", "-c", "cat /sys/class/leds/input*::capslock/brightness 2>/dev/null | grep -q '1' && echo 1 || echo 0"]
-        stdout: StdioCollector {
-            onStreamFinished: root.capsLockOn = (text.trim() === "1")
-        }
-    }
-
-    Timer {
-        interval: 800
-        running: !root.auth.leaving
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: if (!capsProc.running) capsProc.running = true
-    }
-
-    // ---- Синхронизация лирики (playerctl + lrclib/lrc) ----
     Process {
         id: lyricsProc
         command: ["python3", Qt.resolvedUrl("lyrics_sync.py").toString().replace("file://", "")]
@@ -136,19 +290,91 @@ WlSessionLockSurface {
         onTriggered: if (!lyricsProc.running) lyricsProc.running = true
     }
 
-    // ---- CAVA AUDIO VISUALIZER (48 полос, изолированный конфиг) ----
+    // =====================================================================
+    // ===  CAVA + 3D TILT + CAMERA PUMP + DROP NEGATIVE FLASH  ============
+    // =====================================================================
     readonly property int cavaCount: 48
     property var cavaBars: new Array(48).fill(0)
     property real bassEnergy: 0
     property bool cavaHasAudio: false
     property real idlePhase: 0
+    property real tunnelPhase: 0
 
-    NumberAnimation on idlePhase {
-        running: !root.auth.leaving
-        from: 0
-        to: Math.PI * 2
-        duration: 3600
-        loops: Animation.Infinite
+    // Физика Phonk Beat (№4, №5, №6)
+    property real tiltX: 0
+    property real tiltY: 0
+    property real beatPump: 0
+    property bool rgbSplitActive: false
+    property bool dropNegative: false
+    property double lastDropMs: 0
+    property real glitchSplitX: 0
+
+    function triggerBeatPhysics(strength, dirSign) {
+        if (root.reduceMotion || root.perfMode || root.durMul === 0) return;
+        let sgn = dirSign !== 0 ? dirSign : (Math.random() > 0.5 ? 1 : -1);
+        beatPump = Math.min(1.0, Math.max(beatPump, strength));
+        tiltX = sgn * (2.6 + 3.4 * strength);
+        tiltY = -sgn * (3.2 + 4.2 * strength);
+        pumpDecayAnim.restart();
+        tiltDecayAnim.restart();
+    }
+
+    NumberAnimation {
+        id: pumpDecayAnim
+        target: root
+        property: "beatPump"
+        to: 0.0
+        duration: Math.max(120, root.dur(340))
+        easing.type: Easing.OutExpo
+    }
+
+    ParallelAnimation {
+        id: tiltDecayAnim
+        NumberAnimation {
+            target: root
+            property: "tiltX"
+            to: 0.0
+            duration: Math.max(140, root.dur(460))
+            easing.type: Easing.OutExpo
+        }
+        NumberAnimation {
+            target: root
+            property: "tiltY"
+            to: 0.0
+            duration: Math.max(140, root.dur(460))
+            easing.type: Easing.OutExpo
+        }
+    }
+
+    // 60 мс RGB Split хроматическая аберрация на часах (№5)
+    SequentialAnimation {
+        id: rgbSplitAnim
+        running: false
+        PropertyAction { target: root; property: "rgbSplitActive"; value: true }
+        PauseAnimation { duration: 60 }
+        PropertyAction { target: root; property: "rgbSplitActive"; value: false }
+    }
+
+    // 65 мс инверсия плашки и контура часов на сильном бите (№6)
+    SequentialAnimation {
+        id: dropNegativeAnim
+        running: false
+        PropertyAction { target: root; property: "dropNegative"; value: true }
+        PauseAnimation { duration: 65 }
+        PropertyAction { target: root; property: "dropNegative"; value: false }
+    }
+
+    // Непрерывный поток перспективного туннеля на фоне (№2)
+    Timer {
+        running: !root.auth.leaving && !root.reduceMotion && !root.perfMode
+        repeat: true
+        interval: 25
+        onTriggered: {
+            let speed = 0.008 + 0.028 * root.bassEnergy + 0.025 * root.beatPump + (root.auth.leaving ? 0.14 : 0);
+            root.tunnelPhase = (root.tunnelPhase + speed) % 1.0;
+            root.idlePhase = (root.idlePhase + 0.045) % (Math.PI * 2);
+            tunnelCanvas.requestPaint();
+        }
     }
 
     Process {
@@ -173,97 +399,50 @@ WlSessionLockSurface {
                 for (let i = 0; i < n; i++) {
                     if (parts[i] === "") continue;
                     let target = Math.max(0, Math.min(100, parseInt(parts[i], 10) || 0)) / 100.0;
-                    next[i] = next[i] * 0.45 + target * 0.55;
+                    next[i] = next[i] * 0.42 + target * 0.58;
                     if (next[i] > maxVal) maxVal = next[i];
                     if (i < 6) bassSum += next[i];
                 }
                 root.cavaBars = next;
                 root.cavaHasAudio = maxVal > 0.015;
-                root.bassEnergy = bassSum / 6.0;
+                let newBass = bassSum / 6.0;
+
+                // Детектор сильного бита (bassEnergy > 0.72, кулдаун 350 мс)
+                if (newBass > 0.72 && root.bassEnergy <= 0.72 && !root.reduceMotion && !root.perfMode && !root.auth.leaving) {
+                    let nowMs = Date.now();
+                    if ((nowMs - root.lastDropMs) > 350) {
+                        root.lastDropMs = nowMs;
+                        dropNegativeAnim.restart();
+                        rgbSplitAnim.restart();
+                        root.triggerBeatPhysics(1.0, 0);
+                    }
+                } else if (newBass - root.bassEnergy > 0.15) {
+                    root.triggerBeatPhysics(newBass * 0.85, 0);
+                    if (newBass > 0.56) rgbSplitAnim.restart();
+                }
+
+                root.bassEnergy = newBass;
+                subBassWaveCanvas.requestPaint();
+                perimeterEqCanvas.requestPaint();
             }
         }
     }
 
-    // ---- Скрытый сэмплер палитры обоев ----
-    Canvas {
-        id: colorSampler
-        width: 32
-        height: 32
-        visible: false
-        readonly property string wallUrl: "file://" + Quickshell.env("HOME") + "/.cache/devx-current-wall.img"
-        Component.onCompleted: loadImage(wallUrl)
-        onImageLoaded: requestPaint()
-        onPaint: {
-            if (!isImageLoaded(wallUrl)) return;
-            try {
-                var ctx = getContext("2d");
-                ctx.clearRect(0, 0, 32, 32);
-                ctx.drawImage(wallUrl, 0, 0, 32, 32);
-                var data = ctx.getImageData(0, 0, 32, 32).data;
-                var bestScore = -1;
-                var bestR = 0, bestG = 0, bestB = 0;
-                var sumR = 0, sumG = 0, sumB = 0, count = 0;
-
-                for (var i = 0; i < data.length; i += 4) {
-                    var r = data[i] / 255.0;
-                    var g = data[i + 1] / 255.0;
-                    var b = data[i + 2] / 255.0;
-                    var maxC = Math.max(r, g, b);
-                    var minC = Math.min(r, g, b);
-                    var delta = maxC - minC;
-                    var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-
-                    if (lum > 0.08 && lum < 0.92) {
-                        sumR += r; sumG += g; sumB += b; count++;
-                    }
-                    var sat = maxC > 0 ? delta / maxC : 0;
-                    var lumWeight = 1.0 - Math.abs(lum - 0.56) * 1.4;
-                    var score = sat * 2.2 + Math.max(0, lumWeight);
-                    if (sat > 0.14 && lum > 0.16 && lum < 0.86 && score > bestScore) {
-                        bestScore = score;
-                        bestR = r; bestG = g; bestB = b;
-                    }
-                }
-
-                if (bestScore > 0) {
-                    var peak = Math.max(bestR, bestG, bestB);
-                    if (peak > 0.01 && peak < 0.72) {
-                        var boost = 0.76 / peak;
-                        bestR = Math.min(0.92, bestR * boost);
-                        bestG = Math.min(0.92, bestG * boost);
-                        bestB = Math.min(0.92, bestB * boost);
-                    }
-                    root.extractedAccent = Qt.rgba(bestR, bestG, bestB, 1.0);
-                    root.hasExtractedColor = true;
-                } else if (count > 0) {
-                    root.extractedAccent = Qt.rgba(sumR / count, sumG / count, sumB / count, 1.0);
-                    root.hasExtractedColor = true;
-                }
-            } catch (e) {
-                root.hasExtractedColor = false;
-            }
-        }
-    }
-
-    // ---- Анимации ----
+    // =====================================================================
+    // ===  АНИМАЦИИ ВВОДА, ГЛИТЧ-ОШИБКИ И «ПРОВАЛА В ТУННЕЛЬ»  ============
+    // =====================================================================
     property real reveal: 0
     property real uiAlpha: 0
     property bool flash: false
     property real keyPulse: 0
-    property real shakeX: 0
-    property real ringAngle: 0
-
-    NumberAnimation on ringAngle {
-        running: !root.auth.leaving
-        from: 0
-        to: 360
-        duration: 28000
-        loops: Animation.Infinite
-    }
 
     function triggerKeyPulse() {
+        if (root.reduceMotion || root.durMul === 0) return;
         keyPulse = 1.0;
         pulseDecay.restart();
+        // Лёгкий толчок 3D-наклону всего постера при каждом символе (№13)
+        let dir = (root.auth.buffer.length % 2 === 0) ? 1 : -1;
+        triggerBeatPhysics(0.45, dir);
     }
 
     NumberAnimation {
@@ -272,35 +451,47 @@ WlSessionLockSurface {
         property: "keyPulse"
         from: 1.0
         to: 0.0
-        duration: 280
-        easing.type: Easing.OutCubic
+        duration: Math.max(1, root.dur(280))
+        easing.type: Easing.OutExpo
     }
 
     SequentialAnimation {
         id: bootSequence
         running: false
-        PropertyAction { target: root; property: "reveal"; value: 0 }
-        PropertyAction { target: root; property: "uiAlpha"; value: 0 }
-        PauseAnimation { duration: 80 }
-        NumberAnimation { target: root; property: "reveal"; to: 1; duration: 640; easing.type: Easing.OutBack; easing.overshoot: 1.06 }
-        NumberAnimation { target: root; property: "uiAlpha"; to: 1; duration: 340; easing.type: Easing.OutCubic }
+        PropertyAction { target: root; property: "reveal"; value: root.durMul === 0 ? 1 : 0 }
+        PropertyAction { target: root; property: "uiAlpha"; value: root.durMul === 0 ? 1 : 0 }
+        PauseAnimation { duration: root.durMul === 0 ? 0 : 40 }
+        NumberAnimation {
+            target: root
+            property: "reveal"
+            to: 1
+            duration: Math.max(1, root.dur(500))
+            easing.type: Easing.OutExpo
+        }
+        NumberAnimation {
+            target: root
+            property: "uiAlpha"
+            to: 1
+            duration: Math.max(1, root.dur(240))
+            easing.type: root.easeStd
+        }
     }
 
+    // №14. Глитч-сбой при неверном пароле (auth.fail)
     ParallelAnimation {
-        id: deniedAnim
+        id: deniedGlitchAnim
+        PropertyAction { target: root; property: "rgbSplitActive"; value: true }
         SequentialAnimation {
-            loops: 3
             PropertyAction { target: root; property: "flash"; value: true }
-            PauseAnimation { duration: 90 }
+            NumberAnimation { target: root; property: "glitchSplitX"; to: 28; duration: 42; easing.type: Easing.OutQuad }
             PropertyAction { target: root; property: "flash"; value: false }
-            PauseAnimation { duration: 75 }
-        }
-        SequentialAnimation {
-            NumberAnimation { target: root; property: "shakeX"; to: -16; duration: 45; easing.type: Easing.OutQuad }
-            NumberAnimation { target: root; property: "shakeX"; to: 14; duration: 55; easing.type: Easing.InOutQuad }
-            NumberAnimation { target: root; property: "shakeX"; to: -10; duration: 50; easing.type: Easing.InOutQuad }
-            NumberAnimation { target: root; property: "shakeX"; to: 6; duration: 45; easing.type: Easing.InOutQuad }
-            NumberAnimation { target: root; property: "shakeX"; to: 0; duration: 45; easing.type: Easing.OutQuad }
+            NumberAnimation { target: root; property: "glitchSplitX"; to: -24; duration: 48; easing.type: Easing.InOutQuad }
+            PropertyAction { target: root; property: "flash"; value: true }
+            NumberAnimation { target: root; property: "glitchSplitX"; to: 16; duration: 42; easing.type: Easing.InOutQuad }
+            PropertyAction { target: root; property: "flash"; value: false }
+            NumberAnimation { target: root; property: "glitchSplitX"; to: -9; duration: 40; easing.type: Easing.InOutQuad }
+            NumberAnimation { target: root; property: "glitchSplitX"; to: 0; duration: 90; easing.type: Easing.OutExpo }
+            PropertyAction { target: root; property: "rgbSplitActive"; value: false }
         }
     }
 
@@ -308,7 +499,8 @@ WlSessionLockSurface {
         target: root.auth
         function onFailChanged() {
             if (root.auth.fail) {
-                deniedAnim.restart();
+                deniedGlitchAnim.restart();
+                triggerBeatPhysics(0.95, 1);
                 stage.forceActiveFocus();
             }
         }
@@ -319,11 +511,25 @@ WlSessionLockSurface {
         stage.forceActiveFocus();
     }
 
-    // ---- Меню питания (↑, ←→, Enter) ----
+    onVisibleChanged: {
+        if (visible) {
+            root.glitchSplitX = 0;
+            root.rgbSplitActive = false;
+            root.dropNegative = false;
+            cfgLoadProc.running = false;
+            cfgLoadProc.running = true;
+            bootSequence.restart();
+            stage.forceActiveFocus();
+        }
+    }
+
+    // =====================================================================
+    // ===  МЕНЮ ПИТАНИЯ (клавиатура ↑ ←→ Enter ↓ + мышь)  =================
+    // =====================================================================
     readonly property var powerActions: [
-        { t: "SLEEP",     go: () => Quickshell.execDetached(["systemctl", "suspend"]) },
-        { t: "REBOOT",    go: () => Quickshell.execDetached(["systemctl", "reboot"]) },
-        { t: "POWER OFF", go: () => Quickshell.execDetached(["systemctl", "poweroff"]) }
+        { t: "SLEEP",     act: "suspend",  icon: "\uf186", color: "#8b5cf6" },
+        { t: "RESTART",   act: "reboot",   icon: "\uf01e", color: "#10b981" },
+        { t: "SHUT DOWN", act: "poweroff", icon: "\uf011", color: "#ef4444" }
     ]
     property int pm: -1
 
@@ -336,7 +542,7 @@ WlSessionLockSurface {
             } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                 let p = powerActions[pm];
                 pm = -1;
-                p.go();
+                root.powerActionRequested(p.act);
             } else if (e.key === Qt.Key_Down || e.key === Qt.Key_Escape) {
                 pm = -1;
                 triggerKeyPulse();
@@ -354,19 +560,10 @@ WlSessionLockSurface {
         return false;
     }
 
-    component Lb: Text {
-        property real px: 12
-        font {
-            family: Theme.fontMono
-            pixelSize: px
-            letterSpacing: px * 0.14
-            capitalization: Font.AllUppercase
-        }
-        color: root.grey
-    }
-
-    // ---- Холст 1920×1080 ----
-    Item {
+    // =====================================================================
+    // ===  ОСНОВНОЙ ХОЛСТ 1920×1080  ======================================
+    // =====================================================================
+    FocusScope {
         id: stage
         focus: true
         readonly property real s: Math.min(root.width / 1920, root.height / 1080)
@@ -374,8 +571,6 @@ WlSessionLockSurface {
         height: s > 0 ? root.height / s : 1080
         scale: s > 0 ? s : 1
         transformOrigin: Item.TopLeft
-        opacity: root.auth.leaving ? 0 : 1
-        Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
 
         Keys.onPressed: (e) => {
             if (root.auth.leaving || root.auth.busy) {
@@ -419,51 +614,23 @@ WlSessionLockSurface {
             }
         }
 
-        // Обои с плавным наездом и размытием
-        Item {
-            id: bgSource
+        // Обои + тонировка в стиль devx-ui.json
+        Image {
+            id: wallBgImage
             anchors.fill: parent
-            visible: false
-            Image {
-                id: wallBgImage
-                anchors.fill: parent
-                source: "file://" + Quickshell.env("HOME") + "/.cache/devx-current-wall.img"
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: false
-                scale: 1.06 - 0.06 * root.uiAlpha
-            }
+            source: "file://" + Quickshell.env("HOME") + "/.cache/devx-current-wall.img"
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            visible: !root.solid && status === Image.Ready
+            opacity: root.isDark ? 0.36 : 0.28
+            scale: 1.0 + 0.04 * root.beatPump + (root.auth.leaving ? 0.25 : 0)
+            Behavior on scale { NumberAnimation { duration: Math.max(1, root.dur(380)); easing.type: Easing.OutExpo } }
         }
 
-        MultiEffect {
-            anchors.fill: bgSource
-            anchors.margins: -32
-            source: bgSource
-            blurEnabled: true
-            blurMax: 42
-            blur: 0.65
-            visible: wallBgImage.status === Image.Ready
-            opacity: wallBgImage.status === Image.Ready ? (0.24 * root.uiAlpha) : 0.0
-        }
-
-        // Тонированная виньетка в цвет палитры обоев
-        Canvas {
+        Rectangle {
             anchors.fill: parent
-            property color tintCol: root.palAccent
-            onTintColChanged: requestPaint()
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onPaint: {
-                var ctx = getContext("2d");
-                ctx.clearRect(0, 0, width, height);
-                var c = root.palAccent;
-                var grad = ctx.createRadialGradient(width / 2, height * 0.42, 120, width / 2, height * 0.5, width * 0.72);
-                grad.addColorStop(0, Qt.rgba(c.r, c.g, c.b, 0.14));
-                grad.addColorStop(0.55, Qt.rgba(c.r * 0.25, c.g * 0.25, c.b * 0.3, 0.58));
-                grad.addColorStop(1, "rgba(6, 7, 12, 0.90)");
-                ctx.fillStyle = grad;
-                ctx.fillRect(0, 0, width, height);
-            }
+            color: Qt.alpha(root.cBg, root.solid ? 1.0 : (root.isDark ? 0.72 : 0.78))
         }
 
         MouseArea {
@@ -471,1194 +638,866 @@ WlSessionLockSurface {
             onClicked: stage.forceActiveFocus()
         }
 
-        // ---- ГЛАВНЫЙ СЛОЙ HUD ----
+        // =================================================================
+        // ===  СЛОЙ 1: БЕСКОНЕЧНЫЙ ПУЛЬСИРУЮЩИЙ ТУННЕЛЬ (№2) + СЕТКА (№3) ==
+        // =================================================================
         Item {
-            id: hudLayer
-            width: stage.width
-            height: stage.height
-            x: root.shakeX
-            scale: root.auth.leaving ? 1.07 : 1.0
+            id: backdropLayer
+            anchors.fill: parent
+            // При входе (auth.leaving) туннель ускоряется навстречу камере (№14)
+            scale: root.auth.leaving ? 1.45 : 1.0
+            opacity: root.auth.leaving ? 0.0 : root.uiAlpha
             transformOrigin: Item.Center
-            Behavior on scale { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: Math.max(1, root.dur(420)); easing.type: Easing.InExpo } }
+            Behavior on opacity { NumberAnimation { duration: Math.max(1, root.dur(360)); easing.type: Easing.InQuad } }
 
-            // Угловые рамки кадра в цвет палитры
-            Repeater {
-                model: [
-                    { cx: 28, cy: 24, sx: 1,  sy: 1  },
-                    { cx: hudLayer.width - 28, cy: 24, sx: -1, sy: 1  },
-                    { cx: 28, cy: hudLayer.height - 24, sx: 1,  sy: -1 },
-                    { cx: hudLayer.width - 28, cy: hudLayer.height - 24, sx: -1, sy: -1 }
-                ]
-                delegate: Item {
-                    required property var modelData
-                    x: modelData.cx
-                    y: modelData.cy
-                    opacity: 0.7 * root.uiAlpha
-                    Rectangle {
-                        x: modelData.sx > 0 ? 0 : -26
-                        y: 0
-                        width: 26; height: 2
-                        color: root.flash ? root.red : root.palAccentSoft
-                    }
-                    Rectangle {
-                        x: 0
-                        y: modelData.sy > 0 ? 0 : -26
-                        width: 2; height: 26
-                        color: root.flash ? root.red : root.palAccent
+            // №2. Бесконечный пульсирующий перспективный туннель (Pulsing Perspective Tunnel)
+            Canvas {
+                id: tunnelCanvas
+                anchors.fill: parent
+                visible: !root.perfMode
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    var cx = width / 2;
+                    var cy = height / 2;
+                    var rings = 10;
+                    var baseCol = root.flash ? root.cDanger : root.accent;
+
+                    for (var i = 0; i < rings; i++) {
+                        // Непрерывный зум от центра к краям экрана
+                        var u = (i + root.tunnelPhase) / rings;
+                        var scaleFactor = Math.pow(u, 1.85);
+                        var rw = width * 1.18 * scaleFactor;
+                        var rh = height * 1.18 * scaleFactor;
+                        if (rw < 12 || rh < 12) continue;
+
+                        // Плавное появление в центре и затухание у краёв экрана
+                        var fadeIn = Math.min(1.0, u * 4.5);
+                        var fadeOut = 1.0 - Math.pow(u, 2.6);
+                        var alpha = fadeIn * fadeOut * (0.14 + 0.28 * root.bassEnergy + 0.12 * root.beatPump);
+
+                        ctx.strokeStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, Math.max(0, Math.min(0.65, alpha)));
+                        ctx.lineWidth = 1.0 + 2.4 * scaleFactor * (0.6 + root.bassEnergy);
+                        ctx.strokeRect(cx - rw / 2, cy - rh / 2, rw, rh);
                     }
                 }
             }
 
-            // ---- ВЕРХНЯЯ ПАНЕЛЬ ТЕЛЕМЕТРИИ ----
-            Row {
-                x: 44
-                y: 34
-                spacing: 14
-                opacity: root.uiAlpha
+            // №3. Инженерная разметка монтажного постера (Editorial Safe-Zone Grid)
+            Canvas {
+                id: safeZoneGridCanvas
+                anchors.fill: parent
+                opacity: root.isDark ? 0.11 : 0.14
+                Component.onCompleted: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
 
-                Rectangle {
-                    width: 34; height: 34; radius: 17
-                    color: root.palSurface
-                    border.width: 1
-                    border.color: root.flash ? root.red : root.palAccent
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    var col = root.cText;
+                    ctx.strokeStyle = col;
+                    ctx.fillStyle = col;
+                    ctx.lineWidth = 1.0;
 
-                    Rectangle {
+                    var m = 36;
+                    var cx = width / 2;
+                    var cy = height / 2;
+
+                    // Рамка отступов по периметру
+                    ctx.strokeRect(m, m, width - m * 2, height - m * 2);
+
+                    // Центральное перекрестие позади часов
+                    ctx.beginPath();
+                    ctx.moveTo(cx, m);
+                    ctx.lineTo(cx, height - m);
+                    ctx.moveTo(m, cy);
+                    ctx.lineTo(width - m, cy);
+                    ctx.stroke();
+
+                    // Деления линейки по бокам (шаг 20 px, крупные каждые 100 px)
+                    for (var y = m + 20; y < height - m; y += 20) {
+                        var isMajor = ((y - m) % 100 === 0);
+                        var tickLen = isMajor ? 14 : 6;
+                        ctx.beginPath();
+                        ctx.moveTo(m, y);
+                        ctx.lineTo(m + tickLen, y);
+                        ctx.moveTo(width - m, y);
+                        ctx.lineTo(width - m - tickLen, y);
+                        ctx.stroke();
+                    }
+
+                    // Угловые визирные уголки (crop marks)
+                    var cm = 24;
+                    var ins = 64;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    // Top-Left
+                    ctx.moveTo(ins, ins + cm); ctx.lineTo(ins, ins); ctx.lineTo(ins + cm, ins);
+                    // Top-Right
+                    ctx.moveTo(width - ins - cm, ins); ctx.lineTo(width - ins, ins); ctx.lineTo(width - ins, ins + cm);
+                    // Bottom-Left
+                    ctx.moveTo(ins, height - ins - cm); ctx.lineTo(ins, height - ins); ctx.lineTo(ins + cm, height - ins);
+                    // Bottom-Right
+                    ctx.moveTo(width - ins - cm, height - ins); ctx.lineTo(width - ins, height - ins); ctx.lineTo(width - ins, height - ins - cm);
+                    ctx.stroke();
+                }
+            }
+
+            // №11. Симметричная звуковая волна позади контурных цифр (Sub-Bass Wave Backdrop)
+            Canvas {
+                id: subBassWaveCanvas
+                width: 1120
+                height: 560
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -20
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    var n = root.cavaCount;
+                    var cy = height / 2;
+                    var stepX = width / (n - 1);
+                    var waveCol = root.flash ? root.cDanger : root.accent;
+
+                    var grad = ctx.createLinearGradient(0, cy - 240, 0, cy + 240);
+                    grad.addColorStop(0.0, Qt.rgba(waveCol.r, waveCol.g, waveCol.b, 0.04));
+                    grad.addColorStop(0.5, Qt.rgba(waveCol.r, waveCol.g, waveCol.b, root.cavaHasAudio ? 0.34 : 0.10));
+                    grad.addColorStop(1.0, Qt.rgba(waveCol.r, waveCol.g, waveCol.b, 0.04));
+
+                    // Верхний контур симметричной волны
+                    ctx.beginPath();
+                    ctx.moveTo(0, cy);
+                    for (var i = 0; i < n; i++) {
+                        var distC = Math.abs(i - (n / 2 - 0.5));
+                        var fIdx = Math.min(n - 1, Math.floor(distC * 1.8));
+                        var v = root.cavaHasAudio ? (root.cavaBars[fIdx] || 0) : (0.06 + 0.04 * Math.sin(root.idlePhase + i * 0.25));
+                        var env = 1.0 - Math.pow(distC / (n / 2), 1.6);
+                        var amp = (14 + v * 230) * (0.25 + 0.75 * env);
+                        var x = i * stepX;
+                        ctx.lineTo(x, cy - amp);
+                    }
+                    // Нижний зеркальный контур волны
+                    for (var j = n - 1; j >= 0; j--) {
+                        var distC2 = Math.abs(j - (n / 2 - 0.5));
+                        var fIdx2 = Math.min(n - 1, Math.floor(distC2 * 1.8));
+                        var v2 = root.cavaHasAudio ? (root.cavaBars[fIdx2] || 0) : (0.06 + 0.04 * Math.sin(root.idlePhase + j * 0.25));
+                        var env2 = 1.0 - Math.pow(distC2 / (n / 2), 1.6);
+                        var amp2 = (14 + v2 * 230) * (0.25 + 0.75 * env2);
+                        var x2 = j * stepX;
+                        ctx.lineTo(x2, cy + amp2);
+                    }
+                    ctx.closePath();
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+
+                    ctx.strokeStyle = Qt.rgba(waveCol.r, waveCol.g, waveCol.b, 0.55);
+                    ctx.lineWidth = 1.8;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // =================================================================
+        // ===  СЛОЙ 2: ЦЕНТРАЛЬНЫЙ 3D-ПОСТЕР (ЧАСЫ + ЦЕНЗУРНАЯ ЛЕНТА)    ===
+        // =================================================================
+        Item {
+            id: poster3DStage
+            width: 1920
+            height: 1080
+            // №5 Camera Pump на басу + №14 Провал в туннель при auth.leaving
+            scale: root.auth.leaving
+                   ? 1.42
+                   : ((0.92 + 0.08 * root.reveal) * (1.0 + 0.055 * root.beatPump))
+            opacity: root.auth.leaving ? 0.0 : root.reveal
+            transformOrigin: Item.Center
+
+            Behavior on scale {
+                enabled: root.auth.leaving
+                NumberAnimation { duration: Math.max(1, root.dur(380)); easing.type: Easing.InExpo }
+            }
+            Behavior on opacity {
+                enabled: root.auth.leaving
+                NumberAnimation { duration: Math.max(1, root.dur(320)); easing.type: Easing.InQuad }
+            }
+
+            // №4. Настоящий 3D-наклон постера в такт басу и нажатиям клавиш
+            transform: [
+                Rotation {
+                    origin.x: 960
+                    origin.y: 540
+                    axis { x: 1; y: 0; z: 0 }
+                    angle: root.tiltX
+                },
+                Rotation {
+                    origin.x: 960
+                    origin.y: 540
+                    axis { x: 0; y: 1; z: 0 }
+                    angle: root.tiltY
+                }
+            ]
+
+            // -------------------------------------------------------------
+            // №1. МОНОЛИТНЫЕ ВЕРТИКАЛЬНЫЕ ЧАСЫ НА ~70% ВЫСОТЫ ЭКРАНА
+            // -------------------------------------------------------------
+            Item {
+                id: stackedClock
+                width: 900
+                height: 750
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 120
+
+                readonly property string hhStr: Qt.formatTime(root.now, "hh")
+                readonly property string mmStr: Qt.formatTime(root.now, "mm")
+                readonly property int digitPx: root.fs(355)
+                readonly property real rgbSplitX: root.rgbSplitActive ? 10 : 0
+
+                // Хроматический двойник: КРАСНЫЙ КАНАЛ (№5 Beat Pump & RGB Split)
+                Column {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: -stackedClock.rgbSplitX - root.glitchSplitX * 0.45
+                    spacing: -Math.round(stackedClock.digitPx * 0.22)
+                    visible: root.rgbSplitActive && !root.perfMode
+                    opacity: 0.62
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: stackedClock.hhStr
+                        color: "#ff1744"
+                        font.family: root.fontUi
+                        font.pixelSize: stackedClock.digitPx
+                        font.weight: Font.Black
+                        lineHeight: 0.78
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: stackedClock.mmStr
+                        color: "#ff1744"
+                        font.family: root.fontUi
+                        font.pixelSize: stackedClock.digitPx
+                        font.weight: Font.Black
+                        lineHeight: 0.78
+                    }
+                }
+
+                // Хроматический двойник: ЦИАНОВЫЙ КАНАЛ (№5 Beat Pump & RGB Split)
+                Column {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: stackedClock.rgbSplitX + root.glitchSplitX * 0.45
+                    spacing: -Math.round(stackedClock.digitPx * 0.22)
+                    visible: root.rgbSplitActive && !root.perfMode
+                    opacity: 0.62
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: stackedClock.hhStr
+                        color: "#00e5ff"
+                        font.family: root.fontUi
+                        font.pixelSize: stackedClock.digitPx
+                        font.weight: Font.Black
+                        lineHeight: 0.78
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: stackedClock.mmStr
+                        color: "#00e5ff"
+                        font.family: root.fontUi
+                        font.pixelSize: stackedClock.digitPx
+                        font.weight: Font.Black
+                        lineHeight: 0.78
+                    }
+                }
+
+                // НИЖНИЙ СЛОЙ ЦИФР: Сплошная заливка accent со жёстким смещением 10×10 px
+                Column {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: 10 - root.glitchSplitX
+                    anchors.verticalCenterOffset: 10
+                    spacing: -Math.round(stackedClock.digitPx * 0.22)
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: stackedClock.hhStr
+                        color: root.flash || root.auth.fail ? root.cDanger : (root.dropNegative ? root.cText : root.accent)
+                        font.family: root.fontUi
+                        font.pixelSize: stackedClock.digitPx
+                        font.weight: Font.Black
+                        lineHeight: 0.78
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: stackedClock.mmStr
+                        color: root.flash || root.auth.fail ? root.cDanger : (root.dropNegative ? root.cText : root.accent)
+                        font.family: root.fontUi
+                        font.pixelSize: stackedClock.digitPx
+                        font.weight: Font.Black
+                        lineHeight: 0.78
+                    }
+                }
+
+                // ВЕРХНИЙ СЛОЙ ЦИФР: Чёткий контур + полупрозрачная заливка (сквозь них видна волна CAVA)
+                Item {
+                    anchors.fill: parent
+                    x: root.glitchSplitX
+
+                    // Усиление толщины контура (2 px) для гигантского постерного кегля
+                    Repeater {
+                        model: [
+                            { dx: -2, dy: 0 },
+                            { dx:  2, dy: 0 },
+                            { dx:  0, dy: -2 },
+                            { dx:  0, dy: 2 }
+                        ]
+                        delegate: Column {
+                            required property var modelData
+                            anchors.centerIn: parent
+                            anchors.horizontalCenterOffset: modelData.dx
+                            anchors.verticalCenterOffset: modelData.dy
+                            spacing: -Math.round(stackedClock.digitPx * 0.22)
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: stackedClock.hhStr
+                                color: root.clockOutlineColor
+                                font.family: root.fontUi
+                                font.pixelSize: stackedClock.digitPx
+                                font.weight: Font.Black
+                                lineHeight: 0.78
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: stackedClock.mmStr
+                                color: root.clockOutlineColor
+                                font.family: root.fontUi
+                                font.pixelSize: stackedClock.digitPx
+                                font.weight: Font.Black
+                                lineHeight: 0.78
+                            }
+                        }
+                    }
+
+                    // Внутренняя сердцевина цифр (просвечивает звуковую волну позади)
+                    Column {
                         anchors.centerIn: parent
-                        width: 10; height: 10; radius: 5
-                        color: root.flash ? root.red : root.palAccentSoft
+                        spacing: -Math.round(stackedClock.digitPx * 0.22)
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: stackedClock.hhStr
+                            color: Qt.alpha(root.cBg, root.solid ? 0.85 : 0.24)
+                            style: Text.Outline
+                            styleColor: root.clockOutlineColor
+                            font.family: root.fontUi
+                            font.pixelSize: stackedClock.digitPx
+                            font.weight: Font.Black
+                            lineHeight: 0.78
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: stackedClock.mmStr
+                            color: Qt.alpha(root.cBg, root.solid ? 0.85 : 0.24)
+                            style: Text.Outline
+                            styleColor: root.clockOutlineColor
+                            font.family: root.fontUi
+                            font.pixelSize: stackedClock.digitPx
+                            font.weight: Font.Black
+                            lineHeight: 0.78
+                        }
+                    }
+                }
+            }
+
+            // -------------------------------------------------------------
+            // №7, №8, №9. КОНТРАСТНАЯ «ЦЕНЗУРНАЯ» ЛЕНТА ПОВЕРХ СТЫКА ЧАСОВ
+            //             + УДАРНЫЙ ВЛЁТ ЛИРИКИ + БЕГУЩИЕ ТИКЕРЫ КОНТЕКСТА
+            // -------------------------------------------------------------
+            Item {
+                id: lyricPosterBand
+                width: 1920
+                height: 146
+                anchors.verticalCenter: stackedClock.verticalCenter
+                anchors.verticalCenterOffset: 4
+
+                // Верхняя техническая бегущая строка (lyricPrev Ticker №9)
+                Rectangle {
+                    id: topTickerStrip
+                    width: 1920
+                    height: 26
+                    anchors.bottom: censorStrip.top
+                    color: Qt.alpha(root.cBg, 0.88)
+                    border.width: 1
+                    border.color: Qt.alpha(root.cText, 0.22)
+                    clip: true
+                    visible: root.mediaActive
+
+                    readonly property string tickerLine: {
+                        let p = root.lyricPrev !== "" ? root.lyricPrev.toUpperCase() : "STANDBY";
+                        let trk = (root.mediaArtist !== "" ? root.mediaArtist + " — " : "") + root.mediaTitle;
+                        let chunk = "PREV // " + p + "   >>>   TRACK // " + trk.toUpperCase() + "   ///   ";
+                        return chunk + chunk + chunk;
+                    }
+
+                    Text {
+                        id: topTickerText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: topTickerStrip.tickerLine
+                        color: root.cTextDim
+                        font.family: root.fontMono
+                        font.pixelSize: root.fs(11)
+                        font.bold: true
+                        font.letterSpacing: 1.5
+
+                        NumberAnimation on x {
+                            from: 0
+                            to: -640
+                            duration: 9500
+                            loops: Animation.Infinite
+                            running: topTickerStrip.visible && !root.reduceMotion
+                        }
+                    }
+                }
+
+                // Главная «цензурная» лента во всю ширину постера (Brutalist Lyric Strip №7)
+                Rectangle {
+                    id: censorStrip
+                    width: 1920
+                    height: 78
+                    anchors.centerIn: parent
+                    color: root.stripFillColor
+                    clip: true
+
+                    // Кинетический текст реплики с чередующимся микро-наклоном -1.8° / +1.8° (№8)
+                    property real slamScale: 1.0
+                    property real slamTilt: -1.8
+                    property int lineParity: 1
+
+                    readonly property string bannerHeadline: {
+                        if (root.flash || root.auth.fail) return "ACCESS DENIED // INVALID PASSCODE";
+                        if (root.mediaActive) {
+                            if (root.lyricCurr !== "") return root.lyricCurr.toUpperCase();
+                            if (root.mediaTitle !== "") return root.mediaTitle.toUpperCase();
+                        }
+                        return Qt.locale("en_US").toString(root.now, "dddd · d MMMM yyyy").toUpperCase() + " // DEVX OS";
+                    }
+
+                    ParallelAnimation {
+                        id: lyricSlamAnim
+                        NumberAnimation {
+                            target: censorStrip
+                            property: "slamScale"
+                            from: root.reduceMotion ? 1.0 : 1.32
+                            to: 1.0
+                            duration: Math.max(1, root.dur(240))
+                            easing.type: Easing.OutBack
+                            easing.overshoot: 1.7
+                        }
+                    }
+
+                    Connections {
+                        target: root
+                        function onLyricCurrChanged() {
+                            censorStrip.lineParity = -censorStrip.lineParity;
+                            censorStrip.slamTilt = censorStrip.lineParity * 1.8;
+                            lyricSlamAnim.restart();
+                        }
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        width: 1760
+                        horizontalAlignment: Text.AlignHCenter
+                        text: censorStrip.bannerHeadline
+                        color: root.stripTextColor
+                        font.family: root.fontUi
+                        font.pixelSize: root.fs(34)
+                        font.weight: Font.Black
+                        font.letterSpacing: 2.0
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        scale: censorStrip.slamScale
+                        rotation: censorStrip.slamTilt
+                    }
+                }
+
+                // Нижняя техническая бегущая строка (lyricNext Ticker №9)
+                Rectangle {
+                    id: bottomTickerStrip
+                    width: 1920
+                    height: 26
+                    anchors.top: censorStrip.bottom
+                    color: Qt.alpha(root.cBg, 0.88)
+                    border.width: 1
+                    border.color: Qt.alpha(root.cText, 0.22)
+                    clip: true
+                    visible: root.mediaActive
+
+                    readonly property string tickerLine: {
+                        let nxt = root.lyricNext !== "" ? root.lyricNext.toUpperCase() : "END OF SEQUENCE";
+                        let st = root.mediaPlaying ? "PLAYING" : "PAUSED";
+                        let chunk = "NEXT // " + nxt + "   >>>   STATE // " + st + "   ///   ";
+                        return chunk + chunk + chunk;
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: bottomTickerStrip.tickerLine
+                        color: root.accent
+                        font.family: root.fontMono
+                        font.pixelSize: root.fs(11)
+                        font.bold: true
+                        font.letterSpacing: 1.5
+
+                        NumberAnimation on x {
+                            from: -640
+                            to: 0
+                            duration: 9500
+                            loops: Animation.Infinite
+                            running: bottomTickerStrip.visible && !root.reduceMotion
+                        }
+                    }
+                }
+            }
+        }
+
+        // =================================================================
+        // ===  СЛОЙ 4: 360° ПЕРИМЕТР-ЭКВАЛАЙЗЕР ПО ВСЕМ 4 ГРАНЯМ (№10)     ===
+        // =================================================================
+        Canvas {
+            id: perimeterEqCanvas
+            anchors.fill: parent
+            opacity: root.auth.leaving ? 0.0 : root.uiAlpha
+            Behavior on opacity { NumberAnimation { duration: Math.max(1, root.dur(280)) } }
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+
+                // 48 полос распределены по 12 на каждую грань (верх, низ, лево, право)
+                // Басовые частоты (индексы 0..5) привязаны к УГЛАМ, высокие (6..11) — к ЦЕНТРАМ сторон
+                var perSide = 12;
+                var barCol = root.flash || root.auth.fail ? root.cDanger : (root.dropNegative ? root.cText : root.accent);
+
+                function cornerFreqValue(localIdx) {
+                    // localIdx: 0..11 -> расстояние от ближайшего угла (0..5)
+                    var distFromCorner = Math.min(localIdx, perSide - 1 - localIdx);
+                    var freqIdx = Math.min(root.cavaCount - 1, distFromCorner * 4);
+                    if (root.cavaHasAudio) {
+                        return Math.max(0.05, root.cavaBars[freqIdx] || 0);
+                    }
+                    return (root.reduceMotion || root.perfMode)
+                           ? 0.06
+                           : (0.05 + 0.04 * Math.sin(root.idlePhase + distFromCorner * 0.55));
+                }
+
+                // 1. ВЕРХНЯЯ И НИЖНЯЯ ГРАНИ (по 12 полос)
+                var hStep = width / perSide;
+                var hBarW = Math.min(18, hStep * 0.22);
+                for (var i = 0; i < perSide; i++) {
+                    var val = cornerFreqValue(i);
+                    var len = 10 + val * 115;
+                    var xCenter = (i + 0.5) * hStep;
+
+                    ctx.fillStyle = Qt.rgba(barCol.r, barCol.g, barCol.b, root.cavaHasAudio ? 0.85 : 0.30);
+                    // Сверху вниз
+                    ctx.fillRect(xCenter - hBarW / 2, 0, hBarW, len);
+                    // Снизу вверх
+                    ctx.fillRect(xCenter - hBarW / 2, height - len, hBarW, len);
+                }
+
+                // 2. ЛЕВАЯ И ПРАВАЯ ГРАНИ (по 12 полос)
+                var vStep = height / perSide;
+                var vBarH = Math.min(18, vStep * 0.26);
+                for (var j = 0; j < perSide; j++) {
+                    var valV = cornerFreqValue(j);
+                    var lenV = 10 + valV * 135;
+                    var yCenter = (j + 0.5) * vStep;
+
+                    ctx.fillStyle = Qt.rgba(barCol.r, barCol.g, barCol.b, root.cavaHasAudio ? 0.85 : 0.30);
+                    // Слева направо
+                    ctx.fillRect(0, yCenter - vBarH / 2, lenV, vBarH);
+                    // Справа налево
+                    ctx.fillRect(width - lenV, yCenter - vBarH / 2, lenV, vBarH);
+                }
+            }
+        }
+
+        // =================================================================
+        // ===  СЛОЙ 5: УГЛОВЫЕ ТЕХНИЧЕСКИЕ ШТАМПЫ (№12) + ПРИЦЕЛ ПАРОЛЯ (№13)
+        // =================================================================
+        Item {
+            id: hudOverlay
+            anchors.fill: parent
+            opacity: root.auth.leaving ? 0.0 : root.uiAlpha
+            Behavior on opacity { NumberAnimation { duration: Math.max(1, root.dur(260)) } }
+
+            // ВЕРХНИЙ ЛЕВЫЙ УГОЛ: USR // noname@NonameArch + аптайм
+            Column {
+                x: 48
+                y: 44
+                spacing: 4
+
+                Text {
+                    text: "USR // " + (Quickshell.env("USER") || "noname") + "@" + root.hostName
+                    color: root.cText
+                    font.family: root.fontMono
+                    font.pixelSize: root.fs(13)
+                    font.bold: true
+                }
+                Text {
+                    text: "UP  // " + root.uptimeStr.toUpperCase() + "   ·   " + root.sty.name.toUpperCase()
+                    color: root.cTextDim
+                    font.family: root.fontMono
+                    font.pixelSize: root.fs(11)
+                    font.bold: true
+                }
+            }
+
+            // ВЕРХНИЙ ПРАВЫЙ УГОЛ: KEY // EN + тревожный маркер CAPS
+            Column {
+                anchors.right: parent.right
+                anchors.rightMargin: 48
+                y: 44
+                spacing: 4
+
+                Text {
+                    anchors.right: parent.right
+                    text: "KEY // " + root.layout.toUpperCase()
+                    color: root.cText
+                    font.family: root.fontMono
+                    font.pixelSize: root.fs(13)
+                    font.bold: true
+                }
+
+                Text {
+                    anchors.right: parent.right
+                    text: root.capsLockOn ? "[!] CAPS LOCK ACTIVE" : "CAPS // OFF"
+                    color: root.capsLockOn ? root.cWarning : root.cTextDim
+                    font.family: root.fontMono
+                    font.pixelSize: root.fs(11)
+                    font.bold: true
+                }
+            }
+
+            // НИЖНИЙ ЛЕВЫЙ УГОЛ: SYS // PWR (переключатель меню питания)
+            Column {
+                x: 48
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 44
+                spacing: 6
+
+                Row {
+                    spacing: 12
+                    visible: root.pm >= 0
+
+                    Repeater {
+                        model: root.powerActions
+                        delegate: Text {
+                            required property var modelData
+                            required property int index
+                            readonly property bool sel: root.pm === index || pMa.containsMouse
+
+                            text: (sel ? "[" : " ") + modelData.t + (sel ? "]" : " ")
+                            color: sel ? modelData.color : root.cTextDim
+                            font.family: root.fontMono
+                            font.pixelSize: root.fs(12)
+                            font.bold: true
+
+                            MouseArea {
+                                id: pMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.powerActionRequested(modelData.act)
+                            }
+                        }
                     }
                 }
 
                 Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "DevX-Lock"
-                    font { family: Theme.fontMono; pixelSize: 18; bold: true }
-                    color: root.fg
-                }
+                    text: root.pm >= 0 ? "SYS // [← →] SELECT · [ENTER] EXEC · [↓] CLOSE" : "SYS // [↑] POWER CONTROLS"
+                    color: root.pm >= 0 ? root.accent : root.cTextDim
+                    font.family: root.fontMono
+                    font.pixelSize: root.fs(11)
+                    font.bold: true
 
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 28
-                    width: userHostText.implicitWidth + 24
-                    radius: 8
-                    color: root.palSurface
-                    border.width: 1
-                    border.color: root.palBorder
-
-                    Text {
-                        id: userHostText
-                        anchors.centerIn: parent
-                        text: (Quickshell.env("USER") || "noname") + "@" + root.hostName
-                        font { family: Theme.fontMono; pixelSize: 12 }
-                        color: root.fg
-                        opacity: 0.85
-                    }
-                }
-
-                Lb {
-                    anchors.verticalCenter: parent.verticalCenter
-                    px: 11
-                    color: root.grey
-                    text: (root.kernelVer !== "" ? "LINUX " + root.kernelVer + " · " : "") + "UP " + root.uptimeStr
-                }
-            }
-
-            Row {
-                anchors { right: parent.right; rightMargin: 44 }
-                y: 34
-                spacing: 12
-                opacity: root.uiAlpha
-
-                Rectangle {
-                    height: 30
-                    width: capsRow.implicitWidth + 22
-                    radius: 8
-                    color: root.palSurface
-                    border.width: 1
-                    border.color: root.capsLockOn ? root.amber : root.palBorder
-
-                    Row {
-                        id: capsRow
-                        anchors.centerIn: parent
-                        spacing: 8
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 7; height: 7; radius: 3.5
-                            color: root.capsLockOn ? root.amber : root.palBorder
-                        }
-                        Lb {
-                            px: 11
-                            text: "CAPS"
-                            color: root.capsLockOn ? root.amber : root.grey
-                        }
-                    }
-                }
-
-                Rectangle {
-                    visible: root.bat && root.bat.isLaptopBattery
-                    height: 30
-                    width: batRow.implicitWidth + 22
-                    radius: 8
-                    color: root.palSurface
-                    border.width: 1
-                    border.color: root.palBorder
-
-                    Row {
-                        id: batRow
-                        anchors.centerIn: parent
-                        spacing: 8
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 36; height: 7; radius: 3.5
-                            color: root.palBorder
-                            Rectangle {
-                                width: parent.width * Math.max(0, Math.min(1, root.bat ? root.bat.percentage : 0))
-                                height: parent.height
-                                radius: 3.5
-                                color: (root.bat && Math.round(root.bat.percentage * 100) <= 20) ? root.red : root.palAccentSoft
-                            }
-                        }
-
-                        Lb {
-                            px: 11
-                            text: (root.bat ? Math.round(root.bat.percentage * 100) : 100) + "%"
-                            color: root.fg
-                        }
-                    }
-                }
-
-                Rectangle {
-                    height: 30
-                    width: langRow.implicitWidth + 22
-                    radius: 8
-                    color: root.palSurface
-                    border.width: 1
-                    border.color: root.palAccent
-
-                    Row {
-                        id: langRow
-                        anchors.centerIn: parent
-                        spacing: 8
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 7; height: 7; radius: 3.5
-                            color: root.palAccentSoft
-                        }
-                        Lb {
-                            px: 11
-                            text: root.layout
-                            color: root.fg
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.pm = root.pm >= 0 ? -1 : 0;
+                            root.triggerKeyPulse();
                         }
                     }
                 }
             }
 
-            // =====================================================================
-            // ЦЕНТРАЛЬНАЯ КОМПОЗИЦИЯ (100% СИММЕТРИЯ ПО ОСИ Y = 260):
-            // [1. ЛОГОТИП СЛЕВА] —— [2. ГОРНЫЕ ЧАСЫ ПО ЦЕНТРУ] —— [3. DIGITAL ЧАСЫ СПРАВА]
-            // =====================================================================
-            Item {
-                id: centerShowcase
-                width: 1360
-                height: 500
-                x: (hudLayer.width - width) / 2
-                y: 112
+            // НИЖНИЙ ПРАВЫЙ УГОЛ: PWR // 84% с мини-шкалой заряда
+            Column {
+                anchors.right: parent.right
+                anchors.rightMargin: 48
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 44
+                spacing: 6
+                visible: root.hasBattery
 
-                readonly property real axisY: 260
-                readonly property real sideOffset: 495 // Симметричное смещение центров левого и правого модулей от центра (680)
+                Text {
+                    anchors.right: parent.right
+                    text: "PWR // " + root.batteryPercent + "%"
+                    color: root.batteryPercent <= 20 ? root.cDanger : root.cText
+                    font.family: root.fontMono
+                    font.pixelSize: root.fs(13)
+                    font.bold: true
+                }
 
-                // ---- ЛЕВАЯ СИММЕТРИЧНАЯ ЛИНИЯ HUD ----
                 Rectangle {
-                    x: (centerShowcase.width / 2 - centerShowcase.sideOffset) + 124
-                    y: centerShowcase.axisY
-                    width: (centerShowcase.width / 2 - 256) - x
-                    height: 1
-                    color: root.palAccent
-                    opacity: 0.6 * root.uiAlpha
+                    anchors.right: parent.right
+                    width: 110
+                    height: 5
+                    color: Qt.alpha(root.cText, 0.16)
 
                     Rectangle {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 5; height: 5; radius: 2.5
-                        color: root.palAccentSoft
-                    }
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 5; height: 5; radius: 2.5
-                        color: root.palAccentSoft
-                    }
-                }
-
-                // ---- ПРАВАЯ СИММЕТРИЧНАЯ ЛИНИЯ HUD (ЗЕРКАЛЬНАЯ КОПИЯ ЛЕВОЙ) ----
-                Rectangle {
-                    x: (centerShowcase.width / 2 + 256)
-                    y: centerShowcase.axisY
-                    width: ((centerShowcase.width / 2 + centerShowcase.sideOffset) - 138) - x
-                    height: 1
-                    color: root.palAccent
-                    opacity: 0.6 * root.uiAlpha
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 5; height: 5; radius: 2.5
-                        color: root.palAccentSoft
-                    }
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 5; height: 5; radius: 2.5
-                        color: root.palAccentSoft
-                    }
-                }
-
-                // ---- 1. ЛОГОТИП ВОЗЛЕ ЧАСОВ (СЛЕВА, БЕЗ ALPINE EDITION) ----
-                Item {
-                    id: logoModule
-                    width: 260
-                    height: 260
-                    x: (centerShowcase.width / 2 - centerShowcase.sideOffset) - width / 2
-                    y: centerShowcase.axisY - height / 2
-                    opacity: root.uiAlpha
-                    scale: 0.92 + 0.08 * root.uiAlpha
-
-                    Canvas {
-                        anchors.fill: parent
-                        rotation: root.ringAngle
-                        property color ringCol: root.palAccent
-                        onRingColChanged: requestPaint()
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            var cx = width / 2, cy = height / 2;
-                            var c = root.palAccent;
-                            var cs = root.palAccentSoft;
-
-                            ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.35);
-                            ctx.lineWidth = 1.5;
-                            ctx.setLineDash([6, 8]);
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, 114, 0, Math.PI * 2);
-                            ctx.stroke();
-
-                            ctx.setLineDash([]);
-                            ctx.strokeStyle = Qt.rgba(cs.r, cs.g, cs.b, 0.65);
-                            ctx.lineWidth = 2;
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, 102, -0.35, 0.35);
-                            ctx.stroke();
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, 102, Math.PI - 0.35, Math.PI + 0.35);
-                            ctx.stroke();
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 184
-                        height: 184
-                        radius: 92
-                        color: root.palSurface
-                        border.width: 1
-                        border.color: root.flash ? root.red : root.palAccent
-
-                        Canvas {
-                            anchors.fill: parent
-                            property real pulse: root.bassEnergy
-                            property color crestCol: root.palAccent
-                            onPulseChanged: requestPaint()
-                            onCrestColChanged: requestPaint()
-                            onWidthChanged: requestPaint()
-                            onHeightChanged: requestPaint()
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                var cx = width / 2;
-                                var cy = height / 2 - 12;
-                                var c = root.palAccent;
-                                var cs = root.palAccentSoft;
-
-                                var glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, 64);
-                                glow.addColorStop(0, Qt.rgba(cs.r, cs.g, cs.b, 0.28 + 0.22 * root.bassEnergy));
-                                glow.addColorStop(1, Qt.rgba(c.r, c.g, c.b, 0.0));
-                                ctx.fillStyle = glow;
-                                ctx.beginPath();
-                                ctx.arc(cx, cy, 64, 0, Math.PI * 2);
-                                ctx.fill();
-
-                                var grad = ctx.createLinearGradient(cx - 38, cy - 42, cx + 38, cy + 36);
-                                grad.addColorStop(0, "#FFFFFF");
-                                grad.addColorStop(0.45, cs);
-                                grad.addColorStop(1, c);
-
-                                ctx.fillStyle = grad;
-                                ctx.beginPath();
-                                ctx.moveTo(cx, cy - 42);
-                                ctx.lineTo(cx + 14, cy - 14);
-                                ctx.lineTo(cx + 4, cy - 18);
-                                ctx.lineTo(cx + 38, cy + 34);
-                                ctx.lineTo(cx + 15, cy + 24);
-                                ctx.quadraticCurveTo(cx, cy + 2, cx - 15, cy + 24);
-                                ctx.lineTo(cx - 38, cy + 34);
-                                ctx.lineTo(cx - 7, cy - 22);
-                                ctx.lineTo(cx - 14, cy - 26);
-                                ctx.closePath();
-                                ctx.fill();
-
-                                ctx.fillStyle = "rgba(10, 12, 18, 0.30)";
-                                ctx.beginPath();
-                                ctx.moveTo(cx, cy - 42);
-                                ctx.lineTo(cx + 14, cy - 14);
-                                ctx.lineTo(cx + 4, cy - 18);
-                                ctx.lineTo(cx + 38, cy + 34);
-                                ctx.lineTo(cx + 12, cy + 12);
-                                ctx.closePath();
-                                ctx.fill();
-                            }
-                        }
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 28
-                            text: "DEVX // OS"
-                            font { family: Theme.fontMono; pixelSize: 13; bold: true; letterSpacing: 2 }
-                            color: root.fg
-                        }
-                    }
-                }
-
-                // ---- 2. ЦЕНТРАЛЬНЫЕ СКУЛЬПТУРНЫЕ ГОРНЫЕ ЧАСЫ ----
-                Item {
-                    id: mountainClock
-                    width: 500
-                    height: 500
-                    x: (centerShowcase.width - width) / 2
-                    y: centerShowcase.axisY - (height / 2 + 12)
-                    scale: (0.86 + 0.14 * root.reveal) * (1.0 + 0.008 * root.keyPulse)
-                    opacity: root.reveal
-
-                    Rectangle {
-                        x: 102
-                        y: 22
-                        width: 158
-                        height: 158
-                        radius: 79
-                        color: root.flash ? root.red : root.palAccentSoft
-                        opacity: 0.18 + 0.24 * root.bassEnergy + 0.1 * root.keyPulse
-                        scale: 1.0 + 0.08 * root.bassEnergy
-                    }
-
-                    Canvas {
-                        id: clockArtCanvas
-                        anchors.fill: parent
-                        property bool errorFlash: root.flash
-                        onErrorFlashChanged: requestPaint()
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-
-                        function traceClockSilhouette(ctx, cx, cy, sc) {
-                            function px(x) { return cx + x * sc; }
-                            function py(y) { return cy + y * sc; }
-
-                            ctx.beginPath();
-                            ctx.moveTo(px(-4), py(-202));
-                            ctx.lineTo(px(14), py(-186));
-                            ctx.lineTo(px(22), py(-192));
-                            ctx.lineTo(px(58), py(-140));
-                            ctx.lineTo(px(74), py(-132));
-                            ctx.lineTo(px(96), py(-146));
-                            ctx.lineTo(px(124), py(-126));
-                            ctx.lineTo(px(138), py(-128));
-                            ctx.lineTo(px(184), py(-76));
-                            ctx.lineTo(px(208), py(-56));
-                            ctx.lineTo(px(218), py(-46));
-                            ctx.lineTo(px(244), py(-10));
-                            ctx.lineTo(px(230), py(6));
-                            ctx.bezierCurveTo(px(202), py(24), px(188), py(66), px(162), py(92));
-                            ctx.bezierCurveTo(px(136), py(118), px(124), py(154), px(92), py(166));
-                            ctx.bezierCurveTo(px(54), py(180), px(34), py(214), px(-4), py(214));
-                            ctx.bezierCurveTo(px(-42), py(214), px(-64), py(176), px(-102), py(162));
-                            ctx.bezierCurveTo(px(-138), py(148), px(-158), py(116), px(-186), py(92));
-                            ctx.bezierCurveTo(px(-208), py(72), px(-214), py(42), px(-244), py(22));
-                            ctx.lineTo(px(-234), py(-6));
-                            ctx.lineTo(px(-212), py(-32));
-                            ctx.lineTo(px(-204), py(-58));
-                            ctx.lineTo(px(-186), py(-76));
-                            ctx.lineTo(px(-178), py(-106));
-                            ctx.lineTo(px(-150), py(-144));
-                            ctx.lineTo(px(-104), py(-114));
-                            ctx.lineTo(px(-84), py(-138));
-                            ctx.lineTo(px(-70), py(-136));
-                            ctx.lineTo(px(-48), py(-168));
-                            ctx.lineTo(px(-38), py(-166));
-                            ctx.lineTo(px(-18), py(-192));
-                            ctx.closePath();
-                        }
-
-                        function drawPine(ctx, x, y, h, w, color) {
-                            ctx.fillStyle = color;
-                            var tiers = 4;
-                            for (var t = 0; t < tiers; t++) {
-                                var topY = y - h + (t * h * 0.22);
-                                var botY = y - h * (0.48 - t * 0.16);
-                                var halfW = w * (0.34 + t * 0.22);
-                                ctx.beginPath();
-                                ctx.moveTo(x, topY);
-                                ctx.lineTo(x + halfW, botY);
-                                ctx.lineTo(x - halfW, botY);
-                                ctx.closePath();
-                                ctx.fill();
-                            }
-                            ctx.fillRect(x - w * 0.08, y - h * 0.12, w * 0.16, h * 0.14);
-                        }
-
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            var cx = width / 2;
-                            var cy = height / 2 + 12;
-                            var sc = 0.96;
-
-                            var sunX = cx - 88 * sc;
-                            var sunY = cy - 166 * sc;
-                            var sunR = 62 * sc;
-
-                            ctx.save();
-                            ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-                            ctx.shadowBlur = 18;
-                            ctx.shadowOffsetY = 6;
-                            var sunGrad = ctx.createLinearGradient(sunX - sunR, sunY - sunR, sunX + sunR, sunY + sunR);
-                            sunGrad.addColorStop(0, "#EBC986");
-                            sunGrad.addColorStop(0.5, "#CFA55B");
-                            sunGrad.addColorStop(1, "#9B7636");
-                            ctx.fillStyle = sunGrad;
-                            ctx.beginPath();
-                            ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.restore();
-
-                            ctx.strokeStyle = "#F5DDA8";
-                            ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            ctx.arc(sunX, sunY, sunR - 0.5, 0, Math.PI * 2);
-                            ctx.stroke();
-
-                            ctx.save();
-                            ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
-                            ctx.shadowBlur = 28;
-                            ctx.shadowOffsetY = 12;
-                            traceClockSilhouette(ctx, cx, cy, sc);
-                            ctx.fillStyle = "#181B1F";
-                            ctx.fill();
-                            ctx.restore();
-
-                            ctx.save();
-                            traceClockSilhouette(ctx, cx, cy, sc);
-                            ctx.clip();
-
-                            var snowGrad = ctx.createLinearGradient(cx - 40, cy - 210, cx + 180, cy + 40);
-                            snowGrad.addColorStop(0, "#E3DFD7");
-                            snowGrad.addColorStop(0.6, "#CFC9BE");
-                            snowGrad.addColorStop(1, "#B8B1A4");
-                            ctx.fillStyle = snowGrad;
-                            ctx.fillRect(0, 0, width, height);
-
-                            ctx.fillStyle = "rgba(120, 114, 104, 0.14)";
-                            ctx.beginPath();
-                            ctx.moveTo(cx - 4 * sc, cy - 202 * sc);
-                            ctx.lineTo(cx + 26 * sc, cy - 110 * sc);
-                            ctx.lineTo(cx - 48 * sc, cy - 168 * sc);
-                            ctx.closePath();
-                            ctx.fill();
-
-                            ctx.beginPath();
-                            ctx.moveTo(cx + 96 * sc, cy - 146 * sc);
-                            ctx.lineTo(cx + 112 * sc, cy - 60 * sc);
-                            ctx.lineTo(cx + 184 * sc, cy - 76 * sc);
-                            ctx.closePath();
-                            ctx.fill();
-
-                            var midGrad = ctx.createLinearGradient(cx + 20, cy - 40, cx + 220, cy + 80);
-                            midGrad.addColorStop(0, "#7A7E82");
-                            midGrad.addColorStop(1, "#53585D");
-                            ctx.fillStyle = midGrad;
-                            ctx.beginPath();
-                            ctx.moveTo(cx + 20 * sc, cy + 10 * sc);
-                            ctx.lineTo(cx + 76 * sc, cy - 32 * sc);
-                            ctx.lineTo(cx + 104 * sc, cy - 14 * sc);
-                            ctx.lineTo(cx + 148 * sc, cy - 48 * sc);
-                            ctx.lineTo(cx + 188 * sc, cy - 22 * sc);
-                            ctx.lineTo(cx + 224 * sc, cy - 42 * sc);
-                            ctx.lineTo(cx + 250 * sc, cy + 90 * sc);
-                            ctx.lineTo(cx + 20 * sc, cy + 90 * sc);
-                            ctx.closePath();
-                            ctx.fill();
-
-                            var slateGrad = ctx.createLinearGradient(cx - 220, cy - 120, cx + 140, cy + 140);
-                            slateGrad.addColorStop(0, "#383E44");
-                            slateGrad.addColorStop(0.55, "#262A2F");
-                            slateGrad.addColorStop(1, "#191C20");
-                            ctx.fillStyle = slateGrad;
-                            ctx.beginPath();
-                            ctx.moveTo(cx - 255 * sc, cy + 30 * sc);
-                            ctx.lineTo(cx - 150 * sc, cy - 144 * sc);
-                            ctx.lineTo(cx - 104 * sc, cy - 114 * sc);
-                            ctx.lineTo(cx - 64 * sc, cy - 86 * sc);
-                            ctx.lineTo(cx - 22 * sc, cy - 64 * sc);
-                            ctx.lineTo(cx + 18 * sc, cy - 26 * sc);
-                            ctx.lineTo(cx + 68 * sc, cy + 8 * sc);
-                            ctx.lineTo(cx + 116 * sc, cy + 44 * sc);
-                            ctx.lineTo(cx + 178 * sc, cy + 72 * sc);
-                            ctx.lineTo(cx + 150 * sc, cy + 160 * sc);
-                            ctx.lineTo(cx - 220 * sc, cy + 160 * sc);
-                            ctx.closePath();
-                            ctx.fill();
-
-                            ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-                            ctx.lineWidth = 1.5;
-                            ctx.beginPath();
-                            ctx.moveTo(cx - 150 * sc, cy - 144 * sc);
-                            ctx.lineTo(cx - 64 * sc, cy - 86 * sc);
-                            ctx.lineTo(cx - 22 * sc, cy - 64 * sc);
-                            ctx.lineTo(cx + 68 * sc, cy + 8 * sc);
-                            ctx.lineTo(cx + 178 * sc, cy + 72 * sc);
-                            ctx.stroke();
-
-                            var valleyGrad = ctx.createLinearGradient(cx, cy + 60, cx, cy + 220);
-                            valleyGrad.addColorStop(0, "#15181C");
-                            valleyGrad.addColorStop(1, "#0B0D10");
-                            ctx.fillStyle = valleyGrad;
-                            ctx.beginPath();
-                            ctx.moveTo(cx - 250 * sc, cy + 72 * sc);
-                            ctx.quadraticCurveTo(cx - 145 * sc, cy + 62 * sc, cx - 76 * sc, cy + 96 * sc);
-                            ctx.quadraticCurveTo(cx + 10 * sc, cy + 124 * sc, cx + 112 * sc, cy + 86 * sc);
-                            ctx.lineTo(cx + 240 * sc, cy + 48 * sc);
-                            ctx.lineTo(cx + 240 * sc, cy + 230 * sc);
-                            ctx.lineTo(cx - 250 * sc, cy + 230 * sc);
-                            ctx.closePath();
-                            ctx.fill();
-
-                            var trees = [
-                                { x: -34, y: 122, h: 42, w: 18 },
-                                { x: -16, y: 128, h: 52, w: 22 },
-                                { x: 4,   y: 132, h: 40, w: 17 },
-                                { x: 24,  y: 136, h: 48, w: 20 },
-                                { x: 46,  y: 132, h: 58, w: 24 },
-                                { x: 68,  y: 126, h: 46, w: 19 },
-                                { x: 92,  y: 122, h: 64, w: 26 },
-                                { x: 116, y: 114, h: 52, w: 22 },
-                                { x: 142, y: 102, h: 68, w: 28 },
-                                { x: 168, y: 84,  h: 56, w: 23 },
-                                { x: 192, y: 66,  h: 62, w: 25 },
-                                { x: 214, y: 46,  h: 48, w: 20 }
-                            ];
-                            for (var i = 0; i < trees.length; i++) {
-                                var tr = trees[i];
-                                drawPine(ctx, cx + tr.x * sc, cy + tr.y * sc, tr.h * sc, tr.w * sc, "#0A0C0F");
-                            }
-
-                            ctx.textAlign = "center";
-                            ctx.textBaseline = "middle";
-                            ctx.font = "600 " + Math.round(30 * sc) + "px Georgia, serif";
-
-                            ctx.fillStyle = "#1E2226";
-                            ctx.fillText("12", cx - 2 * sc, cy - 134 * sc);
-
-                            ctx.strokeStyle = "#2A2E33";
-                            ctx.lineWidth = 2.2 * sc;
-                            ctx.beginPath();
-                            ctx.moveTo(cx - 56 * sc, cy - 132 * sc);
-                            ctx.lineTo(cx - 50 * sc, cy - 120 * sc);
-                            ctx.moveTo(cx + 52 * sc, cy - 132 * sc);
-                            ctx.lineTo(cx + 46 * sc, cy - 120 * sc);
-                            ctx.stroke();
-
-                            ctx.fillStyle = "#1E2226";
-                            ctx.fillText("3", cx + 148 * sc, cy - 12 * sc);
-
-                            ctx.fillStyle = "#E4C482";
-                            ctx.fillText("9", cx - 166 * sc, cy - 8 * sc);
-
-                            ctx.fillStyle = "#E4C482";
-                            ctx.fillText("6", cx - 10 * sc, cy + 168 * sc);
-
-                            ctx.restore();
-
-                            ctx.save();
-                            traceClockSilhouette(ctx, cx, cy, sc);
-                            var rimGrad = ctx.createLinearGradient(cx - 220, cy - 200, cx + 220, cy + 210);
-                            if (root.flash) {
-                                rimGrad.addColorStop(0, "#F43F5E");
-                                rimGrad.addColorStop(1, "#FB7185");
-                            } else {
-                                rimGrad.addColorStop(0, "#F6DFAA");
-                                rimGrad.addColorStop(0.35, "#C79E52");
-                                rimGrad.addColorStop(0.7, "#8C692E");
-                                rimGrad.addColorStop(1, "#E8C884");
-                            }
-                            ctx.strokeStyle = rimGrad;
-                            ctx.lineWidth = 5.5 * sc;
-                            ctx.lineJoin = "round";
-                            ctx.stroke();
-
-                            ctx.strokeStyle = "rgba(255, 245, 215, 0.38)";
-                            ctx.lineWidth = 1.2 * sc;
-                            ctx.stroke();
-                            ctx.restore();
-                        }
-                    }
-
-                    Item {
-                        id: handsCenter
-                        x: mountainClock.width / 2 - 2
-                        y: mountainClock.height / 2 + 12
-
-                        readonly property real secVal: root.now.getSeconds() + root.now.getMilliseconds() / 1000.0
-                        readonly property real minVal: root.now.getMinutes() + secVal / 60.0
-                        readonly property real hourVal: (root.now.getHours() % 12) + minVal / 60.0
-
-                        Item {
-                            rotation: handsCenter.hourVal * 30
-                            Rectangle {
-                                x: -4.5
-                                y: -106
-                                width: 9
-                                height: 124
-                                radius: 4.5
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: root.goldBright }
-                                    GradientStop { position: 0.5; color: root.gold }
-                                    GradientStop { position: 1.0; color: root.goldDark }
-                                }
-                                border.width: 1
-                                border.color: "#5C4319"
-                            }
-                        }
-
-                        Item {
-                            rotation: handsCenter.minVal * 6
-                            Rectangle {
-                                x: -3.2
-                                y: -148
-                                width: 6.4
-                                height: 172
-                                radius: 3.2
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: root.goldBright }
-                                    GradientStop { position: 0.5; color: root.gold }
-                                    GradientStop { position: 1.0; color: root.goldDark }
-                                }
-                                border.width: 1
-                                border.color: "#5C4319"
-                            }
-                        }
-
-                        Item {
-                            rotation: handsCenter.secVal * 6
-                            Rectangle {
-                                x: -1.1
-                                y: -166
-                                width: 2.2
-                                height: 202
-                                radius: 1.1
-                                color: root.flash ? root.red : root.goldBright
-                            }
-                            Rectangle {
-                                x: -4
-                                y: 20
-                                width: 8
-                                height: 8
-                                radius: 4
-                                color: root.gold
-                            }
-                        }
-
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 22
-                            height: 22
-                            radius: 11
-                            color: root.gold
-                            border.width: 2
-                            border.color: "#5C4319"
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 8
-                                height: 8
-                                radius: 4
-                                color: root.goldBright
-                            }
-                        }
-                    }
-                }
-
-                // ---- 3. ПРАВЫЕ DIGITAL ЧАСЫ (НЕ СИЛЬНО ВЫТЯНУТО, СТРОГО ПО ЦЕНТРУ КОНТЕЙНЕРА) ----
-                Item {
-                    id: rightDigitalModule
-                    width: 264
-                    height: 204
-                    x: (centerShowcase.width / 2 + centerShowcase.sideOffset) - width / 2
-                    y: centerShowcase.axisY - height / 2
-                    opacity: root.uiAlpha
-                    scale: 0.94 + 0.06 * root.uiAlpha
-
-                    // Мягкое внешнее свечение
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: parent.width + 18
-                        height: parent.height + 18
-                        radius: 44
-                        color: root.flash ? root.red : root.palAccent
-                        opacity: 0.22 + 0.16 * root.bassEnergy + 0.08 * root.keyPulse
-                    }
-
-                    Canvas {
-                        id: digitalClockCanvas
-                        anchors.fill: parent
-
-                        readonly property string timeStr: Qt.formatTime(root.now, "hhmm")
-                        property color accentCol: root.palAccent
-                        property bool errorFlash: root.flash
-
-                        onTimeStrChanged: requestPaint()
-                        onAccentColChanged: requestPaint()
-                        onErrorFlashChanged: requestPaint()
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-
-                        function roundRectPath(ctx, x, y, w, h, r) {
-                            ctx.beginPath();
-                            ctx.moveTo(x + r, y);
-                            ctx.lineTo(x + w - r, y);
-                            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-                            ctx.lineTo(x + w, y + h - r);
-                            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-                            ctx.lineTo(x + r, y + h);
-                            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-                            ctx.lineTo(x, y + r);
-                            ctx.quadraticCurveTo(x, y, x + r, y);
-                            ctx.closePath();
-                        }
-
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-
-                            var radius = 36;
-                            ctx.save();
-                            roundRectPath(ctx, 1, 1, width - 2, height - 2, radius);
-                            ctx.clip();
-
-                            // Градиент карточки в палитре обоев/темы
-                            var bgGrad = ctx.createLinearGradient(0, 0, width * 0.9, height);
-                            if (root.flash) {
-                                bgGrad.addColorStop(0.0, "#9F1239");
-                                bgGrad.addColorStop(0.5, "#E11D48");
-                                bgGrad.addColorStop(1.0, "#FDA4AF");
-                            } else {
-                                bgGrad.addColorStop(0.0, root.palAccentDeep);
-                                bgGrad.addColorStop(0.45, root.palAccent);
-                                bgGrad.addColorStop(1.0, root.palAccentSoft);
-                            }
-                            ctx.fillStyle = bgGrad;
-                            ctx.fillRect(0, 0, width, height);
-
-                            // Мягкий верхний свет
-                            var topBloom = ctx.createRadialGradient(width * 0.62, height * 0.14, 6, width * 0.62, height * 0.18, width * 0.65);
-                            topBloom.addColorStop(0.0, "rgba(255, 255, 255, 0.30)");
-                            topBloom.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
-                            ctx.fillStyle = topBloom;
-                            ctx.fillRect(0, 0, width, height);
-
-                            // Световая дуга в правом нижнем углу за минутами
-                            var arcGrad = ctx.createRadialGradient(width * 0.85, height * 0.95, 12, width * 0.82, height * 0.88, width * 0.56);
-                            arcGrad.addColorStop(0.0, "rgba(255, 255, 255, 0.34)");
-                            arcGrad.addColorStop(0.75, "rgba(255, 255, 255, 0.18)");
-                            arcGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
-                            ctx.fillStyle = arcGrad;
-                            ctx.beginPath();
-                            ctx.arc(width * 0.84, height * 0.94, width * 0.52, 0, Math.PI * 2);
-                            ctx.fill();
-
-                            // Естественные пропорции (не сильно вытянутые) + точное центрирование в контейнере
-                            var hh = timeStr.slice(0, 2);
-                            var mm = timeStr.slice(2, 4);
-
-                            ctx.save();
-                            ctx.translate(width / 2, height / 2);
-                            ctx.scale(0.88, 1.04);
-
-                            ctx.font = "900 102px 'Inter', 'SF Pro Display', 'Noto Sans', 'DejaVu Sans', sans-serif";
-                            ctx.textBaseline = "alphabetic";
-                            ctx.textAlign = "left";
-                            ctx.lineJoin = "miter";
-                            ctx.miterLimit = 3;
-
-                            var mH = ctx.measureText(hh);
-                            var mM = ctx.measureText(mm);
-                            var gap = 5;
-                            var totalW = mH.width + gap + mM.width;
-                            var startX = -totalW / 2;
-
-                            var asc = Math.max(mH.actualBoundingBoxAscent || 74, mM.actualBoundingBoxAscent || 74);
-                            var desc = Math.max(mH.actualBoundingBoxDescent || 2, mM.actualBoundingBoxDescent || 2);
-                            var baselineY = (asc - desc) / 2;
-
-                            // Часы (HH): чёткий белый контур
-                            ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-                            ctx.fillText(hh, startX, baselineY);
-
-                            ctx.strokeStyle = "#F8FAFF";
-                            ctx.lineWidth = 2.2;
-                            ctx.strokeText(hh, startX, baselineY);
-
-                            // Минуты (MM): плотная белая заливка
-                            ctx.fillStyle = "#F8FAFF";
-                            ctx.fillText(mm, startX + mH.width + gap, baselineY);
-
-                            ctx.restore();
-                            ctx.restore();
-
-                            // Стеклянная рамка по краю карточки
-                            ctx.save();
-                            roundRectPath(ctx, 1, 1, width - 2, height - 2, radius);
-                            ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
-                            ctx.lineWidth = 1.4;
-                            ctx.stroke();
-                            ctx.restore();
-                        }
-                    }
-
-                    // Компактная плашка с датой и секундами (без cava // standby)
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: parent.height + 14
-                        width: 224
-                        height: 34
-                        radius: 10
-                        color: root.palSurface
-                        border.width: 1
-                        border.color: root.palBorder
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 8
-
-                            Lb {
-                                px: 11
-                                color: root.fg
-                                text: Qt.locale("en_US").toString(root.now, "ddd · dd MMM")
-                            }
-
-                            Lb {
-                                px: 11
-                                color: root.palAccentSoft
-                                text: ":" + Qt.formatTime(root.now, "ss")
-                            }
-                        }
+                        width: parent.width * Math.max(0, Math.min(1, root.batteryPercent / 100.0))
+                        height: parent.height
+                        color: root.batteryPercent <= 20 ? root.cDanger : root.accent
                     }
                 }
             }
 
-            // =====================================================================
-            // КАПСУЛА ПАРОЛЯ + ПОДСКАЗКА + КНОПКИ ПИТАНИЯ
-            // =====================================================================
+            // -------------------------------------------------------------
+            // №13. ОПТИЧЕСКИЙ ПРИЦЕЛ ВВОДА ПАРОЛЯ (Tactical Reticle Input)
+            // -------------------------------------------------------------
             Column {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 632
-                spacing: 12
-                opacity: root.uiAlpha
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 42
+                spacing: 10
 
-                Rectangle {
-                    id: passCapsule
+                Item {
+                    id: tacticalReticle
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 400
-                    height: 44
-                    radius: 12
-                    color: root.palSurface
-                    scale: 1.0 + 0.012 * root.keyPulse
-                    border.width: 1
-                    border.color: root.flash || root.auth.fail
-                                  ? root.red
-                                  : (root.auth.busy
-                                     ? root.palAccentSoft
-                                     : (root.auth.buffer.length > 0 ? root.palAccent : root.palBorder))
-                    Behavior on border.color { ColorAnimation { duration: 140 } }
+                    // Динамическое расширение засечек при вводе символов и keyPulse
+                    readonly property real spread: Math.min(180, root.auth.buffer.length * 9) + root.keyPulse * 18
+                    width: 340 + spread
+                    height: 46
 
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 8; height: 8; radius: 4
-                        color: root.flash || root.auth.fail
-                               ? root.red
-                               : (root.auth.buffer.length > 0 || root.auth.busy ? root.palAccentSoft : root.palBorder)
+                    readonly property color reticleColor: root.flash || root.auth.fail
+                                                          ? root.cDanger
+                                                          : (root.auth.busy || root.auth.buffer.length > 0
+                                                             ? root.accent
+                                                             : root.cText)
+
+                    // Левая угловая скобка [ и боковая засечка
+                    Canvas {
+                        anchors.fill: parent
+                        property color col: tacticalReticle.reticleColor
+                        onColChanged: requestPaint()
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
+
+                        onPaint: {
+                            var ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            ctx.strokeStyle = col;
+                            ctx.lineWidth = 2.5;
+
+                            var bW = 14;
+                            var padX = 24;
+                            var topY = 4;
+                            var botY = height - 4;
+                            var midY = height / 2;
+
+                            // Левая скобка [
+                            ctx.beginPath();
+                            ctx.moveTo(padX + bW, topY);
+                            ctx.lineTo(padX, topY);
+                            ctx.lineTo(padX, botY);
+                            ctx.lineTo(padX + bW, botY);
+                            // Левая боковая засечка -
+                            ctx.moveTo(0, midY);
+                            ctx.lineTo(padX - 6, midY);
+                            ctx.stroke();
+
+                            // Правая скобка ]
+                            var rX = width - padX;
+                            ctx.beginPath();
+                            ctx.moveTo(rX - bW, topY);
+                            ctx.lineTo(rX, topY);
+                            ctx.lineTo(rX, botY);
+                            ctx.lineTo(rX - bW, botY);
+                            // Правая боковая засечка -
+                            ctx.moveTo(width, midY);
+                            ctx.lineTo(rX + 6, midY);
+                            ctx.stroke();
+                        }
                     }
 
+                    // Сегменты-точки введённого пароля внутри прицела
                     Row {
                         anchors.centerIn: parent
-                        spacing: 7
+                        spacing: 8
                         visible: root.auth.buffer.length > 0
 
                         Repeater {
-                            model: Math.min(root.auth.buffer.length, 20)
+                            model: Math.min(root.auth.buffer.length, 24)
                             delegate: Rectangle {
                                 required property int index
-                                readonly property bool isLast: index === Math.min(root.auth.buffer.length, 20) - 1
-                                width: isLast ? 8.5 + 2 * root.keyPulse : 7.5
-                                height: isLast ? 8.5 + 2 * root.keyPulse : 7.5
-                                radius: width / 2
+                                readonly property bool isHead: index === Math.min(root.auth.buffer.length, 24) - 1
+                                width: isHead ? 9 + 3 * root.keyPulse : 7
+                                height: isHead ? 9 + 3 * root.keyPulse : 7
                                 anchors.verticalCenter: parent.verticalCenter
                                 color: root.flash || root.auth.fail
-                                       ? root.red
-                                       : (isLast ? "#FFFFFF" : root.palAccentSoft)
+                                       ? root.cDanger
+                                       : (isHead ? root.cText : root.accent)
                             }
                         }
                     }
 
-                    Lb {
+                    // Подсказка в центре при пустом буфере
+                    Text {
                         anchors.centerIn: parent
-                        px: 11
                         visible: root.auth.buffer.length === 0
-                        color: root.grey
-                        text: root.auth.busy ? "verifying passkey..." : "enter passkey"
+                        text: root.auth.busy ? "AUTHENTICATING..." : "ENTER PASSCODE"
+                        color: root.cTextDim
+                        font.family: root.fontMono
+                        font.pixelSize: root.fs(12)
+                        font.bold: true
+                        font.letterSpacing: 2.0
                     }
 
-                    Lb {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        px: 10
-                        color: root.auth.buffer.length > 0 ? root.palAccentSoft : root.grey
-                        text: root.auth.buffer.length > 0
-                              ? (root.auth.buffer.length < 10 ? "0" + root.auth.buffer.length : String(root.auth.buffer.length))
-                              : "LOCK"
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: root.auth.buffer.length > 0 && !root.auth.busy
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.auth.submit()
                     }
                 }
 
-                Lb {
+                // Статусная строка под прицелом
+                Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    px: 12
+                    font.family: root.fontMono
+                    font.pixelSize: root.fs(11)
+                    font.bold: true
                     color: root.flash || root.auth.fail
-                           ? root.red
-                           : (root.auth.leaving || root.auth.busy || root.pm >= 0 ? root.palAccentSoft : root.grey)
+                           ? root.cDanger
+                           : (root.auth.leaving || root.auth.busy ? root.accent : root.cTextDim)
                     text: root.auth.leaving
-                          ? "access granted · welcome"
+                          ? "UNLOCKED // ENTERING SESSION"
                           : root.auth.busy
-                            ? "authenticating…"
+                            ? "VERIFYING CREDENTIALS..."
                             : root.auth.fail
-                              ? (root.auth.errorMsg || "denied · try again")
-                              : root.pm >= 0
-                                ? ("enter · " + root.powerActions[root.pm].t + "      ←→ · select      ↓ · back")
-                                : root.auth.buffer.length > 0
-                                  ? "enter · unlock      esc · clear"
-                                  : "type password      ↑ · power menu"
-                }
-
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 12
-
-                    Repeater {
-                        model: root.powerActions
-                        delegate: Rectangle {
-                            required property var modelData
-                            required property int index
-                            readonly property bool active: root.pm === index || ma.containsMouse
-                            width: 112
-                            height: 28
-                            radius: 7
-                            color: active ? root.palBorder : root.palSurface
-                            border.width: 1
-                            border.color: active ? root.palAccentSoft : root.palBorder
-
-                            Lb {
-                                anchors.centerIn: parent
-                                px: 10
-                                color: active ? "#FFFFFF" : root.grey
-                                text: modelData.t
-                            }
-
-                            MouseArea {
-                                id: ma
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: modelData.go()
-                            }
-                        }
-                    }
-                }
-            }
-
-            // =====================================================================
-            // ЛИРИКА ПЕСЕН НАД CAVA-ПЛЕЕРОМ
-            // =====================================================================
-            Item {
-                id: lyricsContainer
-                width: 880
-                height: 128
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: cavaDock.top
-                anchors.bottomMargin: 12
-                visible: root.mediaActive && (root.lyricCurr !== "" || root.mediaTitle !== "")
-                opacity: root.uiAlpha
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 16
-                    color: Qt.rgba(root.palSurface.r, root.palSurface.g, root.palSurface.b, 0.62)
-                    border.width: 1
-                    border.color: Qt.rgba(root.palAccent.r, root.palAccent.g, root.palAccent.b, 0.26)
-                }
-
-                Column {
-                    anchors.centerIn: parent
-                    width: parent.width - 48
-                    spacing: 5
-
-                    // Название трека и исполнителя
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 8
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 6; height: 6; radius: 3
-                            color: root.mediaPlaying ? root.palAccentSoft : root.grey
-                        }
-
-                        Text {
-                            text: (root.mediaArtist !== "" ? (root.mediaArtist + " — ") : "") + root.mediaTitle
-                            font { family: Theme.fontMono; pixelSize: 11; letterSpacing: 1.1 }
-                            color: root.palAccentSoft
-                            elide: Text.ElideRight
-                            maximumLineCount: 1
-                        }
-                    }
-
-                    // Предыдущая строка лирики
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        text: root.lyricPrev
-                        visible: root.lyricPrev !== ""
-                        font { family: Theme.fontSans || Theme.fontMono; pixelSize: 13 }
-                        color: root.grey
-                        opacity: 0.55
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-                    }
-
-                    // Активная текущая строка лирики
-                    Text {
-                        id: activeLyricText
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        text: root.lyricCurr !== "" ? root.lyricCurr : "♪"
-                        font { family: Theme.fontSans || Theme.fontMono; pixelSize: 19; bold: true }
-                        color: "#FFFFFF"
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-
-                        Behavior on text {
-                            SequentialAnimation {
-                                NumberAnimation { target: activeLyricText; property: "opacity"; to: 0.25; duration: 75 }
-                                PropertyAction { target: activeLyricText; property: "text" }
-                                NumberAnimation { target: activeLyricText; property: "opacity"; to: 1.0; duration: 150; easing.type: Easing.OutCubic }
-                            }
-                        }
-                    }
-
-                    // Следующая строка лирики
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        text: root.lyricNext
-                        visible: root.lyricNext !== ""
-                        font { family: Theme.fontSans || Theme.fontMono; pixelSize: 13 }
-                        color: root.grey
-                        opacity: 0.55
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-                    }
-                }
-            }
-
-            // =====================================================================
-            // СИММЕТРИЧНЫЙ CAVA АУДИО-ВИЗУАЛИЗАТОР В НИЖНЕЙ ЧАСТИ ЭКРАНА
-            // =====================================================================
-            Item {
-                id: cavaDock
-                width: 960
-                height: 92
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 28
-                opacity: root.uiAlpha
-
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: parent.bottom
-                    width: parent.width
-                    height: 1
-                    color: root.palAccent
-                    opacity: 0.45
-                }
-
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 4
-                    spacing: 6
-
-                    Repeater {
-                        model: root.cavaCount
-                        delegate: Item {
-                            required property int index
-                            readonly property int distFromCenter: Math.abs(index - (root.cavaCount / 2 - 0.5))
-                            readonly property int freqIdx: Math.min(root.cavaCount - 1, Math.floor(distFromCenter * 1.85))
-                            readonly property real rawVal: root.cavaBars[freqIdx] || 0
-                            readonly property real idleVal: 0.08 + 0.07 * Math.sin(root.idlePhase + distFromCenter * 0.35)
-                            readonly property real norm: root.cavaHasAudio ? Math.max(0.05, rawVal) : idleVal
-
-                            width: 12
-                            height: 80
-
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: 8
-                                height: Math.max(4, parent.height * parent.norm)
-                                radius: 4
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: "#FFFFFF" }
-                                    GradientStop { position: 0.35; color: root.palAccentSoft }
-                                    GradientStop { position: 1.0; color: root.palAccentDeep }
-                                }
-                                opacity: root.cavaHasAudio ? 0.94 : 0.45
-                            }
-
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                y: parent.height - Math.max(4, parent.height * parent.norm) - 6
-                                width: 8
-                                height: 2.5
-                                radius: 1.25
-                                color: "#FFFFFF"
-                                opacity: root.cavaHasAudio ? 0.85 : 0.25
-                            }
-                        }
-                    }
+                              ? ("ERR // " + (root.auth.errorMsg || "INVALID PASSCODE").toUpperCase())
+                              : root.auth.buffer.length > 0
+                                ? ("LEN // " + root.auth.buffer.length + "   ·   [ENTER] UNLOCK   ·   [ESC] CLEAR")
+                                : "TYPE TO UNLOCK"
                 }
             }
         }

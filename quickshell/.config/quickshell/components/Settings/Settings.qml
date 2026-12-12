@@ -567,6 +567,7 @@ PanelWindow {
         { title: "Widgets",     sub: "Widget packs",       icon: "\uf07b", badge: "#10b981" },
         { title: "Appearance",  sub: "Styles & colors",    icon: "\uf1fc", badge: "#ec4899" },
         { title: "Motion",      sub: "Animations & FPS",   icon: "\uf0d0", badge: "#06b6d4" },
+                    { title: "Screenshot",      sub: "Animations & FPS",   icon: "\uf0d0", badge: "#06b6d4" },
         { title: "Power",       sub: "Screen off & timer", icon: "\uf011", badge: "#ef4444" }
     ]
 
@@ -3530,6 +3531,12 @@ PanelWindow {
                                 }
                             }
                         }
+
+                ScreenshotTab {
+                    Layout.fillWidth: true
+                    width: parent.width
+                    visible: root.currentTab === 6
+                }
 
                         // ==========================================
                         // ВКЛАДКА 6: POWER — выключение экрана по времени + таймер выключения

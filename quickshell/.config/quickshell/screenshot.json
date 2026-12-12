@@ -1,0 +1,17 @@
+{
+  "defaultMode": "region",
+  "followSystemStyle": true,
+  "followSystemMotion": true,
+  "backdropDim": 0.48,
+  "showCrosshair": true,
+  "showLoupe": true,
+  "showDimensionBadge": true,
+  "showShortcutHints": true,
+  "dockPosition": "bottom",
+  "captureFlash": true,
+  "copyToClipboard": true,
+  "saveToFile": true,
+  "includeCursor": false,
+  "playShutterSound": true,
+  "showNotification": true
+}

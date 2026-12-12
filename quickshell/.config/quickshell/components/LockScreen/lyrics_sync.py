@@ -4,7 +4,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import urllib.parse
 import urllib.request
 
@@ -44,7 +43,6 @@ def get_active_player():
     title = chosen[3].strip()
     url = chosen[4].strip() if len(chosen) > 4 else ""
 
-    # Очистка типичных суффиксов YouTube из названия
     clean_title = re.sub(r'\s*[\(\[](?:Official\s*(?:Music\s*)?Video|Audio|Lyrics?|HD|4K|MV|Visualizer)[\)\]]', '', title, flags=re.IGNORECASE).strip()
 
     pos_raw = run_cmd(["playerctl", "-p", player, "position"]) if player else run_cmd(["playerctl", "position"])

@@ -1,4 +1,72 @@
 {
   "editMode": false,
-  "widgets": []
+  "widgets": [
+    {
+      "type": "batpack",
+      "size": "bat_horiz",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797037903169",
+      "x": 44,
+      "y": 1106,
+      "imagePath": ""
+    },
+    {
+      "type": "photo",
+      "size": "2x1",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797037906604",
+      "x": 912,
+      "y": 875,
+      "imagePath": ""
+    },
+    {
+      "type": "screentime",
+      "size": "2x2",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797037909593",
+      "x": 1742,
+      "y": 1022,
+      "imagePath": ""
+    },
+    {
+      "type": "digitalpack",
+      "size": "2x2",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "style": "digital_geo",
+      "id": "w_1797037913694",
+      "x": 871,
+      "y": 3,
+      "imagePath": ""
+    },
+    {
+      "type": "weatherpack",
+      "size": "w_moon_dual",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797037923409",
+      "x": 26,
+      "y": 672,
+      "imagePath": ""
+    },
+    {
+      "type": "m3musicpack",
+      "size": "m3_music_lyrics_2",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797037933495",
+      "x": 815,
+      "y": 684,
+      "imagePath": ""
+    }
+  ]
 }
