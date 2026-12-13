@@ -1,0 +1,13 @@
+{
+  "12345": [
+    {
+      "title": "EP.01",
+      "sub": "https://media.example.org/ep01-sub.mp4",
+      "dub": "https://media.example.org/ep01-dub.mp4"
+    },
+    {
+      "title": "EP.02",
+      "url": "https://media.example.org/ep02.mp4"
+    }
+  ]
+}

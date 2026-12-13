@@ -1,0 +1,58 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Rectangle {
+    id: chip
+    required property var rootRef
+    required property string label
+    property color paint: Qt.alpha(rootRef.fg, 0.075)
+    property bool strong: false
+    signal clicked
+
+    implicitHeight: 32
+    implicitWidth: caption.implicitWidth + 20
+    radius: rootRef.modeIndex === 2 ? 11 : rootRef.modeIndex === 3 ? 1 : 5
+    color: tap.pressed ? Qt.alpha(rootRef.pop, 0.6) : paint
+    opacity: enabled ? 1 : 0.45
+    border.color: hover.hovered ? rootRef.pop : Qt.alpha(rootRef.fg, 0.10)
+
+    Rectangle {
+        visible: chip.strong && !chip.rootRef.isAnime
+        x: hover.hovered ? 7 : 4
+        y: x
+        radius: chip.radius
+        width: chip.width
+        height: chip.height
+        color: "#0b0b11"
+        z: -1
+        Behavior on x {
+            enabled: chip.rootRef.motion
+            NumberAnimation {
+                duration: 180
+                easing.type: Easing.OutBack
+            }
+        }
+    }
+
+    DenpaTxt {
+        id: caption
+        rootRef: chip.rootRef
+        anchors.centerIn: parent
+        width: parent.width - 8
+        text: chip.label
+        horizontalAlignment: Text.AlignHCenter
+        font.pixelSize: Math.min(14, chip.rootRef.fs(12))
+        font.bold: true
+        color: chip.strong ? chip.rootRef.onColor(chip.paint) : chip.rootRef.fg
+    }
+
+    HoverHandler {
+        id: hover
+        cursorShape: Qt.PointingHandCursor
+    }
+
+    TapHandler {
+        id: tap
+        onTapped: chip.clicked()
+    }
+}
