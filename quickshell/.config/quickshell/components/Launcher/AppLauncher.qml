@@ -727,161 +727,68 @@ ShellRoot {
     }
 
     // =====================================================================
-    // ===  ПЕРЕИСПОЛЬЗУЕМЫЕ КОМПОНЕНТЫ МИКРО-ДЕТАЛЕЙ VELOCITY EDIT        ===
+    // ===  ПЕРЕИСПОЛЬЗУЕМЫЕ КОМПОНЕНТЫ МИКРО-ДЕТАЛЕЙ (СТАБИЛЬНЫЙ QML)     ===
     // =====================================================================
-    component ViewfinderMarks: Item {
-        id: vfRoot
-        property bool active: false
-        property color markColor: root.cAccent
-        property int armLen: 6
-        property int baseInset: 6
-        readonly property int inset: Math.round(baseInset + (active ? 2 : 0))
+    Component {
+        id: viewfinderComp
+        Item {
+            id: vfRoot
+            property bool isFocused: true
+            property int baseInset: 6
+            property int armLen: 6
+            property int inset: Math.round(baseInset + (isFocused ? 2 : 0))
 
-        visible: root.fxHeavy || active
-        Behavior on inset {
-            enabled: root.fxHeavy
-            NumberAnimation { duration: root.dur(140); easing.type: Easing.OutExpo }
-        }
+            Behavior on inset {
+                enabled: root.fxHeavy
+                NumberAnimation { duration: root.dur(140); easing.type: Easing.OutExpo }
+            }
 
-        // Top-Left
-        Rectangle {
-            x: vfRoot.inset; y: vfRoot.inset
-            width: vfRoot.armLen; height: 1
-            color: vfRoot.markColor
-        }
-        Rectangle {
-            x: vfRoot.inset; y: vfRoot.inset
-            width: 1; height: vfRoot.armLen
-            color: vfRoot.markColor
-        }
-
-        // Top-Right
-        Rectangle {
-            x: Math.round(vfRoot.width - vfRoot.inset - vfRoot.armLen); y: vfRoot.inset
-            width: vfRoot.armLen; height: 1
-            color: vfRoot.markColor
-        }
-        Rectangle {
-            x: Math.round(vfRoot.width - vfRoot.inset - 1); y: vfRoot.inset
-            width: 1; height: vfRoot.armLen
-            color: vfRoot.markColor
-        }
-
-        // Bottom-Left
-        Rectangle {
-            x: vfRoot.inset; y: Math.round(vfRoot.height - vfRoot.inset - 1)
-            width: vfRoot.armLen; height: 1
-            color: vfRoot.markColor
-        }
-        Rectangle {
-            x: vfRoot.inset; y: Math.round(vfRoot.height - vfRoot.inset - vfRoot.armLen)
-            width: 1; height: vfRoot.armLen
-            color: vfRoot.markColor
-        }
-
-        // Bottom-Right
-        Rectangle {
-            x: Math.round(vfRoot.width - vfRoot.inset - vfRoot.armLen); y: Math.round(vfRoot.height - vfRoot.inset - 1)
-            width: vfRoot.armLen; height: 1
-            color: vfRoot.markColor
-        }
-        Rectangle {
-            x: Math.round(vfRoot.width - vfRoot.inset - 1); y: Math.round(vfRoot.height - vfRoot.inset - vfRoot.armLen)
-            width: 1; height: vfRoot.armLen
-            color: vfRoot.markColor
+            // Top-Left
+            Rectangle { x: vfRoot.inset; y: vfRoot.inset; width: vfRoot.armLen; height: 1; color: root.cAccent }
+            Rectangle { x: vfRoot.inset; y: vfRoot.inset; width: 1; height: vfRoot.armLen; color: root.cAccent }
+            // Top-Right
+            Rectangle { x: Math.round(vfRoot.width - vfRoot.inset - vfRoot.armLen); y: vfRoot.inset; width: vfRoot.armLen; height: 1; color: root.cAccent }
+            Rectangle { x: Math.round(vfRoot.width - vfRoot.inset - 1); y: vfRoot.inset; width: 1; height: vfRoot.armLen; color: root.cAccent }
+            // Bottom-Left
+            Rectangle { x: vfRoot.inset; y: Math.round(vfRoot.height - vfRoot.inset - 1); width: vfRoot.armLen; height: 1; color: root.cAccent }
+            Rectangle { x: vfRoot.inset; y: Math.round(vfRoot.height - vfRoot.inset - vfRoot.armLen); width: 1; height: vfRoot.armLen; color: root.cAccent }
+            // Bottom-Right
+            Rectangle { x: Math.round(vfRoot.width - vfRoot.inset - vfRoot.armLen); y: Math.round(vfRoot.height - vfRoot.inset - 1); width: vfRoot.armLen; height: 1; color: root.cAccent }
+            Rectangle { x: Math.round(vfRoot.width - vfRoot.inset - 1); y: Math.round(vfRoot.height - vfRoot.inset - vfRoot.armLen); width: 1; height: vfRoot.armLen; color: root.cAccent }
         }
     }
 
-    component ChromaticFrame: Item {
-        id: chrRoot
-        property bool active: false
-        property real cornerRadius: 16
-        property real borderWidth: 1.5
-        property real splitOverride: -1
-        readonly property real offsetPx: Math.round(splitOverride >= 0 ? splitOverride : root.rgbSplit)
+    Component {
+        id: chromaticComp
+        Item {
+            id: chrRoot
+            property real cornerRadius: 16
+            property real borderWidth: 1.5
+            readonly property real offsetPx: Math.round(root.rgbSplit)
 
-        visible: root.fxHeavy && active && offsetPx > 0
+            visible: offsetPx > 0
 
-        Rectangle {
-            x: -chrRoot.offsetPx
-            y: 0
-            width: parent.width
-            height: parent.height
-            radius: Math.round(chrRoot.cornerRadius)
-            color: "transparent"
-            border.width: chrRoot.borderWidth
-            border.color: Qt.alpha(root.cCyan, 0.72)
-        }
-
-        Rectangle {
-            x: chrRoot.offsetPx
-            y: 0
-            width: parent.width
-            height: parent.height
-            radius: Math.round(chrRoot.cornerRadius)
-            color: "transparent"
-            border.width: chrRoot.borderWidth
-            border.color: Qt.alpha(root.cMagenta, 0.72)
-        }
-    }
-
-    component MarqueeText: Item {
-        id: mqRoot
-        property string text: ""
-        property string fontFamily: "JetBrainsMono Nerd Font"
-        property int pixelSize: 11
-        property color color: root.cSubtext
-        property bool centerWhenFits: false
-        property bool running: true
-
-        clip: true
-        property real scrollX: 0.0
-        readonly property real overflowPx: Math.max(0, mqLabel.implicitWidth - width)
-
-        onTextChanged: restartMarquee()
-        onWidthChanged: restartMarquee()
-        onRunningChanged: restartMarquee()
-
-        function restartMarquee() {
-            mqAnim.stop();
-            scrollX = 0.0;
-            if (running && root.fxHeavy && overflowPx > 2) {
-                mqAnim.restart();
+            Rectangle {
+                x: -chrRoot.offsetPx
+                y: 0
+                width: parent.width
+                height: parent.height
+                radius: Math.round(chrRoot.cornerRadius)
+                color: "transparent"
+                border.width: chrRoot.borderWidth
+                border.color: Qt.alpha(root.cCyan, 0.72)
             }
-        }
 
-        SequentialAnimation {
-            id: mqAnim
-            loops: Animation.Infinite
-            PauseAnimation { duration: 450 }
-            NumberAnimation {
-                target: mqRoot
-                property: "scrollX"
-                from: 0
-                to: -mqRoot.overflowPx
-                duration: Math.max(700, Math.round(mqRoot.overflowPx * 24))
-                easing.type: Easing.InOutSine
+            Rectangle {
+                x: chrRoot.offsetPx
+                y: 0
+                width: parent.width
+                height: parent.height
+                radius: Math.round(chrRoot.cornerRadius)
+                color: "transparent"
+                border.width: chrRoot.borderWidth
+                border.color: Qt.alpha(root.cMagenta, 0.72)
             }
-            PauseAnimation { duration: 550 }
-            NumberAnimation {
-                target: mqRoot
-                property: "scrollX"
-                to: 0
-                duration: Math.max(500, Math.round(mqRoot.overflowPx * 18))
-                easing.type: Easing.InOutSine
-            }
-        }
-
-        Text {
-            id: mqLabel
-            x: mqRoot.overflowPx > 2
-               ? Math.round(mqRoot.scrollX)
-               : (mqRoot.centerWhenFits ? Math.round((mqRoot.width - implicitWidth) / 2) : 0)
-            anchors.verticalCenter: parent.verticalCenter
-            text: mqRoot.text
-            font.family: mqRoot.fontFamily
-            font.pixelSize: mqRoot.pixelSize
-            color: mqRoot.color
         }
     }
 
@@ -925,10 +832,10 @@ ShellRoot {
 
             onPaint: {
                 const ctx = getContext("2d");
-                ctx.reset();
                 const w = width;
                 const h = height;
                 if (w <= 0 || h <= 0) return;
+                ctx.clearRect(0, 0, w, h);
 
                 const cx = Math.round(w * 0.5);
                 const cy = Math.round(h * 0.52);
@@ -941,7 +848,7 @@ ShellRoot {
                 const baseAlpha = 0.055 + tiltBoost + comp * 0.025;
 
                 const tc = root.cText;
-                ctx.strokeStyle = Qt.rgba(tc.r, tc.g, tc.b, baseAlpha);
+                ctx.strokeStyle = Qt.rgba(tc.r, tc.g, tc.b, baseAlpha).toString();
 
                 for (let i = 0; i < rayCount; i++) {
                     const seed = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1.0;
@@ -968,7 +875,7 @@ ShellRoot {
                     const swAlpha = (1.0 - sw) * 0.42;
                     const ac = root.cAccent;
 
-                    ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, swAlpha);
+                    ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, swAlpha).toString();
                     ctx.lineWidth = Math.max(1.0, (1.0 - sw) * 4.0);
                     ctx.beginPath();
                     ctx.arc(cx, swOriginY, swR, 0, Math.PI * 2.0);
@@ -976,7 +883,7 @@ ShellRoot {
 
                     if (sw > 0.12) {
                         const innerSwR = (sw - 0.12) * maxR * 0.95;
-                        ctx.strokeStyle = Qt.rgba(0.0, 0.94, 1.0, (1.0 - sw) * 0.24);
+                        ctx.strokeStyle = Qt.rgba(0.0, 0.94, 1.0, (1.0 - sw) * 0.24).toString();
                         ctx.lineWidth = 1.2;
                         ctx.beginPath();
                         ctx.arc(cx, swOriginY, innerSwR, 0, Math.PI * 2.0);
@@ -1059,7 +966,7 @@ ShellRoot {
 
                         Rectangle {
                             id: leftSlidingPill
-                            readonly property Item targetItem: leftTabRepeater.itemAt(Math.min(1, Math.max(0, root.activeTab)))
+                            readonly property Item targetItem: leftTabRepeater.count > 0 ? leftTabRepeater.itemAt(Math.min(1, Math.max(0, root.activeTab))) : null
                             visible: !root.isCharmTab && targetItem !== null
                             x: targetItem ? Math.round(targetItem.x) : 0
                             y: 0
@@ -1144,7 +1051,7 @@ ShellRoot {
                         opacity: 0.5
                     }
 
-                    // ИКОНКА ПОИСКА (исправленный Nerd Font глиф)
+                    // ИКОНКА ПОИСКА (Nerd Font)
                     Text {
                         text: root.isCharmTab ? "\uf005" : "\uf002"
                         font.family: "JetBrainsMono Nerd Font"
@@ -1247,7 +1154,7 @@ ShellRoot {
 
                         Rectangle {
                             id: rightSlidingPill
-                            readonly property Item targetItem: rightTabRepeater.itemAt(Math.min(2, Math.max(0, root.activeTab - 2)))
+                            readonly property Item targetItem: rightTabRepeater.count > 0 ? rightTabRepeater.itemAt(Math.min(2, Math.max(0, root.activeTab - 2))) : null
                             visible: root.isCharmTab && targetItem !== null
                             x: targetItem ? Math.round(targetItem.x) : 0
                             y: 0
@@ -1341,7 +1248,6 @@ ShellRoot {
                         opacity: 0.65
                     }
 
-                    // Световое ядро, расширяющееся из центра при фокусе
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         height: 2
@@ -1351,7 +1257,6 @@ ShellRoot {
                         Behavior on color { ColorAnimation { duration: root.dur(160) } }
                     }
 
-                    // Бегущий слева направо световой импульс при вводе и сбросе по Esc
                     Rectangle {
                         id: laserSweep
                         visible: root.fxHeavy && root.keyPulseProgress > 0.001 && root.keyPulseProgress < 0.999
@@ -1395,13 +1300,14 @@ ShellRoot {
                 z: 20
 
                 Item {
+                    id: appViewContainer
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     opacity: (root.tabKind === "none" && !root.fxHeavy) ? 1.0 : root.viewReveal
                     transform: [
                         Scale {
-                            origin.x: width / 2
-                            origin.y: height / 2
+                            origin.x: appViewContainer.width / 2
+                            origin.y: appViewContainer.height / 2
                             xScale: root.fxHeavy
                                     ? (1.0 + 0.03 * (1.0 - root.viewReveal))
                                     : (root.tabKind === "zoom" ? (0.95 + 0.05 * root.viewReveal) : 1.0)
@@ -1450,7 +1356,6 @@ ShellRoot {
                     Layout.fillWidth: true
                     opacity: 1.0 - root.launchOverdrive * 0.9
 
-                    // 9. ПОДСВЕТКА НАЖАТЫХ ХОТКЕЕВ В ПОДВАЛЕ
                     Row {
                         spacing: 20
                         Repeater {
@@ -1648,14 +1553,9 @@ ShellRoot {
 
                     width: centeredList.width
                     height: Math.round(60 * root.densK)
-                    scale: vScale * (isSel ? (1.025 + root.launchOverdrive * 0.095) : 1.0)
+                    scale: vScale
                     opacity: vOpacity * (isSel ? 1.0 : (1.0 - root.launchOverdrive * 0.92))
                     z: vZ
-
-                    Behavior on scale {
-                        enabled: root.fxHeavy
-                        NumberAnimation { duration: root.dur(180); easing.type: Easing.OutExpo }
-                    }
 
                     transform: [
                         Translate { x: centerRow.cascadeShift },
@@ -1667,173 +1567,186 @@ ShellRoot {
                         }
                     ]
 
-                    // 4. Chromatic Aberration RGB Split на выделенной строке
-                    ChromaticFrame {
+                    Item {
+                        id: listRowInner
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        active: centerRow.isSel
-                        cornerRadius: root.r(18)
-                        borderWidth: 1.5
-                    }
+                        scale: centerRow.isSel ? (1.025 + root.launchOverdrive * 0.095) : 1.0
+                        Behavior on scale {
+                            enabled: root.fxHeavy
+                            NumberAnimation { duration: root.dur(180); easing.type: Easing.OutExpo }
+                        }
 
-                    // 9. LIST Mode Impact Rail (двойная жёсткая рамка)
-                    Rectangle {
-                        id: listRowCard
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        radius: root.r(18)
-                        color: centerRow.isSel ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                                               : (cRowMouse.containsMouse ? root.glass(root.cText, 0.05) : "transparent")
-                        border.width: centerRow.isSel ? 2 : 0
-                        border.color: centerRow.isSel ? root.cAccent : "transparent"
-                        Behavior on color { ColorAnimation { duration: root.dur(120) } }
-
-                        // Внутренний двойной контур Impact Rail
-                        Rectangle {
+                        // 4. Chromatic Aberration RGB Split на выделенной строке
+                        Loader {
                             anchors.fill: parent
-                            anchors.margins: 3
-                            radius: Math.max(0, root.r(18) - 3)
-                            color: "transparent"
-                            border.width: 1
-                            border.color: Qt.alpha(root.isDark ? "#ffffff" : "#000000", 0.20)
-                            visible: centerRow.isSel && root.fxHeavy
-                        }
-
-                        // 3. Impact Frame Micro-Strobe (60ms)
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: parent.radius
-                            color: root.isDark ? "#ffffff" : "#000000"
-                            opacity: root.impactFlash
-                            visible: root.fxHeavy && centerRow.isSel && root.impactFlash > 0.001
-                        }
-
-                        // 2. Угловые засечки видоискателя (6x6 px)
-                        ViewfinderMarks {
-                            anchors.fill: parent
-                            active: centerRow.isSel
-                            visible: centerRow.isSel && root.fxHeavy
-                            baseInset: 5
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: 28
-                        anchors.rightMargin: 28
-                        anchors.bottom: parent.bottom
-                        height: 1
-                        color: root.cBorder
-                        opacity: centerRow.isSel ? 0.0 : 0.35
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 28
-                        anchors.rightMargin: 28
-                        spacing: 14
-
-                        Text {
-                            Layout.preferredWidth: 28
-                            text: root.pad2(centerRow.index + 1)
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: root.fs(11)
-                            font.bold: centerRow.isSel
-                            color: centerRow.isSel ? root.cAccent : root.cSubtext
-                        }
-
-                        Item {
-                            Layout.preferredWidth: 32
-                            Layout.preferredHeight: 32
-                            scale: (root.fxHeavy && centerRow.isSel) ? 1.07 : 1.0
-                            transform: Translate {
-                                y: (root.fxHeavy && centerRow.isSel) ? -2 : 0
-                                Behavior on y { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            active: root.fxHeavy && centerRow.isSel
+                            sourceComponent: chromaticComp
+                            onLoaded: {
+                                item.cornerRadius = root.r(18);
+                                item.borderWidth = 1.5;
                             }
-                            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                        }
 
-                            Image {
-                                id: cRowIcon
+                        // 9. LIST Mode Impact Rail
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            radius: root.r(18)
+                            color: centerRow.isSel ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
+                                                   : (cRowMouse.containsMouse ? root.glass(root.cText, 0.05) : "transparent")
+                            border.width: centerRow.isSel ? 2 : 0
+                            border.color: centerRow.isSel ? root.cAccent : "transparent"
+                            Behavior on color { ColorAnimation { duration: root.dur(120) } }
+
+                            Rectangle {
                                 anchors.fill: parent
-                                source: {
-                                    const ic = centerRow.modelData.icon;
-                                    if (!ic) return "";
-                                    if (ic.startsWith("/")) return "file://" + ic;
-                                    return "image://icon/" + ic;
+                                anchors.margins: 3
+                                radius: Math.max(0, root.r(18) - 3)
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Qt.alpha(root.isDark ? "#ffffff" : "#000000", 0.20)
+                                visible: centerRow.isSel && root.fxHeavy
+                            }
+
+                            // 3. Impact Frame Micro-Strobe (60ms)
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: root.isDark ? "#ffffff" : "#000000"
+                                opacity: root.impactFlash
+                                visible: root.fxHeavy && centerRow.isSel && root.impactFlash > 0.001
+                            }
+
+                            // 2. Угловые засечки видоискателя (6x6 px)
+                            Loader {
+                                anchors.fill: parent
+                                active: root.fxHeavy && centerRow.isSel
+                                sourceComponent: viewfinderComp
+                                onLoaded: {
+                                    item.baseInset = 5;
+                                    item.isFocused = true;
                                 }
-                                sourceSize: Qt.size(36, 36)
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                            }
-
-                            Text {
-                                anchors.centerIn: parent
-                                visible: cRowIcon.status !== Image.Ready
-                                text: centerRow.modelData.terminal ? "\uf120" : "\uf135"
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(21)
-                                color: centerRow.isSel ? root.cAccent : root.cSecondary
                             }
                         }
 
-                        Text {
-                            text: centerRow.modelData.name
-                            font.family: root.fontUi
-                            font.pixelSize: root.fs(centerRow.isSel ? 15 : 14)
-                            font.bold: centerRow.isSel
-                            color: centerRow.isSel ? root.cText : root.cSubtext
-                            elide: Text.ElideRight
-                            Layout.maximumWidth: 360
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 28
+                            anchors.rightMargin: 28
+                            anchors.bottom: parent.bottom
+                            height: 1
+                            color: root.cBorder
+                            opacity: centerRow.isSel ? 0.0 : 0.35
                         }
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: centerRow.modelData.comment !== "" ? ("— " + centerRow.modelData.comment) : ""
-                            font.family: root.fontUi
-                            font.pixelSize: root.fs(12)
-                            color: root.cSubtext
-                            elide: Text.ElideRight
-                        }
-
-                        // Команда $ exec выезжает справа на 10px при выделении
-                        Item {
-                            Layout.preferredWidth: Math.min(280, execRowTxt.implicitWidth + 12)
-                            Layout.preferredHeight: 22
-                            clip: true
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 28
+                            anchors.rightMargin: 28
+                            spacing: 14
 
                             Text {
-                                id: execRowTxt
-                                x: Math.round((root.fxHeavy && !centerRow.isSel) ? 10 : 0)
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width
-                                text: "$ " + centerRow.modelData.exec
+                                Layout.preferredWidth: 28
+                                text: root.pad2(centerRow.index + 1)
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: root.fs(11)
+                                font.bold: centerRow.isSel
                                 color: centerRow.isSel ? root.cAccent : root.cSubtext
-                                elide: Text.ElideRight
-                                Behavior on x { NumberAnimation { duration: root.dur(180); easing.type: Easing.OutExpo } }
                             }
-                        }
 
-                        Rectangle {
-                            width: Math.round(rowBadge.implicitWidth + 14)
-                            height: 22
-                            radius: root.r(11)
-                            color: centerRow.isSel ? Qt.alpha(root.cBgBase, 0.4) : "transparent"
-                            border.width: centerRow.isSel ? 1 : 0
-                            border.color: Qt.alpha(root.cAccent, 0.45)
+                            Item {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                scale: (root.fxHeavy && centerRow.isSel) ? 1.07 : 1.0
+                                transform: Translate {
+                                    y: (root.fxHeavy && centerRow.isSel) ? -2 : 0
+                                    Behavior on y { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                                }
+                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+
+                                Image {
+                                    id: cRowIcon
+                                    anchors.fill: parent
+                                    source: {
+                                        const ic = centerRow.modelData.icon;
+                                        if (!ic) return "";
+                                        if (ic.startsWith("/")) return "file://" + ic;
+                                        return "image://icon/" + ic;
+                                    }
+                                    sourceSize: Qt.size(36, 36)
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: cRowIcon.status !== Image.Ready
+                                    text: centerRow.modelData.terminal ? "\uf120" : "\uf135"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(21)
+                                    color: centerRow.isSel ? root.cAccent : root.cSecondary
+                                }
+                            }
 
                             Text {
-                                id: rowBadge
-                                anchors.centerIn: parent
-                                text: centerRow.modelData.terminal ? "CLI" : "GUI"
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(10)
-                                font.bold: true
-                                color: centerRow.isSel ? root.cAccent : root.cSubtext
+                                text: centerRow.modelData.name
+                                font.family: root.fontUi
+                                font.pixelSize: root.fs(centerRow.isSel ? 15 : 14)
+                                font.bold: centerRow.isSel
+                                color: centerRow.isSel ? root.cText : root.cSubtext
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: 360
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: centerRow.modelData.comment !== "" ? ("— " + centerRow.modelData.comment) : ""
+                                font.family: root.fontUi
+                                font.pixelSize: root.fs(12)
+                                color: root.cSubtext
+                                elide: Text.ElideRight
+                            }
+
+                            Item {
+                                Layout.preferredWidth: Math.min(280, execRowTxt.implicitWidth + 12)
+                                Layout.preferredHeight: 22
+                                clip: true
+
+                                Text {
+                                    id: execRowTxt
+                                    x: Math.round((root.fxHeavy && !centerRow.isSel) ? 10 : 0)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width
+                                    text: "$ " + centerRow.modelData.exec
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(11)
+                                    color: centerRow.isSel ? root.cAccent : root.cSubtext
+                                    elide: Text.ElideRight
+                                    Behavior on x { NumberAnimation { duration: root.dur(180); easing.type: Easing.OutExpo } }
+                                }
+                            }
+
+                            Rectangle {
+                                width: Math.round(rowBadge.implicitWidth + 14)
+                                height: 22
+                                radius: root.r(11)
+                                color: centerRow.isSel ? Qt.alpha(root.cBgBase, 0.4) : "transparent"
+                                border.width: centerRow.isSel ? 1 : 0
+                                border.color: Qt.alpha(root.cAccent, 0.45)
+
+                                Text {
+                                    id: rowBadge
+                                    anchors.centerIn: parent
+                                    text: centerRow.modelData.terminal ? "CLI" : "GUI"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(10)
+                                    font.bold: true
+                                    color: centerRow.isSel ? root.cAccent : root.cSubtext
+                                }
                             }
                         }
                     }
@@ -1904,12 +1817,15 @@ ShellRoot {
                     }
 
                     // 4. Chromatic Aberration RGB Split на выбранной плитке
-                    ChromaticFrame {
+                    Loader {
                         anchors.fill: parent
                         anchors.margins: 5
-                        active: appCardCell.isSel
-                        cornerRadius: root.r(22)
-                        borderWidth: 1.5
+                        active: root.fxHeavy && appCardCell.isSel
+                        sourceComponent: chromaticComp
+                        onLoaded: {
+                            item.cornerRadius = root.r(22);
+                            item.borderWidth = 1.5;
+                        }
                     }
 
                     Rectangle {
@@ -1941,11 +1857,14 @@ ShellRoot {
                         }
 
                         // 2. 4 угловые засечки видоискателя (6x6 px)
-                        ViewfinderMarks {
+                        Loader {
                             anchors.fill: parent
-                            active: appCardCell.isSel
-                            visible: appCardCell.isSel && root.fxHeavy
-                            baseInset: 6
+                            active: root.fxHeavy && appCardCell.isSel
+                            sourceComponent: viewfinderComp
+                            onLoaded: {
+                                item.baseInset = 6;
+                                item.isFocused = true;
+                            }
                         }
 
                         ColumnLayout {
@@ -2040,11 +1959,14 @@ ShellRoot {
                 }
 
                 // 2. Угловые засечки видоискателя правого инспектора
-                ViewfinderMarks {
+                Loader {
                     anchors.fill: parent
-                    active: root.curApp !== null
-                    visible: root.fxHeavy
-                    baseInset: 9
+                    active: root.fxHeavy
+                    sourceComponent: viewfinderComp
+                    onLoaded: {
+                        item.baseInset = 9;
+                        item.isFocused = Qt.binding(() => root.curApp !== null);
+                    }
                 }
 
                 ColumnLayout {
@@ -2059,13 +1981,14 @@ ShellRoot {
 
                         // 4. Пульсирующий индикатор кадра ● REC // FRM 007 / 049
                         Rectangle {
+                            id: recDot
                             width: 6
                             height: 6
                             radius: 3
                             color: root.cMagenta
                             visible: root.fxHeavy
                             SequentialAnimation on opacity {
-                                running: root.fxHeavy && visible
+                                running: root.fxHeavy && recDot.visible
                                 loops: Animation.Infinite
                                 NumberAnimation { from: 1.0; to: 0.25; duration: 520; easing.type: Easing.InOutSine }
                                 NumberAnimation { from: 0.25; to: 1.0; duration: 520; easing.type: Easing.InOutSine }
@@ -2151,7 +2074,9 @@ ShellRoot {
 
                             onPaint: {
                                 const ctx = getContext("2d");
-                                ctx.reset();
+                                if (width <= 0 || height <= 0) return;
+                                ctx.clearRect(0, 0, width, height);
+
                                 const cx = width / 2;
                                 const cy = height / 2;
                                 const rad = Math.min(cx, cy) - 4;
@@ -2160,7 +2085,7 @@ ShellRoot {
 
                                 const ac = root.cAccent;
                                 ctx.lineWidth = 1.6;
-                                ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.55);
+                                ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.55).toString();
 
                                 const segments = 4;
                                 const span = (Math.PI * 2.0) / segments;
@@ -2172,8 +2097,7 @@ ShellRoot {
                                     ctx.stroke();
                                 }
 
-                                // Внешние тактовые засечки
-                                ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.28);
+                                ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.28).toString();
                                 ctx.lineWidth = 1.0;
                                 ctx.beginPath();
                                 ctx.arc(cx, cy, rad - 6, -totalRad * 0.5, -totalRad * 0.5 + Math.PI * 1.35);
@@ -2182,13 +2106,16 @@ ShellRoot {
                         }
 
                         // Chromatic Split кольца вокруг hero-иконки
-                        ChromaticFrame {
+                        Loader {
                             anchors.centerIn: parent
                             width: 106
                             height: 106
-                            active: root.curApp !== null
-                            cornerRadius: 53
-                            borderWidth: 1.5
+                            active: root.fxHeavy && root.curApp !== null
+                            sourceComponent: chromaticComp
+                            onLoaded: {
+                                item.cornerRadius = 53;
+                                item.borderWidth = 1.5;
+                            }
                         }
 
                         Item {
@@ -2257,15 +2184,59 @@ ShellRoot {
                         border.width: 1
                         border.color: Qt.alpha(root.cBorder, 0.7)
 
-                        MarqueeText {
+                        Item {
+                            id: execMarqueeBox
                             anchors.fill: parent
                             anchors.leftMargin: 12
                             anchors.rightMargin: 12
-                            text: "$ " + (root.curApp ? root.curApp.exec : "")
-                            fontFamily: "JetBrainsMono Nerd Font"
-                            pixelSize: root.fs(11)
-                            color: root.cSubtext
-                            running: root.curApp !== null
+                            clip: true
+
+                            property real scrollX: 0.0
+                            readonly property real overflowPx: Math.max(0, execMarqueeTxt.implicitWidth - width)
+                            readonly property string fullCmd: "$ " + (root.curApp ? root.curApp.exec : "")
+
+                            onFullCmdChanged: restartMq()
+                            onWidthChanged: restartMq()
+
+                            function restartMq() {
+                                execMqAnim.stop();
+                                scrollX = 0.0;
+                                if (root.curApp !== null && root.fxHeavy && overflowPx > 2) {
+                                    execMqAnim.restart();
+                                }
+                            }
+
+                            SequentialAnimation {
+                                id: execMqAnim
+                                loops: Animation.Infinite
+                                PauseAnimation { duration: 450 }
+                                NumberAnimation {
+                                    target: execMarqueeBox
+                                    property: "scrollX"
+                                    from: 0
+                                    to: -execMarqueeBox.overflowPx
+                                    duration: Math.max(700, Math.round(execMarqueeBox.overflowPx * 24))
+                                    easing.type: Easing.InOutSine
+                                }
+                                PauseAnimation { duration: 550 }
+                                NumberAnimation {
+                                    target: execMarqueeBox
+                                    property: "scrollX"
+                                    to: 0
+                                    duration: Math.max(500, Math.round(execMarqueeBox.overflowPx * 18))
+                                    easing.type: Easing.InOutSine
+                                }
+                            }
+
+                            Text {
+                                id: execMarqueeTxt
+                                x: execMarqueeBox.overflowPx > 2 ? Math.round(execMarqueeBox.scrollX) : 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: execMarqueeBox.fullCmd
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: root.fs(11)
+                                color: root.cSubtext
+                            }
                         }
                     }
                 }
@@ -2352,8 +2323,7 @@ ShellRoot {
                 readonly property real vOpacity: PathView.itemOpacity !== undefined ? PathView.itemOpacity : 1.0
                 readonly property real vZ: PathView.itemZ !== undefined ? PathView.itemZ : 1.0
 
-                // 11. FLOW Mode 3D Velocity Thrust (1.08x Center Pop OutBack)
-                readonly property real centerThrust: isCenter ? (1.08 + root.launchOverdrive * 0.08) : 1.0
+                property real centerThrust: isCenter ? (1.08 + root.launchOverdrive * 0.08) : 1.0
 
                 width: 240
                 height: 296
@@ -2366,21 +2336,22 @@ ShellRoot {
                     NumberAnimation { duration: root.dur(220); easing.type: Easing.OutBack; easing.overshoot: 1.4 }
                 }
 
-                transform: [
-                    Rotation {
-                        origin.x: flowCardWrap.width / 2
-                        origin.y: flowCardWrap.height / 2
-                        axis { x: 0; y: 1; z: 0 }
-                        angle: flowCardWrap.vAngle + (root.fxHeavy ? root.scrollTilt * 2.2 : 0)
-                    }
-                ]
+                transform: Rotation {
+                    origin.x: flowCardWrap.width / 2
+                    origin.y: flowCardWrap.height / 2
+                    axis { x: 0; y: 1; z: 0 }
+                    angle: flowCardWrap.vAngle + (root.fxHeavy ? root.scrollTilt * 2.2 : 0)
+                }
 
                 // 4. Chromatic Aberration RGB Split на центральной 3D-карточке
-                ChromaticFrame {
+                Loader {
                     anchors.fill: parent
-                    active: flowCardWrap.isCenter
-                    cornerRadius: root.r(30)
-                    borderWidth: 2
+                    active: root.fxHeavy && flowCardWrap.isCenter
+                    sourceComponent: chromaticComp
+                    onLoaded: {
+                        item.cornerRadius = root.r(30);
+                        item.borderWidth = 2;
+                    }
                 }
 
                 Rectangle {
@@ -2400,11 +2371,14 @@ ShellRoot {
                     }
 
                     // 2. Угловые засечки видоискателя
-                    ViewfinderMarks {
+                    Loader {
                         anchors.fill: parent
-                        active: flowCardWrap.isCenter
-                        visible: flowCardWrap.isCenter && root.fxHeavy
-                        baseInset: 8
+                        active: root.fxHeavy && flowCardWrap.isCenter
+                        sourceComponent: viewfinderComp
+                        onLoaded: {
+                            item.baseInset = 8;
+                            item.isFocused = true;
+                        }
                     }
 
                     ColumnLayout {
@@ -2505,13 +2479,14 @@ ShellRoot {
     Component {
         id: charmModeComp
         ColumnLayout {
+            id: charmViewContainer
             property alias gridRef: cGrid
             spacing: 18
             opacity: (root.tabKind === "none" && !root.fxHeavy) ? 1.0 : root.viewReveal
             transform: [
                 Scale {
-                    origin.x: width / 2
-                    origin.y: height / 2
+                    origin.x: charmViewContainer.width / 2
+                    origin.y: charmViewContainer.height / 2
                     xScale: root.fxHeavy
                             ? (1.0 + 0.03 * (1.0 - root.viewReveal))
                             : (root.tabKind === "zoom" ? (0.95 + 0.05 * root.viewReveal) : 1.0)
@@ -2565,12 +2540,15 @@ ShellRoot {
                             z: isSel ? 40 : 1
 
                             // 4. Chromatic Aberration RGB Split в CHARMS
-                            ChromaticFrame {
+                            Loader {
                                 anchors.fill: parent
                                 anchors.margins: 4
-                                active: cCell.isSel
-                                cornerRadius: cGrid.cIdx === 0 ? root.r(20) : Math.min(width, height) / 2
-                                borderWidth: 1.5
+                                active: root.fxHeavy && cCell.isSel
+                                sourceComponent: chromaticComp
+                                onLoaded: {
+                                    item.cornerRadius = Qt.binding(() => cGrid.cIdx === 0 ? root.r(20) : Math.min(width, height) / 2);
+                                    item.borderWidth = 1.5;
+                                }
                             }
 
                             Rectangle {
@@ -2660,11 +2638,14 @@ ShellRoot {
                     }
 
                     // 2. Угловые засечки видоискателя
-                    ViewfinderMarks {
+                    Loader {
                         anchors.fill: parent
-                        active: root.curCharm !== null
-                        visible: root.fxHeavy
-                        baseInset: 9
+                        active: root.fxHeavy
+                        sourceComponent: viewfinderComp
+                        onLoaded: {
+                            item.baseInset = 9;
+                            item.isFocused = Qt.binding(() => root.curCharm !== null);
+                        }
                     }
 
                     ColumnLayout {
@@ -2678,13 +2659,14 @@ ShellRoot {
                             spacing: 6
 
                             Rectangle {
+                                id: charmRecDot
                                 width: 6
                                 height: 6
                                 radius: 3
                                 color: root.cMagenta
                                 visible: root.fxHeavy
                                 SequentialAnimation on opacity {
-                                    running: root.fxHeavy && visible
+                                    running: root.fxHeavy && charmRecDot.visible
                                     loops: Animation.Infinite
                                     NumberAnimation { from: 1.0; to: 0.25; duration: 520; easing.type: Easing.InOutSine }
                                     NumberAnimation { from: 0.25; to: 1.0; duration: 520; easing.type: Easing.InOutSine }
@@ -2725,7 +2707,7 @@ ShellRoot {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
 
-                            // 13. Charms Copy Shockwave (неоновое кольцо из центра символа)
+                            // 13. Charms Copy Shockwave
                             Rectangle {
                                 anchors.centerIn: parent
                                 visible: root.fxHeavy && root.charmShockwave > 0.001
