@@ -1,4 +1,38 @@
 {
   "editMode": false,
-  "widgets": []
+  "widgets": [
+    {
+      "type": "gamespack",
+      "size": "dino",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797244356411",
+      "x": 843,
+      "y": 578,
+      "imagePath": ""
+    },
+    {
+      "type": "gamespack",
+      "size": "dice_2x2",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797244358444",
+      "x": 424,
+      "y": 512,
+      "imagePath": ""
+    },
+    {
+      "type": "gamespack",
+      "size": "ttt_2p",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797244367361",
+      "x": 771,
+      "y": 273,
+      "imagePath": ""
+    }
+  ]
 }
