@@ -126,7 +126,7 @@ ShellRoot {
     readonly property color cSecondary: (sty.id === "system" && !dynamicColor) ? sysSecondary : cAccent
     readonly property color cText: pal.text
     readonly property color cSubtext: pal.dim
-    readonly property color cBorder: (sty.id === "system" && !dynamicColor) ? sysBorder : Qt.alpha(pal.text, 0.14)
+    readonly property color cBorder: (sty.id === "system" && !dynamicColor) ? sysBorder : Qt.alpha(pal.text, 0.16)
     readonly property color onAccent: onColor(cAccent)
 
     readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
@@ -145,70 +145,65 @@ ShellRoot {
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
     readonly property string tabKind: (!animTabs || perfMode || durMul <= 0) ? "none" : (tabAnimOverride !== "auto" ? tabAnimOverride : mot.tab)
 
-    // Мастер-флаг тяжёлых визуальных эффектов VELOCITY EDIT // IMPACT FRAME
+    // Предохранитель тяжёлых эффектов SHIBUYA CUT-IN // KINETIC DECK
     readonly property bool fxHeavy: !perfMode && !reduceMotion && durMul > 0
 
-    readonly property real glassCardAlpha: solid ? 0.92 : Math.max(0.10, Math.min(0.85, 0.22 * (panelAlpha / 0.92)))
-    readonly property real glassSelAlpha: solid ? 0.96 : Math.max(0.18, Math.min(0.92, 0.38 * (panelAlpha / 0.92)))
+    readonly property real glassCardAlpha: solid ? 0.96 : Math.max(0.76, Math.min(0.95, 0.86 * (panelAlpha / 0.92)))
+    readonly property real glassSelAlpha: solid ? 0.98 : Math.max(0.88, Math.min(0.98, 0.95 * (panelAlpha / 0.92)))
 
     // =====================================================================
-    // ===  VELOCITY EDIT // IMPACT FRAME — РЕАКТИВНЫЕ КАНАЛЫ АНИМАЦИЙ  ===
+    // ===  SHIBUYA CUT-IN // KINETIC DECK — РЕАКТИВНЫЕ КАНАЛЫ АНИМАЦИЙ   ===
     // =====================================================================
-    readonly property color cCyan: "#00F0FF"
-    readonly property color cMagenta: "#FF0055"
-
-    property real shockwaveProgress: 0.0
-    property real speedlineCompression: 0.0
-    property real impactFlash: 0.0
-    property real rgbSplit: fxHeavy ? 1.1 : 0.0
+    property real slashProgress: 1.0
+    property real iconPopScale: 1.0
+    property real indexRollY: 0.0
+    property real beatEnergy: 0.0
+    property int beatSeed: 0
     property real keyPulseProgress: 0.0
     property bool keyPulseEscMode: false
-    property real scrollTilt: 0.0
     property real modeCascadeProgress: 1.0
-    property int keyframeImpulseTick: 0
-    property real watermarkOffsetY: 0.0
-    property real watermarkOpacity: 0.045
     property string lastHotkey: ""
 
-    property bool launching: false
-    property real launchOverdrive: 0.0
-    property bool copyingCharm: false
-    property real charmShockwave: 0.0
-
-    Behavior on rgbSplit {
-        enabled: root.fxHeavy
-        SpringAnimation {
-            spring: 5.0
-            damping: 0.35
-            epsilon: 0.01
-        }
-    }
-
-    Behavior on speedlineCompression {
-        enabled: root.fxHeavy
-        NumberAnimation {
-            duration: root.dur(220)
-            easing.type: Easing.OutExpo
-        }
-    }
+    property bool exiting: false
+    property real exitProgress: 0.0
 
     NumberAnimation {
-        id: shockwaveAnim
+        id: slashShootAnim
         target: root
-        property: "shockwaveProgress"
+        property: "slashProgress"
         from: 0.0
         to: 1.0
-        duration: root.dur(360)
+        duration: 220
         easing.type: Easing.OutExpo
     }
 
     NumberAnimation {
-        id: impactFlashAnim
+        id: iconPopAnim
         target: root
-        property: "impactFlash"
-        from: 0.16
+        property: "iconPopScale"
+        from: 0.80
+        to: 1.0
+        duration: 240
+        easing.type: Easing.OutBack
+        easing.overshoot: 2.05
+    }
+
+    NumberAnimation {
+        id: indexRollAnim
+        target: root
+        property: "indexRollY"
         to: 0.0
-        duration: 60
+        duration: 220
+        easing.type: Easing.OutExpo
+    }
+
+    NumberAnimation {
+        id: beatDecayAnim
+        target: root
+        property: "beatEnergy"
+        from: 1.0
+        to: 0.0
+        duration: 260
         easing.type: Easing.OutQuad
     }
 
@@ -223,67 +218,23 @@ ShellRoot {
     }
 
     NumberAnimation {
-        id: scrollTiltDecayAnim
-        target: root
-        property: "scrollTilt"
-        to: 0.0
-        duration: 180
-        easing.type: Easing.OutQuad
-    }
-
-    NumberAnimation {
         id: modeCascadeAnim
         target: root
         property: "modeCascadeProgress"
         from: 0.0
         to: 1.0
-        duration: root.dur(280)
-        easing.type: Easing.OutBack
-        easing.overshoot: 1.15
-    }
-
-    ParallelAnimation {
-        id: watermarkBeatAnim
-        NumberAnimation {
-            target: root
-            property: "watermarkOffsetY"
-            to: 0.0
-            duration: root.dur(200)
-            easing.type: Easing.OutExpo
-        }
-        NumberAnimation {
-            target: root
-            property: "watermarkOpacity"
-            from: 0.012
-            to: 0.045
-            duration: root.dur(200)
-            easing.type: Easing.OutExpo
-        }
+        duration: root.dur(240)
+        easing.type: Easing.OutExpo
     }
 
     SequentialAnimation {
-        id: launchExitAnim
+        id: warpCutExitAnim
         NumberAnimation {
             target: root
-            property: "launchOverdrive"
+            property: "exitProgress"
             from: 0.0
             to: 1.0
             duration: 130
-            easing.type: Easing.OutExpo
-        }
-        ScriptAction {
-            script: Qt.quit()
-        }
-    }
-
-    SequentialAnimation {
-        id: charmCopyAnim
-        NumberAnimation {
-            target: root
-            property: "charmShockwave"
-            from: 0.0
-            to: 1.0
-            duration: 180
             easing.type: Easing.OutExpo
         }
         ScriptAction {
@@ -302,30 +253,37 @@ ShellRoot {
         hotkeyFlashTimer.restart();
     }
 
-    function triggerImpactFrame() {
-        if (!fxHeavy) return;
-        impactFlash = 0.16;
-        impactFlashAnim.restart();
-        if (!launching) {
-            rgbSplit = 3.5;
-            Qt.callLater(() => {
-                if (!root.launching) root.rgbSplit = root.fxHeavy ? 1.1 : 0.0;
-            });
+    function triggerCutInSlash() {
+        if (!fxHeavy) {
+            slashProgress = 1.0;
+            iconPopScale = 1.0;
+            indexRollY = 0.0;
+            return;
         }
+        slashProgress = 0.0;
+        slashShootAnim.restart();
+        iconPopScale = 0.80;
+        iconPopAnim.restart();
+        indexRollY = 24 * navDir;
+        indexRollAnim.restart();
+    }
+
+    function triggerBeatPulse() {
+        if (!fxHeavy) {
+            beatEnergy = 0.0;
+            return;
+        }
+        beatSeed = (beatSeed + 1) % 16;
+        beatEnergy = 1.0;
+        beatDecayAnim.restart();
     }
 
     function triggerKeyPulse(isEsc) {
+        triggerBeatPulse();
         if (!fxHeavy) return;
         keyPulseEscMode = !!isEsc;
         keyPulseProgress = 0.0;
         keyPulseAnim.restart();
-    }
-
-    function addScrollMomentum(delta) {
-        if (!fxHeavy) return;
-        const step = Math.max(-1.8, Math.min(1.8, -delta / 110.0));
-        scrollTilt = Math.max(-1.8, Math.min(1.8, scrollTilt * 0.45 + step));
-        scrollTiltDecayAnim.restart();
     }
 
     function pad2(n) {
@@ -413,7 +371,7 @@ ShellRoot {
     readonly property var charmLists: [CharmsData.KAOMOJI, CharmsData.EMOJI, CharmsData.SYMBOLS]
 
     readonly property bool isCharmTab: activeTab >= 2
-    readonly property int charmCols: activeTab === 2 ? 2 : 8
+    readonly property int charmCols: activeTab === 2 ? 2 : 6
 
     readonly property string normQuery: searchQuery.trim().toLowerCase().replace(/ё/g, "е")
 
@@ -455,23 +413,15 @@ ShellRoot {
                                     ? filteredCharms[charmSel]
                                     : null
 
-    readonly property string watermarkText: {
-        if (!isCharmTab && curApp && curApp.name) return curApp.name.toUpperCase();
-        return tabNames[activeTab].toUpperCase();
-    }
-
-    onWatermarkTextChanged: {
-        if (!fxHeavy) return;
-        watermarkOffsetY = 20 * navDir;
-        watermarkBeatAnim.restart();
-    }
+    readonly property int activeCount: isCharmTab ? filteredCharms.length : filteredApps.length
+    readonly property int activeIndex: isCharmTab ? charmSel : appSel
 
     onSearchQueryChanged: {
         appSel = 0;
         charmSel = 0;
         resetScrolls();
-        speedlineCompression = searchQuery.trim() !== "" ? 1.0 : 0.0;
         triggerKeyPulse(false);
+        triggerCutInSlash();
     }
 
     onActiveTabChanged: {
@@ -479,13 +429,14 @@ ShellRoot {
         charmSel = 0;
         resetScrolls();
         triggerViewReveal();
-        triggerImpactFrame();
+        triggerCutInSlash();
+        triggerBeatPulse();
     }
 
     onAppSelChanged: {
         if (isCharmTab || filteredApps.length === 0) return;
-        keyframeImpulseTick++;
-        triggerImpactFrame();
+        triggerCutInSlash();
+        triggerBeatPulse();
         if (appViewMode === "list" && listLoader.item && listLoader.item.listRef) {
             if (listLoader.item.listRef.currentIndex !== appSel) listLoader.item.listRef.currentIndex = appSel;
         } else if (appViewMode === "cards" && cardsLoader.item && cardsLoader.item.gridRef) {
@@ -496,9 +447,12 @@ ShellRoot {
     }
 
     onCharmSelChanged: {
-        if (isCharmTab && charmLoader.item && charmLoader.item.gridRef && filteredCharms.length > 0) {
-            triggerImpactFrame();
-            charmLoader.item.gridRef.positionViewAtIndex(charmSel, GridView.Contain);
+        if (isCharmTab && filteredCharms.length > 0) {
+            triggerCutInSlash();
+            triggerBeatPulse();
+            if (charmLoader.item && charmLoader.item.gridRef) {
+                charmLoader.item.gridRef.positionViewAtIndex(charmSel, GridView.Contain);
+            }
         }
     }
 
@@ -509,10 +463,8 @@ ShellRoot {
         scanAppsProc.running = true;
         Qt.callLater(() => {
             root.animShown = true;
-            if (root.fxHeavy) {
-                root.shockwaveProgress = 0.0;
-                shockwaveAnim.restart();
-            }
+            root.triggerCutInSlash();
+            root.triggerBeatPulse();
         });
     }
 
@@ -528,7 +480,7 @@ ShellRoot {
         if (root.appViewMode !== mode) {
             root.appViewMode = mode;
             triggerViewReveal();
-            triggerImpactFrame();
+            triggerBeatPulse();
             if (root.fxHeavy) {
                 root.modeCascadeProgress = 0.0;
                 modeCascadeAnim.restart();
@@ -586,8 +538,8 @@ ShellRoot {
     }
 
     function launchApp(app) {
-        if (!app || !app.exec || launching) return;
-        launching = true;
+        if (!app || !app.exec || exiting) return;
+        exiting = true;
         if (app.terminal) {
             Quickshell.execDetached([
                 "sh", "-c",
@@ -604,17 +556,15 @@ ShellRoot {
             Quickshell.execDetached(["sh", "-c", app.exec]);
         }
         if (fxHeavy) {
-            triggerImpactFrame();
-            rgbSplit = 8.0;
-            launchExitAnim.restart();
+            warpCutExitAnim.restart();
         } else {
             Qt.quit();
         }
     }
 
     function copyCharm(item) {
-        if (!item || copyingCharm) return;
-        copyingCharm = true;
+        if (!item || exiting) return;
+        exiting = true;
         Quickshell.execDetached([
             "sh", "-c",
             "if command -v wl-copy >/dev/null 2>&1; then printf '%s' \"$1\" | wl-copy; " +
@@ -623,8 +573,7 @@ ShellRoot {
             "sh", item[0]
         ]);
         if (fxHeavy) {
-            triggerImpactFrame();
-            charmCopyAnim.restart();
+            warpCutExitAnim.restart();
         } else {
             Qt.quit();
         }
@@ -726,72 +675,6 @@ ShellRoot {
         }
     }
 
-    // =====================================================================
-    // ===  ПЕРЕИСПОЛЬЗУЕМЫЕ КОМПОНЕНТЫ МИКРО-ДЕТАЛЕЙ (СТАБИЛЬНЫЙ QML)     ===
-    // =====================================================================
-    Component {
-        id: viewfinderComp
-        Item {
-            id: vfRoot
-            property bool isFocused: true
-            property int baseInset: 6
-            property int armLen: 6
-            property int inset: Math.round(baseInset + (isFocused ? 2 : 0))
-
-            Behavior on inset {
-                enabled: root.fxHeavy
-                NumberAnimation { duration: root.dur(140); easing.type: Easing.OutExpo }
-            }
-
-            // Top-Left
-            Rectangle { x: vfRoot.inset; y: vfRoot.inset; width: vfRoot.armLen; height: 1; color: root.cAccent }
-            Rectangle { x: vfRoot.inset; y: vfRoot.inset; width: 1; height: vfRoot.armLen; color: root.cAccent }
-            // Top-Right
-            Rectangle { x: Math.round(vfRoot.width - vfRoot.inset - vfRoot.armLen); y: vfRoot.inset; width: vfRoot.armLen; height: 1; color: root.cAccent }
-            Rectangle { x: Math.round(vfRoot.width - vfRoot.inset - 1); y: vfRoot.inset; width: 1; height: vfRoot.armLen; color: root.cAccent }
-            // Bottom-Left
-            Rectangle { x: vfRoot.inset; y: Math.round(vfRoot.height - vfRoot.inset - 1); width: vfRoot.armLen; height: 1; color: root.cAccent }
-            Rectangle { x: vfRoot.inset; y: Math.round(vfRoot.height - vfRoot.inset - vfRoot.armLen); width: 1; height: vfRoot.armLen; color: root.cAccent }
-            // Bottom-Right
-            Rectangle { x: Math.round(vfRoot.width - vfRoot.inset - vfRoot.armLen); y: Math.round(vfRoot.height - vfRoot.inset - 1); width: vfRoot.armLen; height: 1; color: root.cAccent }
-            Rectangle { x: Math.round(vfRoot.width - vfRoot.inset - 1); y: Math.round(vfRoot.height - vfRoot.inset - vfRoot.armLen); width: 1; height: vfRoot.armLen; color: root.cAccent }
-        }
-    }
-
-    Component {
-        id: chromaticComp
-        Item {
-            id: chrRoot
-            property real cornerRadius: 16
-            property real borderWidth: 1.5
-            readonly property real offsetPx: Math.round(root.rgbSplit)
-
-            visible: offsetPx > 0
-
-            Rectangle {
-                x: -chrRoot.offsetPx
-                y: 0
-                width: parent.width
-                height: parent.height
-                radius: Math.round(chrRoot.cornerRadius)
-                color: "transparent"
-                border.width: chrRoot.borderWidth
-                border.color: Qt.alpha(root.cCyan, 0.72)
-            }
-
-            Rectangle {
-                x: chrRoot.offsetPx
-                y: 0
-                width: parent.width
-                height: parent.height
-                radius: Math.round(chrRoot.cornerRadius)
-                color: "transparent"
-                border.width: chrRoot.borderWidth
-                border.color: Qt.alpha(root.cMagenta, 0.72)
-            }
-        }
-    }
-
     PanelWindow {
         id: launcherWin
         visible: true
@@ -805,93 +688,8 @@ ShellRoot {
             left: true
             right: true
         }
-        color: Qt.alpha(root.cBgBase, root.solid ? 0.55 : 0.35)
-
-        // =================================================================
-        // ===  1 & 2. SAKUGA SPEEDLINE + BEAT-DROP SHOCKWAVE CANVAS        ===
-        // =================================================================
-        Canvas {
-            id: fxCanvas
-            anchors.fill: parent
-            z: 0
-            visible: root.fxHeavy
-
-            Connections {
-                target: root
-                function onShockwaveProgressChanged() { fxCanvas.requestPaint(); }
-                function onSpeedlineCompressionChanged() { fxCanvas.requestPaint(); }
-                function onScrollTiltChanged() { fxCanvas.requestPaint(); }
-                function onCTextChanged() { fxCanvas.requestPaint(); }
-                function onCAccentChanged() { fxCanvas.requestPaint(); }
-                function onFxHeavyChanged() { if (root.fxHeavy) fxCanvas.requestPaint(); }
-            }
-
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onVisibleChanged: if (visible) requestPaint()
-
-            onPaint: {
-                const ctx = getContext("2d");
-                const w = width;
-                const h = height;
-                if (w <= 0 || h <= 0) return;
-                ctx.clearRect(0, 0, w, h);
-
-                const cx = Math.round(w * 0.5);
-                const cy = Math.round(h * 0.52);
-                const maxR = Math.hypot(w, h) * 0.62;
-
-                // 84 радиальных луча скорости
-                const rayCount = 84;
-                const comp = root.speedlineCompression;
-                const tiltBoost = Math.min(0.055, (Math.abs(root.scrollTilt) / 1.8) * 0.045);
-                const baseAlpha = 0.055 + tiltBoost + comp * 0.025;
-
-                const tc = root.cText;
-                ctx.strokeStyle = Qt.rgba(tc.r, tc.g, tc.b, baseAlpha).toString();
-
-                for (let i = 0; i < rayCount; i++) {
-                    const seed = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1.0;
-                    const seed2 = Math.abs(Math.sin((i + 17) * 78.233) * 19341.13) % 1.0;
-                    const angle = (i / rayCount) * Math.PI * 2.0 + (seed - 0.5) * 0.028;
-
-                    const baseInner = maxR * (0.34 + seed * 0.22);
-                    const compressedInner = maxR * (0.15 + seed * 0.12);
-                    const innerR = baseInner * (1.0 - comp) + compressedInner * comp;
-                    const outerR = maxR * (0.94 + seed2 * 0.14);
-
-                    ctx.lineWidth = seed2 > 0.72 ? 1.6 : 0.9;
-                    ctx.beginPath();
-                    ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
-                    ctx.lineTo(cx + Math.cos(angle) * outerR, cy + Math.sin(angle) * outerR);
-                    ctx.stroke();
-                }
-
-                // Ударная волна-кольцо при открытии лаунчера (Beat-Drop Entrance Shockwave)
-                const sw = root.shockwaveProgress;
-                if (sw > 0.001 && sw < 0.999) {
-                    const swOriginY = Math.round(32 * root.densK) + 24;
-                    const swR = sw * maxR * 1.15;
-                    const swAlpha = (1.0 - sw) * 0.42;
-                    const ac = root.cAccent;
-
-                    ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, swAlpha).toString();
-                    ctx.lineWidth = Math.max(1.0, (1.0 - sw) * 4.0);
-                    ctx.beginPath();
-                    ctx.arc(cx, swOriginY, swR, 0, Math.PI * 2.0);
-                    ctx.stroke();
-
-                    if (sw > 0.12) {
-                        const innerSwR = (sw - 0.12) * maxR * 0.95;
-                        ctx.strokeStyle = Qt.rgba(0.0, 0.94, 1.0, (1.0 - sw) * 0.24).toString();
-                        ctx.lineWidth = 1.2;
-                        ctx.beginPath();
-                        ctx.arc(cx, swOriginY, innerSwR, 0, Math.PI * 2.0);
-                        ctx.stroke();
-                    }
-                }
-            }
-        }
+        // Глубокий контрастный фон окна (84% / 96% в solid)
+        color: Qt.alpha(root.cBgBase, root.solid ? 0.96 : 0.84)
 
         MouseArea {
             anchors.fill: parent
@@ -902,255 +700,341 @@ ShellRoot {
             id: mainScope
             anchors.fill: parent
             focus: true
-            z: 10
             Component.onCompleted: searchInput.forceActiveFocus()
 
-            readonly property real entranceScale: (!root.animWindow || root.animShown)
-                                                ? 1.0
-                                                : (root.fxHeavy ? 1.05 : root.mot.openScale)
-
-            opacity: (!root.animWindow || root.animShown) ? 1.0 : 0.0
-            scale: entranceScale
-            transform: Translate {
-                y: (!root.animWindow || root.animShown) ? 0 : (root.fxHeavy ? 0 : root.mot.openY)
-                Behavior on y { NumberAnimation { duration: root.dur(240); easing.type: Easing.OutExpo } }
-            }
-            Behavior on opacity { NumberAnimation { duration: root.dur(200); easing.type: Easing.OutExpo } }
-            Behavior on scale { NumberAnimation { duration: root.dur(240); easing.type: Easing.OutExpo } }
+            readonly property bool curtainOpen: !root.animWindow || !root.fxHeavy || root.animShown
 
             // =============================================================
-            // ===  5. KINETIC WATERMARK BACKDROP (Giant Typographic Beat) ===
+            // ===  1. ПЛАВАЮЩИЙ КОМАНДНЫЙ ДОК (TOP BAR CAPSULE)           ===
             // =============================================================
-            Text {
-                id: kineticWatermark
-                anchors.centerIn: parent
-                anchors.verticalCenterOffset: Math.round(24 + root.watermarkOffsetY)
-                width: Math.min(parent.width - 64, Math.round(1120 * root.winScale))
-                horizontalAlignment: Text.AlignHCenter
-                text: root.watermarkText
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: Math.round(136 * root.winScale)
-                font.bold: true
-                color: root.cText
-                opacity: root.fxHeavy ? (root.watermarkOpacity * (1.0 - root.launchOverdrive)) : 0.0
-                elide: Text.ElideRight
-                visible: root.fxHeavy
-                z: 1
-            }
-
-            // =============================================================
-            // ===  ВЕРХНЯЯ ПАНЕЛЬ ПОИСКА И ВКЛАДОК (CUT-IN HORIZON)       ===
-            // =============================================================
-            Item {
+            Rectangle {
                 id: topBar
                 anchors.top: parent.top
-                anchors.topMargin: Math.round(32 * root.densK)
+                anchors.topMargin: Math.round(30 * root.densK)
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width - 48, Math.round(1140 * root.winScale))
-                height: 48
+                width: Math.min(parent.width - 48, Math.round(1060 * root.winScale))
+                height: 54
+                radius: root.r(20)
+                color: Qt.alpha(root.cBgCard, 0.94)
+                border.width: 1
+                border.color: Qt.alpha(root.cBorder, 0.9)
                 z: 200
-                opacity: 1.0 - root.launchOverdrive * 0.85
 
+                // Three-Point Curtain Slam (y: -36 -> 0) + Warp Cut Exit (y: -30)
+                opacity: (mainScope.curtainOpen ? 1.0 : 0.0) * (1.0 - root.exitProgress)
+                transform: Translate {
+                    y: (mainScope.curtainOpen ? 0 : -36) - Math.round(30 * root.exitProgress)
+                    Behavior on y {
+                        enabled: root.fxHeavy && !root.exiting
+                        NumberAnimation { duration: 260; easing.type: Easing.OutExpo }
+                    }
+                }
+                Behavior on opacity {
+                    enabled: root.fxHeavy && !root.exiting
+                    NumberAnimation { duration: 220; easing.type: Easing.OutExpo }
+                }
+
+                // Поглощаем клики внутри дока
                 MouseArea { anchors.fill: parent }
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.bottomMargin: 8
-                    spacing: 12
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 10
 
-                    // ЛЕВЫЕ ВКЛАДКИ (APPS, CLI) + SPRING CUT-IN PILL
-                    Item {
-                        id: leftTabGroup
-                        Layout.preferredWidth: leftTabRow.implicitWidth
-                        Layout.preferredHeight: 30
+                    // ---------------------------------------------------------
+                    // ЛЕВАЯ ЗОНА: APPS / CLI + БЕЙДЖ-СЧЁТЧИК [049]
+                    // ---------------------------------------------------------
+                    Row {
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 8
 
+                        Item {
+                            id: leftTabGroup
+                            width: leftTabRow.implicitWidth
+                            height: 32
+
+                            Rectangle {
+                                id: leftSlidingPill
+                                readonly property Item targetItem: leftTabRepeater.count > 0 ? leftTabRepeater.itemAt(Math.min(1, Math.max(0, root.activeTab))) : null
+                                visible: !root.isCharmTab && targetItem !== null
+                                x: targetItem ? Math.round(targetItem.x) : 0
+                                y: 0
+                                width: targetItem ? Math.round(targetItem.width) : 0
+                                height: 32
+                                radius: root.r(14)
+                                color: root.cAccent
+
+                                Behavior on x {
+                                    enabled: root.fxHeavy && !root.isCharmTab
+                                    SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
+                                }
+                                Behavior on width {
+                                    enabled: root.fxHeavy && !root.isCharmTab
+                                    SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
+                                }
+                            }
+
+                            Row {
+                                id: leftTabRow
+                                spacing: 4
+                                Repeater {
+                                    id: leftTabRepeater
+                                    model: root.leftTabs
+                                    Item {
+                                        required property int modelData
+                                        readonly property int tabIdx: modelData
+                                        readonly property bool active: root.activeTab === tabIdx
+                                        width: Math.round(leftChipLbl.implicitWidth + 18)
+                                        height: 32
+                                        scale: leftChipM.pressed ? 0.94 : ((root.hoverFx && leftChipM.containsMouse && !active) ? 1.03 : 1.0)
+                                        Behavior on scale {
+                                            NumberAnimation {
+                                                duration: leftChipM.pressed ? 60 : root.dur(140)
+                                                easing.type: leftChipM.pressed ? Easing.OutQuad : root.easeEmph
+                                                easing.overshoot: root.overshoot
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: root.r(14)
+                                            color: parent.active
+                                                   ? (root.fxHeavy ? "transparent" : root.cAccent)
+                                                   : (leftChipM.containsMouse ? root.glass(root.cText, 0.08) : "transparent")
+                                            border.width: parent.active ? 0 : 1
+                                            border.color: parent.active ? "transparent" : (leftChipM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.55))
+                                            Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                            Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+                                        }
+
+                                        Text {
+                                            id: leftChipLbl
+                                            anchors.centerIn: parent
+                                            text: root.tabNames[parent.tabIdx].toUpperCase()
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: root.fs(10)
+                                            font.bold: true
+                                            color: parent.active ? root.onAccent : (leftChipM.containsMouse ? root.cText : root.cSubtext)
+                                            Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                        }
+
+                                        MouseArea {
+                                            id: leftChipM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                root.selectTab(parent.tabIdx);
+                                                searchInput.forceActiveFocus();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Бейдж-счётчик найденных элементов [049]
                         Rectangle {
-                            id: leftSlidingPill
-                            readonly property Item targetItem: leftTabRepeater.count > 0 ? leftTabRepeater.itemAt(Math.min(1, Math.max(0, root.activeTab))) : null
-                            visible: !root.isCharmTab && targetItem !== null
-                            x: targetItem ? Math.round(targetItem.x) : 0
-                            y: 0
-                            width: targetItem ? Math.round(targetItem.width) : 0
-                            height: 30
-                            radius: root.r(15)
-                            color: root.cAccent
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.round(countBadgeTxt.implicitWidth + 14)
+                            height: 26
+                            radius: root.r(10)
+                            color: Qt.alpha(root.cBgBase, 0.72)
+                            border.width: 1
+                            border.color: Qt.alpha(root.cAccent, 0.45)
 
-                            Behavior on x {
-                                enabled: root.fxHeavy && !root.isCharmTab
-                                SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
-                            }
-                            Behavior on width {
-                                enabled: root.fxHeavy && !root.isCharmTab
-                                SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
-                            }
-                        }
-
-                        Row {
-                            id: leftTabRow
-                            spacing: 4
-                            Repeater {
-                                id: leftTabRepeater
-                                model: root.leftTabs
-                                Item {
-                                    required property int modelData
-                                    readonly property int tabIdx: modelData
-                                    readonly property bool active: root.activeTab === tabIdx
-                                    width: Math.round(leftChipLbl.implicitWidth + 18)
-                                    height: 30
-                                    scale: leftChipM.pressed ? 0.94 : ((root.hoverFx && leftChipM.containsMouse && !active) ? 1.04 : 1.0)
-                                    Behavior on scale {
-                                        NumberAnimation {
-                                            duration: leftChipM.pressed ? 60 : root.dur(140)
-                                            easing.type: leftChipM.pressed ? Easing.OutQuad : root.easeEmph
-                                            easing.overshoot: root.overshoot
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        radius: root.r(15)
-                                        color: parent.active
-                                               ? (root.fxHeavy ? "transparent" : root.cAccent)
-                                               : (leftChipM.containsMouse ? root.glass(root.cText, 0.08) : "transparent")
-                                        border.width: parent.active ? 0 : 1
-                                        border.color: parent.active ? "transparent" : (leftChipM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.5))
-                                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                                        Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
-                                    }
-
-                                    Text {
-                                        id: leftChipLbl
-                                        anchors.centerIn: parent
-                                        text: root.tabNames[parent.tabIdx].toUpperCase()
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(10)
-                                        font.bold: true
-                                        color: parent.active ? root.onAccent : (leftChipM.containsMouse ? root.cText : root.cSubtext)
-                                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                                    }
-
-                                    MouseArea {
-                                        id: leftChipM
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            root.selectTab(parent.tabIdx);
-                                            searchInput.forceActiveFocus();
-                                        }
-                                    }
-                                }
+                            Text {
+                                id: countBadgeTxt
+                                anchors.centerIn: parent
+                                text: "[" + root.pad3(root.activeCount) + "]"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: root.fs(10)
+                                font.bold: true
+                                color: root.cAccent
                             }
                         }
                     }
 
+                    // ---------------------------------------------------------
+                    // ЦЕНТРАЛЬНАЯ ЗОНА: УГЛУБЛЁННОЕ ПОЛЕ ПОИСКА
+                    // ---------------------------------------------------------
                     Rectangle {
-                        width: 1
-                        height: 22
-                        color: root.cSecondary
-                        opacity: 0.5
-                    }
-
-                    // ИКОНКА ПОИСКА (Nerd Font)
-                    Text {
-                        text: root.isCharmTab ? "\uf005" : "\uf002"
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(16)
-                        color: root.cAccent
-                    }
-
-                    TextInput {
-                        id: searchInput
+                        id: searchWell
                         Layout.fillWidth: true
-                        focus: true
-                        text: root.searchQuery
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(15)
-                        color: root.cText
+                        Layout.preferredHeight: 38
+                        radius: root.r(13)
+                        color: Qt.alpha(root.cBgBase, 0.72)
+                        border.width: 1
+                        border.color: searchInput.activeFocus ? Qt.alpha(root.cAccent, 0.65) : Qt.alpha(root.cBorder, 0.7)
                         clip: true
-                        onTextChanged: root.searchQuery = text
 
-                        Text {
+                        RowLayout {
                             anchors.fill: parent
-                            verticalAlignment: Text.AlignVCenter
-                            text: root.isCharmTab ? "Search charms (ru/en)..." : "Search applications..."
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: root.fs(15)
-                            color: root.cSubtext
-                            visible: searchInput.text === ""
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Text {
+                                text: root.isCharmTab ? "\uf005" : "\uf002"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: root.fs(14)
+                                color: root.cAccent
+                            }
+
+                            TextInput {
+                                id: searchInput
+                                Layout.fillWidth: true
+                                focus: true
+                                text: root.searchQuery
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: root.fs(14)
+                                color: root.cText
+                                clip: true
+                                onTextChanged: root.searchQuery = text
+
+                                Text {
+                                    anchors.fill: parent
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: root.isCharmTab ? "Search charms (ru/en)..." : "Search applications..."
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(14)
+                                    color: root.cSubtext
+                                    visible: searchInput.text === ""
+                                }
+
+                                Keys.onPressed: {
+                                    if (event.key === Qt.Key_Escape) {
+                                        root.triggerHotkeyFlash("esc close");
+                                        if (root.searchQuery !== "") {
+                                            root.searchQuery = "";
+                                            root.triggerKeyPulse(true);
+                                        } else {
+                                            Qt.quit();
+                                        }
+                                        event.accepted = true;
+                                    } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_V) {
+                                        root.triggerHotkeyFlash("alt+v view");
+                                        if (!root.isCharmTab) root.cycleAppViewMode();
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                        root.triggerHotkeyFlash(root.isCharmTab ? "↵ copy" : "↵ launch");
+                                        if (root.isCharmTab) {
+                                            if (root.curCharm) root.copyCharm(root.curCharm);
+                                        } else {
+                                            if (root.curApp) root.launchApp(root.curApp);
+                                        }
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_Tab) {
+                                        root.triggerHotkeyFlash("tab section");
+                                        root.selectTab((root.activeTab + 1) % root.tabNames.length);
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_Backtab) {
+                                        root.triggerHotkeyFlash("tab section");
+                                        root.selectTab((root.activeTab + root.tabNames.length - 1) % root.tabNames.length);
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_Up) {
+                                        root.triggerHotkeyFlash(root.isCharmTab ? "←↑↓→ select" : "↑↓ select");
+                                        if (root.isCharmTab) root.moveCharmSelection(-root.charmCols);
+                                        else if (root.appViewMode === "cards") root.moveAppSelection(-3);
+                                        else root.moveAppSelection(-1);
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_Down) {
+                                        root.triggerHotkeyFlash(root.isCharmTab ? "←↑↓→ select" : "↑↓ select");
+                                        if (root.isCharmTab) root.moveCharmSelection(root.charmCols);
+                                        else if (root.appViewMode === "cards") root.moveAppSelection(3);
+                                        else root.moveAppSelection(1);
+                                        event.accepted = true;
+                                    } else if (event.key === Qt.Key_Left) {
+                                        if (root.isCharmTab) {
+                                            root.triggerHotkeyFlash("←↑↓→ select");
+                                            root.moveCharmSelection(-1);
+                                            event.accepted = true;
+                                        } else if (root.appViewMode === "cards" || root.appViewMode === "flow") {
+                                            root.triggerHotkeyFlash("↑↓ select");
+                                            root.moveAppSelection(-1);
+                                            event.accepted = true;
+                                        }
+                                    } else if (event.key === Qt.Key_Right) {
+                                        if (root.isCharmTab) {
+                                            root.triggerHotkeyFlash("←↑↓→ select");
+                                            root.moveCharmSelection(1);
+                                            event.accepted = true;
+                                        } else if (root.appViewMode === "cards" || root.appViewMode === "flow") {
+                                            root.triggerHotkeyFlash("↑↓ select");
+                                            root.moveAppSelection(1);
+                                            event.accepted = true;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Кнопка очистки поиска \uf00d
+                            Rectangle {
+                                visible: root.searchQuery !== ""
+                                width: 22
+                                height: 22
+                                radius: root.r(8)
+                                color: clearSearchM.containsMouse ? Qt.alpha(root.cAccent, 0.22) : Qt.alpha(root.cText, 0.08)
+                                scale: clearSearchM.pressed ? 0.90 : 1.0
+                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\uf00d"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(11)
+                                    color: clearSearchM.containsMouse ? root.cAccent : root.cSubtext
+                                }
+
+                                MouseArea {
+                                    id: clearSearchM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.searchQuery = "";
+                                        root.triggerKeyPulse(true);
+                                        searchInput.forceActiveFocus();
+                                    }
+                                }
+                            }
                         }
 
-                        Keys.onPressed: {
-                            if (event.key === Qt.Key_Escape) {
-                                root.triggerHotkeyFlash("esc close");
-                                if (root.searchQuery !== "") {
-                                    root.searchQuery = "";
-                                    root.triggerKeyPulse(true);
-                                } else {
-                                    Qt.quit();
-                                }
-                                event.accepted = true;
-                            } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_V) {
-                                root.triggerHotkeyFlash("alt+v view");
-                                if (!root.isCharmTab) root.cycleAppViewMode();
-                                event.accepted = true;
-                            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                root.triggerHotkeyFlash(root.isCharmTab ? "↵ copy" : "↵ launch");
-                                if (root.isCharmTab) {
-                                    if (root.curCharm) root.copyCharm(root.curCharm);
-                                } else {
-                                    if (root.curApp) root.launchApp(root.curApp);
-                                }
-                                event.accepted = true;
-                            } else if (event.key === Qt.Key_Tab) {
-                                root.triggerHotkeyFlash("tab section");
-                                root.selectTab((root.activeTab + 1) % root.tabNames.length);
-                                event.accepted = true;
-                            } else if (event.key === Qt.Key_Backtab) {
-                                root.triggerHotkeyFlash("tab section");
-                                root.selectTab((root.activeTab + root.tabNames.length - 1) % root.tabNames.length);
-                                event.accepted = true;
-                            } else if (event.key === Qt.Key_Up) {
-                                root.triggerHotkeyFlash(root.isCharmTab ? "←↑↓→ select" : "↑↓ select");
-                                if (root.isCharmTab) root.moveCharmSelection(-root.charmCols);
-                                else if (root.appViewMode === "cards") root.moveAppSelection(-4);
-                                else root.moveAppSelection(-1);
-                                event.accepted = true;
-                            } else if (event.key === Qt.Key_Down) {
-                                root.triggerHotkeyFlash(root.isCharmTab ? "←↑↓→ select" : "↑↓ select");
-                                if (root.isCharmTab) root.moveCharmSelection(root.charmCols);
-                                else if (root.appViewMode === "cards") root.moveAppSelection(4);
-                                else root.moveAppSelection(1);
-                                event.accepted = true;
-                            } else if (event.key === Qt.Key_Left) {
-                                if (root.isCharmTab) {
-                                    root.triggerHotkeyFlash("←↑↓→ select");
-                                    root.moveCharmSelection(-1);
-                                    event.accepted = true;
-                                } else if (root.appViewMode === "cards" || root.appViewMode === "flow") {
-                                    root.triggerHotkeyFlash("↑↓ select");
-                                    root.moveAppSelection(-1);
-                                    event.accepted = true;
-                                }
-                            } else if (event.key === Qt.Key_Right) {
-                                if (root.isCharmTab) {
-                                    root.triggerHotkeyFlash("←↑↓→ select");
-                                    root.moveCharmSelection(1);
-                                    event.accepted = true;
-                                } else if (root.appViewMode === "cards" || root.appViewMode === "flow") {
-                                    root.triggerHotkeyFlash("↑↓ select");
-                                    root.moveAppSelection(1);
-                                    event.accepted = true;
-                                }
+                        // Нижняя яркая полоса фокуса cAccent + лазерный импульс
+                        Item {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: 2
+
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                height: 2
+                                width: Math.round(searchInput.activeFocus ? parent.width : parent.width * 0.22)
+                                color: root.cAccent
+                                Behavior on width { NumberAnimation { duration: root.dur(220); easing.type: Easing.OutExpo } }
+                            }
+
+                            Rectangle {
+                                visible: root.fxHeavy && root.keyPulseProgress > 0.001 && root.keyPulseProgress < 0.999
+                                height: 2
+                                width: Math.round(parent.width * 0.28)
+                                x: Math.round(-width + (parent.width + width) * root.keyPulseProgress)
+                                color: root.isDark ? "#ffffff" : root.cAccent
+                                opacity: 0.85
                             }
                         }
                     }
 
-                    // ПРАВЫЕ ВКЛАДКИ (KAOMOJI, EMOJI, SYMBOLS) + SPRING CUT-IN PILL
+                    // ---------------------------------------------------------
+                    // ПРАВАЯ ЗОНА: KAOMOJI / EMOJI / SYMBOLS
+                    // ---------------------------------------------------------
                     Item {
                         id: rightTabGroup
                         Layout.preferredWidth: rightTabRow.implicitWidth
-                        Layout.preferredHeight: 30
+                        Layout.preferredHeight: 32
 
                         Rectangle {
                             id: rightSlidingPill
@@ -1159,8 +1043,8 @@ ShellRoot {
                             x: targetItem ? Math.round(targetItem.x) : 0
                             y: 0
                             width: targetItem ? Math.round(targetItem.width) : 0
-                            height: 30
-                            radius: root.r(15)
+                            height: 32
+                            radius: root.r(14)
                             color: root.cAccent
 
                             Behavior on x {
@@ -1183,9 +1067,9 @@ ShellRoot {
                                     required property int modelData
                                     readonly property int tabIdx: modelData
                                     readonly property bool active: root.activeTab === tabIdx
-                                    width: Math.round(rightChipLbl.implicitWidth + 18)
-                                    height: 30
-                                    scale: rightChipM.pressed ? 0.94 : ((root.hoverFx && rightChipM.containsMouse && !active) ? 1.04 : 1.0)
+                                    width: Math.round(rightChipLbl.implicitWidth + 16)
+                                    height: 32
+                                    scale: rightChipM.pressed ? 0.94 : ((root.hoverFx && rightChipM.containsMouse && !active) ? 1.03 : 1.0)
                                     Behavior on scale {
                                         NumberAnimation {
                                             duration: rightChipM.pressed ? 60 : root.dur(140)
@@ -1196,12 +1080,12 @@ ShellRoot {
 
                                     Rectangle {
                                         anchors.fill: parent
-                                        radius: root.r(15)
+                                        radius: root.r(14)
                                         color: parent.active
                                                ? (root.fxHeavy ? "transparent" : root.cAccent)
                                                : (rightChipM.containsMouse ? root.glass(root.cText, 0.08) : "transparent")
                                         border.width: parent.active ? 0 : 1
-                                        border.color: parent.active ? "transparent" : (rightChipM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.5))
+                                        border.color: parent.active ? "transparent" : (rightChipM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.55))
                                         Behavior on color { ColorAnimation { duration: root.dur(140) } }
                                         Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
                                     }
@@ -1232,247 +1116,592 @@ ShellRoot {
                         }
                     }
                 }
-
-                // 6. SEARCH BAR LASER & BEAT-PULSE UNDERLINE
-                Item {
-                    id: horizonBar
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 2
-                    clip: true
-
-                    Rectangle {
-                        anchors.fill: parent
-                        color: root.cBorder
-                        opacity: 0.65
-                    }
-
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        height: 2
-                        width: Math.round(searchInput.activeFocus ? parent.width : parent.width * 0.16)
-                        color: root.cAccent
-                        Behavior on width { NumberAnimation { duration: root.dur(240); easing.type: Easing.OutExpo } }
-                        Behavior on color { ColorAnimation { duration: root.dur(160) } }
-                    }
-
-                    Rectangle {
-                        id: laserSweep
-                        visible: root.fxHeavy && root.keyPulseProgress > 0.001 && root.keyPulseProgress < 0.999
-                        height: 2
-                        width: Math.round(parent.width * (root.keyPulseEscMode ? 0.36 : 0.22))
-                        x: Math.round(-width + (parent.width + width) * root.keyPulseProgress)
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: "transparent" }
-                            GradientStop { position: 0.35; color: root.cCyan }
-                            GradientStop { position: 0.5; color: root.isDark ? "#ffffff" : root.cAccent }
-                            GradientStop { position: 0.65; color: root.cMagenta }
-                            GradientStop { position: 1.0; color: "transparent" }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 4
-                    height: 1
-                    color: root.cBorder
-                    opacity: 0.45
-                }
             }
 
             // =============================================================
-            // ===  КОНТЕЙНЕР ПРИЛОЖЕНИЙ (APPS и CLI) С 3 РЕЖИМАМИ            ===
+            // ===  2. ДВУХЗОННАЯ СЦЕНА (62% ЛЕВАЯ ЗОНА + 38% HERO CARD)    ===
             // =============================================================
-            ColumnLayout {
+            RowLayout {
+                id: mainStage
                 anchors.top: topBar.bottom
                 anchors.topMargin: 16
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 28
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width - 48, Math.round(1140 * root.winScale))
-                spacing: 14
-                visible: !root.isCharmTab
+                width: Math.min(parent.width - 48, Math.round(1060 * root.winScale))
+                spacing: 18
                 z: 20
 
-                Item {
-                    id: appViewContainer
+                // =========================================================
+                // ===  ЛЕВАЯ РАБОЧАЯ ЗОНА (~62%)                         ===
+                // =========================================================
+                ColumnLayout {
+                    id: leftWorkZone
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    opacity: (root.tabKind === "none" && !root.fxHeavy) ? 1.0 : root.viewReveal
-                    transform: [
-                        Scale {
-                            origin.x: appViewContainer.width / 2
-                            origin.y: appViewContainer.height / 2
-                            xScale: root.fxHeavy
-                                    ? (1.0 + 0.03 * (1.0 - root.viewReveal))
-                                    : (root.tabKind === "zoom" ? (0.95 + 0.05 * root.viewReveal) : 1.0)
-                            yScale: root.tabKind === "zoom" ? (0.95 + 0.05 * root.viewReveal) : 1.0
-                        },
-                        Translate {
-                            x: root.fxHeavy
-                               ? Math.round((1.0 - root.viewReveal) * 34 * root.tabDir)
-                               : (root.tabKind === "slideX" ? Math.round((1.0 - root.viewReveal) * 28 * root.tabDir) : 0)
-                            y: (!root.fxHeavy && root.tabKind === "slideUp") ? Math.round((1.0 - root.viewReveal) * 16) : 0
+                    spacing: 12
+
+                    // Three-Point Curtain Slam (x: -44 -> 0) + Warp Cut Exit
+                    opacity: (mainScope.curtainOpen ? 1.0 : 0.0) * (1.0 - root.exitProgress * 0.9)
+                    transform: Translate {
+                        x: mainScope.curtainOpen ? 0 : -44
+                        Behavior on x {
+                            enabled: root.fxHeavy && !root.exiting
+                            NumberAnimation { duration: 260; easing.type: Easing.OutExpo }
                         }
-                    ]
-
-                    Loader {
-                        id: listLoader
-                        anchors.fill: parent
-                        active: !root.isCharmTab && root.appViewMode === "list"
-                        sourceComponent: listModeComp
+                    }
+                    Behavior on opacity {
+                        enabled: root.fxHeavy && !root.exiting
+                        NumberAnimation { duration: 220; easing.type: Easing.OutExpo }
                     }
 
-                    Loader {
-                        id: cardsLoader
-                        anchors.fill: parent
-                        active: !root.isCharmTab && root.appViewMode === "cards"
-                        sourceComponent: cardsModeComp
+                    // Контейнер контента (Apps 3 modes ИЛИ Charms grid)
+                    Item {
+                        id: leftContentArea
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        MouseArea { anchors.fill: parent }
+
+                        opacity: (root.tabKind === "none" && !root.fxHeavy) ? 1.0 : root.viewReveal
+                        transform: [
+                            Scale {
+                                origin.x: leftContentArea.width / 2
+                                origin.y: leftContentArea.height / 2
+                                xScale: root.fxHeavy
+                                        ? (1.0 + 0.025 * (1.0 - root.viewReveal))
+                                        : (root.tabKind === "zoom" ? (0.95 + 0.05 * root.viewReveal) : 1.0)
+                                yScale: root.tabKind === "zoom" ? (0.95 + 0.05 * root.viewReveal) : 1.0
+                            },
+                            Translate {
+                                x: root.fxHeavy
+                                   ? Math.round((1.0 - root.viewReveal) * 28 * root.tabDir)
+                                   : (root.tabKind === "slideX" ? Math.round((1.0 - root.viewReveal) * 24 * root.tabDir) : 0)
+                                y: (!root.fxHeavy && root.tabKind === "slideUp") ? Math.round((1.0 - root.viewReveal) * 14) : 0
+                            }
+                        ]
+
+                        Loader {
+                            id: listLoader
+                            anchors.fill: parent
+                            active: !root.isCharmTab && root.appViewMode === "list"
+                            visible: active
+                            sourceComponent: listModeComp
+                        }
+
+                        Loader {
+                            id: cardsLoader
+                            anchors.fill: parent
+                            active: !root.isCharmTab && root.appViewMode === "cards"
+                            visible: active
+                            sourceComponent: cardsModeComp
+                        }
+
+                        Loader {
+                            id: flowLoader
+                            anchors.fill: parent
+                            active: !root.isCharmTab && root.appViewMode === "flow"
+                            visible: active
+                            sourceComponent: flowModeComp
+                        }
+
+                        Loader {
+                            id: charmLoader
+                            anchors.fill: parent
+                            active: root.isCharmTab
+                            visible: active
+                            sourceComponent: charmModeComp
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: !root.isCharmTab && root.filteredApps.length === 0
+                            text: root.allApps.length === 0 ? "Scanning .desktop entries..." : "No matches"
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: root.fs(14)
+                            color: root.cSubtext
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: root.isCharmTab && root.filteredCharms.length === 0
+                            text: "No matches"
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: root.fs(14)
+                            color: root.cSubtext
+                        }
                     }
 
-                    Loader {
-                        id: flowLoader
-                        anchors.fill: parent
-                        active: !root.isCharmTab && root.appViewMode === "flow"
-                        sourceComponent: flowModeComp
-                    }
+                    // Нижняя строка управления левой зоны (подсказки + переключатель LIST/CARDS/FLOW)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 26
 
-                    Text {
-                        anchors.centerIn: parent
-                        visible: root.filteredApps.length === 0
-                        text: root.allApps.length === 0 ? "Scanning .desktop entries..." : "No matches"
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(14)
-                        color: root.cSubtext
+                        Row {
+                            spacing: 14
+                            Repeater {
+                                model: root.isCharmTab
+                                       ? ["←↑↓→ select", "↵ copy", "tab section", "esc close"]
+                                       : ["↑↓ select", "↵ launch", "tab section", "alt+v view", "esc close"]
+                                Text {
+                                    required property string modelData
+                                    readonly property bool lit: root.lastHotkey === modelData
+                                    text: modelData
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(10)
+                                    font.bold: lit
+                                    color: lit ? root.cAccent : root.cSubtext
+                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Row {
+                            visible: !root.isCharmTab
+                            spacing: 4
+                            Repeater {
+                                model: ["list", "cards", "flow"]
+                                Rectangle {
+                                    required property string modelData
+                                    readonly property bool active: root.appViewMode === modelData
+                                    width: Math.round(modeLbl.implicitWidth + 14)
+                                    height: 24
+                                    radius: root.r(11)
+                                    color: active ? root.cAccent : (modeM.containsMouse ? root.glass(root.cText, 0.10) : Qt.alpha(root.cBgCard, 0.88))
+                                    border.width: active ? 0 : 1
+                                    border.color: modeM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
+                                    scale: modeM.pressed ? 0.94 : ((root.hoverFx && modeM.containsMouse && !active) ? 1.04 : 1.0)
+                                    Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                    Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+                                    Behavior on scale {
+                                        NumberAnimation {
+                                            duration: modeM.pressed ? 60 : root.dur(140)
+                                            easing.type: modeM.pressed ? Easing.OutQuad : root.easeEmph
+                                            easing.overshoot: root.overshoot
+                                        }
+                                    }
+
+                                    Text {
+                                        id: modeLbl
+                                        anchors.centerIn: parent
+                                        text: parent.modelData.toUpperCase()
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: root.fs(9)
+                                        font.bold: true
+                                        color: parent.active ? root.onAccent : root.cSubtext
+                                    }
+
+                                    MouseArea {
+                                        id: modeM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.setAppViewMode(parent.modelData);
+                                            searchInput.forceActiveFocus();
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    opacity: 1.0 - root.launchOverdrive * 0.9
+                // =========================================================
+                // ===  ПРАВАЯ ПАНЕЛЬ: HERO CUT-IN CARD (ПОСТОЯННО ВИДНА)  ===
+                // =========================================================
+                Rectangle {
+                    id: heroCutInCard
+                    Layout.preferredWidth: Math.round(350 * root.winScale)
+                    Layout.fillHeight: true
+                    radius: root.r(26)
+                    color: Qt.alpha(root.cBgCard, 0.94)
+                    border.width: 1.5
+                    border.color: Qt.alpha(root.cAccent, 0.45)
+                    clip: true
 
-                    Row {
-                        spacing: 20
-                        Repeater {
-                            model: ["↑↓ select", "↵ launch", "tab section", "alt+v view", "esc close"]
-                            Text {
-                                required property string modelData
-                                readonly property bool lit: root.lastHotkey === modelData
-                                text: modelData
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(11)
-                                font.bold: lit
-                                color: lit ? root.cAccent : root.cSubtext
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                    // Three-Point Curtain Slam (x: +44 -> 0, OutBack) + Warp Cut Exit (x: +120, opacity: 0)
+                    opacity: (mainScope.curtainOpen ? 1.0 : 0.0) * (1.0 - root.exitProgress)
+                    transform: Translate {
+                        x: (mainScope.curtainOpen ? 0 : 44) + Math.round(120 * root.exitProgress)
+                        Behavior on x {
+                            enabled: root.fxHeavy && !root.exiting
+                            NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+                        }
+                    }
+                    Behavior on opacity {
+                        enabled: root.fxHeavy && !root.exiting
+                        NumberAnimation { duration: 220; easing.type: Easing.OutExpo }
+                    }
+
+                    // Поглощаем фоновые клики внутри карточки
+                    MouseArea { anchors.fill: parent }
+
+                    // 2. ГИГАНТСКИЙ ФОНОВЫЙ ИНДЕКС (01..49)
+                    Text {
+                        id: giantIndexBg
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: Math.round(-22 + root.indexRollY)
+                        text: root.activeCount > 0 ? root.pad2(root.activeIndex + 1) : "00"
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 144
+                        font.bold: true
+                        color: root.cText
+                        opacity: 0.065
+                        z: 1
+                    }
+
+                    // 1. ДИАГОНАЛЬНЫЙ СЛЭШ (ANIME CUT-IN SLASH) ЗА ЦЕНТРАЛЬНОЙ ИКОНКОЙ
+                    Item {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: -42
+                        width: parent.width
+                        height: 150
+                        rotation: -18
+                        z: 2
+
+                        Rectangle {
+                            id: slashRibbon
+                            width: Math.round(heroCutInCard.width * 1.85)
+                            height: 150
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Math.round((parent.width - width) / 2 + (root.fxHeavy ? (1.0 - root.slashProgress) * -170 * root.navDir : 0))
+                            color: Qt.alpha(root.cAccent, 0.16)
+
+                            // Верхняя неоновая кромка 2px
+                            Rectangle {
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 2
+                                color: root.cAccent
+                            }
+
+                            // Нижняя неоновая кромка 2px
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 2
+                                color: root.cAccent
                             }
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
+                    // ОСНОВНОЙ КОНТЕНТ HERO CUT-IN CARD
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 22
+                        spacing: 12
+                        z: 10
 
-                    Row {
-                        spacing: 4
-                        Repeater {
-                            model: ["list", "cards", "flow"]
+                        // ШАПКА КАРТОЧКИ: БЕЙДЖ + ЖИВОЙ 6-ПОЛОСНЫЙ BEAT-VISUALIZER
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
                             Rectangle {
-                                required property string modelData
-                                readonly property bool active: root.appViewMode === modelData
-                                width: Math.round(modeLbl.implicitWidth + 16)
-                                height: 24
+                                width: Math.round(heroBadgeTxt.implicitWidth + 16)
+                                height: 25
                                 radius: root.r(12)
-                                color: active ? root.cAccent : (modeM.containsMouse ? root.glass(root.cText, 0.10) : Qt.alpha(root.cBgCard, root.glassCardAlpha))
-                                border.width: active ? 0 : 1
-                                border.color: modeM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
-                                scale: modeM.pressed ? 0.94 : ((root.hoverFx && modeM.containsMouse && !active) ? 1.04 : 1.0)
-                                Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                                Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
-                                Behavior on scale {
+                                color: Qt.alpha(root.cBgBase, 0.78)
+                                border.width: 1
+                                border.color: Qt.alpha(root.cAccent, 0.5)
+
+                                Text {
+                                    id: heroBadgeTxt
+                                    anchors.centerIn: parent
+                                    text: {
+                                        const idxStr = root.activeCount > 0 ? root.pad2(root.activeIndex + 1) : "00";
+                                        if (root.isCharmTab) {
+                                            return root.tabNames[root.activeTab].toUpperCase() + " // " + idxStr;
+                                        }
+                                        const kind = (root.curApp && root.curApp.terminal) ? "TERMINAL" : "GUI APP";
+                                        return kind + " // " + idxStr;
+                                    }
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(10)
+                                    font.bold: true
+                                    color: root.cAccent
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            // 3. ЖИВОЙ 6-ПОЛОСНЫЙ BEAT-VISUALIZER
+                            Row {
+                                Layout.alignment: Qt.AlignVCenter
+                                height: 22
+                                spacing: 3
+
+                                Repeater {
+                                    model: 6
+                                    Item {
+                                        required property int index
+                                        width: 3
+                                        height: 22
+
+                                        readonly property var baseWeights: [0.52, 0.96, 0.68, 1.0, 0.62, 0.84]
+                                        readonly property real harmonic: {
+                                            const shift = ((index + root.beatSeed) % 6);
+                                            return baseWeights[shift];
+                                        }
+                                        readonly property real barH: root.fxHeavy
+                                                                   ? Math.round(4 + root.beatEnergy * 18 * harmonic)
+                                                                   : 4
+
+                                        Rectangle {
+                                            anchors.bottom: parent.bottom
+                                            width: 3
+                                            height: parent.barH
+                                            radius: 1.5
+                                            color: (root.fxHeavy && root.beatEnergy > 0.08 && (parent.index === 1 || parent.index === 3))
+                                                   ? root.cAccent
+                                                   : Qt.alpha(root.cAccent, 0.78)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillHeight: true }
+
+                        // ЦЕНТРАЛЬНАЯ ИКОНКА 108x108 (ИЛИ CHARM ПРЕВЬЮ)
+                        Item {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: root.isCharmTab ? (parent.width - 16) : 108
+                            Layout.preferredHeight: 108
+                            scale: root.iconPopScale
+
+                            // Режим приложений: 108x108 иконка
+                            Item {
+                                anchors.centerIn: parent
+                                width: 108
+                                height: 108
+                                visible: !root.isCharmTab && root.curApp !== null
+
+                                Image {
+                                    id: heroAppIcon
+                                    anchors.fill: parent
+                                    asynchronous: true
+                                    source: {
+                                        const ic = (root.curApp && root.curApp.icon) ? root.curApp.icon : "";
+                                        if (!ic) return "";
+                                        if (ic.startsWith("/")) return "file://" + ic;
+                                        return "image://icon/" + ic;
+                                    }
+                                    sourceSize: Qt.size(108, 108)
+                                    fillMode: Image.PreserveAspectFit
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: heroAppIcon.status !== Image.Ready
+                                    text: (root.curApp && root.curApp.terminal) ? "\uf120" : "\uf135"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(68)
+                                    color: root.cAccent
+                                }
+                            }
+
+                            // Режим чармов: крупный глиф / каомодзи
+                            Text {
+                                anchors.fill: parent
+                                visible: root.isCharmTab && root.curCharm !== null
+                                text: root.curCharm ? root.curCharm[0] : ""
+                                textFormat: Text.PlainText
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.Fit
+                                minimumPixelSize: 14
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 84
+                                color: root.cText
+                            }
+                        }
+
+                        // НАЗВАНИЕ И ОПИСАНИЕ ЭЛЕМЕНТА
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: {
+                                if (root.isCharmTab) {
+                                    return root.curCharm ? root.tabNames[root.activeTab].toUpperCase() + " CHARM" : "NO SELECTION";
+                                }
+                                return root.curApp ? root.curApp.name : "NO SELECTION";
+                            }
+                            font.family: root.fontUi
+                            font.pixelSize: root.fs(18)
+                            font.bold: true
+                            color: root.cText
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: {
+                                if (root.isCharmTab) {
+                                    return (root.curCharm && root.curCharm[1] !== "") ? root.curCharm[1] : "Ready to copy to clipboard";
+                                }
+                                return (root.curApp && root.curApp.comment !== "") ? root.curApp.comment : "No description provided";
+                            }
+                            font.family: root.fontUi
+                            font.pixelSize: root.fs(12)
+                            color: root.cSubtext
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
+                        }
+
+                        Item { Layout.fillHeight: true }
+
+                        // КОМПАКТНАЯ СТРОКА $ EXEC С БЕГУЩЕЙ ПРОКРУТКОЙ
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            radius: root.r(11)
+                            color: Qt.alpha(root.cBgBase, 0.72)
+                            border.width: 1
+                            border.color: Qt.alpha(root.cBorder, 0.75)
+
+                            Item {
+                                id: execMarqueeBox
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                clip: true
+
+                                property real scrollX: 0.0
+                                readonly property real overflowPx: Math.max(0, execMarqueeTxt.implicitWidth - width)
+                                readonly property string fullCmd: {
+                                    if (root.isCharmTab) {
+                                        return root.curCharm ? ("$ wl-copy \"" + root.curCharm[0] + "\"") : "$ wl-copy";
+                                    }
+                                    return "$ " + (root.curApp ? root.curApp.exec : "");
+                                }
+
+                                onFullCmdChanged: restartMq()
+                                onWidthChanged: restartMq()
+
+                                function restartMq() {
+                                    execMqAnim.stop();
+                                    scrollX = 0.0;
+                                    if ((root.curApp !== null || root.curCharm !== null) && root.fxHeavy && overflowPx > 2) {
+                                        execMqAnim.restart();
+                                    }
+                                }
+
+                                SequentialAnimation {
+                                    id: execMqAnim
+                                    loops: Animation.Infinite
+                                    PauseAnimation { duration: 450 }
                                     NumberAnimation {
-                                        duration: modeM.pressed ? 60 : root.dur(140)
-                                        easing.type: modeM.pressed ? Easing.OutQuad : root.easeEmph
-                                        easing.overshoot: root.overshoot
+                                        target: execMarqueeBox
+                                        property: "scrollX"
+                                        from: 0
+                                        to: -execMarqueeBox.overflowPx
+                                        duration: Math.max(700, Math.round(execMarqueeBox.overflowPx * 24))
+                                        easing.type: Easing.InOutSine
+                                    }
+                                    PauseAnimation { duration: 550 }
+                                    NumberAnimation {
+                                        target: execMarqueeBox
+                                        property: "scrollX"
+                                        to: 0
+                                        duration: Math.max(500, Math.round(execMarqueeBox.overflowPx * 18))
+                                        easing.type: Easing.InOutSine
                                     }
                                 }
 
                                 Text {
-                                    id: modeLbl
-                                    anchors.centerIn: parent
-                                    text: parent.modelData.toUpperCase()
+                                    id: execMarqueeTxt
+                                    x: execMarqueeBox.overflowPx > 2 ? Math.round(execMarqueeBox.scrollX) : 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: execMarqueeBox.fullCmd
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(9)
-                                    font.bold: true
-                                    color: parent.active ? root.onAccent : root.cSubtext
+                                    font.pixelSize: root.fs(11)
+                                    color: root.cSubtext
                                 }
+                            }
+                        }
 
-                                MouseArea {
-                                    id: modeM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.setAppViewMode(parent.modelData);
-                                        searchInput.forceActiveFocus();
+                        // 4. ИНТЕРАКТИВНАЯ КНОПКА ДЕЙСТВИЯ ВНИЗУ КАРТОЧКИ (42px)
+                        Rectangle {
+                            id: heroActionBtn
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 42
+                            radius: root.r(14)
+                            readonly property bool hasTarget: root.isCharmTab ? (root.curCharm !== null) : (root.curApp !== null)
+                            color: hasTarget ? root.cAccent : Qt.alpha(root.cBgElevated, 0.6)
+                            opacity: hasTarget ? 1.0 : 0.45
+                            scale: heroBtnM.pressed && hasTarget ? 0.96 : ((root.hoverFx && heroBtnM.containsMouse && hasTarget) ? 1.02 : 1.0)
+
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: heroBtnM.pressed ? 60 : root.dur(140)
+                                    easing.type: heroBtnM.pressed ? Easing.OutQuad : root.easeEmph
+                                    easing.overshoot: root.overshoot
+                                }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.isCharmTab ? "\u21b5 COPY TO CLIPBOARD" : "\u21b5 LAUNCH APP"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: root.fs(11)
+                                font.bold: true
+                                color: heroActionBtn.hasTarget ? root.onAccent : root.cSubtext
+                            }
+
+                            MouseArea {
+                                id: heroBtnM
+                                anchors.fill: parent
+                                enabled: heroActionBtn.hasTarget
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.isCharmTab) {
+                                        if (root.curCharm) root.copyCharm(root.curCharm);
+                                    } else {
+                                        if (root.curApp) root.launchApp(root.curApp);
                                     }
                                 }
                             }
                         }
                     }
-
-                    Text {
-                        Layout.leftMargin: 16
-                        visible: root.filteredApps.length > 0
-                        text: root.pad2(root.appSel + 1) + " / " + root.pad2(root.filteredApps.length)
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(11)
-                        color: root.cSubtext
-                    }
                 }
-            }
-
-            // =============================================================
-            // ===  РЕЖИМ ДЛЯ KAOMOJI / EMOJI / SYMBOLS (ленивый Loader)   ===
-            // =============================================================
-            Loader {
-                id: charmLoader
-                anchors.top: topBar.bottom
-                anchors.topMargin: 20
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 28
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width - 48, Math.round(1140 * root.winScale))
-                active: root.isCharmTab
-                visible: root.isCharmTab
-                z: 20
-                sourceComponent: charmModeComp
             }
         }
     }
 
     // =====================================================================
-    // ===  ЛЕНИВЫЕ КОМПОНЕНТЫ ПРЕДСТАВЛЕНИЙ  ==============================
+    // ===  РЕЖИМ 1: LIST (VELOCITY CUT-IN RAIL)                           ===
     // =====================================================================
     Component {
         id: listModeComp
         Rectangle {
             property alias listRef: centeredList
-            radius: root.r(26)
-            color: Qt.alpha(root.cBgCard, root.glassCardAlpha * (1.0 - root.launchOverdrive * 0.7))
+            radius: root.r(24)
+            color: Qt.alpha(root.cBgCard, 0.78)
             border.width: 1
-            border.color: Qt.alpha(root.cBorder, 0.85 * (1.0 - root.launchOverdrive * 0.7))
+            border.color: Qt.alpha(root.cBorder, 0.75)
             clip: true
 
             PathView {
                 id: centeredList
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                anchors.topMargin: 4
-                anchors.bottomMargin: 4
+                anchors.leftMargin: 10
+                anchors.rightMargin: 16
+                anchors.topMargin: 6
+                anchors.bottomMargin: 6
                 clip: true
                 visible: root.filteredApps.length > 0
                 model: root.filteredApps
@@ -1492,14 +1721,14 @@ ShellRoot {
                 preferredHighlightBegin: 0.5
                 preferredHighlightEnd: 0.5
                 highlightRangeMode: PathView.StrictlyEnforceRange
-                highlightMoveDuration: root.dur(240)
+                highlightMoveDuration: root.dur(220)
                 dragMargin: 120
 
                 WheelHandler {
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                     property real accum: 0
                     onWheel: function(event) {
-                        root.addScrollMomentum(event.angleDelta.y);
+                        root.triggerBeatPulse();
                         accum += event.angleDelta.y;
                         while (accum >= 90) {
                             centeredList.decrementCurrentIndex();
@@ -1517,8 +1746,7 @@ ShellRoot {
                     startX: centeredList.width / 2
                     startY: centeredList.height / 2 - centeredList.halfSpan
 
-                    PathAttribute { name: "rowScale"; value: 0.94 }
-                    PathAttribute { name: "rowOpacity"; value: 0.34 }
+                    PathAttribute { name: "edgeFade"; value: 0.72 }
                     PathAttribute { name: "rowZ"; value: 1 }
 
                     PathLine {
@@ -1526,8 +1754,7 @@ ShellRoot {
                         y: centeredList.height / 2
                     }
 
-                    PathAttribute { name: "rowScale"; value: 1.0 }
-                    PathAttribute { name: "rowOpacity"; value: 1.0 }
+                    PathAttribute { name: "edgeFade"; value: 1.0 }
                     PathAttribute { name: "rowZ"; value: 100 }
 
                     PathLine {
@@ -1535,8 +1762,7 @@ ShellRoot {
                         y: centeredList.height / 2 + centeredList.halfSpan
                     }
 
-                    PathAttribute { name: "rowScale"; value: 0.94 }
-                    PathAttribute { name: "rowOpacity"; value: 0.34 }
+                    PathAttribute { name: "edgeFade"; value: 0.72 }
                     PathAttribute { name: "rowZ"; value: 1 }
                 }
 
@@ -1546,111 +1772,67 @@ ShellRoot {
                     required property int index
 
                     readonly property bool isSel: PathView.isCurrentItem
-                    readonly property real vScale: PathView.rowScale !== undefined ? PathView.rowScale : 1.0
-                    readonly property real vOpacity: PathView.rowOpacity !== undefined ? PathView.rowOpacity : 1.0
+                    readonly property real edgeFade: PathView.edgeFade !== undefined ? PathView.edgeFade : 1.0
                     readonly property real vZ: PathView.rowZ !== undefined ? PathView.rowZ : 1.0
-                    readonly property real cascadeShift: root.fxHeavy ? Math.round((1.0 - root.modeCascadeProgress) * (14 + Math.min(index, 12) * 8)) : 0
 
-                    width: centeredList.width
-                    height: Math.round(60 * root.densK)
-                    scale: vScale
-                    opacity: vOpacity * (isSel ? 1.0 : (1.0 - root.launchOverdrive * 0.92))
+                    width: centeredList.width - 16
+                    height: Math.round(64 * root.densK)
                     z: vZ
 
-                    transform: [
-                        Translate { x: centerRow.cascadeShift },
-                        Rotation {
-                            origin.x: centerRow.width / 2
-                            origin.y: centerRow.height / 2
-                            axis { x: 0; y: 0; z: 1 }
-                            angle: root.fxHeavy ? (root.scrollTilt * 0.45) : 0
-                        }
-                    ]
+                    // Главная фишка: выбранная строка выдвигается вправо на +16px (SpringAnimation)
+                    property real cutInShift: isSel ? 16 : 0
+                    Behavior on cutInShift {
+                        enabled: root.fxHeavy
+                        SpringAnimation { spring: 4.5; damping: 0.38; epsilon: 0.2 }
+                    }
 
-                    Item {
-                        id: listRowInner
+                    transform: Translate {
+                        x: Math.round(centerRow.cutInShift)
+                    }
+
+                    Rectangle {
+                        id: rowCard
                         anchors.fill: parent
-                        scale: centerRow.isSel ? (1.025 + root.launchOverdrive * 0.095) : 1.0
+                        anchors.topMargin: 3
+                        anchors.bottomMargin: 3
+                        radius: root.r(16)
+                        color: centerRow.isSel
+                               ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
+                               : (cRowMouse.containsMouse ? root.glass(root.cText, 0.06) : "transparent")
+                        border.width: centerRow.isSel ? 1.5 : 0
+                        border.color: centerRow.isSel ? Qt.alpha(root.cAccent, 0.7) : "transparent"
+
+                        // Неактивные строки приглушены (opacity: 0.55, scale: 0.96)
+                        opacity: centerRow.isSel ? 1.0 : (0.55 * centerRow.edgeFade)
+                        scale: centerRow.isSel ? 1.0 : 0.96
+
+                        Behavior on color { ColorAnimation { duration: root.dur(120) } }
+                        Behavior on opacity { NumberAnimation { duration: root.dur(140) } }
                         Behavior on scale {
                             enabled: root.fxHeavy
-                            NumberAnimation { duration: root.dur(180); easing.type: Easing.OutExpo }
+                            NumberAnimation { duration: root.dur(160); easing.type: Easing.OutExpo }
                         }
 
-                        // 4. Chromatic Aberration RGB Split на выделенной строке
-                        Loader {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            active: root.fxHeavy && centerRow.isSel
-                            sourceComponent: chromaticComp
-                            onLoaded: {
-                                item.cornerRadius = root.r(18);
-                                item.borderWidth = 1.5;
-                            }
-                        }
-
-                        // 9. LIST Mode Impact Rail
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            radius: root.r(18)
-                            color: centerRow.isSel ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                                                   : (cRowMouse.containsMouse ? root.glass(root.cText, 0.05) : "transparent")
-                            border.width: centerRow.isSel ? 2 : 0
-                            border.color: centerRow.isSel ? root.cAccent : "transparent"
-                            Behavior on color { ColorAnimation { duration: root.dur(120) } }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: 3
-                                radius: Math.max(0, root.r(18) - 3)
-                                color: "transparent"
-                                border.width: 1
-                                border.color: Qt.alpha(root.isDark ? "#ffffff" : "#000000", 0.20)
-                                visible: centerRow.isSel && root.fxHeavy
-                            }
-
-                            // 3. Impact Frame Micro-Strobe (60ms)
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: parent.radius
-                                color: root.isDark ? "#ffffff" : "#000000"
-                                opacity: root.impactFlash
-                                visible: root.fxHeavy && centerRow.isSel && root.impactFlash > 0.001
-                            }
-
-                            // 2. Угловые засечки видоискателя (6x6 px)
-                            Loader {
-                                anchors.fill: parent
-                                active: root.fxHeavy && centerRow.isSel
-                                sourceComponent: viewfinderComp
-                                onLoaded: {
-                                    item.baseInset = 5;
-                                    item.isFocused = true;
-                                }
-                            }
-                        }
-
+                        // Левая акцентная полоса-лезвие (width: 5px)
                         Rectangle {
                             anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.leftMargin: 28
-                            anchors.rightMargin: 28
-                            anchors.bottom: parent.bottom
-                            height: 1
-                            color: root.cBorder
-                            opacity: centerRow.isSel ? 0.0 : 0.35
+                            anchors.leftMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 5
+                            height: parent.height - 14
+                            radius: 2.5
+                            color: root.cAccent
+                            visible: centerRow.isSel
                         }
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 28
-                            anchors.rightMargin: 28
-                            spacing: 14
+                            anchors.leftMargin: 20
+                            anchors.rightMargin: 16
+                            spacing: 12
 
                             Text {
-                                Layout.preferredWidth: 28
+                                Layout.preferredWidth: 24
                                 text: root.pad2(centerRow.index + 1)
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: root.fs(11)
@@ -1658,15 +1840,19 @@ ShellRoot {
                                 color: centerRow.isSel ? root.cAccent : root.cSubtext
                             }
 
+                            // Увеличенная иконка 38x38 на активной строке
                             Item {
-                                Layout.preferredWidth: 32
-                                Layout.preferredHeight: 32
-                                scale: (root.fxHeavy && centerRow.isSel) ? 1.07 : 1.0
-                                transform: Translate {
-                                    y: (root.fxHeavy && centerRow.isSel) ? -2 : 0
-                                    Behavior on y { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                                Layout.preferredWidth: centerRow.isSel ? 38 : 30
+                                Layout.preferredHeight: centerRow.isSel ? 38 : 30
+
+                                Behavior on Layout.preferredWidth {
+                                    enabled: root.fxHeavy
+                                    NumberAnimation { duration: 150; easing.type: Easing.OutBack }
                                 }
-                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                                Behavior on Layout.preferredHeight {
+                                    enabled: root.fxHeavy
+                                    NumberAnimation { duration: 150; easing.type: Easing.OutBack }
+                                }
 
                                 Image {
                                     id: cRowIcon
@@ -1677,7 +1863,7 @@ ShellRoot {
                                         if (ic.startsWith("/")) return "file://" + ic;
                                         return "image://icon/" + ic;
                                     }
-                                    sourceSize: Qt.size(36, 36)
+                                    sourceSize: Qt.size(40, 40)
                                     fillMode: Image.PreserveAspectFit
                                     asynchronous: true
                                 }
@@ -1687,56 +1873,43 @@ ShellRoot {
                                     visible: cRowIcon.status !== Image.Ready
                                     text: centerRow.modelData.terminal ? "\uf120" : "\uf135"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(21)
+                                    font.pixelSize: root.fs(centerRow.isSel ? 22 : 18)
                                     color: centerRow.isSel ? root.cAccent : root.cSecondary
                                 }
                             }
 
-                            Text {
-                                text: centerRow.modelData.name
-                                font.family: root.fontUi
-                                font.pixelSize: root.fs(centerRow.isSel ? 15 : 14)
-                                font.bold: centerRow.isSel
-                                color: centerRow.isSel ? root.cText : root.cSubtext
-                                elide: Text.ElideRight
-                                Layout.maximumWidth: 360
-                            }
-
-                            Text {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                text: centerRow.modelData.comment !== "" ? ("— " + centerRow.modelData.comment) : ""
-                                font.family: root.fontUi
-                                font.pixelSize: root.fs(12)
-                                color: root.cSubtext
-                                elide: Text.ElideRight
-                            }
-
-                            Item {
-                                Layout.preferredWidth: Math.min(280, execRowTxt.implicitWidth + 12)
-                                Layout.preferredHeight: 22
-                                clip: true
+                                spacing: 2
 
                                 Text {
-                                    id: execRowTxt
-                                    x: Math.round((root.fxHeavy && !centerRow.isSel) ? 10 : 0)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width
-                                    text: "$ " + centerRow.modelData.exec
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(11)
-                                    color: centerRow.isSel ? root.cAccent : root.cSubtext
+                                    Layout.fillWidth: true
+                                    text: centerRow.modelData.name
+                                    font.family: root.fontUi
+                                    font.pixelSize: root.fs(centerRow.isSel ? 15 : 13)
+                                    font.bold: centerRow.isSel
+                                    color: centerRow.isSel ? root.cText : root.cSubtext
                                     elide: Text.ElideRight
-                                    Behavior on x { NumberAnimation { duration: root.dur(180); easing.type: Easing.OutExpo } }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: centerRow.modelData.comment !== ""
+                                    text: centerRow.modelData.comment
+                                    font.family: root.fontUi
+                                    font.pixelSize: root.fs(11)
+                                    color: root.cSubtext
+                                    elide: Text.ElideRight
                                 }
                             }
 
                             Rectangle {
                                 width: Math.round(rowBadge.implicitWidth + 14)
                                 height: 22
-                                radius: root.r(11)
-                                color: centerRow.isSel ? Qt.alpha(root.cBgBase, 0.4) : "transparent"
+                                radius: root.r(10)
+                                color: centerRow.isSel ? Qt.alpha(root.cAccent, 0.16) : "transparent"
                                 border.width: centerRow.isSel ? 1 : 0
-                                border.color: Qt.alpha(root.cAccent, 0.45)
+                                border.color: Qt.alpha(root.cAccent, 0.5)
 
                                 Text {
                                     id: rowBadge
@@ -1770,473 +1943,145 @@ ShellRoot {
         }
     }
 
+    // =====================================================================
+    // ===  РЕЖИМ 2: CARDS (3-COLUMN TACTICAL DECK)                        ===
+    // =====================================================================
     Component {
         id: cardsModeComp
-        RowLayout {
-            property alias gridRef: appGrid
-            spacing: 20
+        GridView {
+            id: appGrid
+            clip: true
+            cacheBuffer: 240
+            cellWidth: Math.max(1, Math.floor(width / 3))
+            cellHeight: Math.round(118 * root.densK)
+            model: root.filteredApps
+            boundsBehavior: Flickable.StopAtBounds
 
-            GridView {
-                id: appGrid
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                cacheBuffer: 240
-                cellWidth: Math.max(1, Math.floor(width / 4))
-                cellHeight: Math.round(108 * root.densK)
-                model: root.filteredApps
-                boundsBehavior: Flickable.StopAtBounds
-
-                WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: function(event) {
-                        root.addScrollMomentum(event.angleDelta.y);
-                        event.accepted = false;
-                    }
-                }
-
-                delegate: Item {
-                    id: appCardCell
-                    required property var modelData
-                    required property int index
-                    readonly property bool isSel: index === root.appSel
-                    readonly property real cascadeVal: root.fxHeavy
-                                                     ? Math.max(0.0, Math.min(1.0, (root.modeCascadeProgress * 1.35) - Math.min(index, 12) * 0.028))
-                                                     : 1.0
-
-                    width: appGrid.cellWidth
-                    height: appGrid.cellHeight
-                    opacity: cascadeVal * (isSel ? 1.0 : (1.0 - root.launchOverdrive * 0.92))
-                    z: isSel ? 50 : 1
-
-                    transform: Rotation {
-                        origin.x: appCardCell.width / 2
-                        origin.y: appCardCell.height / 2
-                        axis { x: 0; y: 0; z: 1 }
-                        angle: root.fxHeavy ? root.scrollTilt : 0
-                    }
-
-                    // 4. Chromatic Aberration RGB Split на выбранной плитке
-                    Loader {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        active: root.fxHeavy && appCardCell.isSel
-                        sourceComponent: chromaticComp
-                        onLoaded: {
-                            item.cornerRadius = root.r(22);
-                            item.borderWidth = 1.5;
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        radius: root.r(22)
-                        color: appCardCell.isSel ? Qt.alpha(root.cBgElevated, root.glassSelAlpha) : Qt.alpha(root.cBgCard, root.glassCardAlpha)
-                        border.width: appCardCell.isSel ? 2 : 1
-                        border.color: appCardCell.isSel ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
-                        scale: (cardCellM.pressed ? 0.94 : (appCardCell.isSel ? (1.03 + root.launchOverdrive * 0.09) : ((root.hoverFx && cardCellM.containsMouse) ? 1.02 : 1.0))) * (0.92 + 0.08 * appCardCell.cascadeVal)
-
-                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                        Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: cardCellM.pressed ? 60 : root.dur(160)
-                                easing.type: cardCellM.pressed ? Easing.OutQuad : root.easeEmph
-                                easing.overshoot: root.overshoot
-                            }
-                        }
-
-                        // 3. Impact Frame Micro-Strobe (60ms)
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: parent.radius
-                            color: root.isDark ? "#ffffff" : "#000000"
-                            opacity: root.impactFlash
-                            visible: root.fxHeavy && appCardCell.isSel && root.impactFlash > 0.001
-                        }
-
-                        // 2. 4 угловые засечки видоискателя (6x6 px)
-                        Loader {
-                            anchors.fill: parent
-                            active: root.fxHeavy && appCardCell.isSel
-                            sourceComponent: viewfinderComp
-                            onLoaded: {
-                                item.baseInset = 6;
-                                item.isFocused = true;
-                            }
-                        }
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 6
-
-                            // 3. Магнитный микро-подъём иконки (y: -2, scale: 1.07, 140ms OutBack)
-                            Item {
-                                Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: 42
-                                Layout.preferredHeight: 42
-                                scale: (root.fxHeavy && appCardCell.isSel) ? 1.07 : 1.0
-                                transform: Translate {
-                                    y: (root.fxHeavy && appCardCell.isSel) ? -2 : 0
-                                    Behavior on y { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
-                                }
-                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
-
-                                Image {
-                                    id: gridIcon
-                                    anchors.fill: parent
-                                    source: {
-                                        const ic = appCardCell.modelData.icon;
-                                        if (!ic) return "";
-                                        if (ic.startsWith("/")) return "file://" + ic;
-                                        return "image://icon/" + ic;
-                                    }
-                                    sourceSize: Qt.size(48, 48)
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    visible: gridIcon.status !== Image.Ready
-                                    text: appCardCell.modelData.terminal ? "\uf120" : "\uf135"
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(26)
-                                    color: appCardCell.isSel ? root.cAccent : root.cSecondary
-                                }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignHCenter
-                                text: appCardCell.modelData.name
-                                font.family: root.fontUi
-                                font.pixelSize: root.fs(11)
-                                font.bold: appCardCell.isSel
-                                color: appCardCell.isSel ? root.cAccent : root.cText
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        MouseArea {
-                            id: cardCellM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onEntered: root.appSel = index
-                            onClicked: {
-                                if (appCardCell.isSel) root.launchApp(appCardCell.modelData);
-                                else root.appSel = index;
-                                searchInput.forceActiveFocus();
-                            }
-                        }
-                    }
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: function(event) {
+                    root.triggerBeatPulse();
+                    event.accepted = false;
                 }
             }
 
-            // =============================================================
-            // ===  10. STORYBOARD KEYFRAME INSPECTOR (KEYFRAME // XX)     ===
-            // =============================================================
-            Rectangle {
-                id: storyboardInspector
-                Layout.preferredWidth: 320
-                Layout.fillHeight: true
-                radius: root.r(28)
-                color: Qt.alpha(root.cBgCard, root.glassCardAlpha)
-                border.width: 1
-                border.color: Qt.alpha(root.cBorder, 0.85)
-                opacity: 1.0 - root.launchOverdrive * 0.9
+            delegate: Item {
+                id: appCardCell
+                required property var modelData
+                required property int index
+                readonly property bool isSel: index === root.appSel
+                readonly property real cascadeVal: root.fxHeavy
+                                                 ? Math.max(0.0, Math.min(1.0, (root.modeCascadeProgress * 1.35) - Math.min(index, 12) * 0.03))
+                                                 : 1.0
 
-                // 3. Impact Frame Micro-Strobe в правом инспекторе
+                width: appGrid.cellWidth
+                height: appGrid.cellHeight
+                opacity: cascadeVal
+                z: isSel ? 50 : 1
+
                 Rectangle {
+                    id: tacticalTile
                     anchors.fill: parent
-                    radius: parent.radius
-                    color: root.isDark ? "#ffffff" : "#000000"
-                    opacity: root.impactFlash * 0.85
-                    visible: root.fxHeavy && root.impactFlash > 0.001
-                }
+                    anchors.margins: 5
+                    radius: root.r(20)
+                    color: appCardCell.isSel
+                           ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
+                           : Qt.alpha(root.cBgCard, root.glassCardAlpha)
+                    border.width: appCardCell.isSel ? 2 : 1
+                    border.color: appCardCell.isSel ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
+                    clip: true
 
-                // 2. Угловые засечки видоискателя правого инспектора
-                Loader {
-                    anchors.fill: parent
-                    active: root.fxHeavy
-                    sourceComponent: viewfinderComp
-                    onLoaded: {
-                        item.baseInset = 9;
-                        item.isFocused = Qt.binding(() => root.curApp !== null);
+                    scale: (cardCellM.pressed ? 0.95 : (appCardCell.isSel ? 1.025 : ((root.hoverFx && cardCellM.containsMouse) ? 1.015 : 1.0))) * (0.93 + 0.07 * appCardCell.cascadeVal)
+
+                    Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                    Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: cardCellM.pressed ? 60 : root.dur(160)
+                            easing.type: cardCellM.pressed ? Easing.OutQuad : root.easeEmph
+                            easing.overshoot: root.overshoot
+                        }
                     }
-                }
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 24
-                    spacing: 14
-                    visible: root.curApp !== null
+                    // Диагональный акцентный уголок в правом верхнем углу у активной плитки
+                    Item {
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        width: 32
+                        height: 32
+                        clip: true
+                        visible: appCardCell.isSel
 
-                    RowLayout {
-                        Layout.fillWidth: true
+                        Rectangle {
+                            width: 44
+                            height: 44
+                            x: 10
+                            y: -22
+                            rotation: 45
+                            color: root.cAccent
+                        }
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
                         spacing: 6
 
-                        // 4. Пульсирующий индикатор кадра ● REC // FRM 007 / 049
-                        Rectangle {
-                            id: recDot
-                            width: 6
-                            height: 6
-                            radius: 3
-                            color: root.cMagenta
-                            visible: root.fxHeavy
-                            SequentialAnimation on opacity {
-                                running: root.fxHeavy && recDot.visible
-                                loops: Animation.Infinite
-                                NumberAnimation { from: 1.0; to: 0.25; duration: 520; easing.type: Easing.InOutSine }
-                                NumberAnimation { from: 0.25; to: 1.0; duration: 520; easing.type: Easing.InOutSine }
-                            }
-                        }
-
-                        Text {
-                            text: "KEYFRAME // " + root.pad2(root.appSel + 1) + "  FRM " + root.pad3(root.appSel + 1) + "/" + root.pad3(root.filteredApps.length)
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: root.fs(10)
-                            font.bold: true
-                            color: root.cSubtext
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        Rectangle {
-                            width: Math.round(appTypeTxt.implicitWidth + 16)
-                            height: 24
-                            radius: root.r(12)
-                            color: Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                            border.width: 1
-                            border.color: Qt.alpha(root.cBorder, 0.7)
-
-                            Text {
-                                id: appTypeTxt
-                                anchors.centerIn: parent
-                                text: (root.curApp && root.curApp.terminal) ? "TERMINAL" : "GUI APP"
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(10)
-                                font.bold: true
-                                color: (root.curApp && root.curApp.terminal) ? root.cSecondary : root.cAccent
-                            }
-                        }
-                    }
-
-                    Item { Layout.fillHeight: true }
-
-                    // 96x96 Hero Icon + Вращающееся сегментированное кинетическое кольцо + RGB Split
-                    Item {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 132
-                        Layout.preferredHeight: 132
-
-                        Canvas {
-                            id: kineticRingCanvas
-                            anchors.fill: parent
-                            visible: root.fxHeavy
-
-                            property real ambientAngle: 0
-                            property real impulseAngle: 0
-
-                            NumberAnimation on ambientAngle {
-                                running: root.fxHeavy && kineticRingCanvas.visible
-                                from: 0
-                                to: 360
-                                duration: 9000
-                                loops: Animation.Infinite
-                            }
-
-                            NumberAnimation {
-                                id: ringImpulseAnim
-                                target: kineticRingCanvas
-                                property: "impulseAngle"
-                                duration: root.dur(260)
-                                easing.type: Easing.OutExpo
-                            }
-
-                            Connections {
-                                target: root
-                                function onKeyframeImpulseTickChanged() {
-                                    if (!root.fxHeavy) return;
-                                    ringImpulseAnim.stop();
-                                    ringImpulseAnim.from = kineticRingCanvas.impulseAngle;
-                                    ringImpulseAnim.to = kineticRingCanvas.impulseAngle + 120 * root.navDir;
-                                    ringImpulseAnim.restart();
-                                }
-                            }
-
-                            onAmbientAngleChanged: requestPaint()
-                            onImpulseAngleChanged: requestPaint()
-                            onVisibleChanged: if (visible) requestPaint()
-
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                if (width <= 0 || height <= 0) return;
-                                ctx.clearRect(0, 0, width, height);
-
-                                const cx = width / 2;
-                                const cy = height / 2;
-                                const rad = Math.min(cx, cy) - 4;
-                                const totalDeg = ambientAngle + impulseAngle;
-                                const totalRad = (totalDeg * Math.PI) / 180.0;
-
-                                const ac = root.cAccent;
-                                ctx.lineWidth = 1.6;
-                                ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.55).toString();
-
-                                const segments = 4;
-                                const span = (Math.PI * 2.0) / segments;
-                                for (let s = 0; s < segments; s++) {
-                                    const a0 = totalRad + s * span + 0.14;
-                                    const a1 = totalRad + (s + 1) * span - 0.14;
-                                    ctx.beginPath();
-                                    ctx.arc(cx, cy, rad, a0, a1);
-                                    ctx.stroke();
-                                }
-
-                                ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.28).toString();
-                                ctx.lineWidth = 1.0;
-                                ctx.beginPath();
-                                ctx.arc(cx, cy, rad - 6, -totalRad * 0.5, -totalRad * 0.5 + Math.PI * 1.35);
-                                ctx.stroke();
-                            }
-                        }
-
-                        // Chromatic Split кольца вокруг hero-иконки
-                        Loader {
-                            anchors.centerIn: parent
-                            width: 106
-                            height: 106
-                            active: root.fxHeavy && root.curApp !== null
-                            sourceComponent: chromaticComp
-                            onLoaded: {
-                                item.cornerRadius = 53;
-                                item.borderWidth = 1.5;
-                            }
-                        }
-
                         Item {
-                            anchors.centerIn: parent
-                            width: 96
-                            height: 96
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 46
+                            Layout.preferredHeight: 46
+                            scale: (root.fxHeavy && appCardCell.isSel) ? 1.06 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
 
                             Image {
-                                id: heroAppIcon
+                                id: gridIcon
                                 anchors.fill: parent
-                                asynchronous: true
                                 source: {
-                                    const ic = (root.curApp && root.curApp.icon) ? root.curApp.icon : "";
+                                    const ic = appCardCell.modelData.icon;
                                     if (!ic) return "";
                                     if (ic.startsWith("/")) return "file://" + ic;
                                     return "image://icon/" + ic;
                                 }
-                                sourceSize: Qt.size(96, 96)
+                                sourceSize: Qt.size(48, 48)
                                 fillMode: Image.PreserveAspectFit
+                                asynchronous: true
                             }
 
                             Text {
                                 anchors.centerIn: parent
-                                visible: heroAppIcon.status !== Image.Ready
-                                text: (root.curApp && root.curApp.terminal) ? "\uf120" : "\uf135"
+                                visible: gridIcon.status !== Image.Ready
+                                text: appCardCell.modelData.terminal ? "\uf120" : "\uf135"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(64)
-                                color: root.cAccent
+                                font.pixelSize: root.fs(28)
+                                color: appCardCell.isSel ? root.cAccent : root.cSecondary
                             }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: appCardCell.modelData.name
+                            font.family: root.fontUi
+                            font.pixelSize: root.fs(11)
+                            font.bold: appCardCell.isSel
+                            color: appCardCell.isSel ? root.cText : root.cSubtext
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
                         }
                     }
 
-                    Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: root.curApp ? root.curApp.name : ""
-                        font.family: root.fontUi
-                        font.pixelSize: root.fs(18)
-                        font.bold: true
-                        color: root.cText
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: (root.curApp && root.curApp.comment) ? root.curApp.comment : "No description provided"
-                        font.family: root.fontUi
-                        font.pixelSize: root.fs(12)
-                        color: root.cSubtext
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
-                    }
-
-                    Item { Layout.fillHeight: true }
-
-                    // 6. Бегущая строка (Marquee) для длинных $ exec
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        radius: root.r(14)
-                        color: Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                        border.width: 1
-                        border.color: Qt.alpha(root.cBorder, 0.7)
-
-                        Item {
-                            id: execMarqueeBox
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            clip: true
-
-                            property real scrollX: 0.0
-                            readonly property real overflowPx: Math.max(0, execMarqueeTxt.implicitWidth - width)
-                            readonly property string fullCmd: "$ " + (root.curApp ? root.curApp.exec : "")
-
-                            onFullCmdChanged: restartMq()
-                            onWidthChanged: restartMq()
-
-                            function restartMq() {
-                                execMqAnim.stop();
-                                scrollX = 0.0;
-                                if (root.curApp !== null && root.fxHeavy && overflowPx > 2) {
-                                    execMqAnim.restart();
-                                }
-                            }
-
-                            SequentialAnimation {
-                                id: execMqAnim
-                                loops: Animation.Infinite
-                                PauseAnimation { duration: 450 }
-                                NumberAnimation {
-                                    target: execMarqueeBox
-                                    property: "scrollX"
-                                    from: 0
-                                    to: -execMarqueeBox.overflowPx
-                                    duration: Math.max(700, Math.round(execMarqueeBox.overflowPx * 24))
-                                    easing.type: Easing.InOutSine
-                                }
-                                PauseAnimation { duration: 550 }
-                                NumberAnimation {
-                                    target: execMarqueeBox
-                                    property: "scrollX"
-                                    to: 0
-                                    duration: Math.max(500, Math.round(execMarqueeBox.overflowPx * 18))
-                                    easing.type: Easing.InOutSine
-                                }
-                            }
-
-                            Text {
-                                id: execMarqueeTxt
-                                x: execMarqueeBox.overflowPx > 2 ? Math.round(execMarqueeBox.scrollX) : 0
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: execMarqueeBox.fullCmd
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(11)
-                                color: root.cSubtext
-                            }
+                    MouseArea {
+                        id: cardCellM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: root.appSel = index
+                        onClicked: {
+                            if (appCardCell.isSel) root.launchApp(appCardCell.modelData);
+                            else root.appSel = index;
+                            searchInput.forceActiveFocus();
                         }
                     }
                 }
@@ -2244,6 +2089,9 @@ ShellRoot {
         }
     }
 
+    // =====================================================================
+    // ===  РЕЖИМ 3: FLOW (CURVED FAN ARC)                                 ===
+    // =====================================================================
     Component {
         id: flowModeComp
         PathView {
@@ -2255,12 +2103,15 @@ ShellRoot {
                     root.appSel = currentIndex;
                 }
             }
-            pathItemCount: 9
+            pathItemCount: 7
             preferredHighlightBegin: 0.5
             preferredHighlightEnd: 0.5
             highlightRangeMode: PathView.StrictlyEnforceRange
             highlightMoveDuration: root.dur(240)
             dragMargin: 120
+
+            readonly property real arcPeakY: height * 0.44
+            readonly property real arcEdgeY: arcPeakY + 48
 
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -2268,7 +2119,7 @@ ShellRoot {
                 onWheel: function(event) {
                     const delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
                                 ? event.angleDelta.x : event.angleDelta.y;
-                    root.addScrollMomentum(delta);
+                    root.triggerBeatPulse();
                     accum += delta;
                     while (accum >= 100) {
                         coverFlow.decrementCurrentIndex();
@@ -2282,33 +2133,38 @@ ShellRoot {
                 }
             }
 
+            // Изогнутая дуга (веер): края опущены на +48px и наклонены, центр в верхней точке дуги
             path: Path {
-                startX: -40
-                startY: coverFlow.height / 2
+                startX: -20
+                startY: coverFlow.arcEdgeY
 
-                PathAttribute { name: "itemScale"; value: 0.58 }
-                PathAttribute { name: "itemAngle"; value: 54 }
-                PathAttribute { name: "itemOpacity"; value: 0.35 }
+                PathAttribute { name: "itemScale"; value: 0.72 }
+                PathAttribute { name: "itemTilt"; value: -16 }
+                PathAttribute { name: "itemOpacity"; value: 0.44 }
                 PathAttribute { name: "itemZ"; value: 1 }
 
-                PathLine {
+                PathQuad {
                     x: coverFlow.width / 2
-                    y: coverFlow.height / 2
+                    y: coverFlow.arcPeakY
+                    controlX: coverFlow.width * 0.25
+                    controlY: coverFlow.arcPeakY
                 }
 
                 PathAttribute { name: "itemScale"; value: 1.0 }
-                PathAttribute { name: "itemAngle"; value: 0 }
+                PathAttribute { name: "itemTilt"; value: 0 }
                 PathAttribute { name: "itemOpacity"; value: 1.0 }
                 PathAttribute { name: "itemZ"; value: 100 }
 
-                PathLine {
-                    x: coverFlow.width + 40
-                    y: coverFlow.height / 2
+                PathQuad {
+                    x: coverFlow.width + 20
+                    y: coverFlow.arcEdgeY
+                    controlX: coverFlow.width * 0.75
+                    controlY: coverFlow.arcPeakY
                 }
 
-                PathAttribute { name: "itemScale"; value: 0.58 }
-                PathAttribute { name: "itemAngle"; value: -54 }
-                PathAttribute { name: "itemOpacity"; value: 0.35 }
+                PathAttribute { name: "itemScale"; value: 0.72 }
+                PathAttribute { name: "itemTilt"; value: 16 }
+                PathAttribute { name: "itemOpacity"; value: 0.44 }
                 PathAttribute { name: "itemZ"; value: 1 }
             }
 
@@ -2319,81 +2175,52 @@ ShellRoot {
 
                 readonly property bool isCenter: PathView.isCurrentItem
                 readonly property real vScale: PathView.itemScale !== undefined ? PathView.itemScale : 1.0
-                readonly property real vAngle: PathView.itemAngle !== undefined ? PathView.itemAngle : 0.0
+                readonly property real vTilt: PathView.itemTilt !== undefined ? PathView.itemTilt : 0.0
                 readonly property real vOpacity: PathView.itemOpacity !== undefined ? PathView.itemOpacity : 1.0
                 readonly property real vZ: PathView.itemZ !== undefined ? PathView.itemZ : 1.0
 
-                property real centerThrust: isCenter ? (1.08 + root.launchOverdrive * 0.08) : 1.0
+                property real centerThrust: isCenter ? 1.12 : 1.0
 
-                width: 240
-                height: 296
+                width: 210
+                height: 268
                 scale: vScale * centerThrust * (0.94 + 0.06 * root.modeCascadeProgress)
-                opacity: vOpacity * (isCenter ? 1.0 : (1.0 - root.launchOverdrive * 0.92))
+                opacity: vOpacity
                 z: vZ
 
                 Behavior on centerThrust {
                     enabled: root.fxHeavy
-                    NumberAnimation { duration: root.dur(220); easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+                    NumberAnimation { duration: root.dur(240); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
                 }
 
                 transform: Rotation {
                     origin.x: flowCardWrap.width / 2
-                    origin.y: flowCardWrap.height / 2
-                    axis { x: 0; y: 1; z: 0 }
-                    angle: flowCardWrap.vAngle + (root.fxHeavy ? root.scrollTilt * 2.2 : 0)
-                }
-
-                // 4. Chromatic Aberration RGB Split на центральной 3D-карточке
-                Loader {
-                    anchors.fill: parent
-                    active: root.fxHeavy && flowCardWrap.isCenter
-                    sourceComponent: chromaticComp
-                    onLoaded: {
-                        item.cornerRadius = root.r(30);
-                        item.borderWidth = 2;
-                    }
+                    origin.y: flowCardWrap.height * 0.88
+                    axis { x: 0; y: 0; z: 1 }
+                    angle: flowCardWrap.vTilt
                 }
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: root.r(30)
-                    color: flowCardWrap.isCenter ? Qt.alpha(root.cBgElevated, root.glassSelAlpha) : Qt.alpha(root.cBgCard, root.glassCardAlpha)
-                    border.width: flowCardWrap.isCenter ? 2 : 1
+                    radius: root.r(26)
+                    color: flowCardWrap.isCenter
+                           ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
+                           : Qt.alpha(root.cBgCard, root.glassCardAlpha)
+                    border.width: flowCardWrap.isCenter ? 2.5 : 1
                     border.color: flowCardWrap.isCenter ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
-
-                    // 3. Impact Frame Micro-Strobe (60ms)
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: parent.radius
-                        color: root.isDark ? "#ffffff" : "#000000"
-                        opacity: root.impactFlash
-                        visible: root.fxHeavy && flowCardWrap.isCenter && root.impactFlash > 0.001
-                    }
-
-                    // 2. Угловые засечки видоискателя
-                    Loader {
-                        anchors.fill: parent
-                        active: root.fxHeavy && flowCardWrap.isCenter
-                        sourceComponent: viewfinderComp
-                        onLoaded: {
-                            item.baseInset = 8;
-                            item.isFocused = true;
-                        }
-                    }
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 12
+                        anchors.margins: 18
+                        spacing: 10
 
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter
-                            width: Math.round(flowBadge.implicitWidth + 16)
+                            width: Math.round(flowBadge.implicitWidth + 14)
                             height: 22
-                            radius: root.r(11)
-                            color: Qt.alpha(root.cBgBase, 0.35)
+                            radius: root.r(10)
+                            color: Qt.alpha(root.cBgBase, 0.55)
                             border.width: 1
-                            border.color: Qt.alpha(root.cBorder, 0.7)
+                            border.color: flowCardWrap.isCenter ? Qt.alpha(root.cAccent, 0.6) : Qt.alpha(root.cBorder, 0.7)
 
                             Text {
                                 id: flowBadge
@@ -2410,14 +2237,8 @@ ShellRoot {
 
                         Item {
                             Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: 96
-                            Layout.preferredHeight: 96
-                            scale: (root.fxHeavy && flowCardWrap.isCenter) ? 1.06 : 1.0
-                            transform: Translate {
-                                y: (root.fxHeavy && flowCardWrap.isCenter) ? -3 : 0
-                                Behavior on y { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
-                            }
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                            Layout.preferredWidth: 84
+                            Layout.preferredHeight: 84
 
                             Image {
                                 id: flowIcon
@@ -2428,7 +2249,7 @@ ShellRoot {
                                     if (ic.startsWith("/")) return "file://" + ic;
                                     return "image://icon/" + ic;
                                 }
-                                sourceSize: Qt.size(96, 96)
+                                sourceSize: Qt.size(84, 84)
                                 fillMode: Image.PreserveAspectFit
                                 asynchronous: true
                             }
@@ -2438,7 +2259,7 @@ ShellRoot {
                                 visible: flowIcon.status !== Image.Ready
                                 text: flowCardWrap.modelData.terminal ? "\uf120" : "\uf135"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(64)
+                                font.pixelSize: root.fs(56)
                                 color: flowCardWrap.isCenter ? root.cAccent : root.cSecondary
                             }
                         }
@@ -2450,7 +2271,7 @@ ShellRoot {
                             horizontalAlignment: Text.AlignHCenter
                             text: flowCardWrap.modelData.name
                             font.family: root.fontUi
-                            font.pixelSize: root.fs(15)
+                            font.pixelSize: root.fs(14)
                             font.bold: flowCardWrap.isCenter
                             color: flowCardWrap.isCenter ? root.cText : root.cSubtext
                             wrapMode: Text.WordWrap
@@ -2476,336 +2297,87 @@ ShellRoot {
         }
     }
 
+    // =====================================================================
+    // ===  РЕЖИМ ДЛЯ KAOMOJI / EMOJI / SYMBOLS В ЛЕВОЙ ЗОНЕ               ===
+    // =====================================================================
     Component {
         id: charmModeComp
-        ColumnLayout {
-            id: charmViewContainer
-            property alias gridRef: cGrid
-            spacing: 18
-            opacity: (root.tabKind === "none" && !root.fxHeavy) ? 1.0 : root.viewReveal
-            transform: [
-                Scale {
-                    origin.x: charmViewContainer.width / 2
-                    origin.y: charmViewContainer.height / 2
-                    xScale: root.fxHeavy
-                            ? (1.0 + 0.03 * (1.0 - root.viewReveal))
-                            : (root.tabKind === "zoom" ? (0.95 + 0.05 * root.viewReveal) : 1.0)
-                    yScale: root.tabKind === "zoom" ? (0.95 + 0.05 * root.viewReveal) : 1.0
-                },
-                Translate {
-                    x: root.fxHeavy
-                       ? Math.round((1.0 - root.viewReveal) * 34 * root.tabDir)
-                       : (root.tabKind === "slideX" ? Math.round((1.0 - root.viewReveal) * 28 * root.tabDir) : 0)
-                    y: (!root.fxHeavy && root.tabKind === "slideUp") ? Math.round((1.0 - root.viewReveal) * 16) : 0
-                }
-            ]
+        GridView {
+            id: cGrid
+            readonly property int cIdx: Math.max(0, root.activeTab - 2)
+            readonly property int cCols: root.charmCols
+            clip: true
+            cacheBuffer: 240
+            cellWidth: Math.max(1, Math.floor(width / cCols))
+            cellHeight: cIdx === 0 ? 64 : cellWidth
+            model: root.filteredCharms
+            boundsBehavior: Flickable.StopAtBounds
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 20
-
-                Item {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-
-                    GridView {
-                        id: cGrid
-                        readonly property int cIdx: Math.max(0, root.activeTab - 2)
-                        readonly property int cCols: cIdx === 0 ? 2 : 8
-                        anchors.fill: parent
-                        clip: true
-                        cacheBuffer: 240
-                        cellWidth: Math.max(1, Math.floor(width / cCols))
-                        cellHeight: cIdx === 0 ? 64 : cellWidth
-                        model: root.filteredCharms
-                        boundsBehavior: Flickable.StopAtBounds
-
-                        WheelHandler {
-                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                            onWheel: function(event) {
-                                root.addScrollMomentum(event.angleDelta.y);
-                                event.accepted = false;
-                            }
-                        }
-
-                        delegate: Item {
-                            id: cCell
-                            required property var modelData
-                            required property int index
-                            readonly property bool isSel: index === root.charmSel
-
-                            width: cGrid.cellWidth
-                            height: cGrid.cellHeight
-                            z: isSel ? 40 : 1
-
-                            // 4. Chromatic Aberration RGB Split в CHARMS
-                            Loader {
-                                anchors.fill: parent
-                                anchors.margins: 4
-                                active: root.fxHeavy && cCell.isSel
-                                sourceComponent: chromaticComp
-                                onLoaded: {
-                                    item.cornerRadius = Qt.binding(() => cGrid.cIdx === 0 ? root.r(20) : Math.min(width, height) / 2);
-                                    item.borderWidth = 1.5;
-                                }
-                            }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: 4
-                                radius: cGrid.cIdx === 0 ? root.r(20) : Math.min(width, height) / 2
-                                color: cCell.isSel ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                                                   : (cCellM.containsMouse ? root.glass(root.cText, 0.08) : Qt.alpha(root.cBgCard, root.glassCardAlpha))
-                                border.width: cCell.isSel ? 2 : 1
-                                border.color: cCell.isSel ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
-                                scale: cCellM.pressed ? 0.94 : ((root.hoverFx && cCellM.containsMouse && !cCell.isSel) ? 1.04 : 1.0)
-                                Behavior on color { ColorAnimation { duration: root.dur(120) } }
-                                Behavior on border.color { ColorAnimation { duration: root.dur(120) } }
-                                Behavior on scale {
-                                    NumberAnimation {
-                                        duration: cCellM.pressed ? 60 : root.dur(140)
-                                        easing.type: cCellM.pressed ? Easing.OutQuad : root.easeEmph
-                                        easing.overshoot: root.overshoot
-                                    }
-                                }
-
-                                // 3. Impact Frame Micro-Strobe (60ms)
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: parent.radius
-                                    color: root.isDark ? "#ffffff" : "#000000"
-                                    opacity: root.impactFlash
-                                    visible: root.fxHeavy && cCell.isSel && root.impactFlash > 0.001
-                                }
-
-                                Text {
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    text: cCell.modelData[0]
-                                    textFormat: Text.PlainText
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    fontSizeMode: (cGrid.cIdx === 0 || cCell.modelData[0].indexOf("\u200d") !== -1)
-                                                  ? Text.Fit : Text.FixedSize
-                                    minimumPixelSize: 8
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: cGrid.cIdx === 0 ? root.fs(17) : root.fs(26)
-                                    color: cCell.isSel ? root.cAccent : root.cText
-                                }
-
-                                MouseArea {
-                                    id: cCellM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onEntered: root.charmSel = index
-                                    onClicked: {
-                                        if (cCell.isSel) root.copyCharm(cCell.modelData);
-                                        else root.charmSel = index;
-                                        searchInput.forceActiveFocus();
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: root.filteredCharms.length === 0
-                        text: "No matches"
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(14)
-                        color: root.cSubtext
-                    }
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 320
-                    Layout.fillHeight: true
-                    radius: root.r(28)
-                    color: Qt.alpha(root.cBgCard, root.glassCardAlpha)
-                    border.width: 1
-                    border.color: Qt.alpha(root.cBorder, 0.85)
-
-                    // 3. Impact Frame Micro-Strobe в правом инспекторе Charms
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: parent.radius
-                        color: root.isDark ? "#ffffff" : "#000000"
-                        opacity: root.impactFlash * 0.85
-                        visible: root.fxHeavy && root.impactFlash > 0.001
-                    }
-
-                    // 2. Угловые засечки видоискателя
-                    Loader {
-                        anchors.fill: parent
-                        active: root.fxHeavy
-                        sourceComponent: viewfinderComp
-                        onLoaded: {
-                            item.baseInset = 9;
-                            item.isFocused = Qt.binding(() => root.curCharm !== null);
-                        }
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 24
-                        spacing: 14
-                        visible: root.curCharm !== null
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            Rectangle {
-                                id: charmRecDot
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: root.cMagenta
-                                visible: root.fxHeavy
-                                SequentialAnimation on opacity {
-                                    running: root.fxHeavy && charmRecDot.visible
-                                    loops: Animation.Infinite
-                                    NumberAnimation { from: 1.0; to: 0.25; duration: 520; easing.type: Easing.InOutSine }
-                                    NumberAnimation { from: 0.25; to: 1.0; duration: 520; easing.type: Easing.InOutSine }
-                                }
-                            }
-
-                            Text {
-                                text: "FRM " + root.pad3(root.charmSel + 1) + " / " + root.pad3(root.filteredCharms.length)
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(10)
-                                font.bold: true
-                                color: root.cSubtext
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            Rectangle {
-                                width: Math.round(charmBadge.implicitWidth + 16)
-                                height: 24
-                                radius: root.r(12)
-                                color: Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                                border.width: 1
-                                border.color: Qt.alpha(root.cBorder, 0.7)
-
-                                Text {
-                                    id: charmBadge
-                                    anchors.centerIn: parent
-                                    text: root.tabNames[root.activeTab].toUpperCase()
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(10)
-                                    font.bold: true
-                                    color: root.cAccent
-                                }
-                            }
-                        }
-
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            // 13. Charms Copy Shockwave
-                            Rectangle {
-                                anchors.centerIn: parent
-                                visible: root.fxHeavy && root.charmShockwave > 0.001
-                                width: Math.round(36 + root.charmShockwave * 190)
-                                height: width
-                                radius: width / 2
-                                color: "transparent"
-                                border.width: Math.max(1.5, (1.0 - root.charmShockwave) * 4.0)
-                                border.color: Qt.alpha(root.cCyan, (1.0 - root.charmShockwave) * 0.9)
-                            }
-
-                            Text {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                text: root.curCharm ? root.curCharm[0] : ""
-                                textFormat: Text.PlainText
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                fontSizeMode: Text.Fit
-                                minimumPixelSize: 12
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 110
-                                color: root.cText
-                                scale: 1.0 + root.charmShockwave * 0.14
-                            }
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: (root.curCharm && root.curCharm[1] !== "") ? root.curCharm[1] : "Unicode symbol"
-                            font.family: root.fontUi
-                            font.pixelSize: root.fs(11)
-                            color: root.cSubtext
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 3
-                            elide: Text.ElideRight
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 38
-                            radius: root.r(14)
-                            color: root.copyingCharm
-                                   ? root.cAccent
-                                   : (copyBtnM.containsMouse ? root.glass(root.cAccent, 0.22) : Qt.alpha(root.cBgElevated, root.glassSelAlpha))
-                            border.width: 1
-                            border.color: (root.copyingCharm || copyBtnM.containsMouse) ? root.cAccent : Qt.alpha(root.cBorder, 0.7)
-                            scale: copyBtnM.pressed ? 0.94 : ((root.hoverFx && copyBtnM.containsMouse) ? 1.03 : 1.0)
-                            Behavior on color { ColorAnimation { duration: root.dur(120) } }
-                            Behavior on border.color { ColorAnimation { duration: root.dur(120) } }
-                            Behavior on scale {
-                                NumberAnimation {
-                                    duration: copyBtnM.pressed ? 60 : root.dur(140)
-                                    easing.type: copyBtnM.pressed ? Easing.OutQuad : root.easeEmph
-                                    easing.overshoot: root.overshoot
-                                }
-                            }
-
-                            Text {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                verticalAlignment: Text.AlignVCenter
-                                horizontalAlignment: Text.AlignHCenter
-                                text: root.copyingCharm ? "COPIED // FRAME LOCKED" : "↵ wl-copy to clipboard"
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(11)
-                                font.bold: root.copyingCharm
-                                color: root.copyingCharm ? root.onAccent : root.cAccent
-                            }
-
-                            MouseArea {
-                                id: copyBtnM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.curCharm) root.copyCharm(root.curCharm)
-                            }
-                        }
-                    }
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: function(event) {
+                    root.triggerBeatPulse();
+                    event.accepted = false;
                 }
             }
 
-            Row {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 24
-                Repeater {
-                    model: ["←↑↓→ select", "↵ copy", "tab section", "esc close"]
+            delegate: Item {
+                id: cCell
+                required property var modelData
+                required property int index
+                readonly property bool isSel: index === root.charmSel
+
+                width: cGrid.cellWidth
+                height: cGrid.cellHeight
+                z: isSel ? 40 : 1
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    radius: cGrid.cIdx === 0 ? root.r(18) : root.r(20)
+                    color: cCell.isSel
+                           ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
+                           : (cCellM.containsMouse ? root.glass(root.cText, 0.08) : Qt.alpha(root.cBgCard, root.glassCardAlpha))
+                    border.width: cCell.isSel ? 2 : 1
+                    border.color: cCell.isSel ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
+                    scale: cCellM.pressed ? 0.94 : (cCell.isSel ? 1.03 : ((root.hoverFx && cCellM.containsMouse) ? 1.02 : 1.0))
+
+                    Behavior on color { ColorAnimation { duration: root.dur(120) } }
+                    Behavior on border.color { ColorAnimation { duration: root.dur(120) } }
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: cCellM.pressed ? 60 : root.dur(140)
+                            easing.type: cCellM.pressed ? Easing.OutQuad : root.easeEmph
+                            easing.overshoot: root.overshoot
+                        }
+                    }
+
                     Text {
-                        required property string modelData
-                        readonly property bool lit: root.lastHotkey === modelData
-                        text: modelData
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        text: cCell.modelData[0]
+                        textFormat: Text.PlainText
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        fontSizeMode: (cGrid.cIdx === 0 || cCell.modelData[0].indexOf("\u200d") !== -1)
+                                      ? Text.Fit : Text.FixedSize
+                        minimumPixelSize: 8
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(11)
-                        font.bold: lit
-                        color: lit ? root.cAccent : root.cSubtext
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        font.pixelSize: cGrid.cIdx === 0 ? root.fs(16) : root.fs(24)
+                        color: cCell.isSel ? root.cAccent : root.cText
+                    }
+
+                    MouseArea {
+                        id: cCellM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: root.charmSel = index
+                        onClicked: {
+                            if (cCell.isSel) root.copyCharm(cCell.modelData);
+                            else root.charmSel = index;
+                            searchInput.forceActiveFocus();
+                        }
                     }
                 }
             }
