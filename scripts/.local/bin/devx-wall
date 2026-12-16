@@ -49,6 +49,7 @@ fi
 ln -sf "$STATIC_IMG" ~/.cache/devx-current-wall.img
 
 # 1. Установка видео-обоев или статичных/GIF обоев через awww / swww / swaybg / hyprpaper
+if [ "${DEVX_ONLY_MATUGEN:-0}" != "1" ]; then
 if [ "$IS_VIDEO" -eq 1 ] && command -v mpvpaper >/dev/null 2>&1; then
     pkill -x mpvpaper 2>/dev/null || true
     TARGET_MON="${DEVX_MONITOR:-ALL}"
@@ -89,6 +90,7 @@ elif command -v hyprpaper >/dev/null 2>&1; then
     fi
     pkill -x hyprpaper 2>/dev/null || true
     hyprpaper >/dev/null 2>&1 &
+fi
 fi
 
 # 2. Генерация цветов через Matugen (если не включён авто-переключатель воркспейсов)

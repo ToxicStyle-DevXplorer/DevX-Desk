@@ -126,7 +126,7 @@ PanelWindow {
     property string statusFlashText: ""
 
     property string uptimeLabel: "UP --M"
-    property string userHostLabel: "noname@NonameArch"
+    property string userHostLabel: (Quickshell.env("USER") || "user") + "@linux"
     property string kernelLabel: "LINUX"
     property bool hyprEcoMode: false
     property string wallBackdropPath: ""

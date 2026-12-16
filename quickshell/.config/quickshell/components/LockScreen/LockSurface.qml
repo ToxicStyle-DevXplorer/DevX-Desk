@@ -191,7 +191,7 @@ WlSessionLockSurface {
     // =====================================================================
     readonly property var bat: UPower.displayDevice
     property date now: new Date()
-    property string hostName: "NonameArch"
+    property string hostName: "linux"
     property string kernelVer: ""
     property string uptimeStr: "0M"
 
@@ -1238,14 +1238,14 @@ WlSessionLockSurface {
             opacity: root.auth.leaving ? 0.0 : root.uiAlpha
             Behavior on opacity { NumberAnimation { duration: Math.max(1, root.dur(260)) } }
 
-            // ВЕРХНИЙ ЛЕВЫЙ УГОЛ: USR // noname@NonameArch + аптайм
+            // ВЕРХНИЙ ЛЕВЫЙ УГОЛ: USR // user@host + аптайм
             Column {
                 x: 48
                 y: 44
                 spacing: 4
 
                 Text {
-                    text: "USR // " + (Quickshell.env("USER") || "noname") + "@" + root.hostName
+                    text: "USR // " + (Quickshell.env("USER") || "user") + "@" + root.hostName
                     color: root.cText
                     font.family: root.fontMono
                     font.pixelSize: root.fs(13)

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
 import "../../services"
@@ -8,7 +9,7 @@ import "../../services"
 PanelWindow {
     id: ccWindow
 
-    visible: SystemState.controlCenterOpen || ccCard.opacity > 0.01
+    visible: SystemState.controlCenterOpen || openProg > 0.005
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: SystemState.controlCenterOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
@@ -22,30 +23,274 @@ PanelWindow {
 
     color: "transparent"
 
+    // =========================================================================
+    // ДВИЖОК СТИЛЕЙ APPEARANCE (~/.config/quickshell/devx-ui.json)
+    // =========================================================================
+    readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
+    property string _lastCfgMtime: ""
+
+    property string stylePreset: "system"
+    property string colorMode: "dark"
+    property int autoDarkFrom: 19
+    property int autoDarkTo: 7
+    property string accentMode: "preset"
+    property color customAccent: "#3e91ff"
+    property bool dynamicColor: false
+    property real radiusOverride: -1
+    property real opacityOverride: -1
+    property real fontScale: 1.0
+    property string density: "normal"
+    property string iconStyle: "preset"
+    property string selStyle: "preset"
+    property string switchStyle: "preset"
+    property string fontOverride: ""
+    property bool solidSurfaces: false
+
+    property string animProfile: "auto"
+    property real animSpeed: 1.0
+    property real overshootMul: 1.0
+    property bool reduceMotion: false
+    property bool animWindow: true
+    property bool animHover: true
+    property bool perfMode: false
+
+    property int nowHour: new Date().getHours()
+
+    readonly property var stylePresets: [
+        { id: "system",   accent: "",        r: 0.48, op: 0.96, card: 1.0,  font: "sans-serif",             icon: "manga",    sel: "manga",     sw: "manga",  anim: "manga",   border: 1, dyn: false,
+          dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
+          light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
+        { id: "oneui",    accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      sw: "oneui",  anim: "oneui",   border: 0, dyn: false,
+          dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
+          light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
+        { id: "material", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      sw: "m3",     anim: "m3",      border: 0, dyn: true,
+          dark:  { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" },
+          light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
+        { id: "coloros",  accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      sw: "oneui",  anim: "coloros", border: 0, dyn: false,
+          dark:  { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" },
+          light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
+        { id: "hyperos",  accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      sw: "ios",    anim: "hyperos", border: 0, dyn: false,
+          dark:  { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" },
+          light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
+        { id: "ios",      accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      sw: "ios",    anim: "ios",     border: 1, dyn: false,
+          dark:  { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" },
+          light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
+        { id: "nothing",  accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   sw: "m3",     anim: "minimal", border: 1, dyn: false,
+          dark:  { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" },
+          light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
+        { id: "fluent",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", sw: "fluent", anim: "fluent",  border: 1, dyn: false,
+          dark:  { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" },
+          light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
+        { id: "macos",    accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      sw: "ios",    anim: "macos",   border: 1, dyn: false,
+          dark:  { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" },
+          light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
+        { id: "gnome",    accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      sw: "ios",    anim: "gnome",   border: 0, dyn: false,
+          dark:  { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" },
+          light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
+        { id: "kde",      accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      sw: "fluent", anim: "kde",     border: 1, dyn: false,
+          dark:  { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" },
+          light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
+        { id: "lite",     accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      sw: "fluent", anim: "off",     border: 1, dyn: false,
+          dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
+          light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
+    ]
+
+    readonly property var animProfiles: [
+        { id: "manga",   mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.12 },
+        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15 },
+        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.65 },
+        { id: "coloros", mul: 1.15, std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.90 },
+        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.00 },
+        { id: "ios",     mul: 1.05, std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.25 },
+        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.00 },
+        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.60 },
+        { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.00 },
+        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00 },
+        { id: "playful", mul: 1.25, std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.00 },
+        { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00 },
+        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.00 }
+    ]
+
+    function findById(list, id, fallbackIdx) {
+        for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+        return list[fallbackIdx];
+    }
+
+    function inRange(h, from, to) {
+        if (from === to) return false;
+        return from < to ? (h >= from && h < to) : (h >= from || h < to);
+    }
+
+    function onColor(c) {
+        const col = Qt.lighter(c, 1.0);
+        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#0e0f12" : "#f5f5f7";
+    }
+
+    readonly property var uiSty: findById(stylePresets, stylePreset, 0)
+    readonly property var uiMot: findById(animProfiles, reduceMotion ? "minimal" : (animProfile === "auto" ? uiSty.anim : animProfile), 0)
+    readonly property bool uiIsDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
+    readonly property bool uiIsManga: stylePreset === "system" || iconStyle === "manga" || selStyle === "manga"
+    readonly property bool uiUseTheme: stylePreset === "system" && uiIsDark && !dynamicColor
+
+    readonly property color uiBaseAccent: (accentMode === "system" || (accentMode === "preset" && uiSty.id === "system"))
+                                          ? Theme.accentPrimary
+                                          : (accentMode === "custom" ? customAccent : uiSty.accent)
+
+    readonly property color uiAccent: {
+        const c = uiBaseAccent;
+        const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
+        if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), uiIsDark ? 0.78 : 0.40, 1);
+        if (uiSty.id === "system" && accentMode !== "custom") return c;
+        if (!uiIsDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1);
+        if (uiIsDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1);
+        return c;
+    }
+
+    readonly property var uiPal: {
+        if (dynamicColor) {
+            const h = Math.max(0, uiBaseAccent.hslHue);
+            return uiIsDark
+                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
+                : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
+        }
+        return uiIsDark ? uiSty.dark : uiSty.light;
+    }
+
+    readonly property color uiBg: uiUseTheme ? Theme.bgBase : uiPal.bg
+    readonly property color uiCard: uiUseTheme ? Theme.bgCard : uiPal.surface
+    readonly property color uiElevated: uiUseTheme ? Theme.bgElevated : (uiIsDark ? Qt.lighter(uiPal.surface, 1.18) : Qt.darker(uiPal.surface, 1.06))
+    readonly property color uiText: uiUseTheme ? Theme.textPrimary : uiPal.text
+    readonly property color uiTextDim: uiUseTheme ? Theme.textSecondary : uiPal.dim
+    readonly property color uiMatrixOff: uiUseTheme ? Theme.matrixOff : Qt.alpha(uiTextDim, 0.35)
+    readonly property color uiOnAccent: uiUseTheme ? Theme.bgBase : onColor(uiAccent)
+    readonly property color uiBorderActive: uiUseTheme ? Theme.borderActive : Qt.alpha(uiAccent, uiIsDark ? 0.55 : 0.65)
+    readonly property color uiBorderDefault: uiUseTheme ? Theme.borderDefault : Qt.alpha(uiText, uiIsDark ? 0.14 : 0.16)
+
+    readonly property real uiRMul: radiusOverride >= 0 ? radiusOverride : uiSty.r
+    readonly property bool uiSolid: solidSurfaces || perfMode
+    readonly property real uiPanelAlpha: uiSolid ? 1.0 : (opacityOverride >= 0 ? opacityOverride : uiSty.op)
+    readonly property string uiFontDisplay: fontOverride !== "" ? fontOverride : (stylePreset === "system" ? Theme.fontDisplay : uiSty.font)
+    readonly property string uiFontMono: Theme.fontMono
+    readonly property real uiDurMul: uiMot.mul * animSpeed * (perfMode ? 0.6 : 1.0)
+    readonly property int uiEaseStd: uiMot.std
+    readonly property int uiEaseEmph: perfMode ? uiMot.std : uiMot.emph
+    readonly property real uiOvershoot: Math.max(0.0, uiMot.ov * overshootMul)
+    readonly property bool uiFxEnabled: !perfMode && !reduceMotion && uiDurMul > 0
+
+    readonly property real uiRadOuter: uiUseTheme && radiusOverride < 0 ? Theme.radiusOuter : Math.max(4, Math.round(20 * Math.min(1.3, uiRMul)))
+    readonly property real uiRadInner: uiUseTheme && radiusOverride < 0 ? Theme.radiusInner : Math.max(3, Math.round(13 * Math.min(1.3, uiRMul)))
+
+    function uiRad(px) {
+        return Math.max(2, Math.round(px * Math.max(0.25, Math.min(1.35, uiRMul))));
+    }
+
+    function uiFs(px) {
+        return Math.max(7, Math.round(px * Math.max(0.85, Math.min(1.22, fontScale))));
+    }
+
+    function uiDur(ms) {
+        if (uiDurMul <= 0) return 1;
+        return Math.max(16, Math.round(ms * uiDurMul));
+    }
+
+    function applyCfg(d) {
+        if (!d) return;
+        const keys = [
+            "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode",
+            "customAccent", "dynamicColor", "radiusOverride", "opacityOverride",
+            "fontScale", "density", "iconStyle", "selStyle", "switchStyle",
+            "fontOverride", "solidSurfaces", "animProfile", "animSpeed",
+            "overshootMul", "reduceMotion", "animWindow", "animHover", "perfMode"
+        ];
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (d[k] !== undefined && d[k] !== null) ccWindow[k] = d[k];
+        }
+    }
+
+    function reloadStyleConfig() {
+        cfgFileView.reload();
+    }
+
+    IpcHandler {
+        target: "cc"
+        function reloadStyle(): void { ccWindow.reloadStyleConfig(); }
+    }
+
+    FileView {
+        id: cfgFileView
+        path: ccWindow.uiCfgPath
+        blockLoading: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try { ccWindow.applyCfg(JSON.parse(text() || "{}")); } catch (e) {}
+        }
+    }
+
+    Timer {
+        interval: 60000
+        running: true
+        repeat: true
+        onTriggered: ccWindow.nowHour = new Date().getHours()
+    }
+
+    // =========================================================================
+    // ЕДИНЫЙ ДРАЙВЕР ПЛАВНОЙ СБОРКИ (60–120 FPS, БЕЗ ЛАГОВ И ПРОПУСКОВ)
+    // =========================================================================
+    property real openProg: 0.0
+
+    function shardT(delayFrac) {
+        if (!animWindow || uiDurMul <= 0) return openProg;
+        if (openProg <= delayFrac) return 0.0;
+        return Math.min(1.0, (openProg - delayFrac) / (1.0 - delayFrac));
+    }
+
+    NumberAnimation {
+        id: openProgAnim
+        target: ccWindow
+        property: "openProg"
+        duration: ccWindow.animWindow ? ccWindow.uiDur(240) : 1
+        easing.type: ccWindow.uiEaseStd
+    }
+
+    // 1 кадр после показа PanelWindow, чтобы Wayland успел создать поверхность
+    Timer {
+        id: openKickTimer
+        interval: 16
+        onTriggered: {
+            if (!SystemState.controlCenterOpen) return;
+            openProgAnim.stop();
+            openProgAnim.from = ccWindow.openProg;
+            openProgAnim.to = 1.0;
+            openProgAnim.duration = ccWindow.animWindow ? ccWindow.uiDur(240) : 1;
+            openProgAnim.start();
+            ccKeyScope.forceActiveFocus();
+        }
+    }
+
+    // =========================================================================
+    // СОСТОЯНИЕ CONTROL CENTER
+    // =========================================================================
     property string activePopover: "" // "", "wifi", "bt"
     property string rightTab: "media" // "media", "notifs"
     property int clockStyleIndex: 0   // 0: MODERN, 1: DIGITAL, 2: PIXEL, 3: DEFAULT
     readonly property var clockStyles: ["MODERN", "DIGITAL", "PIXEL", "DEFAULT"]
 
-    Connections {
-        target: SystemState
-        function onControlCenterOpenChanged() {
-            if (SystemState.controlCenterOpen && SystemState.ccTargetTab !== "") {
-                ccWindow.rightTab = SystemState.ccTargetTab;
-            }
-        }
-        function onCcTargetTabChanged() {
-            if (SystemState.ccTargetTab !== "") {
-                ccWindow.rightTab = SystemState.ccTargetTab;
-            }
-        }
-    }
-
     property string pendingWifiSsid: ""
     property date now: new Date()
     property int viewYear: now.getFullYear()
     property int viewMonth: now.getMonth()
+    property string _calKey: ""
     property var calDays: []
+
+    property string copyHudLabel: ""
+    property bool copyHudVisible: false
+    property real rightEdgePulse: -1.0
+    property real rightFractureFlash: 0.0
+
+    signal clipboardResonance(string sourceId)
+    signal calendarTodayPulse()
 
     readonly property var monthNames: [
         "January", "February", "March", "April", "May", "June",
@@ -55,23 +300,46 @@ PanelWindow {
         "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
     ]
 
-    function rebuildCalendar() {
-        let first = new Date(viewYear, viewMonth, 1);
-        let startOffset = (first.getDay() + 6) % 7;
-        let daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-        let prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
-        let today = new Date();
+    function pad2(n) { return (n < 10 ? "0" : "") + n; }
+
+    function rebuildCalendar(force) {
+        const today = new Date();
+        const key = viewYear + "-" + viewMonth + "-" + today.getFullYear() + "-" + today.getMonth() + "-" + today.getDate();
+        if (!force && key === _calKey && calDays.length === 35) return;
+        _calKey = key;
+
+        const first = new Date(viewYear, viewMonth, 1);
+        const startOffset = (first.getDay() + 6) % 7;
+        const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+        const prevDate = new Date(viewYear, viewMonth, 0);
+        const prevMonthDays = prevDate.getDate();
+        const prevYear = prevDate.getFullYear();
+        const prevMonth = prevDate.getMonth();
+        const nextDate = new Date(viewYear, viewMonth + 1, 1);
+        const nextYear = nextDate.getFullYear();
+        const nextMonth = nextDate.getMonth();
         let arr = [];
 
         for (let i = startOffset - 1; i >= 0; i--) {
-            arr.push({ "day": prevMonthDays - i, "current": false, "today": false });
+            const d = prevMonthDays - i;
+            arr.push({
+                "day": d, "current": false, "today": false,
+                "iso": prevYear + "-" + pad2(prevMonth + 1) + "-" + pad2(d)
+            });
         }
         for (let d = 1; d <= daysInMonth; d++) {
-            let isToday = (d === today.getDate() && viewMonth === today.getMonth() && viewYear === today.getFullYear());
-            arr.push({ "day": d, "current": true, "today": isToday });
+            const isToday = (d === today.getDate() && viewMonth === today.getMonth() && viewYear === today.getFullYear());
+            arr.push({
+                "day": d, "current": true, "today": isToday,
+                "iso": viewYear + "-" + pad2(viewMonth + 1) + "-" + pad2(d)
+            });
         }
         while (arr.length < 35) {
-            arr.push({ "day": arr.length - (startOffset + daysInMonth) + 1, "current": false, "today": false });
+            const d = arr.length - (startOffset + daysInMonth) + 1;
+            arr.push({
+                "day": d, "current": false, "today": false,
+                "iso": nextYear + "-" + pad2(nextMonth + 1) + "-" + pad2(d)
+            });
         }
         calDays = arr.slice(0, 35);
     }
@@ -79,23 +347,77 @@ PanelWindow {
     function prevMonth() {
         if (viewMonth === 0) { viewMonth = 11; viewYear--; }
         else viewMonth--;
-        rebuildCalendar();
+        rebuildCalendar(true);
     }
 
     function nextMonth() {
         if (viewMonth === 11) { viewMonth = 0; viewYear++; }
         else viewMonth++;
-        rebuildCalendar();
+        rebuildCalendar(true);
+    }
+
+    function goToday() {
+        const t = new Date();
+        viewYear = t.getFullYear();
+        viewMonth = t.getMonth();
+        rebuildCalendar(true);
+        calendarTodayPulse();
     }
 
     function dayOfYear(d) {
-        let start = new Date(d.getFullYear(), 0, 0);
+        const start = new Date(d.getFullYear(), 0, 0);
         return Math.floor((d - start) / 86400000);
     }
 
     function weekNumber(d) {
-        let onejan = new Date(d.getFullYear(), 0, 1);
+        const onejan = new Date(d.getFullYear(), 0, 1);
         return Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
+    }
+
+    // Безопасное копирование через массив аргументов
+    Process { id: copyProc }
+
+    Timer {
+        id: copyHudTimer
+        interval: 1450
+        onTriggered: ccWindow.copyHudVisible = false
+    }
+
+    function copyText(text, label, sourceId) {
+        const payload = String(text || "").trim();
+        if (payload === "") return;
+        copyProc.running = false;
+        copyProc.command = ["wl-copy", payload];
+        copyProc.running = true;
+
+        copyHudLabel = label ? String(label).toUpperCase() : "COPIED";
+        copyHudVisible = true;
+        copyHudTimer.restart();
+        clipboardResonance(sourceId || "global");
+        if (sourceId === "right") triggerRightEdgePulse();
+    }
+
+    function triggerRightEdgePulse() {
+        if (!uiFxEnabled) return;
+        rightEdgePulseAnim.restart();
+        rightFractureAnim.restart();
+    }
+
+    NumberAnimation {
+        id: rightEdgePulseAnim
+        target: ccWindow
+        property: "rightEdgePulse"
+        from: 0.0
+        to: 1.0
+        duration: ccWindow.uiDur(260)
+        easing.type: Easing.OutExpo
+        onStopped: ccWindow.rightEdgePulse = -1.0
+    }
+
+    SequentialAnimation {
+        id: rightFractureAnim
+        NumberAnimation { target: ccWindow; property: "rightFractureFlash"; to: 1.0; duration: 60; easing.type: Easing.OutQuad }
+        NumberAnimation { target: ccWindow; property: "rightFractureFlash"; to: 0.0; duration: 180; easing.type: Easing.InQuad }
     }
 
     Timer {
@@ -109,22 +431,41 @@ PanelWindow {
         }
     }
 
+    // Единый блок Connections для SystemState
     Connections {
         target: SystemState
         function onControlCenterOpenChanged() {
             ccWindow.activePopover = "";
             ccWindow.pendingWifiSsid = "";
             if (SystemState.controlCenterOpen) {
+                if (SystemState.ccTargetTab !== "") {
+                    ccWindow.rightTab = SystemState.ccTargetTab;
+                }
                 ccWindow.now = new Date();
                 ccWindow.viewYear = ccWindow.now.getFullYear();
                 ccWindow.viewMonth = ccWindow.now.getMonth();
-                ccWindow.rebuildCalendar();
-                ccKeyScope.forceActiveFocus();
+                ccWindow.rebuildCalendar(false);
+
+                openProgAnim.stop();
+                openKickTimer.restart();
+            } else {
+                openKickTimer.stop();
+                ccWindow.copyHudVisible = false;
+                openProgAnim.stop();
+                openProgAnim.from = ccWindow.openProg;
+                openProgAnim.to = 0.0;
+                openProgAnim.duration = ccWindow.animWindow ? ccWindow.uiDur(160) : 1;
+                openProgAnim.start();
+            }
+        }
+        function onCcTargetTabChanged() {
+            if (SystemState.ccTargetTab !== "") {
+                ccWindow.rightTab = SystemState.ccTargetTab;
             }
         }
     }
 
-    Component.onCompleted: rebuildCalendar()
+    Component.onCompleted: rebuildCalendar(true)
 
     MouseArea {
         anchors.fill: parent
@@ -155,24 +496,55 @@ PanelWindow {
 
         Rectangle {
             id: ccCard
-            x: SystemState.controlCenterOpen ? 55 : 18
-            opacity: SystemState.controlCenterOpen ? 1.0 : 0.0
+            x: 24 + 31 * ccWindow.openProg // 24 -> 55
+            opacity: ccWindow.openProg
+            scale: 0.97 + 0.03 * ccWindow.openProg
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 15
             width: 492
             height: mainCol.implicitHeight + 28
-            radius: Theme.radiusOuter
-            color: Theme.bgBase
+            radius: ccWindow.uiRadOuter
+            color: Qt.alpha(ccWindow.uiBg, ccWindow.uiPanelAlpha)
             border.width: 1
-            border.color: Theme.borderActive
+            border.color: ccWindow.uiBorderActive
             clip: true
             antialiasing: true
 
-            Behavior on x {
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            // Призматический внутренний контур
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                radius: Math.max(0, ccWindow.uiRadOuter - 1)
+                color: "transparent"
+                border.width: 1
+                border.color: Qt.alpha(ccWindow.uiAccent, 0.22)
+                z: 1
             }
-            Behavior on opacity {
-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+
+            // Острая верхне-левая фаска блика
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.topMargin: 1
+                anchors.leftMargin: 12
+                width: 140
+                height: 1
+                z: 2
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, ccWindow.uiIsDark ? 0.42 : 0.65) }
+                    GradientStop { position: 0.6; color: ccWindow.uiAccent }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
+
+            // Угловые линии разлома
+            Item {
+                anchors.fill: parent
+                visible: !ccWindow.perfMode
+                z: 2
+                Rectangle { x: 0; y: 12; width: 10; height: 1; rotation: -45; color: ccWindow.uiAccent; opacity: 0.45 }
+                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.bottomMargin: 12; width: 10; height: 1; rotation: -45; color: ccWindow.uiAccent; opacity: 0.45 }
             }
 
             MouseArea {
@@ -190,53 +562,104 @@ PanelWindow {
                 anchors.top: parent.top
                 anchors.margins: 14
                 spacing: 10
+                z: 3
 
-                // =============================================================
-                // 1. ВЕРХНИЙ РЯД: ТОЛЬКО WI-FI И BLUETOOTH (БЕЗ НАГРОМОЖДЕНИЯ)
-                // =============================================================
+                // 1. ВЕРХНИЙ РЯД
                 CcConnectivityRow { cc: ccWindow }
 
-                // =============================================================
-                // 2. СРЕДНИЙ BENTO-БЛОК (2 РОВНЫЕ КОЛОНКИ ПО 227px)
-                // =============================================================
+                // 2. СРЕДНИЙ BENTO-БЛОК (2 КОЛОНКИ ПО 227px)
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
 
-                    // ЛЕВАЯ КОЛОНКА: ЧАСЫ/ДАТА + ЖИВАЯ ПОГОДА + КАЛЕНДАРЬ
                     ColumnLayout {
                         Layout.preferredWidth: 227
                         Layout.maximumWidth: 227
                         spacing: 10
 
-                        // -----------------------------------------------------
-                        // КАРТОЧКА ЧАСОВ (4 СТИЛЯ + НЕОНОВЫЕ СЕКУНДЫ + СТРЕЛКИ)
-                        // -----------------------------------------------------
                         CcClockCard { cc: ccWindow }
-
-                        // -----------------------------------------------------
-                        // КАРТОЧКА ПОГОДЫ С ЖИВОЙ АНИМАЦИЕЙ СОСТОЯНИЙ
-                        // -----------------------------------------------------
                         CcWeatherCard { cc: ccWindow }
-
-                        // -----------------------------------------------------
-                        // КАЛЕНДАРЬ
-                        // -----------------------------------------------------
                         CcCalendarCard { cc: ccWindow }
                     }
 
-                    // ПРАВАЯ КОЛОНКА: ВКЛАДКИ [MEDIA // LYRICS] И [NOTIFS // HISTORY]
+                    // ПРАВАЯ КОЛОНКА (366px)
                     Rectangle {
+                        id: rightTabCard
+                        readonly property real t: ccWindow.shardT(0.18)
                         Layout.preferredWidth: 227
                         Layout.maximumWidth: 227
                         Layout.preferredHeight: 366
-                        radius: Theme.radiusInner
-                        color: Theme.bgCard
+                        radius: ccWindow.uiRadInner
+                        color: ccWindow.uiCard
                         border.width: 1
-                        border.color: Theme.borderDefault
+                        border.color: (rightHover.hovered || ccWindow.rightFractureFlash > 0.1)
+                                      ? ccWindow.uiAccent
+                                      : ccWindow.uiBorderDefault
                         clip: true
+                        antialiasing: true
 
-                        // Сегментированный переключатель со скользящей неоновой пилюлей
+                        opacity: t
+                        scale: 0.96 + 0.04 * t
+                        transform: Translate { x: (1.0 - rightTabCard.t) * 10 }
+                        Behavior on border.color { ColorAnimation { duration: ccWindow.uiDur(140) } }
+
+                        HoverHandler { id: rightHover }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            radius: Math.max(0, ccWindow.uiRadInner - 1)
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, (ccWindow.uiIsDark ? 0.06 : 0.25) + ccWindow.rightFractureFlash * 0.25)
+                            z: 1
+                        }
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            width: 64
+                            height: 1
+                            z: 2
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.35) }
+                                GradientStop { position: 1.0; color: "transparent" }
+                            }
+                        }
+
+                        // Corner Fracture Etching
+                        Item {
+                            anchors.fill: parent
+                            visible: !ccWindow.perfMode
+                            z: 2
+                            readonly property real fOp: Math.min(1.0, (rightHover.hovered ? 0.85 : 0.26) + ccWindow.rightFractureFlash * 0.74)
+                            Rectangle { x: 3; y: 7; width: 11; height: 1; rotation: -45; color: ccWindow.uiAccent; opacity: parent.fOp }
+                            Rectangle { x: 8; y: 4; width: 6; height: 1; rotation: -45; color: "#ffffff"; opacity: parent.fOp * 0.65 }
+                            Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.rightMargin: 3; anchors.bottomMargin: 7; width: 11; height: 1; rotation: -45; color: ccWindow.uiAccent; opacity: parent.fOp }
+                        }
+
+                        // Edge Light Pulse
+                        Rectangle {
+                            visible: ccWindow.rightEdgePulse >= 0.0
+                            x: -40 + ccWindow.rightEdgePulse * (parent.width + 80)
+                            y: -40 + ccWindow.rightEdgePulse * (parent.height + 80)
+                            width: parent.width * 1.4
+                            height: 3
+                            rotation: -35
+                            color: "#ffffff"
+                            opacity: 1.0 - ccWindow.rightEdgePulse
+                            z: 20
+
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                color: ccWindow.uiAccent
+                                opacity: 0.55
+                            }
+                        }
+
+                        // Призматический слайдер вкладок
                         Rectangle {
                             id: tabBarContainer
                             anchors.top: parent.top
@@ -244,10 +667,11 @@ PanelWindow {
                             anchors.right: parent.right
                             anchors.margins: 10
                             height: 26
-                            radius: 8
-                            color: Theme.bgElevated
+                            radius: ccWindow.uiRad(8)
+                            color: ccWindow.uiElevated
                             border.width: 1
-                            border.color: Theme.borderDefault
+                            border.color: ccWindow.uiBorderDefault
+                            z: 5
 
                             Rectangle {
                                 id: tabSliderPill
@@ -256,26 +680,35 @@ PanelWindow {
                                 y: 3
                                 width: slotW
                                 height: parent.height - 6
-                                radius: 6
-                                color: Theme.accentPrimary
+                                radius: Math.max(2, ccWindow.uiRad(6))
+                                color: ccWindow.uiAccent
+                                clip: true
                                 antialiasing: true
 
-                                // Неоновый ореол активной вкладки
+                                Rectangle {
+                                    x: parent.width - 20
+                                    y: -6
+                                    width: 10
+                                    height: parent.height + 12
+                                    rotation: 24
+                                    color: Qt.rgba(1, 1, 1, 0.28)
+                                }
+
                                 Rectangle {
                                     anchors.fill: parent
-                                    anchors.margins: -2.5
-                                    radius: 8.5
+                                    anchors.margins: -2
+                                    radius: Math.max(3, parent.radius + 2)
                                     color: "transparent"
-                                    border.width: 2
-                                    border.color: Theme.accentPrimary
-                                    opacity: 0.35
+                                    border.width: 1.5
+                                    border.color: ccWindow.uiAccent
+                                    opacity: 0.40
                                 }
 
                                 Behavior on x {
                                     NumberAnimation {
-                                        duration: 280
-                                        easing.type: Easing.OutBack
-                                        easing.overshoot: 1.15
+                                        duration: ccWindow.uiDur(260)
+                                        easing.type: ccWindow.uiEaseEmph
+                                        easing.overshoot: Math.max(1.1, ccWindow.uiOvershoot)
                                     }
                                 }
                             }
@@ -285,17 +718,17 @@ PanelWindow {
                                 anchors.margins: 3
 
                                 Item {
-                                    width: (parent.width) / 2
+                                    width: parent.width / 2
                                     height: parent.height
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "MEDIA"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 8
+                                        font.family: ccWindow.uiFontMono
+                                        font.pixelSize: ccWindow.uiFs(8)
                                         font.bold: true
-                                        color: ccWindow.rightTab === "media" ? Theme.bgBase : Theme.textSecondary
-                                        Behavior on color { ColorAnimation { duration: 160 } }
+                                        color: ccWindow.rightTab === "media" ? ccWindow.uiOnAccent : ccWindow.uiTextDim
+                                        Behavior on color { ColorAnimation { duration: ccWindow.uiDur(140) } }
                                     }
 
                                     MouseArea {
@@ -306,17 +739,17 @@ PanelWindow {
                                 }
 
                                 Item {
-                                    width: (parent.width) / 2
+                                    width: parent.width / 2
                                     height: parent.height
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "NOTIFS (" + NotifService.history.count + ")"
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 8
+                                        font.family: ccWindow.uiFontMono
+                                        font.pixelSize: ccWindow.uiFs(8)
                                         font.bold: true
-                                        color: ccWindow.rightTab === "notifs" ? Theme.bgBase : Theme.textSecondary
-                                        Behavior on color { ColorAnimation { duration: 160 } }
+                                        color: ccWindow.rightTab === "notifs" ? ccWindow.uiOnAccent : ccWindow.uiTextDim
+                                        Behavior on color { ColorAnimation { duration: ccWindow.uiDur(140) } }
                                     }
 
                                     MouseArea {
@@ -339,29 +772,19 @@ PanelWindow {
                             anchors.rightMargin: 10
                             anchors.bottomMargin: 15
                             clip: true
+                            z: 4
 
-                            // =================================================
-                            // ВКЛАДКА A: МЕДИАПЛЕЕР + НЕОНОВЫЕ СЛАЙДЕРЫ + LYRICS
-                            // =================================================
                             CcMediaTab { cc: ccWindow }
-
-                            // =================================================
-                            // ВКЛАДКА B: ИСТОРИЯ УВЕДОМЛЕНИЙ
-                            // =================================================
                             CcNotifsTab { cc: ccWindow }
                         }
                     }
                 }
 
-                // =============================================================
-                // 3. НИЖНЯЯ ПОЛОСА: ДИСПЕТЧЕР ЗАДАЧ С НЕОНОВЫМИ КОЛЬЦАМИ
-                // =============================================================
+                // 3. НИЖНЯЯ ПОЛОСА (56px)
                 CcSystemStrip { cc: ccWindow }
             }
 
-            // =================================================================
-            // 4. ПРОКРУЧИВАЕМЫЙ ПОПОВЕР WI-FI / BLUETOOTH
-            // =================================================================
+            // 4. ПОПОВЕР WI-FI / BLUETOOTH
             CcNetworkPopover { cc: ccWindow }
         }
     }

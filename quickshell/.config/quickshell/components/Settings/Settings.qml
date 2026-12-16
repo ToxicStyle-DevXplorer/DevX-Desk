@@ -38,23 +38,7 @@ PanelWindow {
 
     //       quickshell ipc call settings tab power        -> display | cursor | keys | widgets | appearance | motion | screenshot | power
 
-    IpcHandler {
-
-        target: "settings"
-
-        function toggle(): void { root.toggle() }
-
-        function power(): void { root.openPowerMenu() }
-
-        function powerAction(action: string): void { root.requestPower(action) }
-
-        function setStyle(id: string): void { root.applyPreset(id) }
-
-        function tab(name: string): void { root.openTab(name) }
-
-        function perf(on: bool): void { root.perfMode = on }
-
-    }
+    // IPC регистрируется в shell.qml для ленивой загрузки (экономия RAM)
 
 
 

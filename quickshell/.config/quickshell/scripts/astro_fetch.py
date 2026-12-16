@@ -11,9 +11,21 @@ META_FILE = CACHE_DIR / "astro.json"
 MOON_FILE = CACHE_DIR / "moon.jpg"
 SUN_FILE = CACHE_DIR / "sun.jpg"
 
-LAT = 41.2995
-LON = 69.2401
-TZ_OFFSET = 5.0  # Asia/Tashkent UTC+5
+def _load_coords():
+    lat, lon = 41.2995, 69.2401
+    cfg = pathlib.Path.home() / ".config" / "quickshell" / "config" / "settings.json"
+    if cfg.exists():
+        try:
+            data = json.loads(cfg.read_text(encoding="utf-8"))
+            lat = float(data.get("latitude", lat))
+            lon = float(data.get("longitude", lon))
+        except Exception:
+            pass
+    tz_off = (datetime.datetime.now().astimezone().utcoffset() or datetime.timedelta(0)).total_seconds() / 3600.0
+    return lat, lon, tz_off
+
+
+LAT, LON, TZ_OFFSET = _load_coords()
 
 SYNODIC = 29.530588853
 EPOCH_UTC = datetime.datetime(2000, 1, 6, 18, 14, 0, tzinfo=datetime.timezone.utc)

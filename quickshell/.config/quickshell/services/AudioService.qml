@@ -16,6 +16,9 @@ Singleton {
     property bool _lastMuted: false
     property int _lastBrightness: -1
     property bool _initialized: false
+    property string _blDir: ""
+    property int _blMax: 0
+    property bool _usePactlEvents: false
 
     signal osdRequested(string osdType)
 
@@ -24,12 +27,14 @@ Singleton {
         root.volume = val;
         root._lastVolume = val;
         Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", val + "%"]);
+        scheduleVolumePoll();
     }
 
     function toggleMute() {
         root.muted = !root.muted;
         root._lastMuted = root.muted;
         Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+        scheduleVolumePoll();
     }
 
     function setBrightnessPercent(pct) {
@@ -37,6 +42,7 @@ Singleton {
         root.brightness = val;
         root._lastBrightness = val;
         Quickshell.execDetached(["brightnessctl", "set", val + "%"]);
+        if (root._blDir !== "") blView.reload();
     }
 
     function setAudioSink(sinkId) {
@@ -50,9 +56,18 @@ Singleton {
         }
     }
 
+    function scheduleVolumePoll() {
+        volDebounce.restart();
+    }
+
     function scheduleRefresh() {
         refreshDelay.restart();
         refreshFollowup.restart();
+    }
+
+    property Timer volDebounce: Timer {
+        interval: 60
+        onTriggered: if (!volProc.running) volProc.running = true
     }
 
     property Timer refreshDelay: Timer {
@@ -65,17 +80,72 @@ Singleton {
         onTriggered: root.refreshSinks()
     }
 
-    property Process pollProc: Process {
+    // Автоопределение sysfs-подсветки (чтение через FileView без спавна brightnessctl)
+    property Process blDetectProc: Process {
         command: ["sh", "-c",
-            "wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || echo 'Volume: 0.00'; " +
-            "brightnessctl -m 2>/dev/null | cut -d, -f4 | tr -d '%' || echo '100'"
+            "for d in /sys/class/backlight/*; do " +
+            "  if [ -r \"$d/brightness\" ] && [ -r \"$d/max_brightness\" ]; then " +
+            "    printf '%s|%s\\n' \"$d\" \"$(cat \"$d/max_brightness\")\"; exit 0; " +
+            "  fi; " +
+            "done"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
-                let lines = text.trim().split("\n");
-                if (lines.length < 2) return;
+                let parts = text.trim().split("|");
+                if (parts.length >= 2 && parts[0] !== "") {
+                    root._blDir = parts[0];
+                    root._blMax = Math.max(1, parseInt(parts[1], 10) || 100);
+                    blView.reload();
+                }
+            }
+        }
+    }
 
-                let volLine = lines[0];
+    FileView {
+        id: blView
+        path: root._blDir !== "" ? (root._blDir + "/brightness") : ""
+        blockLoading: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            if (root._blMax <= 0) return;
+            let cur = parseInt(text().trim(), 10) || 0;
+            let newBright = Math.max(0, Math.min(100, Math.round((cur * 100) / root._blMax)));
+            if (root._initialized && root._lastBrightness !== -1 && newBright !== root._lastBrightness) {
+                root.brightness = newBright;
+                root.osdRequested("brightness");
+            }
+            root.brightness = newBright;
+            root._lastBrightness = newBright;
+        }
+    }
+
+    // Событийная подписка PipeWire/PulseAudio: 0% CPU в простое, мгновенный OSD при изменении громкости
+    property Process pactlWatchProc: Process {
+        command: ["sh", "-c", "command -v pactl >/dev/null 2>&1 && exec pactl subscribe || exit 1"]
+        stdout: SplitParser {
+            onRead: (line) => {
+                if (!root._usePactlEvents) root._usePactlEvents = true;
+                if (line.indexOf("on sink") !== -1 || line.indexOf("on server") !== -1) {
+                    root.scheduleVolumePoll();
+                    if (line.indexOf("new") !== -1 || line.indexOf("remove") !== -1 || line.indexOf("on server") !== -1) {
+                        root.scheduleRefresh();
+                    }
+                }
+            }
+        }
+        onExited: {
+            root._usePactlEvents = false;
+        }
+    }
+
+    property Process volProc: Process {
+        command: ["sh", "-c",
+            "wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || echo 'Volume: 0.00'"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let volLine = text.trim();
                 let volMatch = volLine.match(/Volume:\s*([0-9.]+)/);
                 let newVol = volMatch ? Math.round(parseFloat(volMatch[1]) * 100) : 0;
                 let newMuted = volLine.indexOf("MUTED") !== -1;
@@ -89,25 +159,21 @@ Singleton {
                 root.muted = newMuted;
                 root._lastVolume = newVol;
                 root._lastMuted = newMuted;
-
-                let newBright = parseInt(lines[1]) || 0;
-                if (root._initialized && root._lastBrightness !== -1 && newBright !== root._lastBrightness) {
-                    root.brightness = newBright;
-                    root.osdRequested("brightness");
-                }
-                root.brightness = newBright;
-                root._lastBrightness = newBright;
                 root._initialized = true;
             }
         }
     }
 
+    // Редкий фолбэк-таймер (только если нет pactl subscribe или для редкой страховки)
     property Timer pollTimer: Timer {
-        interval: 350
+        interval: root._usePactlEvents ? 15000 : 1500
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: if (!pollProc.running) pollProc.running = true
+        onTriggered: {
+            if (!volProc.running) volProc.running = true;
+            if (root._blDir !== "") blView.reload();
+        }
     }
 
     property Process sinksProc: Process {
@@ -138,6 +204,8 @@ Singleton {
     }
 
     Component.onCompleted: {
+        blDetectProc.running = true;
+        pactlWatchProc.running = true;
         refreshSinks();
     }
 }

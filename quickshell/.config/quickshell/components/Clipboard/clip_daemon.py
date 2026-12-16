@@ -13,7 +13,9 @@ from pathlib import Path
 BASE_DIR = Path.home() / ".local/share/quickshell/clipboard"
 IMG_DIR = BASE_DIR / "images"
 HIST_FILE = BASE_DIR / "history.json"
-MAX_ITEMS = 250
+MAX_ITEMS = 200
+MAX_TEXT_CHARS = 262144      # 256 KB лимит на один текстовый элемент (защита RAM/QML)
+MAX_IMAGE_BYTES = 16777216   # 16 MB лимит на PNG в истории
 
 
 def ensure_dirs():
@@ -50,7 +52,7 @@ def save_history(items):
                     except Exception:
                         pass
     tmp = HIST_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(trimmed, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.write_text(json.dumps(trimmed, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(HIST_FILE)
 
 
@@ -76,6 +78,8 @@ def png_dimensions(data):
 def ingest_text(raw_text):
     if not raw_text or not raw_text.strip():
         return
+    if len(raw_text) > MAX_TEXT_CHARS:
+        raw_text = raw_text[:MAX_TEXT_CHARS]
     h = hashlib.sha256(raw_text.encode("utf-8", errors="ignore")).hexdigest()
     now_str = datetime.now().strftime("%H:%M")
     items = load_history()
@@ -109,7 +113,7 @@ def ingest_text(raw_text):
 
 
 def ingest_image_bytes(data):
-    if not data or len(data) < 32:
+    if not data or len(data) < 32 or len(data) > MAX_IMAGE_BYTES:
         return
     h = hashlib.sha256(data).hexdigest()
     now_str = datetime.now().strftime("%H:%M")

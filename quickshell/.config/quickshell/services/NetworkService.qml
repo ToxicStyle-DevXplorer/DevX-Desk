@@ -119,8 +119,9 @@ Singleton {
 
     property Process btMonitorProc: Process {
         command: ["sh", "-c",
-            "bluetoothctl devices Connected 2>/dev/null | sed 's/^Device /BTCONN:/'; " +
-            "ls /sys/class/net/ 2>/dev/null | grep -qE '^(wg|tun|warp|tailscale|ppp)' && echo 'VPN:1' || echo 'VPN:0'"
+            "if [ \"$1\" = '1' ]; then bluetoothctl devices Connected 2>/dev/null | sed 's/^Device /BTCONN:/'; fi; " +
+            "ls /sys/class/net/ 2>/dev/null | grep -qE '^(wg|tun|warp|tailscale|ppp)' && echo 'VPN:1' || echo 'VPN:0'",
+            "sh", root.btEnabled ? "1" : "0"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -162,7 +163,7 @@ Singleton {
     }
 
     property Timer btMonitorTimer: Timer {
-        interval: 3000
+        interval: 6000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -282,7 +283,7 @@ Singleton {
     }
 
     property Timer netTrafficTimer: Timer {
-        interval: 2000
+        interval: 3000
         running: true
         repeat: true
         triggeredOnStart: true

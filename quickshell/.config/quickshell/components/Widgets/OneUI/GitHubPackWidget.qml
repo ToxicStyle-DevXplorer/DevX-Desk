@@ -37,10 +37,10 @@ Item {
     property int reposCount: 6
     property var langs: [{ name: "QML", pct: 52 }, { name: "CSS", pct: 48 }]
     property var pinnedRepos: [
-        { name: "ToxicStyle-DevXplorer", lang: "QML", stars: 1 },
-        { name: "AnkiDroid_Stylization", lang: "CSS", stars: 0 },
-        { name: "ObsidianStyle", lang: "CSS", stars: 0 },
-        { name: "DevX-Desk", lang: "QML", stars: 0 }
+        { name: "DevX-Desk", lang: "QML", stars: 1 },
+        { name: "hypr-config", lang: "Lua", stars: 0 },
+        { name: "quickshell-ui", lang: "QML", stars: 0 },
+        { name: "dotfiles", lang: "Shell", stars: 0 }
     ]
     property var heatCells: []
 

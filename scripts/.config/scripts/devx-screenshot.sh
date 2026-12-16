@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ACTION_PY="$SCRIPT_DIR/screenshot_action.py"
+[ -f "$ACTION_PY" ] || ACTION_PY="$HOME/.config/scripts/screenshot_action.py"
+
 # Если оверлей уже открыт — закрываем его (повторное нажатие Super+Shift+S)
 if pgrep -f "quickshell.*screenshot\.qml" >/dev/null 2>&1; then
     pkill -f "quickshell.*screenshot\.qml" || true
-    python3 "$HOME/.config/scripts/screenshot_action.py" --action cleanup || true
+    python3 "$ACTION_PY" --action cleanup || true
     exit 0
 fi
 
@@ -13,7 +17,7 @@ META_JSON="/tmp/devx-shot-meta.json"
 
 # Собираем данные о мониторе и окнах Hyprland + замораживаем экран до открытия UI
 python3 - << 'PY'
-import json, subprocess
+import json, os, subprocess
 
 mon_raw = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True).stdout
 cli_raw = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout
@@ -37,10 +41,6 @@ mh = active_mon.get("height", 1080) if active_mon else 1080
 scale = float(active_mon.get("scale", 1.0)) if active_mon else 1.0
 active_ws = active_mon.get("activeWorkspace", {}).get("id", -1) if active_mon else -1
 
-# Логические размеры монитора
-log_w = mw / scale if scale > 0 else mw
-log_h = mh / scale if scale > 0 else mh
-
 win_list = []
 for c in clients:
     if not c.get("mapped") or c.get("hidden"):
@@ -55,7 +55,6 @@ for c in clients:
     wh = sz[1] * scale
     if ww <= 4 or wh <= 4:
         continue
-    # Обрезаем по границам монитора
     x0 = max(0.0, min(float(mw), wx))
     y0 = max(0.0, min(float(mh), wy))
     x1 = max(0.0, min(float(mw), wx + ww))
@@ -72,14 +71,22 @@ for c in clients:
             "h": round(y1 - y0),
         })
 
-# Плавающие окна и более свежие в фокусе проверяем первыми
 win_list.sort(key=lambda item: (0 if item["floating"] else 1, item["focusHistoryID"]))
+
+include_cursor = False
+cfg_path = os.path.expanduser("~/.config/quickshell/screenshot.json")
+if os.path.exists(cfg_path):
+    try:
+        include_cursor = bool(json.load(open(cfg_path, encoding="utf-8")).get("includeCursor", False))
+    except Exception:
+        pass
 
 meta = {
     "monitor": mon_name,
     "width": mw,
     "height": mh,
     "scale": scale,
+    "includeCursor": include_cursor,
     "windows": win_list,
 }
 with open("/tmp/devx-shot-meta.json", "w", encoding="utf-8") as f:
@@ -87,11 +94,15 @@ with open("/tmp/devx-shot-meta.json", "w", encoding="utf-8") as f:
 PY
 
 MON_NAME=$(python3 -c 'import json; print(json.load(open("/tmp/devx-shot-meta.json")).get("monitor",""))' 2>/dev/null || echo "")
+INC_CUR=$(python3 -c 'import json; print("1" if json.load(open("/tmp/devx-shot-meta.json")).get("includeCursor") else "0")' 2>/dev/null || echo "0")
+
+GRIM_ARGS=()
+[ "$INC_CUR" = "1" ] && GRIM_ARGS+=(-c)
 
 if [ -n "$MON_NAME" ]; then
-    grim -o "$MON_NAME" "$FREEZE_IMG"
+    grim "${GRIM_ARGS[@]}" -o "$MON_NAME" "$FREEZE_IMG"
 else
-    grim "$FREEZE_IMG"
+    grim "${GRIM_ARGS[@]}" "$FREEZE_IMG"
 fi
 
 exec quickshell -p "$HOME/.config/quickshell/screenshot.qml"

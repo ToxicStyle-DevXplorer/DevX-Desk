@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LOGO_PICKER="$HOME/.config/quickshell/components/Fastfetch/LogoPicker.qml"
+
+if pgrep -f "quickshell.*LogoPicker\.qml" >/dev/null 2>&1; then
+    pkill -f "quickshell.*LogoPicker\.qml" || true
+    exit 0
+fi
+
+if [ ! -f "$LOGO_PICKER" ]; then
+    echo "LogoPicker.qml not found at $LOGO_PICKER" >&2
+    exit 1
+fi
+
+exec quickshell -p "$LOGO_PICKER"

@@ -12,7 +12,7 @@ Singleton {
     property string cfgCity: "Tashkent"
     property real cfgLat: 41.2995
     property real cfgLon: 69.2401
-    property string cfgWallpaperDir: Quickshell.env("HOME") + "/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers"
+    property string cfgWallpaperDir: Quickshell.env("HOME") + "/Pictures/Wallpapers"
     property bool cfgTime24h: true
     property bool cfgAutoPowerSave: true
     property int cfgNightTemp: 4200
@@ -308,7 +308,7 @@ Singleton {
     }
 
     function runDevxWall() {
-        Quickshell.execDetached(["sh", "-c", "devx-wall || $HOME/.local/bin/devx-wall || $HOME/Projects/DevX-Desk/scripts/devx-wall || true"]);
+        Quickshell.execDetached(["sh", "-c", "WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); (command -v devx-wall >/dev/null 2>&1 && devx-wall \"$WALL\") || \"$HOME/.local/bin/devx-wall\" \"$WALL\" || true"]);
     }
 
     function updateSpecialWorkspaceState() {
@@ -623,14 +623,18 @@ Singleton {
         }
     }
 
+    property int _privTick: 0
+
     property Process privStateProc: Process {
         command: ["sh", "-c",
-            "pactl list source-outputs short 2>/dev/null | grep -q . && echo 'MIC:1' || echo 'MIC:0'; " +
-            "fuser /dev/video* 2>/dev/null | grep -q . && echo 'CAM:1' || echo 'CAM:0'; " +
-            "(pw-dump 2>/dev/null | grep -qE 'xdg-desktop-portal|ScreenCast|obs' && pactl list source-outputs 2>/dev/null | grep -qiE 'obs|webrtc|discord|chromium|firefox') && echo 'SCREEN:1' || echo 'SCREEN:0'; " +
+            "SO=$(pactl list source-outputs 2>/dev/null); " +
+            "[ -n \"$SO\" ] && echo 'MIC:1' || echo 'MIC:0'; " +
+            "(printf '%s' \"$SO\" | grep -qiE 'obs|webrtc|discord|chromium|firefox|xdg-desktop-portal' || pgrep -x obs >/dev/null 2>&1) && echo 'SCREEN:1' || echo 'SCREEN:0'; " +
+            "if [ -e /dev/video0 ]; then fuser /dev/video* >/dev/null 2>&1 && echo 'CAM:1' || echo 'CAM:0'; else echo 'CAM:0'; fi; " +
             "cat /sys/class/leds/input*::capslock/brightness 2>/dev/null | grep -q '1' && echo 'CAPS:1' || echo 'CAPS:0'; " +
             "find /run/media -mindepth 1 -maxdepth 2 2>/dev/null | grep -q . && echo 'USB:1' || echo 'USB:0'; " +
-            "git -C \"$HOME/Projects/DevX-Desk\" status --porcelain 2>/dev/null | grep -q . && echo 'GIT:1' || echo 'GIT:0'"
+            "if [ \"$1\" = '1' ]; then REPO_DIR=$(realpath \"$HOME/.config/quickshell\" 2>/dev/null || echo \"$HOME/.config/quickshell\"); git -C \"$REPO_DIR\" status --porcelain 2>/dev/null | grep -q . && echo 'GIT:1' || echo 'GIT:0'; fi",
+            "sh", (root._privTick % 6 === 0) ? "1" : "0"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -654,10 +658,15 @@ Singleton {
     }
 
     property Timer privStateTimer: Timer {
-        interval: 2500
+        interval: 5000
         running: true
         repeat: true
-        onTriggered: if (!privStateProc.running) privStateProc.running = true
+        onTriggered: {
+            if (!privStateProc.running) {
+                root._privTick++;
+                privStateProc.running = true;
+            }
+        }
     }
 
     property Connections hyprEvents: Connections {

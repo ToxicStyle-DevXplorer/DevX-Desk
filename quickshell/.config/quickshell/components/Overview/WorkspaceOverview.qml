@@ -28,6 +28,13 @@ PanelWindow {
         right: true
     }
 
+    // IPC для синхронизации стиля с Settings и внешнего переключения
+    IpcHandler {
+        target: "overview"
+        function reloadStyle() { uiCfgFile.reload() }
+        function toggle() { SystemState.overviewOpen = !SystemState.overviewOpen }
+    }
+
     // =====================================================================
     // ===  ДВИЖОК СТИЛЯ И АНИМАЦИЙ (синхронизируется с Settings devx-ui.json)
     // =====================================================================
@@ -90,12 +97,12 @@ PanelWindow {
         { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.7,  openScale: 0.86, openY: 0 },
         { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  openScale: 0.88, openY: 0 },
         { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  openScale: 0.90, openY: 0 },
-        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3,  openScale: 0.96, openY: 40 },
-        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  openScale: 0.98, openY: 24 },
+        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3,  openScale: 0.96, openY: 36 },
+        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  openScale: 0.98, openY: 22 },
         { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  openScale: 0.97, openY: 0 },
         { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  openScale: 0.95, openY: 0 },
         { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  openScale: 0.96, openY: 0 },
-        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.4,  openScale: 0.70, openY: 0 },
+        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.2,  openScale: 0.74, openY: 0 },
         { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  openScale: 1.0,  openY: 0 },
         { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  openScale: 1.0,  openY: 0 }
     ]
@@ -133,6 +140,7 @@ PanelWindow {
     readonly property color onAccent: onColor(accent)
     readonly property color cDanger: "#ef4444"
     readonly property color cSuccess: "#22c55e"
+    readonly property color cYamanote: "#80C241"
 
     readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
     readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
@@ -171,132 +179,67 @@ PanelWindow {
         0:  { code: "EX", name: "Express",    shortLabel: "Other", jp: "STANDBY // IDLE", color: "",        tag: "other" }
     })
 
-    // Команды запуска основных приложений с цепочками fallback
-    readonly property string cmdTerminal: "kitty || foot || alacritty || ghostty"
-    readonly property string cmdBrowser: "zen-browser || zen || firefox"
-    readonly property string cmdFiles: "dolphin || nautilus || thunar"
+    // Безопасные списки бинарников для быстрого запуска (выбирается первый найденный через exec)
+    readonly property var termBins: ["kitty", "foot", "alacritty", "ghostty", "wezterm"]
+    readonly property var browserBins: ["zen-browser", "zen", "firefox", "chromium", "brave"]
+    readonly property var filesBins: ["dolphin", "nautilus", "thunar", "nemo"]
 
     readonly property var appIconRules: [
-        // --- 10: IDE, редакторы кода и инструменты разработки ---
-        { re: /(vscodium|codium)/, prio: 10, glyph: "\uf121" },
-        { re: /(\bcode\b|code-oss|visual-studio-code|cursor)/, prio: 10, glyph: "\uf121" },
-        { re: /(\bzed\b|dev\.zed\.zed|zeditor)/, prio: 10, glyph: "\uf121" },
-        { re: /(neovim|nvim|neovide)/, prio: 10, glyph: "\uf121" },
-        { re: /(\bvim\b|gvim)/, prio: 10, glyph: "\uf121" },
-        { re: /(emacs)/, prio: 10, glyph: "\uf121" },
-        { re: /(sublime_text|sublime)/, prio: 10, glyph: "\uf121" },
-        { re: /(pycharm)/, prio: 10, glyph: "\uf121" },
-        { re: /(goland)/, prio: 10, glyph: "\uf121" },
-        { re: /(rustrover)/, prio: 10, glyph: "\uf121" },
-        { re: /(webstorm)/, prio: 10, glyph: "\uf121" },
-        { re: /(clion)/, prio: 10, glyph: "\uf121" },
-        { re: /(android-studio)/, prio: 10, glyph: "\uf121" },
-        { re: /(jetbrains|intellij|idea|datagrip|rider|phpstorm|rubymine)/, prio: 10, glyph: "\uf121" },
-        { re: /(qtcreator)/, prio: 10, glyph: "\uf121" },
-        { re: /(kate|kwrite)/, prio: 10, glyph: "\uf121" },
-        { re: /(lapce|helix)/, prio: 10, glyph: "\uf121" },
+        // 10: IDE и код
+        { re: /(vscodium|codium|\bcode\b|code-oss|visual-studio-code|cursor|\bzed\b|dev\.zed\.zed|zeditor|neovim|nvim|neovide|\bvim\b|gvim|emacs|sublime|pycharm|goland|rustrover|webstorm|clion|android-studio|jetbrains|intellij|idea|datagrip|rider|phpstorm|rubymine|qtcreator|kate|kwrite|lapce|helix)/, prio: 10, glyph: "\uf121" },
         { re: /(geany|mousepad|gedit|gnome-text-editor|leafpad|featherpad)/, prio: 10, glyph: "\uf15c" },
         { re: /(postman|insomnia|bruno|hoppscotch)/, prio: 10, glyph: "\uf1e6" },
         { re: /(dbeaver|beekeeper|pgadmin)/, prio: 10, glyph: "\uf1c0" },
-        { re: /(gitkraken|sublime_merge|gitahead|gitg)/, prio: 10, glyph: "\uf1d3" },
-        { re: /(meld|kompare)/, prio: 10, glyph: "\uf1d3" },
-
-        // --- 9: Браузеры ---
+        { re: /(gitkraken|sublime_merge|gitahead|gitg|meld|kompare)/, prio: 10, glyph: "\uf1d3" },
+        // 9: Браузеры
         { re: /(firefox|librewolf|floorp|waterfox)/, prio: 9, glyph: "\uf269" },
-        { re: /(\bzen\b|zen-browser|zen_browser)/, prio: 9, glyph: "\uf0ac" },
         { re: /(google-chrome|chromium|thorium|ungoogled-chromium)/, prio: 9, glyph: "\uf268" },
-        { re: /(brave)/, prio: 9, glyph: "\uf0ac" },
-        { re: /(vivaldi)/, prio: 9, glyph: "\uf0ac" },
         { re: /(opera)/, prio: 9, glyph: "\uf26a" },
         { re: /(microsoft-edge|\bedge\b)/, prio: 9, glyph: "\uf282" },
-        { re: /(tor-browser|torbrowser)/, prio: 9, glyph: "\uf0ac" },
-        { re: /(qutebrowser|epiphany|falkon|midori|nyxt)/, prio: 9, glyph: "\uf0ac" },
-
-        // --- 8: Мессенджеры, соцсети и почта ---
+        { re: /(\bzen\b|zen-browser|zen_browser|brave|vivaldi|tor-browser|torbrowser|qutebrowser|epiphany|falkon|midori|nyxt)/, prio: 9, glyph: "\uf0ac" },
+        // 8: Мессенджеры и почта
         { re: /(telegram|ayugram|kotatogram|64gram)/, prio: 8, glyph: "\uf2c6" },
         { re: /(discord|vesktop|armcord|webcord|dorion)/, prio: 8, glyph: "\uf1d8" },
         { re: /(whatsapp|wasistlos|zapzap)/, prio: 8, glyph: "\uf232" },
         { re: /(slack)/, prio: 8, glyph: "\uf198" },
-        { re: /(signal)/, prio: 8, glyph: "\uf075" },
-        { re: /(element|nheko|fractal|cinny)/, prio: 8, glyph: "\uf086" },
-        { re: /(skype)/, prio: 8, glyph: "\uf17e" },
-        { re: /(viber)/, prio: 8, glyph: "\uf095" },
-        { re: /(\bteams\b|teams-for-linux)/, prio: 8, glyph: "\uf0c0" },
-        { re: /(\bzoom\b)/, prio: 8, glyph: "\uf03d" },
-        { re: /(thunderbird|betterbird)/, prio: 8, glyph: "\uf0e0" },
-        { re: /(geary|evolution|mailspring|kmail|claws-mail)/, prio: 8, glyph: "\uf0e0" },
-        { re: /(mattermost|rocketchat|zulip|hexchat|weechat)/, prio: 8, glyph: "\uf086" },
-
-        // --- 7: Музыка, видео и аудио ---
+        { re: /(signal|element|nheko|fractal|cinny|mattermost|rocketchat|zulip|hexchat|weechat)/, prio: 8, glyph: "\uf086" },
+        { re: /(skype|viber|\bteams\b|teams-for-linux|\bzoom\b)/, prio: 8, glyph: "\uf03d" },
+        { re: /(thunderbird|betterbird|geary|evolution|mailspring|kmail|claws-mail)/, prio: 8, glyph: "\uf0e0" },
+        // 7: Медиа
         { re: /(spotify)/, prio: 7, glyph: "\uf1bc" },
         { re: /(youtube-music|freetube|pear-desktop)/, prio: 7, glyph: "\uf16a" },
-        { re: /(vlc)/, prio: 7, glyph: "\uf008" },
         { re: /(mpv)/, prio: 7, glyph: "\uf144" },
-        { re: /(celluloid|haruna|smplayer|totem|dragon|clapper)/, prio: 7, glyph: "\uf008" },
-        { re: /(stremio|kodi|plex)/, prio: 7, glyph: "\uf26c" },
+        { re: /(vlc|celluloid|haruna|smplayer|totem|dragon|clapper|stremio|kodi|plex)/, prio: 7, glyph: "\uf008" },
         { re: /(cider|amberol|rhythmbox|elisa|lollypop|strawberry|clementine|audacious|deadbeef|feishin|tauon)/, prio: 7, glyph: "\uf001" },
-        { re: /(audacity|tenacity)/, prio: 7, glyph: "\uf1de" },
-        { re: /(ardour|lmms|reaper|bitwig|calf|carla)/, prio: 7, glyph: "\uf1de" },
-
-        // --- 6: Игры и лаунчеры ---
+        { re: /(audacity|tenacity|ardour|lmms|reaper|bitwig|calf|carla)/, prio: 7, glyph: "\uf1de" },
+        // 6: Игры
         { re: /(steam)/, prio: 6, glyph: "\uf1b6" },
         { re: /(prismlauncher|minecraft|modrinth|atlauncher|multimc)/, prio: 6, glyph: "\uf1b2" },
-        { re: /(lutris|heroic|gamescope|osu)/, prio: 6, glyph: "\uf11b" },
-        { re: /(bottles|wine|protontricks)/, prio: 6, glyph: "\uf11b" },
-        { re: /(retroarch|duckstation|pcsx2|rpcs3|dolphin-emu|yuzu|ryujinx|ppsspp|citra)/, prio: 6, glyph: "\uf11b" },
-
-        // --- 5: Графика, 3D, видеомонтаж и стриминг ---
-        { re: /(blender)/, prio: 5, glyph: "\uf1b2" },
-        { re: /(gimp)/, prio: 5, glyph: "\uf1fc" },
-        { re: /(inkscape)/, prio: 5, glyph: "\uf1fc" },
-        { re: /(krita)/, prio: 5, glyph: "\uf1fc" },
-        { re: /(figma)/, prio: 5, glyph: "\uf1fc" },
-        { re: /(\bobs\b|obsproject)/, prio: 5, glyph: "\uf03d" },
-        { re: /(kdenlive)/, prio: 5, glyph: "\uf008" },
-        { re: /(resolve|shotcut|openshot|pitivi|handbrake)/, prio: 5, glyph: "\uf008" },
-        { re: /(darktable|rawtherapee|digikam)/, prio: 5, glyph: "\uf030" },
-        { re: /(aseprite|libresprite|pinta|mypaint)/, prio: 5, glyph: "\uf1fc" },
-        { re: /(freecad|openscad|prusaslicer|orcaslicer|cura)/, prio: 5, glyph: "\uf1b2" },
-        { re: /(loupe|gwenview|\beog\b|swayimg|\bfeh\b|\bimv\b|nomacs|ristretto|viewnior)/, prio: 5, glyph: "\uf03e" },
-
-        // --- 4: Заметки, PDF, книги и офис ---
-        { re: /(obsidian)/, prio: 4, glyph: "\uf249" },
-        { re: /(logseq)/, prio: 4, glyph: "\uf249" },
-        { re: /(notion|joplin|anytype|appflowy|trilium|standard-notes|xournalpp|rnote)/, prio: 4, glyph: "\uf249" },
+        { re: /(lutris|heroic|gamescope|osu|bottles|wine|protontricks|retroarch|duckstation|pcsx2|rpcs3|dolphin-emu|yuzu|ryujinx|ppsspp|citra)/, prio: 6, glyph: "\uf11b" },
+        // 5: Графика и видео
+        { re: /(blender|freecad|openscad|prusaslicer|orcaslicer|cura)/, prio: 5, glyph: "\uf1b2" },
+        { re: /(gimp|inkscape|krita|figma|aseprite|libresprite|pinta|mypaint)/, prio: 5, glyph: "\uf1fc" },
+        { re: /(\bobs\b|obsproject|kdenlive|resolve|shotcut|openshot|pitivi|handbrake)/, prio: 5, glyph: "\uf03d" },
+        { re: /(darktable|rawtherapee|digikam|loupe|gwenview|\beog\b|swayimg|\bfeh\b|\bimv\b|nomacs|ristretto|viewnior)/, prio: 5, glyph: "\uf03e" },
+        // 4: Документы и заметки
+        { re: /(obsidian|logseq|notion|joplin|anytype|appflowy|trilium|standard-notes|xournalpp|rnote)/, prio: 4, glyph: "\uf249" },
         { re: /(zathura|okular|evince|papers|sioyek|mupdf|qpdfview)/, prio: 4, glyph: "\uf1c1" },
-        { re: /(calibre|foliate|koreader)/, prio: 4, glyph: "\uf02d" },
-        { re: /(libreoffice-writer|swriter)/, prio: 4, glyph: "\uf1c2" },
-        { re: /(libreoffice-calc|scalc)/, prio: 4, glyph: "\uf1c3" },
-        { re: /(libreoffice-impress|simpress)/, prio: 4, glyph: "\uf1c4" },
-        { re: /(libreoffice|soffice)/, prio: 4, glyph: "\uf15c" },
-        { re: /(onlyoffice|desktopeditors|wps)/, prio: 4, glyph: "\uf15c" },
-        { re: /(anki)/, prio: 4, glyph: "\uf02d" },
-
-        // --- 3: Файловые менеджеры и архиваторы ---
-        { re: /(thunar|dolphin|nautilus|nemo|pcmanfm|caja|spacefm|doublecmd|krusader)/, prio: 3, glyph: "\uf07b" },
-        { re: /(yazi|ranger|\blf\b|\bmc\b|vifm|nnn)/, prio: 3, glyph: "\uf07b" },
+        { re: /(calibre|foliate|koreader|anki)/, prio: 4, glyph: "\uf02d" },
+        { re: /(libreoffice|soffice|swriter|scalc|simpress|onlyoffice|desktopeditors|wps)/, prio: 4, glyph: "\uf15c" },
+        // 3: Файлы и архивы
+        { re: /(thunar|dolphin|nautilus|nemo|pcmanfm|caja|spacefm|doublecmd|krusader|yazi|ranger|\blf\b|\bmc\b|vifm|nnn)/, prio: 3, glyph: "\uf07b" },
         { re: /(file-roller|\bark\b|engrampa|xarchiver|peazip)/, prio: 3, glyph: "\uf1c6" },
-
-        // --- 2: Безопасность, торренты, виртуализация и система ---
-        { re: /(keepassxc|1password|gnome-keyring|seahorse)/, prio: 2, glyph: "\uf023" },
-        { re: /(bitwarden)/, prio: 2, glyph: "\uf023" },
+        // 2: Система и безопасность
+        { re: /(keepassxc|1password|gnome-keyring|seahorse|bitwarden|wireguard|protonvpn|mullvad|openvpn)/, prio: 2, glyph: "\uf023" },
         { re: /(qbittorrent|transmission|deluge|fragments|motrix|aria2|nicotine)/, prio: 2, glyph: "\uf019" },
-        { re: /(docker|podman)/, prio: 2, glyph: "\uf233" },
-        { re: /(virt-manager|virtualbox|vmware|qemu|gnome-boxes)/, prio: 2, glyph: "\uf108" },
+        { re: /(docker|podman|virt-manager|virtualbox|vmware|qemu|gnome-boxes)/, prio: 2, glyph: "\uf108" },
         { re: /(btop|htop|missioncenter|gnome-system-monitor|ksysguard|plasma-systemmonitor|resources)/, prio: 2, glyph: "\uf080" },
         { re: /(pavucontrol|easyeffects|helvum|qpwgraph|jamesdsp)/, prio: 2, glyph: "\uf028" },
         { re: /(blueman|overskride)/, prio: 2, glyph: "\uf293" },
-        { re: /(nm-connection|nm-applet|iwgtk)/, prio: 2, glyph: "\uf1eb" },
-        { re: /(wireguard|protonvpn|mullvad|openvpn)/, prio: 2, glyph: "\uf023" },
-        { re: /(wireshark)/, prio: 2, glyph: "\uf1eb" },
-        { re: /(gparted|gnome-disks|partitionmanager|baobab|qdirstat|filelight)/, prio: 2, glyph: "\uf0a0" },
-        { re: /(pamac|bauh|octopi)/, prio: 2, glyph: "\uf187" },
-        { re: /(nwg-look|qt5ct|qt6ct|lxappearance|kvantummanager)/, prio: 2, glyph: "\uf1fc" },
-        { re: /(timeshift|bleachbit|stacer|grub-customizer)/, prio: 2, glyph: "\uf0ad" },
-
-        // --- 1: Терминалы ---
-        { re: /(ghostty)/, prio: 1, glyph: "\uf120" },
-        { re: /(kitty|alacritty|wezterm|foot|konsole|gnome-terminal|ptyxis|tilix|terminator|xterm|urxvt|\bst\b|st-256color|rio|warp)/, prio: 1, glyph: "\uf120" }
+        { re: /(nm-connection|nm-applet|iwgtk|wireshark)/, prio: 2, glyph: "\uf1eb" },
+        { re: /(gparted|gnome-disks|partitionmanager|baobab|qdirstat|filelight|pamac|bauh|octopi|nwg-look|qt5ct|qt6ct|lxappearance|kvantummanager|timeshift|bleachbit|stacer|grub-customizer)/, prio: 2, glyph: "\uf0ad" },
+        // 1: Терминалы
+        { re: /(ghostty|kitty|alacritty|wezterm|foot|konsole|gnome-terminal|ptyxis|tilix|terminator|xterm|urxvt|\bst\b|st-256color|rio|warp)/, prio: 1, glyph: "\uf120" }
     ]
 
     function lineMeta(prio) {
@@ -390,7 +333,7 @@ PanelWindow {
     property bool quickPeekActive: false
     property real expressPulse: 0.0
 
-    // Состояние перетаскивания (из сетки и из правого списка DEPARTURES)
+    // Единое состояние перетаскивания (из сетки и из правого списка DEPARTURES)
     property string draggedAddress: ""
     property string draggedAddrClean: ""
     property var draggedClientData: null
@@ -399,13 +342,13 @@ PanelWindow {
     property int hoveredWsId: -1
     property string hoveredTargetAddr: ""
     property var hoveredTargetClient: null
-    property var transitWaypoints: []       // [1, 5, 9]
-    property var pinnedWaypoints: []        // зафиксированные контрольные станции
-    property bool transitHoldMode: false    // режим «Транзитной серии» (кнопка TRANSIT)
+    property var transitWaypoints: []
+    property var pinnedWaypoints: []
+    property bool transitHoldMode: false
     property bool ctrlPressedDuringDrag: false
     property bool shiftPressedDuringDrag: false
 
-    // Координаты и мгновенная скорость (vx, vy) для Soft-Body Wobble
+    // Координаты и скорость для Soft-Body Wobble
     property real dragCursorX: 0
     property real dragCursorY: 0
     property real _prevFrameDragX: 0
@@ -413,11 +356,9 @@ PanelWindow {
     property real dragVelX: 0
     property real dragVelY: 0
 
-    // Реестр живых плиток winTile для точного дропа окна на окно
     property var tileRegistry: ({})
-
     property var filteredClients: []
-    property var clientsByWs: ({})
+    property var clientsByWs: ({ 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [], 9: [] })
     property var indexByAddr: ({})
     property var waylandByAddr: ({})
     property var activeLinePrios: []
@@ -425,16 +366,20 @@ PanelWindow {
     readonly property var currentSelectedClient: (filteredClients.length > 0 && selectedWindowIdx >= 0 && selectedWindowIdx < filteredClients.length)
         ? filteredClients[selectedWindowIdx] : null
 
+    function normalizeAddr(rawAddr) {
+        const s = String(rawAddr || "").trim()
+        if (s === "") return ""
+        return s.startsWith("0x") ? s : ("0x" + s)
+    }
+
     function registerWinTile(addrClean, tileItem) {
-        if (!addrClean) return
+        if (!addrClean || !tileItem) return
         tileRegistry[addrClean] = tileItem
     }
 
     function unregisterWinTile(addrClean, tileItem) {
         if (!addrClean) return
-        if (tileRegistry[addrClean] === tileItem) {
-            delete tileRegistry[addrClean]
-        }
+        if (tileRegistry[addrClean] === tileItem) delete tileRegistry[addrClean]
     }
 
     function isWaypointPinned(wsId) {
@@ -468,7 +413,6 @@ PanelWindow {
         const last = wp[wp.length - 1]
         if (last === wsId) return
 
-        // Если вернулись на предыдущую станцию и последняя не была зафиксирована — откатываем шаг
         if (wp.length >= 2 && wp[wp.length - 2] === wsId && !isWaypointPinned(last)) {
             wp.pop()
             transitWaypoints = wp
@@ -506,14 +450,14 @@ PanelWindow {
             recordTransitWaypoint(wsId)
         }
 
-        // Проверяем пересечение центра перетаскиваемого окна с другими плитками winTile
+        // Точный поиск пересечения с другой плиткой окна через актуальные координаты
         let matchedClient = null
         let bestFocusOrder = 999999
         for (let addrKey in tileRegistry) {
             if (addrKey === draggedAddrClean) continue
             const tile = tileRegistry[addrKey]
-            if (!tile || !tile.visible || !tile.parent || !tile.modelData) continue
-            const topLeft = tile.parent.mapToItem(gridStage, tile.homeX, tile.homeY)
+            if (!tile || !tile.visible || !tile.modelData) continue
+            const topLeft = tile.mapToItem(gridStage, 0, 0)
             if (pt.x >= topLeft.x && pt.x <= topLeft.x + tile.width &&
                 pt.y >= topLeft.y && pt.y <= topLeft.y + tile.height) {
                 const fOrder = (tile.modelData.focusHistoryID !== undefined) ? tile.modelData.focusHistoryID : 0
@@ -598,10 +542,8 @@ PanelWindow {
         resetDragState()
 
         if (targetClient && !holdSeries) {
-            // Требование 4: дроп окна непосредственно поверх другого окна -> перенос + раскрытие
             dropWindowOntoWindow(addr, targetClient, ctrlHeld)
         } else if (targetWs > 0 && targetWs !== srcWs) {
-            // Перенос на целевую станцию (при TRANSIT HOLD / Shift схема обновляется мгновенно без закрытия)
             moveWindowToWorkspace(addr, targetWs)
         }
     }
@@ -676,11 +618,28 @@ PanelWindow {
         if (selectedWindowIdx >= list.length) {
             selectedWindowIdx = Math.max(0, list.length - 1)
         }
-        transitCanvas.requestPaint()
+        if (ovWindow.visible) transitCanvas.requestPaint()
     }
 
     onSearchQueryChanged: rebuildFilteredState()
     onActiveLineFilterChanged: rebuildFilteredState()
+
+    onVisibleChanged: {
+        if (!visible) {
+            // Освобождаем память: сбрасываем ссылки Wayland и реестр плиток при скрытии
+            openAnimTimer.stop()
+            refreshDelayTimer.stop()
+            postLaunchRefreshTimer.stop()
+            resetDragState()
+            quickPeekActive = false
+            waylandByAddr = ({})
+            tileRegistry = ({})
+        } else {
+            sharedCardMask.scheduleUpdate()
+            blueprintGridCanvas.requestPaint()
+            transitCanvas.requestPaint()
+        }
+    }
 
     function initOverview() {
         instantHide = false
@@ -695,11 +654,7 @@ PanelWindow {
         wsWallFile.reload()
         rebuildWaylandIndex()
         refreshHyprState()
-        Qt.callLater(() => {
-            animShown = true
-            if (fxHeavy) bootScanAnim.restart()
-            searchInput.forceActiveFocus()
-        })
+        openAnimTimer.restart()
     }
 
     Component.onCompleted: {
@@ -713,6 +668,7 @@ PanelWindow {
             if (SystemState.overviewOpen) {
                 ovWindow.initOverview()
             } else {
+                openAnimTimer.stop()
                 ovWindow.animShown = false
                 ovWindow.resetDragState()
                 ovWindow.quickPeekActive = false
@@ -720,46 +676,9 @@ PanelWindow {
         }
     }
 
-    function luaStr(val) {
-        return "'" + String(val).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'"
-    }
-
-    function hyprWorkspace(wsArg) {
-        const arg = luaStr(wsArg)
-        Hyprland.dispatch(
-            "function() " +
-            "local d = hl.dsp; local w = d.workspace; " +
-            "if type(w) == 'function' or (getmetatable(w) and getmetatable(w).__call) then hl.dispatch(w(" + arg + ")) " +
-            "elseif type(w) == 'table' then local fn = w.focus or w['goto'] or w.switch or w.open or w.set; if fn then hl.dispatch(fn(" + arg + ")) end " +
-            "elseif d.workspace_focus then hl.dispatch(d.workspace_focus(" + arg + ")) end " +
-            "end"
-        )
-    }
-
-    function hyprFocusWindow(addr, fallbackWs) {
-        const arg = luaStr(addr)
-        const ws = (fallbackWs && fallbackWs > 0) ? luaStr(fallbackWs) : ""
-        Hyprland.dispatch(
-            "function() " +
-            "local d = hl.dsp; local win = d.window; " +
-            "if type(win) == 'table' and win.focus then hl.dispatch(win.focus(" + arg + ")) " +
-            "elseif d.focuswindow then hl.dispatch(d.focuswindow(" + arg + ")) " +
-            (ws !== "" ? "elseif type(d.workspace) == 'function' or (getmetatable(d.workspace) and getmetatable(d.workspace).__call) then hl.dispatch(d.workspace(" + ws + ")) " : "") +
-            "end end"
-        )
-    }
-
-    function hyprCloseWindow(addr) {
-        const arg = luaStr(addr)
-        Hyprland.dispatch(
-            "function() " +
-            "local d = hl.dsp; local win = d.window; " +
-            "if type(win) == 'table' and win.close then hl.dispatch(win.close(" + arg + ")) " +
-            "elseif d.closewindow then hl.dispatch(d.closewindow(" + arg + ")) end " +
-            "end"
-        )
-    }
-
+    // =====================================================================
+    // ===  НАТИВНЫЕ И БЕЗОПАСНЫЕ КОМАНДЫ HYPRLAND  ========================
+    // =====================================================================
     function closeOverview() {
         quickPeekActive = false
         SystemState.overviewOpen = false
@@ -769,9 +688,19 @@ PanelWindow {
         if (!hyprQueryProc.running) hyprQueryProc.running = true
     }
 
+    function openAppearanceSettings() {
+        ovWindow.instantHide = true
+        closeOverview()
+        if (typeof SystemState.openSettingsTab === "function") {
+            SystemState.openSettingsTab("appearance")
+        } else {
+            Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "openTab", "appearance"])
+        }
+    }
+
     function focusClient(client) {
         if (!client) return
-        const rawAddr = String(client.address || "")
+        const addr = normalizeAddr(client.address)
         const targetWs = client._wsId || -1
         const waylandWin = waylandByAddr[client._addrClean] || null
 
@@ -779,11 +708,10 @@ PanelWindow {
         closeOverview()
 
         Qt.callLater(() => {
-            if (rawAddr !== "") {
-                const addr = rawAddr.startsWith("0x") ? rawAddr : ("0x" + rawAddr)
-                ovWindow.hyprFocusWindow("address:" + addr, targetWs)
+            if (addr !== "") {
+                Hyprland.dispatch("focuswindow address:" + addr)
             } else if (targetWs > 0) {
-                ovWindow.hyprWorkspace(targetWs)
+                Hyprland.dispatch("workspace " + String(targetWs))
             }
             if (waylandWin && typeof waylandWin.activate === "function") {
                 waylandWin.activate()
@@ -792,9 +720,9 @@ PanelWindow {
     }
 
     function closeWindow(rawAddr) {
-        if (!rawAddr) return
-        const addr = String(rawAddr).startsWith("0x") ? String(rawAddr) : ("0x" + String(rawAddr))
-        hyprCloseWindow("address:" + addr)
+        const addr = normalizeAddr(rawAddr)
+        if (addr === "") return
+        Hyprland.dispatch("closewindow address:" + addr)
         refreshDelayTimer.restart()
     }
 
@@ -811,15 +739,15 @@ PanelWindow {
         if (wsId < 1) return
         ovWindow.instantHide = true
         closeOverview()
-        Qt.callLater(() => ovWindow.hyprWorkspace(wsId))
+        Qt.callLater(() => Hyprland.dispatch("workspace " + String(wsId)))
     }
 
     function moveWindowToWorkspace(rawAddr, wsId) {
-        if (!rawAddr || wsId < 1) return
-        const addr = String(rawAddr).startsWith("0x") ? String(rawAddr) : ("0x" + String(rawAddr))
+        const addr = normalizeAddr(rawAddr)
+        if (addr === "" || wsId < 1) return
         const clean = addr.replace(/^0x/i, "").toLowerCase()
 
-        // Мгновенное оптимистичное обновление схемы без задержки
+        // Мгновенное оптимистичное обновление схемы
         const nextList = clientsList.slice()
         for (let i = 0; i < nextList.length; i++) {
             if (nextList[i] && nextList[i]._addrClean === clean) {
@@ -831,94 +759,88 @@ PanelWindow {
         clientsList = nextList
         rebuildFilteredState()
 
-        Quickshell.execDetached(["hyprctl", "dispatch", "movetoworkspacesilent", String(wsId) + ",address:" + addr])
+        Hyprland.dispatch("movetoworkspacesilent " + String(wsId) + ",address:" + addr)
         refreshDelayTimer.restart()
     }
 
     function dropWindowOntoWindow(draggedRawAddr, targetClient, ctrlHeld) {
-        if (!draggedRawAddr || !targetClient) return
-        const dAddr = String(draggedRawAddr).startsWith("0x") ? String(draggedRawAddr) : ("0x" + String(draggedRawAddr))
-        const tAddr = String(targetClient.address || "").startsWith("0x") ? String(targetClient.address) : ("0x" + String(targetClient.address))
+        const dAddr = normalizeAddr(draggedRawAddr)
+        if (dAddr === "" || !targetClient) return
+        const tAddr = normalizeAddr(targetClient.address)
         const targetWs = targetClient._wsId || 1
         const waylandWin = waylandByAddr[dAddr.replace(/^0x/i, "").toLowerCase()] || null
 
         ovWindow.instantHide = true
         closeOverview()
 
-        const cmd = ctrlHeld
-            ? ("hyprctl dispatch movetoworkspace '" + String(targetWs) + ",address:" + dAddr + "' && " +
-               "hyprctl dispatch focuswindow 'address:" + tAddr + "' && " +
-               "hyprctl dispatch focuswindow 'address:" + dAddr + "'")
-            : ("hyprctl dispatch movetoworkspace '" + String(targetWs) + ",address:" + dAddr + "' && " +
-               "hyprctl dispatch focuswindow 'address:" + dAddr + "' && " +
-               "hyprctl dispatch fullscreen 1")
+        const batch = ctrlHeld
+            ? ("dispatch movetoworkspace " + String(targetWs) + ",address:" + dAddr +
+               " ; dispatch focuswindow address:" + tAddr +
+               " ; dispatch focuswindow address:" + dAddr)
+            : ("dispatch movetoworkspace " + String(targetWs) + ",address:" + dAddr +
+               " ; dispatch focuswindow address:" + dAddr +
+               " ; dispatch fullscreen 1")
 
         Qt.callLater(() => {
-            Quickshell.execDetached(["sh", "-c", cmd])
+            Quickshell.execDetached(["hyprctl", "--batch", batch])
             if (waylandWin && typeof waylandWin.activate === "function") {
                 waylandWin.activate()
             }
         })
     }
 
-    function dispatchAppOnWorkspace(wsId, cmd) {
-        if (!cmd || cmd.trim() === "") return
+    function dispatchAppOnWorkspace(wsId, binList) {
+        if (!binList || binList.length === 0) return
         const targetWs = (wsId && wsId > 0) ? wsId : ovWindow.activeWsId
-        const esc = String(cmd).replace(/'/g, "'\\''")
+        const bins = binList.join(" ")
+        const launcher = "for app in " + bins + "; do command -v \"$app\" >/dev/null 2>&1 && exec \"$app\"; done"
         Quickshell.execDetached([
-            "sh", "-c",
-            "hyprctl dispatch exec \"[workspace " + String(targetWs) + " silent] sh -c '" + esc + "'\""
+            "hyprctl", "dispatch", "exec",
+            "[workspace " + String(targetWs) + " silent] sh -c '" + launcher + "'"
         ])
         refreshDelayTimer.restart()
         postLaunchRefreshTimer.restart()
-    }
-
-    function runPrivilegedCmd(cmd) {
-        if (!cmd || cmd.trim() === "") return
-        const esc = String(cmd).replace(/'/g, "'\\''")
-        const runner =
-            "if command -v pkexec >/dev/null 2>&1; then " +
-            "  pkexec sh -c '" + esc + "' & " +
-            "elif [ -n \"$SUDO_ASKPASS\" ] && command -v sudo >/dev/null 2>&1; then " +
-            "  sudo -A sh -c '" + esc + "' & " +
-            "else " +
-            "  for t in \"$TERMINAL\" kitty foot alacritty ghostty; do " +
-            "    [ -n \"$t\" ] && command -v \"$t\" >/dev/null 2>&1 || continue; " +
-            "    if [ \"$t\" = \"foot\" ]; then exec foot sudo sh -c '" + esc + "'; " +
-            "    else exec \"$t\" -e sudo sh -c '" + esc + "'; fi; " +
-            "  done; " +
-            "fi"
-        Quickshell.execDetached(["sh", "-c", runner])
     }
 
     function swapWorkspaces(wsA, wsB) {
         if (wsA < 1 || wsB < 1 || wsA === wsB) return
         const listA = clientsByWs[wsA] || []
         const listB = clientsByWs[wsB] || []
+        const cmds = []
         for (let i = 0; i < listA.length; i++) {
-            const addr = String(listA[i].address).startsWith("0x") ? String(listA[i].address) : ("0x" + String(listA[i].address))
-            Quickshell.execDetached(["hyprctl", "dispatch", "movetoworkspacesilent", String(wsB) + ",address:" + addr])
+            const addr = normalizeAddr(listA[i].address)
+            if (addr !== "") cmds.push("dispatch movetoworkspacesilent " + String(wsB) + ",address:" + addr)
         }
         for (let j = 0; j < listB.length; j++) {
-            const addr = String(listB[j].address).startsWith("0x") ? String(listB[j].address) : ("0x" + String(listB[j].address))
-            Quickshell.execDetached(["hyprctl", "dispatch", "movetoworkspacesilent", String(wsA) + ",address:" + addr])
+            const addr = normalizeAddr(listB[j].address)
+            if (addr !== "") cmds.push("dispatch movetoworkspacesilent " + String(wsA) + ",address:" + addr)
         }
-        refreshDelayTimer.restart()
+        if (cmds.length > 0) {
+            Quickshell.execDetached(["hyprctl", "--batch", cmds.join(" ; ")])
+            refreshDelayTimer.restart()
+        }
     }
 
     function clearWorkspace(wsId) {
         const list = clientsByWs[wsId] || []
+        const cmds = []
         for (let i = 0; i < list.length; i++) {
-            const addr = String(list[i].address).startsWith("0x") ? String(list[i].address) : ("0x" + String(list[i].address))
-            hyprCloseWindow("address:" + addr)
+            const addr = normalizeAddr(list[i].address)
+            if (addr !== "") cmds.push("dispatch closewindow address:" + addr)
         }
-        refreshDelayTimer.restart()
+        if (cmds.length > 0) {
+            Quickshell.execDetached(["hyprctl", "--batch", cmds.join(" ; ")])
+            refreshDelayTimer.restart()
+        }
     }
 
     function applyWindowModifier(rawAddr, dispatcher) {
-        if (!rawAddr) return
-        const addr = String(rawAddr).startsWith("0x") ? String(rawAddr) : ("0x" + String(rawAddr))
-        Quickshell.execDetached(["sh", "-c", "hyprctl dispatch focuswindow 'address:" + addr + "' && hyprctl dispatch " + dispatcher])
+        const addr = normalizeAddr(rawAddr)
+        if (addr === "") return
+        Quickshell.execDetached([
+            "hyprctl", "--batch",
+            "dispatch focuswindow address:" + addr + " ; dispatch " + dispatcher
+        ])
         refreshDelayTimer.restart()
     }
 
@@ -949,7 +871,8 @@ PanelWindow {
 
         let thumbDir = Quickshell.env("HOME") + "/.cache/devx-wall-thumbs"
         let cmds = ["mkdir -p '" + thumbDir.replace(/'/g, "'\\''") + "'"]
-        for (let vp of paths) {
+        for (let i = 0; i < paths.length; i++) {
+            let vp = paths[i]
             let tp = videoThumbPath(vp)
             let escV = vp.replace(/'/g, "'\\''")
             let escT = tp.replace(/'/g, "'\\''")
@@ -960,6 +883,7 @@ PanelWindow {
     }
 
     function wallForWorkspace(wsId) {
+        if (!ovWindow.visible) return ""
         let rev = thumbRevision
         let p = wsWallMap[String(wsId)] || defaultWall || ""
         if (isVideoPath(p)) p = videoThumbPath(p)
@@ -1008,21 +932,32 @@ PanelWindow {
     }
 
     Timer {
+        id: openAnimTimer
+        interval: 16
+        repeat: false
+        onTriggered: {
+            if (!SystemState.overviewOpen) return
+            ovWindow.animShown = true
+            if (ovWindow.fxHeavy) bootScanAnim.restart()
+            searchInput.forceActiveFocus()
+        }
+    }
+
+    Timer {
         id: refreshDelayTimer
-        interval: 120
-        onTriggered: ovWindow.refreshHyprState()
+        interval: 140
+        onTriggered: if (ovWindow.visible) ovWindow.refreshHyprState()
     }
 
     Timer {
         id: postLaunchRefreshTimer
-        interval: 680
-        onTriggered: ovWindow.refreshHyprState()
+        interval: 700
+        onTriggered: if (ovWindow.visible) ovWindow.refreshHyprState()
     }
 
-    // Покадровое вычисление (vx, vy) по дельте координат курсора за кадр
     FrameAnimation {
         id: softBodyFrameAnim
-        running: ovWindow.draggedAddress !== "" && ovWindow.fxHeavy
+        running: ovWindow.visible && ovWindow.draggedAddress !== "" && ovWindow.fxHeavy
         onTriggered: {
             const dx = ovWindow.dragCursorX - ovWindow._prevFrameDragX
             const dy = ovWindow.dragCursorY - ovWindow._prevFrameDragY
@@ -1039,7 +974,7 @@ PanelWindow {
         property: "bootScanProgress"
         from: 0.0
         to: 1.0
-        duration: 520
+        duration: 480
         easing.type: Easing.OutCubic
     }
 
@@ -1051,12 +986,12 @@ PanelWindow {
         to: 1.0
         duration: 680
         loops: Animation.Infinite
-        running: ovWindow.fxHeavy && ovWindow.draggedAddress !== "" &&
+        running: ovWindow.visible && ovWindow.fxHeavy && ovWindow.draggedAddress !== "" &&
                  (ovWindow.transitWaypoints.length > 1 || (ovWindow.hoveredWsId > 0 && ovWindow.hoveredWsId !== ovWindow.dragSourceWsId))
-        onRunningChanged: if (running) transitCanvas.requestPaint()
+        onRunningChanged: if (running && ovWindow.visible) transitCanvas.requestPaint()
     }
 
-    onExpressPulseChanged: if (draggedAddress !== "") transitCanvas.requestPaint()
+    onExpressPulseChanged: if (visible && draggedAddress !== "") transitCanvas.requestPaint()
 
     Process {
         id: thumbExtractProc
@@ -1071,7 +1006,9 @@ PanelWindow {
                 try {
                     const data = JSON.parse(text.trim() || "{}")
                     const mMap = {}
-                    for (let m of (data.monitors || [])) {
+                    const mons = data.monitors || []
+                    for (let i = 0; i < mons.length; i++) {
+                        const m = mons[i]
                         mMap[m.id] = {
                             x: m.x || 0,
                             y: m.y || 0,
@@ -1082,7 +1019,9 @@ PanelWindow {
                     ovWindow.monitorsMap = mMap
 
                     const normalized = []
-                    for (let c of (data.clients || [])) {
+                    const rawClients = data.clients || []
+                    for (let j = 0; j < rawClients.length; j++) {
+                        const c = rawClients[j]
                         if (!c || !c.mapped || c.hidden || !c.workspace || c.workspace.id <= 0) continue
                         const clsLower = (c.class || "").toLowerCase()
                         const titleLower = (c.title || "").toLowerCase()
@@ -1106,6 +1045,7 @@ PanelWindow {
                     if (data.active && data.active.id) {
                         ovWindow.activeWsId = data.active.id
                     }
+                    ovWindow.rebuildWaylandIndex()
                     ovWindow.rebuildFilteredState()
                 } catch (e) {
                     console.warn("Overview hyprctl parse failed:", e)
@@ -1122,7 +1062,7 @@ PanelWindow {
         anchors.fill: parent
         color: Qt.alpha(ovWindow.cBg, ovWindow.effectiveDimAlpha)
         opacity: ovWindow.animShown ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(200) : 0; easing.type: ovWindow.easeStd } }
+        Behavior on opacity { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(190) : 0; easing.type: ovWindow.easeStd } }
 
         MouseArea {
             anchors.fill: parent
@@ -1203,23 +1143,35 @@ PanelWindow {
         Rectangle {
             id: container
             anchors.fill: parent
-            radius: ovWindow.r(30)
+            radius: ovWindow.r(28)
             color: Qt.alpha(ovWindow.cBg, ovWindow.effectivePanelAlpha)
             border.width: 1.5
-            border.color: ovWindow.glass(ovWindow.accent, 0.22)
+            border.color: ovWindow.glass(ovWindow.accent, 0.30)
             clip: true
 
             opacity: ovWindow.animShown ? 1.0 : 0.0
             scale: (ovWindow.animShown || !ovWindow.animWindow) ? 1.0 : ovWindow.mot.openScale
             transform: Translate {
                 y: (ovWindow.animShown || !ovWindow.animWindow) ? 0 : ovWindow.mot.openY
-                Behavior on y { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(380) : 0; easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+                Behavior on y { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(320) : 0; easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
             }
-            Behavior on opacity { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(220) : 0; easing.type: ovWindow.easeStd } }
-            Behavior on scale { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(340) : 0; easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+            Behavior on opacity { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(200) : 0; easing.type: ovWindow.easeStd } }
+            Behavior on scale { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(300) : 0; easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+
+            // Внутренний тонкий световой контур (Dual-Rim Blueprint Frame)
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: Math.max(0, container.radius - 2)
+                color: "transparent"
+                border.width: 1
+                border.color: Qt.alpha(ovWindow.cText, ovWindow.isDark ? 0.07 : 0.12)
+                z: 1
+            }
 
             MouseArea {
                 anchors.fill: parent
+                z: 0
                 onClicked: containerBox.forceActiveFocus()
             }
 
@@ -1229,18 +1181,21 @@ PanelWindow {
             Canvas {
                 id: blueprintGridCanvas
                 anchors.fill: parent
+                visible: ovWindow.visible
+                renderStrategy: Canvas.Cooperative
                 z: 0
 
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
+                onWidthChanged: if (visible) requestPaint()
+                onHeightChanged: if (visible) requestPaint()
                 Connections {
                     target: ovWindow
-                    function onIsDarkChanged() { blueprintGridCanvas.requestPaint() }
-                    function onAccentChanged() { blueprintGridCanvas.requestPaint() }
-                    function onCTextChanged() { blueprintGridCanvas.requestPaint() }
+                    function onIsDarkChanged() { if (blueprintGridCanvas.visible) blueprintGridCanvas.requestPaint() }
+                    function onAccentChanged() { if (blueprintGridCanvas.visible) blueprintGridCanvas.requestPaint() }
+                    function onCTextChanged() { if (blueprintGridCanvas.visible) blueprintGridCanvas.requestPaint() }
                 }
 
                 onPaint: {
+                    if (!ovWindow.visible || width < 20 || height < 20) return
                     const ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
                     const minor = 24
@@ -1248,7 +1203,7 @@ PanelWindow {
                     const baseCol = ovWindow.cText
 
                     ctx.lineWidth = 1
-                    ctx.strokeStyle = Qt.alpha(baseCol, 0.045)
+                    ctx.strokeStyle = Qt.alpha(baseCol, 0.038)
                     ctx.beginPath()
                     for (let x = 0; x < width; x += minor) {
                         ctx.moveTo(x + 0.5, 0)
@@ -1260,7 +1215,7 @@ PanelWindow {
                     }
                     ctx.stroke()
 
-                    ctx.strokeStyle = Qt.alpha(baseCol, 0.09)
+                    ctx.strokeStyle = Qt.alpha(baseCol, 0.085)
                     ctx.beginPath()
                     for (let x2 = 0; x2 < width; x2 += major) {
                         ctx.moveTo(x2 + 0.5, 0)
@@ -1273,8 +1228,8 @@ PanelWindow {
                     ctx.stroke()
 
                     // Угловые перекрестия калибровки (+)
-                    ctx.strokeStyle = Qt.alpha(ovWindow.accent, 0.28)
-                    ctx.lineWidth = 1.2
+                    ctx.strokeStyle = Qt.alpha(ovWindow.accent, 0.34)
+                    ctx.lineWidth = 1.25
                     const pts = [[18, 18], [width - 18, 18], [18, height - 18], [width - 18, height - 18]]
                     for (let i = 0; i < pts.length; i++) {
                         const px = pts[i][0], py = pts[i][1]
@@ -1288,10 +1243,10 @@ PanelWindow {
 
             // Сканирующий луч при открытии
             Rectangle {
-                visible: ovWindow.fxHeavy && ovWindow.bootScanProgress > 0.01 && ovWindow.bootScanProgress < 0.99
+                visible: ovWindow.visible && ovWindow.fxHeavy && ovWindow.bootScanProgress > 0.01 && ovWindow.bootScanProgress < 0.99
                 x: container.width * ovWindow.bootScanProgress - width / 2
                 y: 0
-                width: 90
+                width: 96
                 height: container.height
                 z: 2
                 gradient: Gradient {
@@ -1302,7 +1257,7 @@ PanelWindow {
                 }
             }
 
-            // Инженерные метки по углам чертежа (без CJK)
+            // Инженерные метки по углам чертежа
             Text {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
@@ -1310,11 +1265,11 @@ PanelWindow {
                 anchors.bottomMargin: 6
                 text: ovWindow.draggedAddress !== ""
                     ? "DRAG: RMB / SPACE / T PIN VIA   ·   SHIFT: HOLD OVERVIEW   ·   CTRL+DROP ON WIN: TILE SPLIT"
-                    : "SEC-A1 // GRID 1:100   ·   SPACE: QUICK PEEK   ·   ALT+1..9: JUMP"
+                    : "SEC-A1 // GRID 1:100   ·   SPACE: QUICK PEEK   ·   ALT+1..9: JUMP   ·   DRAG ANY WINDOW TO REROUTE"
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: 9
-                color: ovWindow.draggedAddress !== "" ? "#80C241" : Qt.alpha(ovWindow.cTextDim, 0.65)
-                z: 1
+                color: ovWindow.draggedAddress !== "" ? ovWindow.cYamanote : Qt.alpha(ovWindow.cTextDim, 0.72)
+                z: 4
             }
             Text {
                 anchors.right: parent.right
@@ -1325,8 +1280,8 @@ PanelWindow {
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: 9
                 font.bold: true
-                color: Qt.alpha("#80C241", 0.85)
-                z: 1
+                color: Qt.alpha(ovWindow.cYamanote, 0.88)
+                z: 4
             }
 
             ColumnLayout {
@@ -1350,8 +1305,10 @@ PanelWindow {
                         RowLayout {
                             spacing: 8
                             Rectangle {
-                                width: 22; height: 22; radius: 11
-                                color: "#80C241"
+                                width: 24; height: 24; radius: 12
+                                color: ovWindow.cYamanote
+                                border.width: 2
+                                border.color: Qt.alpha("#ffffff", 0.35)
                                 Text {
                                     anchors.centerIn: parent
                                     text: "JY"
@@ -1365,7 +1322,7 @@ PanelWindow {
                                 text: "YAMANOTE // OVERVIEW"
                                 color: ovWindow.cText
                                 font.family: ovWindow.fontUi
-                                font.pixelSize: ovWindow.fs(Math.min(21, ovWindow.sty.title))
+                                font.pixelSize: ovWindow.fs(Math.min(20, ovWindow.sty.title))
                                 font.bold: true
                             }
                         }
@@ -1377,13 +1334,14 @@ PanelWindow {
                         }
                     }
 
+                    // Поиск
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.round(38 * ovWindow.densK)
                         radius: ovWindow.r(19)
-                        color: ovWindow.glass(ovWindow.cSurface, 0.76)
+                        color: ovWindow.glass(ovWindow.cSurface, 0.78)
                         border.width: searchInput.activeFocus ? 1.5 : 1
-                        border.color: searchInput.activeFocus ? "#80C241" : ovWindow.glass(ovWindow.cText, 0.1)
+                        border.color: searchInput.activeFocus ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cText, 0.12)
 
                         RowLayout {
                             anchors.fill: parent
@@ -1395,7 +1353,7 @@ PanelWindow {
                                 text: "\uf002"
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: ovWindow.fs(12)
-                                color: searchInput.activeFocus ? "#80C241" : ovWindow.cTextDim
+                                color: searchInput.activeFocus ? ovWindow.cYamanote : ovWindow.cTextDim
                             }
 
                             TextInput {
@@ -1511,12 +1469,12 @@ PanelWindow {
                         }
                     }
 
-                    // Компактный блок быстрого запуска приложений (+ Term, + Zen, + Dolphin)
+                    // Блок быстрого запуска (+ Term, + Zen, + Dolphin)
                     Rectangle {
                         Layout.preferredHeight: 36
                         Layout.preferredWidth: quickLaunchRow.implicitWidth + 12
                         radius: ovWindow.r(18)
-                        color: ovWindow.glass(ovWindow.cSurface, 0.76)
+                        color: ovWindow.glass(ovWindow.cSurface, 0.78)
                         border.width: 1
                         border.color: ovWindow.glass(ovWindow.cText, 0.1)
 
@@ -1527,9 +1485,9 @@ PanelWindow {
 
                             Repeater {
                                 model: [
-                                    { label: "+ Term",    cmd: ovWindow.cmdTerminal, col: "#6CBB5A" },
-                                    { label: "+ Zen",     cmd: ovWindow.cmdBrowser,  col: "#FF9500" },
-                                    { label: "+ Dolphin", cmd: ovWindow.cmdFiles,    col: "#C1A470" }
+                                    { label: "+ Term",    bins: ovWindow.termBins,    col: "#6CBB5A" },
+                                    { label: "+ Zen",     bins: ovWindow.browserBins, col: "#FF9500" },
+                                    { label: "+ Dolphin", bins: ovWindow.filesBins,   col: "#C1A470" }
                                 ]
                                 delegate: Rectangle {
                                     required property var modelData
@@ -1557,22 +1515,22 @@ PanelWindow {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: ovWindow.dispatchAppOnWorkspace(ovWindow.activeWsId, modelData.cmd)
+                                        onClicked: ovWindow.dispatchAppOnWorkspace(ovWindow.activeWsId, modelData.bins)
                                     }
                                 }
                             }
                         }
                     }
 
-                    // Кнопка-переключатель «TRANSIT HOLD» (пакетное перекладывание без закрытия Overview)
+                    // Переключатель TRANSIT HOLD
                     Rectangle {
                         id: transitHoldBtn
                         Layout.preferredHeight: 36
                         Layout.preferredWidth: trHoldRow.implicitWidth + 18
                         radius: ovWindow.r(18)
-                        color: ovWindow.transitHoldMode ? Qt.alpha("#80C241", 0.26) : (trHoldMa.containsMouse ? ovWindow.glass(ovWindow.cText, 0.1) : ovWindow.glass(ovWindow.cSurface, 0.76))
+                        color: ovWindow.transitHoldMode ? Qt.alpha(ovWindow.cYamanote, 0.26) : (trHoldMa.containsMouse ? ovWindow.glass(ovWindow.cText, 0.1) : ovWindow.glass(ovWindow.cSurface, 0.78))
                         border.width: ovWindow.transitHoldMode ? 1.5 : 1
-                        border.color: ovWindow.transitHoldMode ? "#80C241" : ovWindow.glass(ovWindow.cText, 0.12)
+                        border.color: ovWindow.transitHoldMode ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cText, 0.12)
                         scale: trHoldMa.pressed ? 0.95 : 1.0
                         Behavior on scale { NumberAnimation { duration: ovWindow.dur(140) } }
 
@@ -1583,7 +1541,7 @@ PanelWindow {
                             Rectangle {
                                 width: 7; height: 7; radius: 3.5
                                 anchors.verticalCenter: parent.verticalCenter
-                                color: ovWindow.transitHoldMode ? "#80C241" : ovWindow.cTextDim
+                                color: ovWindow.transitHoldMode ? ovWindow.cYamanote : ovWindow.cTextDim
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -1591,7 +1549,7 @@ PanelWindow {
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: ovWindow.transitHoldMode ? "#80C241" : ovWindow.cText
+                                color: ovWindow.transitHoldMode ? ovWindow.cYamanote : ovWindow.cText
                             }
                         }
 
@@ -1604,7 +1562,7 @@ PanelWindow {
                         }
                     }
 
-                    // Пилл-слайдер прозрачности фона (15% .. 100%)
+                    // Слайдер прозрачности (15%..100%)
                     Rectangle {
                         id: opacityPill
                         Layout.preferredHeight: 36
@@ -1612,7 +1570,7 @@ PanelWindow {
                         radius: ovWindow.r(18)
                         color: ovWindow.glass(ovWindow.cSurface, 0.78)
                         border.width: 1
-                        border.color: ovWindow.userOpacityOverride >= 0 ? "#80C241" : ovWindow.glass(ovWindow.cText, 0.1)
+                        border.color: ovWindow.userOpacityOverride >= 0 ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cText, 0.1)
 
                         RowLayout {
                             anchors.fill: parent
@@ -1622,13 +1580,13 @@ PanelWindow {
 
                             Rectangle {
                                 width: 20; height: 20; radius: 10
-                                color: opIconMa.containsMouse ? Qt.alpha("#80C241", 0.25) : Qt.alpha(ovWindow.cText, 0.08)
+                                color: opIconMa.containsMouse ? Qt.alpha(ovWindow.cYamanote, 0.25) : Qt.alpha(ovWindow.cText, 0.08)
                                 Text {
                                     anchors.centerIn: parent
                                     text: "\uf06e"
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 9
-                                    color: ovWindow.userOpacityOverride >= 0 ? "#80C241" : ovWindow.cText
+                                    color: ovWindow.userOpacityOverride >= 0 ? ovWindow.cYamanote : ovWindow.cText
                                 }
                                 MouseArea {
                                     id: opIconMa
@@ -1655,7 +1613,7 @@ PanelWindow {
                                         height: 4
                                         radius: 2
                                         width: Math.max(4, parent.width * ((ovWindow.effectivePanelAlpha - 0.15) / 0.85))
-                                        color: "#80C241"
+                                        color: ovWindow.cYamanote
                                     }
                                 }
 
@@ -1665,7 +1623,7 @@ PanelWindow {
                                     x: Math.max(0, Math.min(parent.width - width, (parent.width - width) * ((ovWindow.effectivePanelAlpha - 0.15) / 0.85)))
                                     color: "#ffffff"
                                     border.width: 2
-                                    border.color: "#80C241"
+                                    border.color: ovWindow.cYamanote
                                 }
 
                                 MouseArea {
@@ -1685,7 +1643,7 @@ PanelWindow {
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: ovWindow.userOpacityOverride >= 0 ? "#80C241" : ovWindow.cTextDim
+                                color: ovWindow.userOpacityOverride >= 0 ? ovWindow.cYamanote : ovWindow.cTextDim
                                 Layout.preferredWidth: 30
                                 horizontalAlignment: Text.AlignRight
                             }
@@ -1700,11 +1658,14 @@ PanelWindow {
                         }
                     }
 
+                    // Кнопка Style
                     Rectangle {
                         Layout.preferredHeight: 36
                         Layout.preferredWidth: stBtnRow.implicitWidth + 18
                         radius: ovWindow.r(18)
-                        color: stBtnM.containsMouse ? ovWindow.glass(ovWindow.accent, 0.22) : ovWindow.glass(ovWindow.cSurface, 0.74)
+                        color: stBtnM.containsMouse ? ovWindow.glass(ovWindow.accent, 0.24) : ovWindow.glass(ovWindow.cSurface, 0.78)
+                        border.width: 1
+                        border.color: stBtnM.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cText, 0.1)
                         scale: stBtnM.pressed ? 0.95 : ((stBtnM.containsMouse && ovWindow.hoverFx) ? 1.03 : 1.0)
                         Behavior on scale { NumberAnimation { duration: ovWindow.dur(180); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
 
@@ -1734,18 +1695,18 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                ovWindow.instantHide = true
-                                SystemState.openSettingsTab("appearance")
-                            }
+                            onClicked: ovWindow.openAppearanceSettings()
                         }
                     }
 
+                    // Кнопка закрытия
                     Rectangle {
                         Layout.preferredWidth: 36
                         Layout.preferredHeight: 36
                         radius: ovWindow.r(18)
-                        color: closeMa.containsMouse ? Qt.rgba(0.95, 0.35, 0.45, 0.22) : ovWindow.glass(ovWindow.cSurface, 0.74)
+                        color: closeMa.containsMouse ? Qt.rgba(0.95, 0.35, 0.45, 0.24) : ovWindow.glass(ovWindow.cSurface, 0.78)
+                        border.width: 1
+                        border.color: closeMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cText, 0.1)
                         scale: closeMa.pressed ? 0.94 : 1.0
                         Behavior on scale { NumberAnimation { duration: ovWindow.dur(160); easing.type: ovWindow.easeEmph } }
 
@@ -1780,14 +1741,38 @@ PanelWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
 
+                        onWidthChanged: sharedCardMask.scheduleUpdate()
+                        onHeightChanged: sharedCardMask.scheduleUpdate()
+
+                        // Единая FBO-маска для всех 9 карточек (экономит 8x VRAM)
+                        ShaderEffectSource {
+                            id: sharedCardMask
+                            hideSource: true
+                            live: false
+                            visible: false
+                            sourceItem: Rectangle {
+                                width: Math.max(2, Math.floor((gridStage.width - 24) / 3) - 2)
+                                height: Math.max(2, Math.floor((gridStage.height - 24) / 3) - 2)
+                                radius: Math.max(0, ovWindow.r(22) - 1)
+                                color: "#ffffff"
+                            }
+                        }
+
+                        Connections {
+                            target: ovWindow
+                            function onRMulChanged() { sharedCardMask.scheduleUpdate() }
+                        }
+
                         // СЕТЬ МАРШРУТОВ МЕТРО И ТРАНЗИТНАЯ ТРАССА (TransitNetworkCanvas)
                         Canvas {
                             id: transitCanvas
                             anchors.fill: parent
+                            visible: ovWindow.visible
+                            renderStrategy: Canvas.Cooperative
                             z: 0
 
-                            onWidthChanged: requestPaint()
-                            onHeightChanged: requestPaint()
+                            onWidthChanged: if (visible) requestPaint()
+                            onHeightChanged: if (visible) requestPaint()
 
                             function stationCenter(wsId) {
                                 const col = (wsId - 1) % 3
@@ -1798,6 +1783,17 @@ PanelWindow {
                                     x: col * (cw + 12) + cw / 2,
                                     y: row * (ch + 12) + ch / 2
                                 }
+                            }
+
+                            function traceRoundRect(ctx, x, y, w, h, rad) {
+                                const rr = Math.min(rad, w / 2, h / 2)
+                                ctx.beginPath()
+                                ctx.moveTo(x + rr, y)
+                                ctx.arcTo(x + w, y, x + w, y + h, rr)
+                                ctx.arcTo(x + w, y + h, x, y + h, rr)
+                                ctx.arcTo(x, y + h, x, y, rr)
+                                ctx.arcTo(x, y, x + w, y, rr)
+                                ctx.closePath()
                             }
 
                             function drawOctilinear(ctx, p1, p2, offset) {
@@ -1830,8 +1826,7 @@ PanelWindow {
                                 const by = Math.max(4, Math.min(height - bh - 4, cy + 12))
 
                                 ctx.fillStyle = isPinned ? "#FF9500" : "#101318"
-                                ctx.beginPath()
-                                ctx.roundRect(bx, by, bw, bh, 5)
+                                traceRoundRect(ctx, bx, by, bw, bh, 5)
                                 ctx.fill()
 
                                 ctx.lineWidth = 1.2
@@ -1845,9 +1840,9 @@ PanelWindow {
                             }
 
                             onPaint: {
+                                if (!ovWindow.visible || width < 40 || height < 40) return
                                 const ctx = getContext("2d")
                                 ctx.clearRect(0, 0, width, height)
-                                if (width < 40 || height < 40) return
 
                                 const nodes = []
                                 for (let prio = 10; prio >= 1; prio--) {
@@ -1855,17 +1850,15 @@ PanelWindow {
                                     const wsWithLine = []
                                     for (let ws = 1; ws <= 9; ws++) {
                                         const arr = ovWindow.clientsByWs[ws] || []
-                                        let has = false
                                         for (let k = 0; k < arr.length; k++) {
-                                            if (arr[k]._prio === prio) { has = true; break }
+                                            if (arr[k]._prio === prio) { wsWithLine.push(ws); break }
                                         }
-                                        if (has) wsWithLine.push(ws)
                                     }
                                     if (wsWithLine.length < 2) continue
                                     const lm = ovWindow.lineMeta(prio)
-                                    const offset = (prio - 5) * 3.5
+                                    const offset = (prio - 5) * 3.2
                                     ctx.strokeStyle = Qt.alpha(lm.color, 0.72)
-                                    ctx.lineWidth = 3.2
+                                    ctx.lineWidth = 3.0
                                     ctx.lineCap = "round"
                                     ctx.lineJoin = "round"
                                     for (let i = 0; i < wsWithLine.length - 1; i++) {
@@ -1883,7 +1876,7 @@ PanelWindow {
                                     const nx = nd.pt.x + (Math.abs(nd.ox) > 0 ? nd.ox * 0.5 : 0)
                                     const ny = nd.pt.y + (Math.abs(nd.oy) > 0 ? nd.oy * 0.5 : 0)
                                     ctx.beginPath()
-                                    ctx.arc(nx, ny, 4.5, 0, Math.PI * 2)
+                                    ctx.arc(nx, ny, 4.2, 0, Math.PI * 2)
                                     ctx.fillStyle = "#ffffff"
                                     ctx.fill()
                                     ctx.lineWidth = 2
@@ -1891,7 +1884,7 @@ PanelWindow {
                                     ctx.stroke()
                                 }
 
-                                // Транзитная трасса через промежуточные станции (transitWaypoints) + бегущий импульс
+                                // Транзитная трасса при перетаскивании
                                 if (ovWindow.draggedAddress !== "") {
                                     const route = ovWindow.transitWaypoints.slice()
                                     if (ovWindow.hoveredWsId > 0 && (route.length === 0 || route[route.length - 1] !== ovWindow.hoveredWsId)) {
@@ -1904,8 +1897,7 @@ PanelWindow {
                                             pts.push(stationCenter(route[rIdx]))
                                         }
 
-                                        // Внешнее свечение трассы
-                                        ctx.strokeStyle = Qt.alpha("#80C241", 0.26)
+                                        ctx.strokeStyle = Qt.alpha("#80C241", 0.25)
                                         ctx.lineWidth = 9
                                         ctx.lineCap = "round"
                                         ctx.lineJoin = "round"
@@ -1913,14 +1905,12 @@ PanelWindow {
                                             drawOctilinear(ctx, pts[s], pts[s + 1], 0)
                                         }
 
-                                        // Основная магистраль транзита
                                         ctx.strokeStyle = Qt.alpha("#80C241", 0.95)
-                                        ctx.lineWidth = 3.8
+                                        ctx.lineWidth = 3.6
                                         for (let s2 = 0; s2 < pts.length - 1; s2++) {
                                             drawOctilinear(ctx, pts[s2], pts[s2 + 1], 0)
                                         }
 
-                                        // Пульсирующие точки пересадки VIA JY-0X
                                         const pulseR = 7 + 3 * Math.sin(ovWindow.expressPulse * Math.PI * 2)
                                         for (let w = 0; w < pts.length; w++) {
                                             const wsNum = route[w]
@@ -1948,7 +1938,7 @@ PanelWindow {
                                             }
                                         }
 
-                                        // Бегущий световой импульс экспресса вдоль всей транзитной трассы
+                                        // Световой импульс вдоль маршрута
                                         let totalLen = 0
                                         const segLens = []
                                         for (let g = 0; g < pts.length - 1; g++) {
@@ -1965,15 +1955,15 @@ PanelWindow {
                                                     const py = pts[g2].y + (pts[g2 + 1].y - pts[g2].y) * localT
 
                                                     ctx.beginPath()
-                                                    ctx.arc(px, py, 11, 0, Math.PI * 2)
-                                                    ctx.fillStyle = Qt.alpha("#80C241", 0.32)
+                                                    ctx.arc(px, py, 10.5, 0, Math.PI * 2)
+                                                    ctx.fillStyle = Qt.alpha("#80C241", 0.30)
                                                     ctx.fill()
 
                                                     ctx.beginPath()
-                                                    ctx.arc(px, py, 6.5, 0, Math.PI * 2)
+                                                    ctx.arc(px, py, 6.0, 0, Math.PI * 2)
                                                     ctx.fillStyle = "#ffffff"
                                                     ctx.fill()
-                                                    ctx.lineWidth = 3
+                                                    ctx.lineWidth = 2.8
                                                     ctx.strokeStyle = "#80C241"
                                                     ctx.stroke()
                                                     break
@@ -2016,49 +2006,31 @@ PanelWindow {
                                         return best
                                     }
                                     readonly property var stationLine: ovWindow.lineMeta(dominantPrio)
-                                    property bool hasDraggingChild: false
-                                    property bool cardHovered: false
+                                    readonly property bool cardHovered: wsCardHover.hovered
 
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     radius: ovWindow.r(22)
-                                    color: ovWindow.glass(ovWindow.cSurface, 0.56)
+                                    color: ovWindow.glass(ovWindow.cSurface, 0.58)
                                     border.width: (isDropTarget || isActiveWs || isTransitVia) ? 2 : Math.max(1, ovWindow.cardBorderW)
-                                    border.color: isDropTarget ? "#80C241" : (isTransitVia ? "#FF9500" : (isActiveWs ? ovWindow.accent : ovWindow.glass(ovWindow.cText, 0.1)))
-                                    opacity: ovWindow.animShown ? (dimmedBySearch ? 0.32 : 1.0) : 0.0
-                                    scale: (ovWindow.animShown || !ovWindow.fxHeavy) ? 1.0 : 0.86
-                                    z: hasDraggingChild ? 100 : (isDropTarget ? 12 : (isTransitVia ? 6 : 1))
+                                    border.color: isDropTarget ? ovWindow.cYamanote : (isTransitVia ? "#FF9500" : (isActiveWs ? ovWindow.accent : ovWindow.glass(ovWindow.cText, 0.12)))
+                                    opacity: ovWindow.animShown ? (dimmedBySearch ? 0.30 : 1.0) : 0.0
+                                    scale: (ovWindow.animShown || !ovWindow.fxHeavy) ? 1.0 : 0.88
+                                    z: isDropTarget ? 12 : (isTransitVia ? 6 : 1)
 
-                                    Behavior on opacity { NumberAnimation { duration: ovWindow.fxHeavy ? 200 + Math.round(wsCard.radialDist * 70) : 0; easing.type: Easing.OutCubic } }
-                                    Behavior on scale { NumberAnimation { duration: ovWindow.fxHeavy ? 220 + Math.round(wsCard.radialDist * 75) : 0; easing.type: Easing.OutBack } }
+                                    Behavior on opacity { NumberAnimation { duration: ovWindow.fxHeavy ? 180 + Math.round(wsCard.radialDist * 65) : 0; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { NumberAnimation { duration: ovWindow.fxHeavy ? 200 + Math.round(wsCard.radialDist * 70) : 0; easing.type: Easing.OutBack } }
 
-                                    onWidthChanged: wallMaskSource.scheduleUpdate()
-                                    onHeightChanged: wallMaskSource.scheduleUpdate()
-                                    onRadiusChanged: wallMaskSource.scheduleUpdate()
-
-                                    // Внешнее неоновое свечение для активной станции и цели перетаскивания
+                                    // Внешнее свечение для активной станции и цели перетаскивания
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: -3
                                         radius: wsCard.radius + 3
                                         color: "transparent"
                                         border.width: 2
-                                        border.color: wsCard.isDropTarget ? Qt.alpha("#80C241", 0.55) : (wsCard.isTransitVia ? Qt.alpha("#FF9500", 0.45) : Qt.alpha(ovWindow.accent, 0.35))
+                                        border.color: wsCard.isDropTarget ? Qt.alpha(ovWindow.cYamanote, 0.55) : (wsCard.isTransitVia ? Qt.alpha("#FF9500", 0.45) : Qt.alpha(ovWindow.accent, 0.32))
                                         visible: ovWindow.fxHeavy && (wsCard.isActiveWs || wsCard.isDropTarget || wsCard.isTransitVia)
                                         z: -1
-                                    }
-
-                                    ShaderEffectSource {
-                                        id: wallMaskSource
-                                        hideSource: true
-                                        live: false
-                                        Component.onCompleted: scheduleUpdate()
-                                        sourceItem: Rectangle {
-                                            width: Math.max(1, wsCard.width - 2)
-                                            height: Math.max(1, wsCard.height - 2)
-                                            radius: Math.max(0, wsCard.radius - 1)
-                                            color: "#ffffff"
-                                        }
                                     }
 
                                     Image {
@@ -2069,7 +2041,7 @@ PanelWindow {
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         cache: true
-                                        sourceSize: Qt.size(384, 240)
+                                        sourceSize: Qt.size(320, 200)
                                         visible: false
                                     }
 
@@ -2077,39 +2049,42 @@ PanelWindow {
                                         anchors.fill: wsBgImage
                                         source: wsBgImage
                                         maskEnabled: true
-                                        maskSource: wallMaskSource
+                                        maskSource: sharedCardMask
                                         maskThresholdMin: 0.5
                                         maskSpreadAtMin: 1.0
-                                        visible: !ovWindow.perfMode && wsBgImage.status === Image.Ready
-                                        opacity: ovWindow.isDark ? 0.45 : 0.32
+                                        visible: ovWindow.visible && !ovWindow.perfMode && wsBgImage.status === Image.Ready
+                                        opacity: ovWindow.isDark ? 0.42 : 0.30
                                     }
 
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: 1
                                         radius: Math.max(0, wsCard.radius - 1)
-                                        color: ovWindow.isDark ? Qt.alpha(ovWindow.cBg, 0.34) : Qt.alpha(ovWindow.cBg, 0.24)
+                                        color: ovWindow.isDark ? Qt.alpha(ovWindow.cBg, 0.36) : Qt.alpha(ovWindow.cBg, 0.24)
                                     }
 
-                                    HoverHandler {
-                                        onHoveredChanged: wsCard.cardHovered = hovered
+                                    // Нижняя цветовая рельса ветки метро
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.leftMargin: 16
+                                        anchors.rightMargin: 16
+                                        anchors.bottomMargin: 2
+                                        height: 2.5
+                                        radius: 1.25
+                                        color: wsCard.stationLine.color
+                                        opacity: wsCard.wsClients.length > 0 ? 0.78 : 0.18
+                                        z: 4
                                     }
+
+                                    HoverHandler { id: wsCardHover }
 
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
+                                        z: 0
                                         onClicked: ovWindow.switchWorkspace(wsCard.wsId)
-                                    }
-
-                                    DropArea {
-                                        anchors.fill: parent
-                                        onEntered: {
-                                            if (ovWindow.draggedAddress !== "" && ovWindow.hoveredWsId !== wsCard.wsId) {
-                                                ovWindow.hoveredWsId = wsCard.wsId
-                                                ovWindow.recordTransitWaypoint(wsCard.wsId)
-                                                transitCanvas.requestPaint()
-                                            }
-                                        }
                                     }
 
                                     // ШАПКА СТАНЦИИ
@@ -2127,7 +2102,7 @@ PanelWindow {
                                             width: wsBadgeRow.implicitWidth + 14
                                             height: 22
                                             radius: 11
-                                            color: wsCard.isActiveWs ? wsCard.stationLine.color : ovWindow.glass(ovWindow.cBg, 0.85)
+                                            color: wsCard.isActiveWs ? wsCard.stationLine.color : ovWindow.glass(ovWindow.cBg, 0.86)
                                             border.width: 1.5
                                             border.color: wsCard.stationLine.color
 
@@ -2165,9 +2140,9 @@ PanelWindow {
                                             width: liveLbl.implicitWidth + 10
                                             height: 16
                                             radius: 8
-                                            color: Qt.alpha("#80C241", 0.22)
+                                            color: Qt.alpha(ovWindow.cYamanote, 0.22)
                                             border.width: 1
-                                            border.color: "#80C241"
+                                            border.color: ovWindow.cYamanote
                                             Text {
                                                 id: liveLbl
                                                 anchors.centerIn: parent
@@ -2175,7 +2150,7 @@ PanelWindow {
                                                 font.family: "JetBrainsMono Nerd Font"
                                                 font.pixelSize: 8
                                                 font.bold: true
-                                                color: "#80C241"
+                                                color: ovWindow.cYamanote
                                             }
                                         }
 
@@ -2183,11 +2158,13 @@ PanelWindow {
 
                                         // Station Control Bar (при наведении на занятую станцию)
                                         Row {
-                                            visible: wsCard.wsClients.length > 0 && wsCard.cardHovered
+                                            visible: wsCard.wsClients.length > 0 && wsCard.cardHovered && ovWindow.draggedAddress === ""
                                             spacing: 4
                                             Rectangle {
-                                                width: 20; height: 20; radius: 10
-                                                color: colMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cBg, 0.85)
+                                                width: 21; height: 21; radius: 10.5
+                                                color: colMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cBg, 0.88)
+                                                border.width: 1
+                                                border.color: colMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cText, 0.16)
                                                 Text { anchors.centerIn: parent; text: "\uf063"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; color: colMa.containsMouse ? "#ffffff" : ovWindow.cText }
                                                 MouseArea {
                                                     id: colMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -2198,8 +2175,10 @@ PanelWindow {
                                             }
                                             Rectangle {
                                                 visible: !wsCard.isActiveWs
-                                                width: 20; height: 20; radius: 10
-                                                color: swpMa.containsMouse ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.85)
+                                                width: 21; height: 21; radius: 10.5
+                                                color: swpMa.containsMouse ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.88)
+                                                border.width: 1
+                                                border.color: swpMa.containsMouse ? "#FF9500" : ovWindow.glass(ovWindow.cText, 0.16)
                                                 Text { anchors.centerIn: parent; text: "\uf0ec"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; color: swpMa.containsMouse ? "#101114" : ovWindow.cText }
                                                 MouseArea {
                                                     id: swpMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -2207,8 +2186,10 @@ PanelWindow {
                                                 }
                                             }
                                             Rectangle {
-                                                width: 20; height: 20; radius: 10
-                                                color: clrWsMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cBg, 0.85)
+                                                width: 21; height: 21; radius: 10.5
+                                                color: clrWsMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cBg, 0.88)
+                                                border.width: 1
+                                                border.color: clrWsMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cText, 0.16)
                                                 Text { anchors.centerIn: parent; text: "\uf1f8"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; color: clrWsMa.containsMouse ? "#ffffff" : ovWindow.cDanger }
                                                 MouseArea {
                                                     id: clrWsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -2218,11 +2199,11 @@ PanelWindow {
                                         }
 
                                         Rectangle {
-                                            visible: wsCard.wsClients.length > 0 && !wsCard.cardHovered
+                                            visible: wsCard.wsClients.length > 0 && (!wsCard.cardHovered || ovWindow.draggedAddress !== "")
                                             width: wsCntTxt.implicitWidth + 12
                                             height: 18
                                             radius: 9
-                                            color: ovWindow.glass(ovWindow.cBg, 0.72)
+                                            color: ovWindow.glass(ovWindow.cBg, 0.74)
 
                                             Text {
                                                 id: wsCntTxt
@@ -2245,9 +2226,9 @@ PanelWindow {
                                         width: viaBadgeTxt.implicitWidth + 14
                                         height: 20
                                         radius: 6
-                                        color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.9)
+                                        color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.92)
                                         border.width: 1
-                                        border.color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#ffffff" : "#80C241"
+                                        border.color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#ffffff" : ovWindow.cYamanote
                                         visible: wsCard.isTransitVia
                                         Text {
                                             id: viaBadgeTxt
@@ -2256,11 +2237,11 @@ PanelWindow {
                                             font.family: "JetBrainsMono Nerd Font"
                                             font.pixelSize: 8
                                             font.bold: true
-                                            color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#101114" : "#80C241"
+                                            color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#101114" : ovWindow.cYamanote
                                         }
                                     }
 
-                                    // Штамп пересадки TRANSFER // REROUTE (без CJK)
+                                    // Штамп пересадки TRANSFER // REROUTE
                                     Rectangle {
                                         anchors.right: parent.right
                                         anchors.bottom: parent.bottom
@@ -2269,10 +2250,10 @@ PanelWindow {
                                         width: trTxt.implicitWidth + 16
                                         height: 22
                                         radius: 6
-                                        color: "#80C241"
+                                        color: ovWindow.cYamanote
                                         visible: wsCard.isDropTarget && ovWindow.hoveredTargetAddr === ""
                                         scale: visible ? 1.0 : 0.7
-                                        Behavior on scale { NumberAnimation { duration: ovWindow.dur(220); easing.type: Easing.OutBack } }
+                                        Behavior on scale { NumberAnimation { duration: ovWindow.dur(200); easing.type: Easing.OutBack } }
                                         Text {
                                             id: trTxt
                                             anchors.centerIn: parent
@@ -2292,28 +2273,29 @@ PanelWindow {
                                         anchors.bottom: parent.bottom
                                         anchors.margins: 10
                                         anchors.topMargin: 6
-                                        z: wsCard.hasDraggingChild ? 20 : 2
+                                        z: 5
 
-                                        // Пунктирный контур посадки при перетаскивании
+                                        // Контур посадки при перетаскивании
                                         Rectangle {
                                             anchors.centerIn: parent
-                                            width: parent.width * 0.74
-                                            height: parent.height * 0.72
+                                            width: parent.width * 0.76
+                                            height: parent.height * 0.74
                                             radius: 10
-                                            color: Qt.alpha("#80C241", 0.08)
+                                            color: Qt.alpha(ovWindow.cYamanote, 0.09)
                                             border.width: 1.5
-                                            border.color: "#80C241"
+                                            border.color: ovWindow.cYamanote
                                             visible: wsCard.isDropTarget && ovWindow.hoveredTargetAddr === ""
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: "TRACK READY"
                                                 font.family: "JetBrainsMono Nerd Font"
                                                 font.pixelSize: 9
-                                                color: "#80C241"
+                                                font.bold: true
+                                                color: ovWindow.cYamanote
                                             }
                                         }
 
-                                        // 3 кнопки быстрого запуска на пустых воркспейсах: Term, Zen, Dolphin
+                                        // 3 кнопки быстрого запуска на пустых станциях
                                         Row {
                                             anchors.centerIn: parent
                                             spacing: 6
@@ -2321,16 +2303,16 @@ PanelWindow {
 
                                             Repeater {
                                                 model: [
-                                                    { label: "\uf120 Term",    cmd: ovWindow.cmdTerminal, col: "#6CBB5A" },
-                                                    { label: "\uf0ac Zen",     cmd: ovWindow.cmdBrowser,  col: "#FF9500" },
-                                                    { label: "\uf07b Dolphin", cmd: ovWindow.cmdFiles,    col: "#C1A470" }
+                                                    { label: "\uf120 Term",    bins: ovWindow.termBins,    col: "#6CBB5A" },
+                                                    { label: "\uf0ac Zen",     bins: ovWindow.browserBins, col: "#FF9500" },
+                                                    { label: "\uf07b Dolphin", bins: ovWindow.filesBins,   col: "#C1A470" }
                                                 ]
                                                 delegate: Rectangle {
                                                     required property var modelData
-                                                    width: spLbl.implicitWidth + 12
-                                                    height: 24
-                                                    radius: 8
-                                                    color: spMa.containsMouse ? Qt.alpha(modelData.col, 0.25) : ovWindow.glass(ovWindow.cBg, 0.68)
+                                                    width: spLbl.implicitWidth + 14
+                                                    height: 26
+                                                    radius: 9
+                                                    color: spMa.containsMouse ? Qt.alpha(modelData.col, 0.28) : ovWindow.glass(ovWindow.cBg, 0.72)
                                                     border.width: 1
                                                     border.color: spMa.containsMouse ? modelData.col : ovWindow.glass(ovWindow.cText, 0.14)
                                                     scale: spMa.pressed ? 0.94 : 1.0
@@ -2350,7 +2332,7 @@ PanelWindow {
                                                         anchors.fill: parent
                                                         hoverEnabled: true
                                                         cursorShape: Qt.PointingHandCursor
-                                                        onClicked: ovWindow.dispatchAppOnWorkspace(wsCard.wsId, modelData.cmd)
+                                                        onClicked: ovWindow.dispatchAppOnWorkspace(wsCard.wsId, modelData.bins)
                                                     }
                                                 }
                                             }
@@ -2368,7 +2350,8 @@ PanelWindow {
                                                 readonly property real relY: Math.max(0, Math.min(0.85, ((modelData.at ? modelData.at[1] : 0) - mon.y) / mon.h))
                                                 readonly property real relW: Math.max(0.18, Math.min(1.0 - relX, (modelData.size ? modelData.size[0] : 600) / mon.w))
                                                 readonly property real relH: Math.max(0.22, Math.min(1.0 - relY, (modelData.size ? modelData.size[1] : 400) / mon.h))
-                                                readonly property bool fanActive: ovWindow.fxHeavy && wsCard.cardHovered && wsCard.wsClients.length > 1 && !winDragMa.drag.active
+                                                readonly property bool isBeingDragged: ovWindow.draggedAddress !== "" && ovWindow.draggedAddrClean === modelData._addrClean
+                                                readonly property bool fanActive: ovWindow.fxHeavy && wsCard.cardHovered && wsCard.wsClients.length > 1 && ovWindow.draggedAddress === ""
                                                 readonly property real fanOffset: index - (wsCard.wsClients.length - 1) / 2.0
                                                 readonly property int homeX: Math.round(relX * stageCanvas.width) + 2 + (fanActive ? Math.round(fanOffset * 10) : 0)
                                                 readonly property int homeY: Math.round(relY * stageCanvas.height) + 2 + (fanActive ? Math.round(Math.abs(fanOffset) * 5) : 0)
@@ -2377,90 +2360,32 @@ PanelWindow {
                                                 readonly property bool isGlobalSelected: ovWindow.filteredClients.length > 0
                                                                                        && ovWindow.filteredClients[ovWindow.selectedWindowIdx]
                                                                                        && ovWindow.filteredClients[ovWindow.selectedWindowIdx]._addrClean === modelData._addrClean
-                                                readonly property bool isDragged: winDragMa.drag.active
                                                 readonly property bool isWindowDropTarget: ovWindow.draggedAddress !== ""
                                                                                          && ovWindow.hoveredTargetAddr === modelData._addrClean
                                                                                          && ovWindow.draggedAddrClean !== modelData._addrClean
-
-                                                // Soft-Body Wobble параметры (Matrix4x4 Shear + Squash & Stretch)
-                                                readonly property bool wobbleActive: isDragged && ovWindow.fxHeavy
-                                                readonly property real targetSkewX: wobbleActive ? Math.max(-0.24, Math.min(0.24, -ovWindow.dragVelX * 0.011)) : 0.0
-                                                readonly property real targetSkewY: wobbleActive ? Math.max(-0.24, Math.min(0.24, -ovWindow.dragVelY * 0.011)) : 0.0
-                                                property real animSkewX: targetSkewX
-                                                property real animSkewY: targetSkewY
-                                                Behavior on animSkewX { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
-                                                Behavior on animSkewY { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
-
-                                                readonly property real velMag: wobbleActive ? Math.hypot(ovWindow.dragVelX, ovWindow.dragVelY) : 0.0
-                                                readonly property real axisBias: (velMag > 0.4) ? ((Math.abs(ovWindow.dragVelX) - Math.abs(ovWindow.dragVelY)) / velMag) : 0.0
-                                                readonly property real stretchAmt: wobbleActive ? Math.min(0.16, velMag * 0.0065) : 0.0
-                                                readonly property real targetScaleX: wobbleActive ? (1.0 + axisBias * stretchAmt) : 1.0
-                                                readonly property real targetScaleY: wobbleActive ? (1.0 - axisBias * stretchAmt * 0.72) : 1.0
-                                                property real animScaleX: targetScaleX
-                                                property real animScaleY: targetScaleY
-                                                Behavior on animScaleX { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
-                                                Behavior on animScaleY { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
+                                                readonly property bool isTileHovered: tileHover.hovered || fltMa.containsMouse || pinMa.containsMouse || tileCloseMa.containsMouse
 
                                                 Component.onCompleted: ovWindow.registerWinTile(modelData._addrClean, winTile)
                                                 Component.onDestruction: ovWindow.unregisterWinTile(modelData._addrClean, winTile)
 
                                                 x: homeX
                                                 y: homeY
-                                                width: Math.max(46, Math.round(relW * stageCanvas.width) - 4)
-                                                height: Math.max(34, Math.round(relH * stageCanvas.height) - 4)
-                                                z: isDragged ? 80 : (isWindowDropTarget ? 35 : ((isGlobalSelected || winDragMa.containsMouse) ? 10 : 2))
-                                                rotation: (!isDragged && fanActive) ? fanOffset * 2.5 : 0
-                                                scale: isDragged ? 1.04 : ((winDragMa.containsMouse && ovWindow.hoverFx) ? 1.02 : 1.0)
-                                                Behavior on x { enabled: !winDragMa.drag.active && ovWindow.fxHeavy; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                                                Behavior on y { enabled: !winDragMa.drag.active && ovWindow.fxHeavy; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                                                Behavior on rotation { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                                                Behavior on scale { NumberAnimation { duration: ovWindow.dur(150); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+                                                width: Math.max(48, Math.round(relW * stageCanvas.width) - 4)
+                                                height: Math.max(36, Math.round(relH * stageCanvas.height) - 4)
+                                                z: isWindowDropTarget ? 35 : ((isGlobalSelected || isTileHovered) ? 10 : 2)
+                                                opacity: isBeingDragged ? 0.26 : 1.0
+                                                rotation: (!isBeingDragged && fanActive) ? fanOffset * 2.2 : 0
+                                                scale: (isTileHovered && !isBeingDragged && ovWindow.hoverFx) ? 1.02 : 1.0
 
-                                                transform: [
-                                                    Matrix4x4 {
-                                                        matrix: Qt.matrix4x4(
-                                                            1, winTile.animSkewX, 0, -winTile.animSkewX * winTile.height * 0.5,
-                                                            winTile.animSkewY, 1, 0, -winTile.animSkewY * winTile.width * 0.5,
-                                                            0, 0, 1, 0,
-                                                            0, 0, 0, 1
-                                                        )
-                                                    },
-                                                    Scale {
-                                                        origin.x: winTile.width / 2
-                                                        origin.y: winTile.height / 2
-                                                        xScale: winTile.animScaleX
-                                                        yScale: winTile.animScaleY
-                                                    }
-                                                ]
+                                                Behavior on x { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                                                Behavior on y { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                                                Behavior on rotation { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                                Behavior on scale { NumberAnimation { duration: ovWindow.dur(140); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+                                                Behavior on opacity { NumberAnimation { duration: 120 } }
 
-                                                Drag.active: winDragMa.drag.active
-                                                Drag.hotSpot.x: width / 2
-                                                Drag.hotSpot.y: height / 2
+                                                HoverHandler { id: tileHover }
 
-                                                // 3. Запаздывающий эластичный внешний контур (jellyEdgeFrame)
-                                                Rectangle {
-                                                    id: jellyEdgeFrame
-                                                    visible: winTile.isDragged && ovWindow.fxHeavy
-                                                    readonly property real lagX: winTile.isDragged ? Math.max(-20, Math.min(20, -ovWindow.dragVelX * 0.55)) : 0
-                                                    readonly property real lagY: winTile.isDragged ? Math.max(-20, Math.min(20, -ovWindow.dragVelY * 0.55)) : 0
-                                                    readonly property real morphR: ovWindow.r(12) + (winTile.isDragged ? Math.min(12, Math.hypot(ovWindow.dragVelX, ovWindow.dragVelY) * 0.35) : 0)
-
-                                                    x: -4 + lagX
-                                                    y: -4 + lagY
-                                                    width: parent.width + 8
-                                                    height: parent.height + 8
-                                                    radius: morphR
-                                                    color: Qt.alpha(winTile.itemAccent, 0.14)
-                                                    border.width: 2
-                                                    border.color: Qt.alpha(winTile.itemAccent, 0.82)
-                                                    z: -1
-
-                                                    Behavior on x { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
-                                                    Behavior on y { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
-                                                    Behavior on radius { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
-                                                }
-
-                                                // Неоновая подсветка цели при наведении окна на окно (Requirement 4)
+                                                // Неоновая подсветка цели при наведении окна на окно
                                                 Rectangle {
                                                     anchors.fill: parent
                                                     anchors.margins: -3
@@ -2479,17 +2404,17 @@ PanelWindow {
                                                     clip: true
                                                     color: winTile.isWindowDropTarget
                                                         ? ovWindow.glass("#00F5D4", 0.24)
-                                                        : (winTile.isGlobalSelected ? ovWindow.glass(winTile.itemAccent, 0.24) : ovWindow.glass(ovWindow.cBg, 0.88))
-                                                    border.width: winTile.isWindowDropTarget ? 2.2 : ((winTile.isGlobalSelected || winDragMa.containsMouse) ? 1.8 : 1)
-                                                    border.color: winTile.isWindowDropTarget ? "#00F5D4" : ((winTile.isGlobalSelected || winDragMa.containsMouse) ? winTile.itemAccent : ovWindow.glass(ovWindow.cText, 0.16))
+                                                        : (winTile.isGlobalSelected ? ovWindow.glass(winTile.itemAccent, 0.22) : ovWindow.glass(ovWindow.cBg, 0.90))
+                                                    border.width: winTile.isWindowDropTarget ? 2.2 : ((winTile.isGlobalSelected || winTile.isTileHovered) ? 1.8 : 1)
+                                                    border.color: winTile.isWindowDropTarget ? "#00F5D4" : ((winTile.isGlobalSelected || winTile.isTileHovered) ? winTile.itemAccent : ovWindow.glass(ovWindow.cText, 0.16))
 
                                                     ScreencopyView {
                                                         id: liveWindowCapture
                                                         anchors.fill: parent
                                                         anchors.margins: 1
                                                         anchors.topMargin: 21
-                                                        captureSource: winTile.waylandToplevel
-                                                        live: SystemState.overviewOpen && !ovWindow.perfMode && (wsCard.isActiveWs || winDragMa.containsMouse)
+                                                        captureSource: (ovWindow.visible && !ovWindow.perfMode) ? winTile.waylandToplevel : null
+                                                        live: ovWindow.visible && SystemState.overviewOpen && !ovWindow.perfMode && (wsCard.isActiveWs || winTile.isTileHovered)
                                                         paintCursor: false
                                                         constraintSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
                                                         visible: hasContent
@@ -2522,12 +2447,12 @@ PanelWindow {
                                                         anchors.margins: 1
                                                         height: 20
                                                         radius: Math.max(0, tileFrame.radius - 2)
-                                                        color: ovWindow.glass(ovWindow.cSurface, 0.94)
+                                                        color: ovWindow.glass(ovWindow.cSurface, 0.95)
 
                                                         RowLayout {
                                                             anchors.fill: parent
                                                             anchors.leftMargin: 5
-                                                            anchors.rightMargin: 22
+                                                            anchors.rightMargin: winTile.isTileHovered ? 54 : 22
                                                             spacing: 4
 
                                                             Rectangle {
@@ -2555,7 +2480,7 @@ PanelWindow {
                                                         }
                                                     }
 
-                                                    // Плашка DROP TO EXPAND // FULL VIEW при наведении другого окна
+                                                    // Плашка DROP TO EXPAND / SPLIT
                                                     Rectangle {
                                                         anchors.centerIn: parent
                                                         width: Math.min(parent.width - 8, expBadgeTxt.implicitWidth + 14)
@@ -2581,14 +2506,14 @@ PanelWindow {
                                                         }
                                                     }
 
-                                                    // Spec HUD Overlay (нижняя строка телеметрии при наведении)
+                                                    // Spec HUD Overlay
                                                     Rectangle {
                                                         anchors.left: parent.left
                                                         anchors.right: parent.right
                                                         anchors.bottom: parent.bottom
-                                                        height: (winDragMa.containsMouse && !winTile.isWindowDropTarget && winTile.height >= 54) ? 16 : 0
+                                                        height: (winTile.isTileHovered && !winTile.isWindowDropTarget && !winTile.isBeingDragged && winTile.height >= 54) ? 16 : 0
                                                         clip: true
-                                                        color: Qt.alpha("#0b0c10", 0.82)
+                                                        color: Qt.alpha("#0b0c10", 0.84)
                                                         Behavior on height { NumberAnimation { duration: ovWindow.dur(120) } }
 
                                                         Text {
@@ -2606,25 +2531,19 @@ PanelWindow {
                                                     }
                                                 }
 
+                                                // Единый стабильный обработчик клика и перетаскивания плитки
                                                 MouseArea {
                                                     id: winDragMa
                                                     anchors.fill: parent
                                                     hoverEnabled: true
-                                                    cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                                    preventStealing: true
+                                                    cursorShape: draggingTile ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                                                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                                                    drag.target: winTile
-                                                    drag.threshold: 10
+                                                    z: 15
 
-                                                    Connections {
-                                                        target: winDragMa.drag
-                                                        function onActiveChanged() {
-                                                            wsCard.hasDraggingChild = winDragMa.drag.active
-                                                            if (winDragMa.drag.active) {
-                                                                const cPt = winTile.mapToItem(container, winTile.width / 2, winTile.height / 2)
-                                                                ovWindow.beginDrag(modelData, wsCard.wsId, "grid", cPt.x, cPt.y)
-                                                            }
-                                                        }
-                                                    }
+                                                    property real pressX: 0
+                                                    property real pressY: 0
+                                                    property bool draggingTile: false
 
                                                     onEntered: {
                                                         const idx = ovWindow.indexByAddr[modelData._addrClean]
@@ -2636,63 +2555,70 @@ PanelWindow {
                                                             return
                                                         }
                                                         if (mouse.button === Qt.RightButton) {
-                                                            if (ovWindow.draggedAddress !== "") {
-                                                                ovWindow.pinCurrentWaypoint()
-                                                            }
+                                                            if (ovWindow.draggedAddress !== "") ovWindow.pinCurrentWaypoint()
                                                             return
                                                         }
+                                                        pressX = mouse.x
+                                                        pressY = mouse.y
+                                                        draggingTile = false
                                                         containerBox.forceActiveFocus()
                                                     }
                                                     onPositionChanged: (mouse) => {
-                                                        if (winDragMa.drag.active) {
-                                                            const cPt = winTile.mapToItem(container, winTile.width / 2, winTile.height / 2)
+                                                        if (!(pressedButtons & Qt.LeftButton)) return
+                                                        const cPt = winDragMa.mapToItem(container, mouse.x, mouse.y)
+                                                        if (!draggingTile) {
+                                                            if (Math.hypot(mouse.x - pressX, mouse.y - pressY) > 6) {
+                                                                draggingTile = true
+                                                                ovWindow.beginDrag(modelData, wsCard.wsId, "grid", cPt.x, cPt.y)
+                                                            }
+                                                        } else {
                                                             ovWindow.updateDrag(cPt.x, cPt.y, mouse.modifiers)
-                                                        }
-                                                    }
-                                                    onClicked: (mouse) => {
-                                                        if (mouse.button === Qt.LeftButton) {
-                                                            ovWindow.focusClient(modelData)
                                                         }
                                                     }
                                                     onReleased: (mouse) => {
                                                         if (mouse.button === Qt.RightButton) return
-                                                        const wasDragging = winDragMa.drag.active
-                                                        if (wasDragging) {
-                                                            winTile.Drag.drop()
+                                                        if (draggingTile) {
+                                                            draggingTile = false
                                                             ovWindow.finishDrag(mouse.modifiers)
+                                                        } else if (mouse.button === Qt.LeftButton) {
+                                                            ovWindow.focusClient(modelData)
                                                         }
-                                                        wsCard.hasDraggingChild = false
-                                                        winTile.x = Qt.binding(() => winTile.homeX)
-                                                        winTile.y = Qt.binding(() => winTile.homeY)
+                                                    }
+                                                    onCanceled: {
+                                                        if (draggingTile) {
+                                                            draggingTile = false
+                                                            ovWindow.resetDragState()
+                                                        }
                                                     }
                                                 }
 
-                                                // Быстрые кнопки Float / Pin / Close при наведении
+                                                // Быстрые кнопки Float / Pin / Close (не мигают благодаря tileHover)
                                                 Row {
                                                     anchors.top: parent.top
                                                     anchors.right: parent.right
                                                     anchors.margins: 2.5
                                                     spacing: 2
                                                     z: 25
+                                                    visible: !winTile.isBeingDragged
 
                                                     Rectangle {
-                                                        visible: winDragMa.containsMouse && winTile.width >= 96
-                                                        width: 15; height: 15; radius: 4
-                                                        color: fltMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cBg, 0.78)
-                                                        Text { anchors.centerIn: parent; text: "F"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true; color: modelData.floating ? "#80C241" : ovWindow.cTextDim }
+                                                        visible: winTile.isTileHovered && winTile.width >= 94
+                                                        width: 16; height: 16; radius: 4
+                                                        color: fltMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cBg, 0.82)
+                                                        Text { anchors.centerIn: parent; text: "F"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true; color: fltMa.containsMouse ? "#ffffff" : (modelData.floating ? ovWindow.cYamanote : ovWindow.cTextDim) }
                                                         MouseArea { id: fltMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ovWindow.applyWindowModifier(modelData.address, "togglefloating") }
                                                     }
                                                     Rectangle {
-                                                        visible: winDragMa.containsMouse && winTile.width >= 114
-                                                        width: 15; height: 15; radius: 4
-                                                        color: pinMa.containsMouse ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.78)
-                                                        Text { anchors.centerIn: parent; text: "P"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true; color: modelData.pinned ? "#FF9500" : ovWindow.cTextDim }
+                                                        visible: winTile.isTileHovered && winTile.width >= 112
+                                                        width: 16; height: 16; radius: 4
+                                                        color: pinMa.containsMouse ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.82)
+                                                        Text { anchors.centerIn: parent; text: "P"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true; color: pinMa.containsMouse ? "#101114" : (modelData.pinned ? "#FF9500" : ovWindow.cTextDim) }
                                                         MouseArea { id: pinMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ovWindow.applyWindowModifier(modelData.address, "pin") }
                                                     }
                                                     Rectangle {
                                                         id: tileCloseBtn
                                                         width: 16; height: 16; radius: ovWindow.r(8)
-                                                        color: tileCloseMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cBg, 0.78)
+                                                        color: tileCloseMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cBg, 0.82)
                                                         Text {
                                                             anchors.centerIn: parent
                                                             text: "\uf00d"
@@ -2731,9 +2657,9 @@ PanelWindow {
                         Layout.preferredWidth: Math.round(318 * ovWindow.densK)
                         Layout.fillHeight: true
                         radius: ovWindow.r(24)
-                        color: ovWindow.glass(ovWindow.cSurface, 0.58)
+                        color: ovWindow.glass(ovWindow.cSurface, 0.60)
                         border.width: 1
-                        border.color: ovWindow.glass(ovWindow.cText, 0.08)
+                        border.color: ovWindow.glass(ovWindow.cText, 0.10)
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -2758,14 +2684,14 @@ PanelWindow {
                                     height: 20
                                     width: cntBadge.implicitWidth + 14
                                     radius: 10
-                                    color: Qt.alpha("#80C241", 0.2)
+                                    color: Qt.alpha(ovWindow.cYamanote, 0.2)
                                     border.width: 1
-                                    border.color: "#80C241"
+                                    border.color: ovWindow.cYamanote
                                     Text {
                                         id: cntBadge
                                         anchors.centerIn: parent
                                         text: ovWindow.filteredClients.length
-                                        color: "#80C241"
+                                        color: ovWindow.cYamanote
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: ovWindow.fs(10)
                                         font.bold: true
@@ -2773,7 +2699,7 @@ PanelWindow {
                                 }
                             }
 
-                            // Интерактивный фильтр-легенда по веткам метро
+                            // Интерактивный фильтр по веткам метро
                             Flow {
                                 Layout.fillWidth: true
                                 spacing: 5
@@ -2782,9 +2708,9 @@ PanelWindow {
                                     height: 22
                                     width: allChipTxt.implicitWidth + 14
                                     radius: 11
-                                    color: ovWindow.activeLineFilter === -1 ? "#80C241" : ovWindow.glass(ovWindow.cBg, 0.7)
+                                    color: ovWindow.activeLineFilter === -1 ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cBg, 0.72)
                                     border.width: 1
-                                    border.color: ovWindow.activeLineFilter === -1 ? "#80C241" : ovWindow.glass(ovWindow.cText, 0.14)
+                                    border.color: ovWindow.activeLineFilter === -1 ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cText, 0.14)
                                     Text {
                                         id: allChipTxt
                                         anchors.centerIn: parent
@@ -2844,7 +2770,7 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 radius: ovWindow.r(20)
-                                color: ovWindow.glass(ovWindow.cBg, 0.58)
+                                color: ovWindow.glass(ovWindow.cBg, 0.60)
                                 clip: true
 
                                 ListView {
@@ -2856,7 +2782,7 @@ PanelWindow {
                                     model: ovWindow.filteredClients
                                     currentIndex: ovWindow.selectedWindowIdx
                                     boundsBehavior: Flickable.StopAtBounds
-                                    interactive: ovWindow.dragOrigin !== "sidebar"
+                                    interactive: ovWindow.draggedAddress === ""
                                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                                     readonly property real rowH: Math.round(52 * ovWindow.densK)
@@ -2866,7 +2792,7 @@ PanelWindow {
                                         if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
                                     }
 
-                                    // Spring Train Pill (плавно скользящая подложка)
+                                    // Плавная подложка активной строки
                                     Rectangle {
                                         id: trainPill
                                         visible: ovWindow.filteredClients.length > 0 && windowListView.currentIndex >= 0
@@ -2880,7 +2806,7 @@ PanelWindow {
                                         z: 0
 
                                         Behavior on y {
-                                            enabled: ovWindow.fxHeavy
+                                            enabled: ovWindow.visible && ovWindow.fxHeavy
                                             SpringAnimation { spring: 4.5; damping: 0.38 }
                                         }
 
@@ -2906,12 +2832,12 @@ PanelWindow {
                                         width: windowListView.width
                                         height: windowListView.rowH
                                         radius: ovWindow.r(16)
-                                        color: (!isSel && rowMa.containsMouse) ? ovWindow.glass(ovWindow.cText, 0.05) : "transparent"
-                                        opacity: isSidebarDragged ? 0.38 : 1.0
-                                        scale: (rowMa.pressed && !isSidebarDragged && ovWindow.hoverFx) ? 0.97 : 1.0
+                                        color: (!isSel && rowMa.containsMouse) ? ovWindow.glass(ovWindow.cText, 0.06) : "transparent"
+                                        opacity: isSidebarDragged ? 0.34 : 1.0
+                                        scale: (rowMa.pressed && !isSidebarDragged && ovWindow.hoverFx) ? 0.98 : 1.0
                                         z: 1
 
-                                        Behavior on scale { NumberAnimation { duration: ovWindow.dur(160); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+                                        Behavior on scale { NumberAnimation { duration: ovWindow.dur(140); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
 
                                         RowLayout {
                                             anchors.fill: parent
@@ -2965,9 +2891,9 @@ PanelWindow {
                                                         x: 0
 
                                                         SequentialAnimation on x {
-                                                            running: ovWindow.fxHeavy && (winRow.isSel || rowMa.containsMouse) && rowTitleTxt.implicitWidth > titleClip.width
+                                                            running: ovWindow.visible && ovWindow.fxHeavy && (winRow.isSel || rowMa.containsMouse) && rowTitleTxt.implicitWidth > titleClip.width
                                                             loops: Animation.Infinite
-                                                            PauseAnimation { duration: 400 }
+                                                            PauseAnimation { duration: 450 }
                                                             NumberAnimation {
                                                                 to: -(rowTitleTxt.implicitWidth - titleClip.width + 8)
                                                                 duration: Math.max(800, (rowTitleTxt.implicitWidth - titleClip.width) * 28)
@@ -3010,7 +2936,7 @@ PanelWindow {
                                                 width: 22
                                                 height: 22
                                                 radius: 11
-                                                color: closeWinMa.containsMouse ? Qt.alpha(ovWindow.cDanger, 0.2) : "transparent"
+                                                color: closeWinMa.containsMouse ? Qt.alpha(ovWindow.cDanger, 0.22) : "transparent"
 
                                                 Text {
                                                     anchors.centerIn: parent
@@ -3026,6 +2952,7 @@ PanelWindow {
                                                     hoverEnabled: true
                                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                                     cursorShape: Qt.PointingHandCursor
+                                                    z: 5
                                                     onClicked: (mouse) => {
                                                         if (mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ShiftModifier)) {
                                                             ovWindow.forceKillWindow(modelData.pid, modelData.address)
@@ -3037,14 +2964,15 @@ PanelWindow {
                                             }
                                         }
 
-                                        // Drag-and-Drop + Click прямо со строки правого списка DEPARTURES
+                                        // Надёжный Drag-and-Drop + Click прямо со строки DEPARTURES
                                         MouseArea {
                                             id: rowMa
                                             anchors.fill: parent
                                             anchors.rightMargin: 30
                                             hoverEnabled: true
+                                            preventStealing: true
                                             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                                            cursorShape: winRow.isSidebarDragged ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                            cursorShape: draggingRow ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                                             property real pressX: 0
                                             property real pressY: 0
                                             property bool draggingRow: false
@@ -3068,7 +2996,7 @@ PanelWindow {
                                                 if (!(pressedButtons & Qt.LeftButton)) return
                                                 const cPt = rowMa.mapToItem(container, mouse.x, mouse.y)
                                                 if (!draggingRow) {
-                                                    if (Math.hypot(mouse.x - pressX, mouse.y - pressY) > 8) {
+                                                    if (Math.hypot(mouse.x - pressX, mouse.y - pressY) > 6) {
                                                         draggingRow = true
                                                         ovWindow.beginDrag(modelData, modelData._wsId, "sidebar", cPt.x, cPt.y)
                                                     }
@@ -3101,23 +3029,26 @@ PanelWindow {
             }
 
             // =========================================================
-            // ПЛАВАЮЩАЯ КАРТОЧКА ПРИ ПЕРЕТАСКИВАНИИ ИЗ СПИСКА DEPARTURES
-            // (с полной физикой Soft-Body Wobble + Jelly Edge Frame)
+            // ЕДИНАЯ ПЛАВАЮЩАЯ КАРТОЧКА ПЕРЕТАСКИВАНИЯ (GRID + SIDEBAR)
+            // с физикой Soft-Body Wobble + Jelly Edge Frame + ScreencopyView
             // =========================================================
             Item {
-                id: sidebarDragGhost
-                visible: ovWindow.dragOrigin === "sidebar" && ovWindow.draggedClientData !== null
-                width: 224
-                height: 62
+                id: dragGhost
+                visible: ovWindow.visible && ovWindow.draggedAddress !== "" && ovWindow.draggedClientData !== null
+                readonly property var ghostToplevel: ovWindow.draggedClientData ? (ovWindow.waylandByAddr[ovWindow.draggedClientData._addrClean] || null) : null
+                readonly property color ghostAccent: (ovWindow.draggedClientData && ovWindow.draggedClientData._accent !== "")
+                    ? ovWindow.draggedClientData._accent : ovWindow.cYamanote
+                readonly property bool hasPreview: !ovWindow.perfMode && ghostToplevel !== null
+
+                width: 232
+                height: hasPreview ? 128 : 66
                 x: ovWindow.dragCursorX - width / 2
                 y: ovWindow.dragCursorY - height / 2
-                z: 450
+                z: 500
 
-                readonly property color ghostAccent: (ovWindow.draggedClientData && ovWindow.draggedClientData._accent !== "")
-                    ? ovWindow.draggedClientData._accent : "#80C241"
                 readonly property bool wobbleActive: visible && ovWindow.fxHeavy
-                readonly property real targetSkewX: wobbleActive ? Math.max(-0.24, Math.min(0.24, -ovWindow.dragVelX * 0.011)) : 0.0
-                readonly property real targetSkewY: wobbleActive ? Math.max(-0.24, Math.min(0.24, -ovWindow.dragVelY * 0.011)) : 0.0
+                readonly property real targetSkewX: wobbleActive ? Math.max(-0.22, Math.min(0.22, -ovWindow.dragVelX * 0.010)) : 0.0
+                readonly property real targetSkewY: wobbleActive ? Math.max(-0.22, Math.min(0.22, -ovWindow.dragVelY * 0.010)) : 0.0
                 property real animSkewX: targetSkewX
                 property real animSkewY: targetSkewY
                 Behavior on animSkewX { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
@@ -3125,9 +3056,9 @@ PanelWindow {
 
                 readonly property real velMag: wobbleActive ? Math.hypot(ovWindow.dragVelX, ovWindow.dragVelY) : 0.0
                 readonly property real axisBias: (velMag > 0.4) ? ((Math.abs(ovWindow.dragVelX) - Math.abs(ovWindow.dragVelY)) / velMag) : 0.0
-                readonly property real stretchAmt: wobbleActive ? Math.min(0.16, velMag * 0.0065) : 0.0
+                readonly property real stretchAmt: wobbleActive ? Math.min(0.15, velMag * 0.006) : 0.0
                 readonly property real targetScaleX: wobbleActive ? (1.0 + axisBias * stretchAmt) : 1.0
-                readonly property real targetScaleY: wobbleActive ? (1.0 - axisBias * stretchAmt * 0.72) : 1.0
+                readonly property real targetScaleY: wobbleActive ? (1.0 - axisBias * stretchAmt * 0.70) : 1.0
                 property real animScaleX: targetScaleX
                 property real animScaleY: targetScaleY
                 Behavior on animScaleX { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
@@ -3136,35 +3067,35 @@ PanelWindow {
                 transform: [
                     Matrix4x4 {
                         matrix: Qt.matrix4x4(
-                            1, sidebarDragGhost.animSkewX, 0, -sidebarDragGhost.animSkewX * sidebarDragGhost.height * 0.5,
-                            sidebarDragGhost.animSkewY, 1, 0, -sidebarDragGhost.animSkewY * sidebarDragGhost.width * 0.5,
+                            1, dragGhost.animSkewX, 0, -dragGhost.animSkewX * dragGhost.height * 0.5,
+                            dragGhost.animSkewY, 1, 0, -dragGhost.animSkewY * dragGhost.width * 0.5,
                             0, 0, 1, 0,
                             0, 0, 0, 1
                         )
                     },
                     Scale {
-                        origin.x: sidebarDragGhost.width / 2
-                        origin.y: sidebarDragGhost.height / 2
-                        xScale: sidebarDragGhost.animScaleX
-                        yScale: sidebarDragGhost.animScaleY
+                        origin.x: dragGhost.width / 2
+                        origin.y: dragGhost.height / 2
+                        xScale: dragGhost.animScaleX
+                        yScale: dragGhost.animScaleY
                     }
                 ]
 
+                // Запаздывающий эластичный контур (Jelly Edge Frame)
                 Rectangle {
-                    id: sidebarJellyFrame
-                    visible: sidebarDragGhost.visible && ovWindow.fxHeavy
-                    readonly property real lagX: sidebarDragGhost.visible ? Math.max(-20, Math.min(20, -ovWindow.dragVelX * 0.55)) : 0
-                    readonly property real lagY: sidebarDragGhost.visible ? Math.max(-20, Math.min(20, -ovWindow.dragVelY * 0.55)) : 0
-                    readonly property real morphR: ovWindow.r(16) + (sidebarDragGhost.visible ? Math.min(12, Math.hypot(ovWindow.dragVelX, ovWindow.dragVelY) * 0.35) : 0)
+                    visible: dragGhost.visible && ovWindow.fxHeavy
+                    readonly property real lagX: dragGhost.visible ? Math.max(-18, Math.min(18, -ovWindow.dragVelX * 0.5)) : 0
+                    readonly property real lagY: dragGhost.visible ? Math.max(-18, Math.min(18, -ovWindow.dragVelY * 0.5)) : 0
+                    readonly property real morphR: ovWindow.r(16) + (dragGhost.visible ? Math.min(12, Math.hypot(ovWindow.dragVelX, ovWindow.dragVelY) * 0.32) : 0)
 
                     x: -4 + lagX
                     y: -4 + lagY
                     width: parent.width + 8
                     height: parent.height + 8
                     radius: morphR
-                    color: Qt.alpha(sidebarDragGhost.ghostAccent, 0.16)
+                    color: Qt.alpha(dragGhost.ghostAccent, 0.16)
                     border.width: 2
-                    border.color: Qt.alpha(sidebarDragGhost.ghostAccent, 0.85)
+                    border.color: Qt.alpha(dragGhost.ghostAccent, 0.85)
                     z: -1
 
                     Behavior on x { enabled: ovWindow.fxHeavy; SpringAnimation { spring: 3.5; damping: 0.26 } }
@@ -3175,49 +3106,74 @@ PanelWindow {
                 Rectangle {
                     anchors.fill: parent
                     radius: ovWindow.r(14)
-                    color: Qt.alpha(ovWindow.cBg, 0.94)
+                    color: Qt.alpha(ovWindow.cBg, 0.95)
                     border.width: 2
-                    border.color: sidebarDragGhost.ghostAccent
+                    border.color: ovWindow.hoveredTargetAddr !== "" ? "#00F5D4" : dragGhost.ghostAccent
+                    clip: true
 
-                    RowLayout {
+                    ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 10
+                        anchors.margins: 8
+                        spacing: 6
 
-                        Rectangle {
-                            width: 34; height: 34; radius: 17
-                            color: sidebarDragGhost.ghostAccent
-                            Text {
-                                anchors.centerIn: parent
-                                text: ovWindow.draggedClientData ? ovWindow.draggedClientData._glyph : ""
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 13
-                                color: "#101114"
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Rectangle {
+                                width: 28; height: 28; radius: 14
+                                color: dragGhost.ghostAccent
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: ovWindow.draggedClientData ? ovWindow.draggedClientData._glyph : ""
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    color: "#101114"
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: ovWindow.draggedClientData ? (ovWindow.draggedClientData.title || ovWindow.draggedClientData.class) : ""
+                                    font.family: ovWindow.fontUi
+                                    font.pixelSize: ovWindow.fs(11)
+                                    font.bold: true
+                                    color: ovWindow.cText
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: ovWindow.hoveredTargetAddr !== ""
+                                        ? (ovWindow.ctrlPressedDuringDrag ? "SPLIT WITH TARGET WINDOW" : "EXPAND OVER TARGET WINDOW")
+                                        : (ovWindow.hoveredWsId > 0
+                                            ? ("ROUTE -> JY-0" + ovWindow.hoveredWsId + " (" + ovWindow.transitWaypoints.length + " HOPS)")
+                                            : "DROP ON STATION OR WINDOW")
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                    color: ovWindow.hoveredTargetAddr !== "" ? "#00F5D4" : ovWindow.cYamanote
+                                    elide: Text.ElideRight
+                                }
                             }
                         }
 
-                        ColumnLayout {
+                        Rectangle {
+                            visible: dragGhost.hasPreview
                             Layout.fillWidth: true
-                            spacing: 2
-                            Text {
-                                Layout.fillWidth: true
-                                text: ovWindow.draggedClientData ? (ovWindow.draggedClientData.title || ovWindow.draggedClientData.class) : ""
-                                font.family: ovWindow.fontUi
-                                font.pixelSize: ovWindow.fs(12)
-                                font.bold: true
-                                color: ovWindow.cText
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: ovWindow.hoveredWsId > 0
-                                    ? ("ROUTE -> JY-0" + ovWindow.hoveredWsId + " (" + ovWindow.transitWaypoints.length + " HOPS)")
-                                    : "DROP ON STATION OR WINDOW"
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: "#80C241"
-                                elide: Text.ElideRight
+                            Layout.fillHeight: true
+                            radius: ovWindow.r(8)
+                            color: "#0b0d11"
+                            clip: true
+
+                            ScreencopyView {
+                                anchors.fill: parent
+                                captureSource: dragGhost.visible ? dragGhost.ghostToplevel : null
+                                live: false
+                                paintCursor: false
+                                constraintSize: Qt.size(216, 76)
                             }
                         }
                     }
@@ -3228,6 +3184,18 @@ PanelWindow {
             // РЕЖИМ «QUICK PEEK» ПО ПРОБЕЛУ (Space Live Zoom 68%)
             // =========================================================
             Rectangle {
+                anchors.fill: parent
+                color: Qt.alpha("#000000", 0.45)
+                visible: quickPeekOverlay.visible
+                opacity: quickPeekOverlay.opacity
+                z: 195
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: ovWindow.quickPeekActive = false
+                }
+            }
+
+            Rectangle {
                 id: quickPeekOverlay
                 anchors.centerIn: parent
                 width: parent.width * 0.68
@@ -3235,10 +3203,10 @@ PanelWindow {
                 radius: ovWindow.r(20)
                 color: Qt.alpha(ovWindow.cBg, 0.96)
                 border.width: 2
-                border.color: ovWindow.currentSelectedClient ? ovWindow.currentSelectedClient._accent : "#80C241"
+                border.color: ovWindow.currentSelectedClient ? ovWindow.currentSelectedClient._accent : ovWindow.cYamanote
                 visible: opacity > 0.01
                 opacity: ovWindow.quickPeekActive && ovWindow.currentSelectedClient ? 1.0 : 0.0
-                scale: ovWindow.quickPeekActive ? 1.0 : 0.86
+                scale: ovWindow.quickPeekActive ? 1.0 : 0.88
                 z: 200
 
                 Behavior on opacity { NumberAnimation { duration: ovWindow.dur(140) } }
@@ -3251,6 +3219,7 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 8
                         Text {
                             Layout.fillWidth: true
                             text: ovWindow.currentSelectedClient
@@ -3259,7 +3228,7 @@ PanelWindow {
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 11
                             font.bold: true
-                            color: "#80C241"
+                            color: ovWindow.cYamanote
                             elide: Text.ElideRight
                         }
                         Text {
@@ -3269,6 +3238,32 @@ PanelWindow {
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 10
                             color: ovWindow.cTextDim
+                        }
+
+                        // Быстрые кнопки внутри Quick Peek
+                        Rectangle {
+                            height: 22; width: 54; radius: 6
+                            color: qpFocusMa.containsMouse ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cSurface, 0.9)
+                            Text { anchors.centerIn: parent; text: "FOCUS"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true; color: qpFocusMa.containsMouse ? "#101114" : ovWindow.cText }
+                            MouseArea { id: qpFocusMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ovWindow.focusClient(ovWindow.currentSelectedClient) }
+                        }
+                        Rectangle {
+                            height: 22; width: 54; radius: 6
+                            color: qpFltMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cSurface, 0.9)
+                            Text { anchors.centerIn: parent; text: "FLOAT"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true; color: qpFltMa.containsMouse ? "#ffffff" : ovWindow.cText }
+                            MouseArea { id: qpFltMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (ovWindow.currentSelectedClient) ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "togglefloating") }
+                        }
+                        Rectangle {
+                            height: 22; width: 54; radius: 6
+                            color: qpClsMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cSurface, 0.9)
+                            Text { anchors.centerIn: parent; text: "CLOSE"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true; color: qpClsMa.containsMouse ? "#ffffff" : ovWindow.cDanger }
+                            MouseArea {
+                                id: qpClsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (ovWindow.currentSelectedClient) ovWindow.closeWindow(ovWindow.currentSelectedClient.address)
+                                    ovWindow.quickPeekActive = false
+                                }
+                            }
                         }
                     }
 
@@ -3281,10 +3276,10 @@ PanelWindow {
 
                         ScreencopyView {
                             anchors.fill: parent
-                            captureSource: ovWindow.currentSelectedClient
+                            captureSource: (ovWindow.visible && ovWindow.quickPeekActive && ovWindow.currentSelectedClient)
                                 ? (ovWindow.waylandByAddr[ovWindow.currentSelectedClient._addrClean] || null)
                                 : null
-                            live: ovWindow.quickPeekActive
+                            live: ovWindow.visible && ovWindow.quickPeekActive
                             paintCursor: false
                         }
                     }

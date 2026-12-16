@@ -20,11 +20,12 @@ Singleton {
 
     property real _prevIdle: 0
     property real _prevTotal: 0
+    property string _tempPath: ""
 
     function refresh() {
         statView.reload();
         memView.reload();
-        tempView.reload();
+        if (root._tempPath !== "") tempView.reload();
         uptimeView.reload();
     }
 
@@ -82,9 +83,34 @@ Singleton {
         }
     }
 
+    property Process tempDetectProc: Process {
+        command: ["sh", "-c",
+            "for h in /sys/class/hwmon/hwmon*; do " +
+            "  [ -r \"$h/name\" ] || continue; read -r n < \"$h/name\"; " +
+            "  case \"$n\" in k10temp|coretemp|zenpower|cpu_thermal|asahi*) " +
+            "    for t in \"$h\"/temp*_input; do [ -r \"$t\" ] && { echo \"$t\"; exit 0; }; done ;; " +
+            "  esac; " +
+            "done; " +
+            "for z in /sys/class/thermal/thermal_zone*; do " +
+            "  [ -r \"$z/type\" ] && [ -r \"$z/temp\" ] || continue; read -r zt < \"$z/type\"; " +
+            "  case \"$zt\" in *x86_pkg*|*cpu*|*CPU*|*acpitz*) echo \"$z/temp\"; exit 0 ;; esac; " +
+            "done; " +
+            "[ -r /sys/class/thermal/thermal_zone0/temp ] && echo /sys/class/thermal/thermal_zone0/temp || true"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let p = text.trim();
+                if (p !== "") {
+                    root._tempPath = p;
+                    tempView.reload();
+                }
+            }
+        }
+    }
+
     FileView {
         id: tempView
-        path: "/sys/class/thermal/thermal_zone0/temp"
+        path: root._tempPath
         blockLoading: false
         onLoaded: {
             let t = Math.round((parseInt(text().trim()) || 0) / 1000);
@@ -129,7 +155,7 @@ Singleton {
     }
 
     property Timer statsTimer: Timer {
-        interval: 2000
+        interval: 3000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -142,5 +168,9 @@ Singleton {
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refreshDisk()
+    }
+
+    Component.onCompleted: {
+        tempDetectProc.running = true;
     }
 }

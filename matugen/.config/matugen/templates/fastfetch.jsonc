@@ -1,0 +1,135 @@
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "type": "kitty",
+        "source": "~/.config/fastfetch/logo.png",
+        "width": 28,
+        "padding": {
+            "top": 1,
+            "left": 2,
+            "right": 3
+        }
+    },
+    "display": {
+        "separator": "  ",
+        "color": {
+            "keys": "{{colors.primary.default.hex}}",
+            "title": "{{colors.secondary.default.hex}}"
+        },
+        "bar": {
+            "char": {
+                "elapsed": "󰝤",
+                "total": "󰝣"
+            },
+            "width": 12
+        },
+        "percent": {
+            "type": 3
+        }
+    },
+    "modules": [
+        {
+            "type": "title",
+            "format": "╭───────────── {6}{7}{8} ─────────────╮"
+        },
+        {
+            "type": "custom",
+            "format": "│ 󰌽 SYSTEM"
+        },
+        {
+            "type": "os",
+            "key": "│  󰣇 OS",
+            "keyColor": "{{colors.primary.default.hex}}"
+        },
+        {
+            "type": "kernel",
+            "key": "│   Kernel",
+            "keyColor": "{{colors.primary.default.hex}}"
+        },
+        {
+            "type": "packages",
+            "key": "│  󰏖 Pkgs",
+            "keyColor": "{{colors.primary.default.hex}}"
+        },
+        {
+            "type": "uptime",
+            "key": "│  󰅐 Uptime",
+            "keyColor": "{{colors.primary.default.hex}}"
+        },
+        {
+            "type": "custom",
+            "format": "├──────────────────────────────────────────┤"
+        },
+        {
+            "type": "custom",
+            "format": "│ 󰍹 ENVIRONMENT"
+        },
+        {
+            "type": "wm",
+            "key": "│   WM",
+            "keyColor": "{{colors.secondary.default.hex}}"
+        },
+        {
+            "type": "terminal",
+            "key": "│   Term",
+            "keyColor": "{{colors.secondary.default.hex}}"
+        },
+        {
+            "type": "shell",
+            "key": "│   Shell",
+            "keyColor": "{{colors.secondary.default.hex}}"
+        },
+        {
+            "type": "theme",
+            "key": "│  󰉼 Theme",
+            "keyColor": "{{colors.secondary.default.hex}}"
+        },
+        {
+            "type": "custom",
+            "format": "├──────────────────────────────────────────┤"
+        },
+        {
+            "type": "custom",
+            "format": "│ 󰻠 HARDWARE"
+        },
+        {
+            "type": "cpu",
+            "key": "│   CPU",
+            "keyColor": "{{colors.tertiary.default.hex}}",
+            "format": "{1} ({3}c @ {7})"
+        },
+        {
+            "type": "gpu",
+            "key": "│  󰢮 GPU",
+            "keyColor": "{{colors.tertiary.default.hex}}",
+            "format": "{2}"
+        },
+        {
+            "type": "memory",
+            "key": "│   RAM",
+            "keyColor": "{{colors.tertiary.default.hex}}",
+            "format": "{1} / {2} {3}"
+        },
+        {
+            "type": "disk",
+            "key": "│  󰋊 Disk",
+            "keyColor": "{{colors.tertiary.default.hex}}",
+            "format": "{1} / {2} {3}"
+        },
+        {
+            "type": "battery",
+            "key": "│  󱊣 Bat",
+            "keyColor": "{{colors.tertiary.default.hex}}",
+            "format": "{4} {1} [{5}]"
+        },
+        {
+            "type": "custom",
+            "format": "╰──────────────────────────────────────────╯"
+        },
+        {
+            "type": "colors",
+            "paddingLeft": 12,
+            "symbol": "circle"
+        }
+    ]
+}

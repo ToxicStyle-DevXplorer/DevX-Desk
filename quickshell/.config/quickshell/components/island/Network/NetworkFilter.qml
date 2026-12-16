@@ -79,11 +79,17 @@ Item {
     property string wifiChanWidth: "CH 149"
     property int rxTxDrops: 0
     property int reconnectsHour: 0
-    readonly property bool isEduroam: ssidName.toLowerCase().indexOf("eduroam") !== -1 || ssidName.toLowerCase().indexOf("inha") !== -1
+    readonly property bool isEduroam: {
+        let s = ssidName.toLowerCase();
+        for (let i = 0; i < Config.enterpriseSsidKeywords.length; i++) {
+            if (s.indexOf(String(Config.enterpriseSsidKeywords[i]).toLowerCase()) !== -1) return true;
+        }
+        return false;
+    }
 
     property bool isMetered: false
     property bool hotspotActive: false
-    property string hotspotPass: "arch2026"
+    property string hotspotPass: Config.hotspotDefaultPass || "devx2026"
     property bool autoOffWifiOnCable: true
     property var nearbyNetworks: []
     property var qrMatrix: []
@@ -175,8 +181,8 @@ Item {
         if (hotspotActive) {
             Quickshell.execDetached(["sh", "-c",
                 "WIF=\"$1\"; [ -z \"$WIF\" ] && WIF=$(iw dev 2>/dev/null | awk '$1==\"Interface\"{print $2; exit}'); " +
-                "[ -n \"$WIF\" ] && nmcli dev wifi hotspot ifname \"$WIF\" ssid Arch-Node password \"$2\"",
-                "sh", root.wifiIface, root.hotspotPass
+                "[ -n \"$WIF\" ] && nmcli dev wifi hotspot ifname \"$WIF\" ssid \"$3\" password \"$2\"",
+                "sh", root.wifiIface, root.hotspotPass, Config.hotspotSsid || "DevX-Hotspot"
             ]);
             root.requestBurst("󰀃", "HOTSPOT ON", "#06B6D4", 3000, "");
         } else {
@@ -191,8 +197,8 @@ Item {
             Quickshell.execDetached(["sh", "-c",
                 "nmcli con down Hotspot 2>/dev/null || true; sleep 0.4; " +
                 "WIF=\"$1\"; [ -z \"$WIF\" ] && WIF=$(iw dev 2>/dev/null | awk '$1==\"Interface\"{print $2; exit}'); " +
-                "[ -n \"$WIF\" ] && nmcli dev wifi hotspot ifname \"$WIF\" ssid Arch-Node password \"$2\"",
-                "sh", root.wifiIface, root.hotspotPass
+                "[ -n \"$WIF\" ] && nmcli dev wifi hotspot ifname \"$WIF\" ssid \"$3\" password \"$2\"",
+                "sh", root.wifiIface, root.hotspotPass, Config.hotspotSsid || "DevX-Hotspot"
             ]);
         }
         copyText(hotspotPass, "PASS: " + hotspotPass);
@@ -615,8 +621,8 @@ Item {
     }
 
     Timer {
-        interval: root.isCurrentTab ? 1500 : 2500
-        running: true
+        interval: root.isCurrentTab ? 1500 : 3000
+        running: root.isCurrentTab || root.isCompactTab
         repeat: true
         triggeredOnStart: true
         onTriggered: { if (!fastNetProc.running) fastNetProc.running = true; }
@@ -624,7 +630,7 @@ Item {
 
     Timer {
         interval: root.isCurrentTab ? 3000 : 6000
-        running: !root.airplaneMode
+        running: !root.airplaneMode && (root.isCurrentTab || root.isCompactTab)
         repeat: true
         triggeredOnStart: true
         onTriggered: {

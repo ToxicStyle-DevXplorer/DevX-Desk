@@ -62,7 +62,7 @@ Scope {
         id: pam
         configDirectory: "/etc/pam.d"
         config: "system-auth"
-        user: Quickshell.env("USER") || "noname"
+        user: Quickshell.env("USER") || "user"
 
         onPamMessage: {
             if (messageIsError && message !== "") {

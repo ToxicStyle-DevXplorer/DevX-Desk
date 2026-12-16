@@ -283,17 +283,19 @@ Item {
 
         function _updateBatCalc() {
             let pw = _batPower > 0 ? _batPower : ((_batCurr * _batVolt) / 1000000);
+            let enNow = _batEn > 0 ? _batEn : (fastTelemetryProc._batCharge > 0 && _batVolt > 0 ? (fastTelemetryProc._batCharge * _batVolt) / 1000000 : 0);
+            let enFull = _batFull > 1 ? _batFull : (fastTelemetryProc._batChargeFull > 0 && _batVolt > 0 ? (fastTelemetryProc._batChargeFull * _batVolt) / 1000000 : 1);
             if (pw > 0) {
                 let wInt = Math.floor(pw / 100000);
                 let wVal = Math.floor(wInt / 10) + "." + (wInt % 10);
                 let mins = 0;
                 if (_batSt === "Charging") {
                     root.powerWattsText = "+" + wVal + "W";
-                    let diff = _batFull > _batEn ? (_batFull - _batEn) : 0;
+                    let diff = enFull > enNow ? (enFull - enNow) : 0;
                     mins = Math.floor((diff * 60) / pw);
                 } else {
                     root.powerWattsText = "-" + wVal + "W";
-                    mins = Math.floor((_batEn * 60) / pw);
+                    mins = Math.floor((enNow * 60) / pw);
                 }
                 let h = Math.floor(mins / 60);
                 let m = mins % 60;
@@ -304,19 +306,26 @@ Item {
             }
         }
 
+        property real _batCharge: 0
+        property real _batChargeFull: 0
+
         function trigger() {
             if (!root.isCurrentTab) return;
             sysStatView.reload();
             sysCpuInfoView.reload();
             sysMemView.reload();
             sysDiskView.reload();
-            sysBatPowerView.reload();
-            
-            sysBatEnView.reload(); sysBatFullView.reload(); sysBatStView.reload();
-            sysConsView.reload();
-            sysIgpuView.reload();
-            sysNvmeView.reload();
-            
+            if (sysBatPowerView.path !== "") sysBatPowerView.reload();
+            if (sysBatCurrView.path !== "") sysBatCurrView.reload();
+            if (sysBatVoltView.path !== "") sysBatVoltView.reload();
+            if (sysBatEnView.path !== "") sysBatEnView.reload();
+            if (sysBatFullView.path !== "") sysBatFullView.reload();
+            if (sysBatChgView.path !== "") sysBatChgView.reload();
+            if (sysBatChgFullView.path !== "") sysBatChgFullView.reload();
+            if (sysBatStView.path !== "") sysBatStView.reload();
+            if (sysConsView.path !== "") sysConsView.reload();
+            if (sysIgpuView.path !== "") sysIgpuView.reload();
+            if (sysNvmeView.path !== "") sysNvmeView.reload();
 
             let cHist = root.cpuHistory.slice(1);
             cHist.push(SystemState.cpuUsage);
@@ -424,7 +433,7 @@ Item {
             let wSec = 0;
             for (let line of text().split("\n")) {
                 let cols = line.trim().split(/\s+/);
-                if (cols.length >= 10 && /^(nvme0n1|sda|vda)$/.test(cols[2])) {
+                if (cols.length >= 10 && /^(nvme\d+n\d+|sd[a-z]+|vd[a-z]+|mmcblk\d+)$/.test(cols[2])) {
                     rSec += Number(cols[5]) || 0;
                     wSec += Number(cols[9]) || 0;
                 }
@@ -446,15 +455,78 @@ Item {
         }
     }
 
-    FileView { id: sysBatPowerView; path: "/sys/class/power_supply/BAT0/power_now"; blockLoading: false; onLoaded: { fastTelemetryProc._batPower = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
-    
-    
-    FileView { id: sysBatEnView; path: "/sys/class/power_supply/BAT0/energy_now"; blockLoading: false; onLoaded: { fastTelemetryProc._batEn = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatFullView; path: "/sys/class/power_supply/BAT0/energy_full"; blockLoading: false; onLoaded: { fastTelemetryProc._batFull = Number(text().trim()) || 1; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatStView; path: "/sys/class/power_supply/BAT0/status"; blockLoading: false; onLoaded: { fastTelemetryProc._batSt = text().trim(); fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysConsView; path: "/sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode"; blockLoading: false; onLoaded: { if (Date.now() > root._ignorePollUntilMs) { let v = parseInt(text().trim(), 10); root.conservationMode = (v === 1 || (v > 1 && v < 100)); } } }
-    FileView { id: sysIgpuView; path: "/sys/class/hwmon/hwmon4/temp1_input"; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.igpuTemp = v > 0 ? Math.round(v / 1000) : -1; } }
-    FileView { id: sysNvmeView; path: "/sys/class/hwmon/hwmon3/temp1_input"; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.nvmeTemp = v > 0 ? Math.round(v / 1000) : -1; } }
+    property string _batPowerPath: ""
+    property string _batCurrPath: ""
+    property string _batVoltPath: ""
+    property string _batEnPath: ""
+    property string _batFullPath: ""
+    property string _batChgPath: ""
+    property string _batChgFullPath: ""
+    property string _batStPath: ""
+    property string _consPath: ""
+    property string _igpuTempPath: ""
+    property string _nvmeTempPath: ""
+
+    Process {
+        id: sensorDetectProc
+        running: true
+        command: ["sh", "-c",
+            "for d in /sys/class/power_supply/BAT* /sys/class/power_supply/CMB* /sys/class/power_supply/BATT* /sys/class/power_supply/macsmc-battery; do " +
+            "  if [ -d \"$d\" ] && [ -r \"$d/status\" ]; then " +
+            "    echo \"BST:$d/status\"; " +
+            "    [ -r \"$d/power_now\" ] && echo \"BPW:$d/power_now\"; " +
+            "    [ -r \"$d/current_now\" ] && echo \"BCU:$d/current_now\"; " +
+            "    [ -r \"$d/voltage_now\" ] && echo \"BVO:$d/voltage_now\"; " +
+            "    [ -r \"$d/energy_now\" ] && echo \"BEN:$d/energy_now\"; " +
+            "    [ -r \"$d/energy_full\" ] && echo \"BEF:$d/energy_full\"; " +
+            "    [ -r \"$d/charge_now\" ] && echo \"BCN:$d/charge_now\"; " +
+            "    [ -r \"$d/charge_full\" ] && echo \"BCF:$d/charge_full\"; " +
+            "    break; " +
+            "  fi; " +
+            "done; " +
+            "for c in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/bus/wmi/drivers/acer-wmi-battery/*/health_mode /sys/class/power_supply/*/charge_control_end_threshold /sys/class/power_supply/*/charge_stop_threshold; do " +
+            "  [ -r \"$c\" ] && { echo \"CNS:$c\"; break; }; " +
+            "done; " +
+            "for h in /sys/class/hwmon/hwmon*; do " +
+            "  [ -r \"$h/name\" ] && [ -r \"$h/temp1_input\" ] || continue; " +
+            "  read -r hn < \"$h/name\"; " +
+            "  case \"$hn\" in " +
+            "    amdgpu|radeon|i915|xe|nouveau) [ -z \"$GOT_GPU\" ] && { echo \"GPU:$h/temp1_input\"; GOT_GPU=1; } ;; " +
+            "    nvme|drivetemp) [ -z \"$GOT_NVM\" ] && { echo \"NVM:$h/temp1_input\"; GOT_NVM=1; } ;; " +
+            "  esac; " +
+            "done"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                for (let line of text.trim().split("\n")) {
+                    let s = line.trim();
+                    if (s.startsWith("BST:")) root._batStPath = s.slice(4);
+                    else if (s.startsWith("BPW:")) root._batPowerPath = s.slice(4);
+                    else if (s.startsWith("BCU:")) root._batCurrPath = s.slice(4);
+                    else if (s.startsWith("BVO:")) root._batVoltPath = s.slice(4);
+                    else if (s.startsWith("BEN:")) root._batEnPath = s.slice(4);
+                    else if (s.startsWith("BEF:")) root._batFullPath = s.slice(4);
+                    else if (s.startsWith("BCN:")) root._batChgPath = s.slice(4);
+                    else if (s.startsWith("BCF:")) root._batChgFullPath = s.slice(4);
+                    else if (s.startsWith("CNS:")) root._consPath = s.slice(4);
+                    else if (s.startsWith("GPU:")) root._igpuTempPath = s.slice(4);
+                    else if (s.startsWith("NVM:")) root._nvmeTempPath = s.slice(4);
+                }
+            }
+        }
+    }
+
+    FileView { id: sysBatPowerView; path: root._batPowerPath; blockLoading: false; onLoaded: { fastTelemetryProc._batPower = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatCurrView; path: root._batCurrPath; blockLoading: false; onLoaded: { fastTelemetryProc._batCurr = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatVoltView; path: root._batVoltPath; blockLoading: false; onLoaded: { fastTelemetryProc._batVolt = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatEnView; path: root._batEnPath; blockLoading: false; onLoaded: { fastTelemetryProc._batEn = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatFullView; path: root._batFullPath; blockLoading: false; onLoaded: { fastTelemetryProc._batFull = Number(text().trim()) || 1; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatChgView; path: root._batChgPath; blockLoading: false; onLoaded: { fastTelemetryProc._batCharge = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatChgFullView; path: root._batChgFullPath; blockLoading: false; onLoaded: { fastTelemetryProc._batChargeFull = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatStView; path: root._batStPath; blockLoading: false; onLoaded: { fastTelemetryProc._batSt = text().trim(); fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysConsView; path: root._consPath; blockLoading: false; onLoaded: { if (Date.now() > root._ignorePollUntilMs) { let v = parseInt(text().trim(), 10); root.conservationMode = (v === 1 || (v > 1 && v < 100)); } } }
+    FileView { id: sysIgpuView; path: root._igpuTempPath; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.igpuTemp = v > 0 ? Math.round(v / 1000) : -1; } }
+    FileView { id: sysNvmeView; path: root._nvmeTempPath; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.nvmeTemp = v > 0 ? Math.round(v / 1000) : -1; } }
     
 
     // =========================================================================
@@ -586,7 +658,7 @@ Item {
     }
 
     Timer {
-        interval: root.expanded ? 12000 : 25000
+        interval: root.expanded ? 12000 : 60000
         running: true
         repeat: true
         triggeredOnStart: true

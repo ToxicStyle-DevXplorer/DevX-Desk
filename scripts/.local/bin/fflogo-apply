@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SRC="${1:-}"
+NO_FETCH=0
+for arg in "$@"; do
+    [ "$arg" = "--no-fetch" ] && NO_FETCH=1
+done
+
+if [ -z "$SRC" ] || [ ! -f "$SRC" ]; then
+    echo "Usage: fflogo-apply <image_path> [--no-fetch]" >&2
+    exit 1
+fi
+
+FF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/fastfetch"
+mkdir -p "$FF_DIR"
+
+EXT="${SRC##*.}"
+EXT_LOWER="$(printf '%s' "$EXT" | tr '[:upper:]' '[:lower:]')"
+
+if [ "$EXT_LOWER" = "gif" ]; then
+    cp -f "$SRC" "$FF_DIR/logo.gif"
+    if command -v magick >/dev/null 2>&1; then
+        magick "$SRC[0]" "$FF_DIR/logo.png" >/dev/null 2>&1 || cp -f "$SRC" "$FF_DIR/logo.png"
+    elif command -v ffmpeg >/dev/null 2>&1; then
+        ffmpeg -y -v error -i "$SRC" -vframes 1 "$FF_DIR/logo.png" >/dev/null 2>&1 || cp -f "$SRC" "$FF_DIR/logo.png"
+    else
+        cp -f "$SRC" "$FF_DIR/logo.png"
+    fi
+    printf 'anim\n' > "$FF_DIR/.mode"
+else
+    if [ "$EXT_LOWER" = "png" ]; then
+        cp -f "$SRC" "$FF_DIR/logo.png"
+    elif command -v magick >/dev/null 2>&1; then
+        magick "$SRC" "$FF_DIR/logo.png" >/dev/null 2>&1 || cp -f "$SRC" "$FF_DIR/logo.png"
+    elif command -v ffmpeg >/dev/null 2>&1; then
+        ffmpeg -y -v error -i "$SRC" -vframes 1 "$FF_DIR/logo.png" >/dev/null 2>&1 || cp -f "$SRC" "$FF_DIR/logo.png"
+    else
+        cp -f "$SRC" "$FF_DIR/logo.png"
+    fi
+    printf 'static\n' > "$FF_DIR/.mode"
+fi
+
+# Ensure config.jsonc points to portable ~/.config/fastfetch/logo.png
+if [ -f "$FF_DIR/config.jsonc" ]; then
+    python3 - "$FF_DIR/config.jsonc" << 'PY'
+import re, sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+new_txt = re.sub(r'("source"\s*:\s*)"[^"]*"', r'\1"~/.config/fastfetch/logo.png"', txt, count=1)
+if new_txt != txt:
+    open(p, "w", encoding="utf-8").write(new_txt)
+PY
+fi
+
+if [ "$NO_FETCH" -eq 0 ] && command -v fastfetch >/dev/null 2>&1; then
+    fastfetch
+fi

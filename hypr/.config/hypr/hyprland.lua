@@ -1,4 +1,5 @@
-local ok, colors = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/colors.lua")
+local home = os.getenv("HOME")
+local ok, colors = pcall(dofile, home .. "/.config/hypr/colors.lua")
 if not ok then
     colors = {
         active_1 = "rgba(e3b7f4ee)",
@@ -10,14 +11,7 @@ end
 ------------------
 ---- MONITORS ----
 ------------------
-hl.monitor({
-    output   = "eDP-1",
-    mode     = "1920x1200@60",
-    position = "0x0",
-    scale    = "1",
-})
-
--- Автонастройка для любых внешних мониторов и других машин
+-- Автонастройка для любых мониторов и ноутбуков (настраивается через DevX Settings -> Display)
 hl.monitor({
     output   = "",
     mode     = "preferred",
@@ -28,21 +22,21 @@ hl.monitor({
 ---------------------
 ---- MY PROGRAMS ----
 ---------------------
-local terminal    = "kitty"
-local fileManager = "dolphin"
+local terminal        = "kitty"
+local fileManager     = "dolphin"
 local fileOverlay     = "quickshell ipc call filemanager toggle"
 local settingsOverlay = "quickshell ipc call settings toggle"
-local menu        = "/home/noname/.local/bin/devx-menu"
-local editor      = "zeditor"
+local menu            = "quickshell -p " .. home .. "/.config/quickshell/components/Launcher/AppLauncher.qml"
+local editor          = "zeditor"
 
 -------------------
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); [ -f \"$WALL\" ] || WALL=\"$HOME/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers/anime.jpg\"; \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || QT_SCALE_FACTOR=1 quickshell &'")
+    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); if [ ! -f \"$WALL\" ]; then WALL=$(find \"$HOME/Pictures/Wallpapers\" -maxdepth 1 -type f \\( -iname \"*.jpg\" -o -iname \"*.jpeg\" -o -iname \"*.png\" -o -iname \"*.webp\" \\) 2>/dev/null | sort | head -n1); fi; [ -f \"$WALL\" ] && \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("hypridle")
-    hl.exec_cmd("python3 /home/noname/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
+    hl.exec_cmd("python3 " .. home .. "/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
 end)
 
 -------------------------------
@@ -151,8 +145,8 @@ hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
 hl.bind(mainMod .. " + Y",         hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
-hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Launcher/AppLauncher.qml"))
-hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("QT_SCALE_FACTOR=1 quickshell -p /home/noname/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
+hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd("quickshell -p " .. home .. "/.config/quickshell/components/Launcher/AppLauncher.qml"))
+hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("quickshell -p " .. home .. "/.config/quickshell/components/Clipboard/ClipboardHistory.qml"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))
 hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))
@@ -183,8 +177,8 @@ hl.bind(mainMod .. " + ALT + bracketright", hl.dsp.exec_cmd("quickshell ipc call
 hl.bind(mainMod .. " + ALT + bracketleft",  hl.dsp.exec_cmd("quickshell ipc call island prev"))
 hl.bind(mainMod .. " + ALT + Return",       hl.dsp.exec_cmd("quickshell ipc call island action"))
 
--- Пикер логотипов Fastfetch (Super+U)
-hl.bind(mainMod .. " + K", hl.dsp.exec_cmd("/home/noname/.local/bin/ffpick"))
+-- Пикер логотипов Fastfetch (Super+K)
+hl.bind(mainMod .. " + K", hl.dsp.exec_cmd("sh -c '\"$HOME/.local/bin/ffpick\"'"))
 
 -- Скриншоты (область по Super+Shift+S, весь экран по Print)
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c '$HOME/.config/scripts/devx-screenshot.sh'"))

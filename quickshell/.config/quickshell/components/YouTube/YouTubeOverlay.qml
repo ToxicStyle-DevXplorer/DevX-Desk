@@ -695,18 +695,7 @@ PanelWindow {
         right: true
     }
 
-    IpcHandler {
-        target: "youtube"
-        function toggle(): void {
-            root.toggle();
-        }
-        function open(): void {
-            root.open();
-        }
-        function close(): void {
-            root.close();
-        }
-    }
+    // IPC регистрируется в shell.qml для ленивой загрузки (экономия RAM)
 
     MediaPlayer {
         id: inlinePlayer

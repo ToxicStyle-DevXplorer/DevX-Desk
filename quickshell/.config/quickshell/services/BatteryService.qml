@@ -8,7 +8,8 @@ Singleton {
 
     property int batteryPercent: 100
     property string batteryStatus: "Full"
-    property bool hasBattery: true
+    property bool hasBattery: false
+    property string _batDir: ""
     property string _savedAcProfile: "balanced"
 
     property string powerProfile: "balanced"
@@ -79,11 +80,12 @@ Singleton {
         let nextLimit = (root.chargeThreshold === 75) ? 100 : 75;
         let limVal = nextLimit === 75 ? "75" : "100";
         let consVal = nextLimit === 75 ? "1" : "0";
-        let cmd = "BAT_F=$(ls /sys/class/power_supply/BAT*/charge_control_end_threshold 2>/dev/null | head -n1); " +
+        let cmd = "BAT_F=$(ls /sys/class/power_supply/*/charge_control_end_threshold /sys/class/power_supply/*/charge_stop_threshold 2>/dev/null | head -n1); " +
+                  "CONS_F=$(ls /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/bus/wmi/drivers/acer-wmi-battery/*/health_mode 2>/dev/null | head -n1); " +
                   "if [ -n \"$BAT_F\" ] && [ -w \"$BAT_F\" ]; then echo " + limVal + " > \"$BAT_F\"; " +
-                  "elif [ -w /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then echo " + consVal + " > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode; " +
+                  "elif [ -n \"$CONS_F\" ] && [ -w \"$CONS_F\" ]; then echo " + consVal + " > \"$CONS_F\"; " +
                   "elif [ -n \"$BAT_F\" ]; then pkexec sh -c 'echo " + limVal + " > \"'$BAT_F'\"'; " +
-                  "else pkexec sh -c 'echo " + consVal + " > /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode'; fi";
+                  "elif [ -n \"$CONS_F\" ]; then pkexec sh -c 'echo " + consVal + " > \"'$CONS_F'\"'; fi";
         Quickshell.execDetached(["sh", "-c", cmd]);
         scheduleRefresh();
     }
@@ -107,9 +109,31 @@ Singleton {
         onTriggered: root.refreshPowerStatus()
     }
 
+    property Process batDetectProc: Process {
+        command: ["sh", "-c",
+            "for d in /sys/class/power_supply/BAT* /sys/class/power_supply/CMB* /sys/class/power_supply/BATT* /sys/class/power_supply/macsmc-battery; do " +
+            "  if [ -f \"$d/capacity\" ] && [ -f \"$d/status\" ]; then echo \"$d\"; exit 0; fi; " +
+            "done"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let d = text.trim();
+                if (d !== "") {
+                    root._batDir = d;
+                    root.hasBattery = true;
+                    capView.reload();
+                    statusView.reload();
+                } else {
+                    root._batDir = "";
+                    root.hasBattery = false;
+                }
+            }
+        }
+    }
+
     FileView {
         id: capView
-        path: "/sys/class/power_supply/BAT0/capacity"
+        path: root._batDir !== "" ? (root._batDir + "/capacity") : ""
         blockLoading: false
         onLoaded: {
             root._pendingCap = parseInt(text().trim()) || 0;
@@ -119,7 +143,7 @@ Singleton {
 
     FileView {
         id: statusView
-        path: "/sys/class/power_supply/BAT0/status"
+        path: root._batDir !== "" ? (root._batDir + "/status") : ""
         blockLoading: false
         onLoaded: {
             root._pendingStat = text().trim();
@@ -128,24 +152,27 @@ Singleton {
     }
 
     property Timer batPollTimer: Timer {
-        interval: 1500
-        running: true
+        interval: 5000
+        running: root.hasBattery
         repeat: true
-        triggeredOnStart: true
+        triggeredOnStart: false
         onTriggered: {
-            capView.reload();
-            statusView.reload();
+            if (root._batDir !== "") {
+                capView.reload();
+                statusView.reload();
+            }
         }
     }
 
     property Process powerStatusProc: Process {
         command: ["sh", "-c",
             "echo \"PROF:$(powerprofilesctl get 2>/dev/null || echo balanced)\"; " +
-            "BAT_F=$(ls /sys/class/power_supply/BAT*/charge_control_end_threshold 2>/dev/null | head -n1); " +
+            "BAT_F=$(ls /sys/class/power_supply/*/charge_control_end_threshold /sys/class/power_supply/*/charge_stop_threshold 2>/dev/null | head -n1); " +
+            "CONS_F=$(ls /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/bus/wmi/drivers/acer-wmi-battery/*/health_mode 2>/dev/null | head -n1); " +
             "if [ -n \"$BAT_F\" ]; then " +
             "  echo \"LIM:$(cat \"$BAT_F\")\"; " +
-            "elif [ -f /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode ]; then " +
-            "  [ \"$(cat /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode)\" = \"1\" ] && echo 'LIM:75' || echo 'LIM:100'; " +
+            "elif [ -n \"$CONS_F\" ]; then " +
+            "  [ \"$(cat \"$CONS_F\")\" = \"1\" ] && echo 'LIM:75' || echo 'LIM:100'; " +
             "else echo 'LIM:100'; fi"
         ]
         stdout: StdioCollector {
@@ -159,6 +186,7 @@ Singleton {
     }
 
     Component.onCompleted: {
+        batDetectProc.running = true;
         refreshPowerStatus();
     }
 }

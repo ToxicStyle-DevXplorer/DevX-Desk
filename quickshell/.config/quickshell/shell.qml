@@ -1,6 +1,7 @@
 import "components/LockScreen"
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "components/FileManager"
 import "components/Settings"
 import "components/YouTube"
@@ -16,14 +17,123 @@ import "components/Overview"
 import "components/Shared"
 import "./components/Widgets"
 
-// внутри ShellRoot { ... }
 ShellRoot {
-    FileManager {}
-    Settings {}
-    YouTubeOverlay {}
     DesktopWidgets {}
     Bar {}
     MainIsland {}
+
+    // --- Ленивые оверлеи с выгрузкой из RAM после закрытия ---
+    IpcHandler {
+        target: "filemanager"
+        function toggle(): void {
+            if (!fileManagerLoader.active) {
+                fmUnloadTimer.stop();
+                fileManagerLoader.active = true;
+            }
+            if (fileManagerLoader.item) fileManagerLoader.item.toggle();
+        }
+    }
+
+    Loader {
+        id: fileManagerLoader
+        active: false
+        sourceComponent: FileManager {}
+        Connections {
+            target: fileManagerLoader.item
+            ignoreUnknownSignals: true
+            function onOpenChanged() {
+                if (fileManagerLoader.item && fileManagerLoader.item.open) {
+                    fmUnloadTimer.stop();
+                } else {
+                    fmUnloadTimer.restart();
+                }
+            }
+        }
+        Timer {
+            id: fmUnloadTimer
+            interval: 550
+            onTriggered: if (!fileManagerLoader.item || !fileManagerLoader.item.open) fileManagerLoader.active = false
+        }
+    }
+
+    IpcHandler {
+        target: "settings"
+        function _ensure(): var {
+            if (!settingsLoader.active) {
+                settingsUnloadTimer.stop();
+                settingsLoader.active = true;
+            }
+            return settingsLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function power(): void { let it = _ensure(); if (it) it.openPowerMenu(); }
+        function powerAction(action: string): void { let it = _ensure(); if (it) it.requestPower(action); }
+        function setStyle(id: string): void { let it = _ensure(); if (it) it.applyPreset(id); }
+        function tab(name: string): void { let it = _ensure(); if (it) it.openTab(name); }
+        function perf(on: bool): void { let it = _ensure(); if (it) it.perfMode = on; }
+    }
+
+    Loader {
+        id: settingsLoader
+        active: false
+        sourceComponent: Settings {}
+        readonly property bool hasBackgroundJob: item !== null && (item.schedTarget > 0 || item.keepAwake || item.pendingAction !== "")
+        onHasBackgroundJobChanged: {
+            if (!hasBackgroundJob && (!item || !item.open)) settingsUnloadTimer.restart();
+        }
+        Connections {
+            target: settingsLoader.item
+            ignoreUnknownSignals: true
+            function onOpenChanged() {
+                if (settingsLoader.item && settingsLoader.item.open) {
+                    settingsUnloadTimer.stop();
+                } else if (!settingsLoader.hasBackgroundJob) {
+                    settingsUnloadTimer.restart();
+                }
+            }
+        }
+        Timer {
+            id: settingsUnloadTimer
+            interval: 550
+            onTriggered: if ((!settingsLoader.item || !settingsLoader.item.open) && !settingsLoader.hasBackgroundJob) settingsLoader.active = false
+        }
+    }
+
+    IpcHandler {
+        target: "youtube"
+        function _ensure(): var {
+            if (!youtubeLoader.active) {
+                ytUnloadTimer.stop();
+                youtubeLoader.active = true;
+            }
+            return youtubeLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (youtubeLoader.item) youtubeLoader.item.close(); }
+    }
+
+    Loader {
+        id: youtubeLoader
+        active: false
+        sourceComponent: YouTubeOverlay {}
+        Connections {
+            target: youtubeLoader.item
+            ignoreUnknownSignals: true
+            function onOverlayVisibleChanged() {
+                if (youtubeLoader.item && youtubeLoader.item.overlayVisible) {
+                    ytUnloadTimer.stop();
+                } else {
+                    ytUnloadTimer.restart();
+                }
+            }
+        }
+        Timer {
+            id: ytUnloadTimer
+            interval: 550
+            onTriggered: if (!youtubeLoader.item || !youtubeLoader.item.overlayVisible) youtubeLoader.active = false
+        }
+    }
 
     Loader {
         id: overviewLoader

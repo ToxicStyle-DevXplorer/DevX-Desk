@@ -14,6 +14,8 @@ META_JSON = "/tmp/devx-shot-meta.json"
 
 
 def notify(title, body, icon=None):
+    if os.environ.get("DEVX_SHOT_NOTIFY", "1") == "0":
+        return
     if not shutil.which("notify-send"):
         return
     cmd = ["notify-send", "-a", "DevX-Screenshot"]
@@ -21,6 +23,20 @@ def notify(title, body, icon=None):
         cmd += ["-i", icon]
     cmd += [title, body]
     subprocess.run(cmd, check=False)
+
+
+def play_shutter_sound():
+    if os.environ.get("DEVX_SHOT_SOUND", "0") != "1":
+        return
+    for snd in (
+        "/usr/share/sounds/freedesktop/stereo/camera-shutter.oga",
+        "/usr/share/sounds/freedesktop/stereo/screen-capture.oga",
+    ):
+        if os.path.exists(snd):
+            for player in (["paplay", snd], ["pw-play", snd]):
+                if shutil.which(player[0]):
+                    subprocess.Popen(player, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    return
 
 
 def copy_text(text):
@@ -207,11 +223,28 @@ def main():
     out_path = os.path.join(shots_dir, f"Screenshot_{stamp}.png")
 
     if args.action in ("capture", "edit"):
-        crop_image(FREEZE_IMG, out_path, args.x, args.y, args.w, args.h)
-        copy_image(out_path)
+        want_copy = os.environ.get("DEVX_SHOT_COPY", "1") != "0"
+        want_save = os.environ.get("DEVX_SHOT_SAVE", "1") != "0" or args.action == "edit"
+        target_path = out_path if want_save else f"/tmp/devx-shot-{os.getpid()}.png"
+        crop_image(FREEZE_IMG, target_path, args.x, args.y, args.w, args.h)
+        if want_copy:
+            copy_image(target_path)
+        play_shutter_sound()
         cleanup()
         if args.action == "capture":
-            notify("Скриншот сохранён", f"Скопирован в буфер и сохранён:\n{os.path.basename(out_path)}", icon=out_path)
+            if want_save:
+                msg = (
+                    f"Скопирован в буфер и сохранён:\n{os.path.basename(out_path)}"
+                    if want_copy
+                    else f"Сохранён:\n{os.path.basename(out_path)}"
+                )
+                notify("Скриншот сохранён", msg, icon=out_path)
+            else:
+                notify("Скриншот скопирован", "Изображение скопировано в буфер обмена", icon=target_path)
+                try:
+                    os.remove(target_path)
+                except OSError:
+                    pass
         else:
             if shutil.which("satty"):
                 subprocess.Popen(["satty", "--filename", out_path, "--output-filename", out_path], start_new_session=True)

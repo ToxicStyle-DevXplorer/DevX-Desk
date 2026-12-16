@@ -67,11 +67,12 @@ Item {
     }
     Process {
         id: wxProc
-        command: ["sh", "-c", "curl -s --max-time 4 'https://api.open-meteo.com/v1/forecast?latitude=41.2995&longitude=69.2401&current=temperature_2m,relative_humidity_2m,apparent_temperature,pressure_msl,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,uv_index_max&timezone=auto' || true"]
+        command: ["python3", "-c", "import json,os,urllib.request\nlat,lon,city=41.2995,69.2401,'Local'\ncfg=os.path.expanduser('~/.config/quickshell/config/settings.json')\nif os.path.exists(cfg):\n    try:\n        s=json.load(open(cfg))\n        lat=s.get('latitude',lat); lon=s.get('longitude',lon); city=s.get('city',city)\n    except: pass\nelse:\n    try:\n        g=json.loads(urllib.request.urlopen('http://ip-api.com/json/?fields=lat,lon,city',timeout=3).read())\n        lat,lon,city=g.get('lat',lat),g.get('lon',lon),g.get('city',city)\n    except: pass\ntry:\n    u=f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,pressure_msl,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,uv_index_max&timezone=auto'\n    d=json.loads(urllib.request.urlopen(u,timeout=4).read())\n    d['_city']=city\n    print(json.dumps(d))\nexcept: print('{}')"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     var j = JSON.parse(this.text || "{}")
+                    if (j._city) root.city = j._city
                     if (j.current) {
                         root.tempC = Math.round(j.current.temperature_2m)
                         root.feelsC = Math.round(j.current.apparent_temperature)

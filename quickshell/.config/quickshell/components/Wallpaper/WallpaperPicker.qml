@@ -30,10 +30,11 @@ PanelWindow {
     // =========================================================================
     // ТОЛЬКО ЭТИ ДВЕ ДИРЕКТОРИИ СКАНИРУЮТСЯ ПИКЕРОМ
     // =========================================================================
-    readonly property var wallpaperDirs: [
-        Quickshell.env("HOME") + "/Projects/DevX-Desk/wallpapers/Pictures/Wallpapers",
-        Quickshell.env("HOME") + "/Projects/DevX-Desk/wallpapers/Pictures/LiveWallpapers"
-    ]
+    readonly property var wallpaperDirs: {
+        let base = SystemState.cfgWallpaperDir || (Quickshell.env("HOME") + "/Pictures/Wallpapers");
+        let live = Quickshell.env("HOME") + "/Pictures/LiveWallpapers";
+        return base === live ? [base] : [base, live];
+    }
 
     // =========================================================================
     // =====================================================================
@@ -250,7 +251,7 @@ PanelWindow {
     // Информация о мониторе и воркспейсах
     readonly property string monitorName: (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name)
                                           ? Hyprland.focusedMonitor.name
-                                          : ((wallWindow.screen && wallWindow.screen.name) ? wallWindow.screen.name : "eDP-1")
+                                          : ((wallWindow.screen && wallWindow.screen.name) ? wallWindow.screen.name : "")
     readonly property int monitorWidth: (Hyprland.focusedMonitor && Hyprland.focusedMonitor.width > 0)
                                         ? Hyprland.focusedMonitor.width
                                         : ((wallWindow.screen && wallWindow.screen.width > 0)

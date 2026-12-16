@@ -9,14 +9,135 @@ import "../../services"
 Rectangle {
     id: topIsland
     required property var barWindow
+    readonly property var ui: barWindow.ui
 
-    readonly property int slotStep: 17
+    readonly property int slotStep: 18
     readonly property int activeIndex: Math.max(0, Math.min(barWindow.maxVisibleWs - 1, barWindow.activeWsId - 1))
+    readonly property bool containsPointer: islandHoverHandler.hovered || wsTrackHover.hovered || popupHovered
 
-    // Состояние наведения для всплывающего окна превью
     property int hoveredWsId: -1
     property bool popupHovered: false
 
+    // --- Состояния Katana Slash FX ---
+    property real shakeX: 0
+    property real slashProgress: -1.0
+    property real slashY: 0
+    property bool impactActive: false
+    property real chromaOffset: 0.0
+    property real sheathProgress: -1.0
+    property real scanProgress: -1.0
+    property string clipMiniStatus: ""
+
+    function triggerKatanaSlash(atY, withImpact) {
+        if (!ui.uiKatanaFx) return;
+        slashY = atY;
+        katanaSlashAnim.restart();
+        chromaPulseAnim.restart();
+        if (withImpact) impactAnim.restart();
+    }
+
+    function triggerChromaBurst() {
+        if (!ui.uiKatanaFx) return;
+        chromaPulseAnim.restart();
+    }
+
+    function triggerMicroShake() {
+        if (!ui.uiKatanaFx) return;
+        microShakeAnim.restart();
+    }
+
+    function triggerSheathGlint() {
+        if (!ui.uiKatanaFx) return;
+        sheathGlintAnim.restart();
+    }
+
+    function triggerClipScan(label, heavyImpact) {
+        clipMiniStatus = label || "COPY";
+        clipStatusTimer.restart();
+        if (!ui.uiKatanaFx) return;
+        clipScanAnim.restart();
+        chromaPulseAnim.restart();
+        if (heavyImpact) {
+            impactAnim.restart();
+            microShakeAnim.restart();
+        }
+    }
+
+    // Реакция на urgent workspace (Impact Micro-Shake)
+    Connections {
+        target: SystemState
+        function onUrgentWsIdChanged() {
+            if (SystemState.urgentWsId > 0) {
+                topIsland.triggerMicroShake();
+                topIsland.triggerChromaBurst();
+            }
+        }
+    }
+
+    // --- Анимации Katana Slash ---
+    SequentialAnimation {
+        id: impactAnim
+        ScriptAction { script: topIsland.impactActive = true }
+        PauseAnimation { duration: 75 }
+        ScriptAction { script: topIsland.impactActive = false }
+    }
+
+    SequentialAnimation {
+        id: chromaPulseAnim
+        NumberAnimation { target: topIsland; property: "chromaOffset"; to: 1.5; duration: 30; easing.type: Easing.OutQuad }
+        PauseAnimation { duration: 35 }
+        NumberAnimation { target: topIsland; property: "chromaOffset"; to: 0.0; duration: 55; easing.type: Easing.InQuad }
+    }
+
+    SequentialAnimation {
+        id: microShakeAnim
+        NumberAnimation { target: topIsland; property: "shakeX"; to: -2.0; duration: 24 }
+        NumberAnimation { target: topIsland; property: "shakeX"; to: 2.0; duration: 24 }
+        NumberAnimation { target: topIsland; property: "shakeX"; to: -1.5; duration: 24 }
+        NumberAnimation { target: topIsland; property: "shakeX"; to: 1.5; duration: 24 }
+        NumberAnimation { target: topIsland; property: "shakeX"; to: 0.0; duration: 24 }
+    }
+
+    NumberAnimation {
+        id: katanaSlashAnim
+        target: topIsland
+        property: "slashProgress"
+        from: 0.0
+        to: 1.0
+        duration: Math.max(80, Math.round(140 * Math.max(0.5, ui.uiDurMul)))
+        easing.type: Easing.OutExpo
+        onStopped: topIsland.slashProgress = -1.0
+    }
+
+    NumberAnimation {
+        id: sheathGlintAnim
+        target: topIsland
+        property: "sheathProgress"
+        from: 0.0
+        to: 1.0
+        duration: ui.uiDur(240)
+        easing.type: Easing.OutCubic
+        onStopped: topIsland.sheathProgress = -1.0
+    }
+
+    NumberAnimation {
+        id: clipScanAnim
+        target: topIsland
+        property: "scanProgress"
+        from: 0.0
+        to: 1.0
+        duration: ui.uiDur(260)
+        easing.type: Easing.OutQuad
+        onStopped: topIsland.scanProgress = -1.0
+    }
+
+    Timer {
+        id: clipStatusTimer
+        interval: 950
+        onTriggered: topIsland.clipMiniStatus = ""
+    }
+
+    // --- Hyprland dispatchers ---
     function luaStr(val) {
         return "'" + String(val).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'";
     }
@@ -68,11 +189,29 @@ Rectangle {
         );
     }
 
+    function handleClipboardModifiers(mouse) {
+        if (mouse.modifiers & Qt.ControlModifier) {
+            if (mouse.button === Qt.LeftButton) {
+                barWindow.copyActiveWindowMeta();
+                return true;
+            }
+            if (mouse.button === Qt.RightButton) {
+                barWindow.smartPaste("up");
+                return true;
+            }
+            if (mouse.button === Qt.MiddleButton) {
+                barWindow.captureRegion();
+                return true;
+            }
+        }
+        return false;
+    }
+
     Timer {
         id: closePopupTimer
-        interval: 260
+        interval: 220
         onTriggered: {
-            if (!topIsland.popupHovered) {
+            if (!topIsland.popupHovered && !wsTrackHover.hovered) {
                 topIsland.hoveredWsId = -1;
             }
         }
@@ -81,126 +220,69 @@ Rectangle {
     property var _appIconCache: ({})
 
     readonly property var appIconRules: [
-        // --- 10: IDE, редакторы кода и инструменты разработки ---
-        { re: /(vscodium|codium)/, prio: 10, glyph: "" },
-        { re: /(\bcode\b|code-oss|visual-studio-code|cursor)/, prio: 10, glyph: "󰨞" },
-        { re: /(\bzed\b|dev\.zed\.zed)/, prio: 10, glyph: "󰬡" },
-        { re: /(neovim|nvim|neovide)/, prio: 10, glyph: "" },
-        { re: /(\bvim\b|gvim)/, prio: 10, glyph: "" },
-        { re: /(emacs)/, prio: 10, glyph: "" },
-        { re: /(sublime_text|sublime)/, prio: 10, glyph: "" },
-        { re: /(pycharm)/, prio: 10, glyph: "" },
-        { re: /(goland)/, prio: 10, glyph: "" },
-        { re: /(rustrover)/, prio: 10, glyph: "" },
-        { re: /(webstorm)/, prio: 10, glyph: "" },
-        { re: /(clion)/, prio: 10, glyph: "" },
-        { re: /(android-studio)/, prio: 10, glyph: "" },
-        { re: /(jetbrains|intellij|idea|datagrip|rider|phpstorm|rubymine)/, prio: 10, glyph: "" },
-        { re: /(qtcreator)/, prio: 10, glyph: "" },
-        { re: /(kate|kwrite)/, prio: 10, glyph: "" },
-        { re: /(lapce|helix)/, prio: 10, glyph: "" },
-        { re: /(geany|mousepad|gedit|gnome-text-editor|leafpad|featherpad)/, prio: 10, glyph: "󰷈" },
-        { re: /(postman|insomnia|bruno|hoppscotch)/, prio: 10, glyph: "󰛮" },
-        { re: /(dbeaver|beekeeper|pgadmin)/, prio: 10, glyph: "" },
-        { re: /(gitkraken|sublime_merge|gitahead|gitg)/, prio: 10, glyph: "" },
-        { re: /(meld|kompare)/, prio: 10, glyph: "" },
+        { re: /(vscodium|codium)/, prio: 10, glyph: "\uf121" },
+        { re: /(\bcode\b|code-oss|visual-studio-code|cursor)/, prio: 10, glyph: "\uf121" },
+        { re: /(\bzed\b|dev\.zed\.zed)/, prio: 10, glyph: "\uf121" },
+        { re: /(neovim|nvim|neovide)/, prio: 10, glyph: "\ue62b" },
+        { re: /(\bvim\b|gvim)/, prio: 10, glyph: "\ue62b" },
+        { re: /(emacs)/, prio: 10, glyph: "\ue632" },
+        { re: /(sublime_text|sublime)/, prio: 10, glyph: "\uf121" },
+        { re: /(pycharm)/, prio: 10, glyph: "\ue73c" },
+        { re: /(goland)/, prio: 10, glyph: "\ue627" },
+        { re: /(rustrover)/, prio: 10, glyph: "\ue7a8" },
+        { re: /(webstorm)/, prio: 10, glyph: "\ue74e" },
+        { re: /(clion)/, prio: 10, glyph: "\ue61d" },
+        { re: /(android-studio)/, prio: 10, glyph: "\uf17b" },
+        { re: /(jetbrains|intellij|idea|datagrip|rider|phpstorm|rubymine)/, prio: 10, glyph: "\uf121" },
+        { re: /(qtcreator)/, prio: 10, glyph: "\uf121" },
+        { re: /(kate|kwrite|lapce|helix|geany|mousepad|gedit|gnome-text-editor|leafpad|featherpad)/, prio: 10, glyph: "\uf15c" },
+        { re: /(postman|insomnia|bruno|hoppscotch)/, prio: 10, glyph: "\uf1d8" },
+        { re: /(dbeaver|beekeeper|pgadmin)/, prio: 10, glyph: "\uf1c0" },
+        { re: /(gitkraken|sublime_merge|gitahead|gitg|meld|kompare)/, prio: 10, glyph: "\uf1d3" },
 
-        // --- 9: Браузеры ---
-        { re: /(firefox|librewolf|floorp|waterfox)/, prio: 9, glyph: "󰈹" },
-        { re: /(\bzen\b|zen-browser|zen_browser)/, prio: 9, glyph: "󰈹" },
-        { re: /(google-chrome|chromium|thorium|ungoogled-chromium)/, prio: 9, glyph: "" },
-        { re: /(brave)/, prio: 9, glyph: "󰖟" },
-        { re: /(vivaldi)/, prio: 9, glyph: "" },
-        { re: /(opera)/, prio: 9, glyph: "" },
-        { re: /(microsoft-edge|\bedge\b)/, prio: 9, glyph: "" },
-        { re: /(tor-browser|torbrowser)/, prio: 9, glyph: "" },
-        { re: /(qutebrowser|epiphany|falkon|midori|nyxt)/, prio: 9, glyph: "󰖟" },
+        { re: /(firefox|librewolf|floorp|waterfox)/, prio: 9, glyph: "\uf269" },
+        { re: /(\bzen\b|zen-browser|zen_browser)/, prio: 9, glyph: "\uf0ac" },
+        { re: /(google-chrome|chromium|thorium|ungoogled-chromium)/, prio: 9, glyph: "\uf268" },
+        { re: /(brave|vivaldi|opera|microsoft-edge|\bedge\b|tor-browser|torbrowser|qutebrowser|epiphany|falkon|midori|nyxt)/, prio: 9, glyph: "\uf0ac" },
 
-        // --- 8: Мессенджеры, соцсети и почта ---
-        { re: /(telegram|ayugram|kotatogram|64gram)/, prio: 8, glyph: "" },
-        { re: /(discord|vesktop|armcord|webcord|dorion)/, prio: 8, glyph: "󰙯" },
-        { re: /(whatsapp|wasistlos|zapzap)/, prio: 8, glyph: "" },
-        { re: /(slack)/, prio: 8, glyph: "" },
-        { re: /(signal)/, prio: 8, glyph: "󰭹" },
-        { re: /(element|nheko|fractal|cinny)/, prio: 8, glyph: "󰘨" },
-        { re: /(skype)/, prio: 8, glyph: "" },
-        { re: /(viber)/, prio: 8, glyph: "󰭹" },
-        { re: /(\bteams\b|teams-for-linux)/, prio: 8, glyph: "󰊻" },
-        { re: /(\bzoom\b)/, prio: 8, glyph: "" },
-        { re: /(thunderbird|betterbird)/, prio: 8, glyph: "" },
-        { re: /(geary|evolution|mailspring|kmail|claws-mail)/, prio: 8, glyph: "󰇮" },
-        { re: /(mattermost|rocketchat|zulip|hexchat|weechat)/, prio: 8, glyph: "󰭹" },
+        { re: /(telegram|ayugram|kotatogram|64gram)/, prio: 8, glyph: "\uf2c6" },
+        { re: /(discord|vesktop|armcord|webcord|dorion)/, prio: 8, glyph: "\uf1ff" },
+        { re: /(whatsapp|wasistlos|zapzap)/, prio: 8, glyph: "\uf232" },
+        { re: /(slack)/, prio: 8, glyph: "\uf198" },
+        { re: /(signal|element|nheko|fractal|cinny|skype|viber|\bteams\b|teams-for-linux|\bzoom\b|mattermost|rocketchat|zulip|hexchat|weechat)/, prio: 8, glyph: "\uf086" },
+        { re: /(thunderbird|betterbird|geary|evolution|mailspring|kmail|claws-mail)/, prio: 8, glyph: "\uf0e0" },
 
-        // --- 7: Музыка, видео и аудио ---
-        { re: /(spotify)/, prio: 7, glyph: "" },
-        { re: /(youtube-music|freetube|pear-desktop)/, prio: 7, glyph: "" },
-        { re: /(vlc)/, prio: 7, glyph: "󰕼" },
-        { re: /(mpv)/, prio: 7, glyph: "" },
-        { re: /(celluloid|haruna|smplayer|totem|dragon|clapper)/, prio: 7, glyph: "󰎁" },
-        { re: /(stremio|kodi|plex)/, prio: 7, glyph: "󰿎" },
-        { re: /(cider|amberol|rhythmbox|elisa|lollypop|strawberry|clementine|audacious|deadbeef|feishin|tauon)/, prio: 7, glyph: "󰎈" },
-        { re: /(audacity|tenacity)/, prio: 7, glyph: "󰋋" },
-        { re: /(ardour|lmms|reaper|bitwig|calf|carla)/, prio: 7, glyph: "󰎄" },
+        { re: /(spotify)/, prio: 7, glyph: "\uf1bc" },
+        { re: /(youtube-music|freetube|pear-desktop)/, prio: 7, glyph: "\uf16a" },
+        { re: /(vlc|mpv|celluloid|haruna|smplayer|totem|dragon|clapper|stremio|kodi|plex)/, prio: 7, glyph: "\uf008" },
+        { re: /(cider|amberol|rhythmbox|elisa|lollypop|strawberry|clementine|audacious|deadbeef|feishin|tauon|audacity|tenacity|ardour|lmms|reaper|bitwig|calf|carla)/, prio: 7, glyph: "\uf001" },
 
-        // --- 6: Игры и лаунчеры ---
-        { re: /(steam)/, prio: 6, glyph: "󰓓" },
-        { re: /(prismlauncher|minecraft|modrinth|atlauncher|multimc)/, prio: 6, glyph: "󰍳" },
-        { re: /(lutris|heroic|gamescope|osu)/, prio: 6, glyph: "󰊗" },
-        { re: /(bottles|wine|protontricks)/, prio: 6, glyph: "󰡶" },
-        { re: /(retroarch|duckstation|pcsx2|rpcs3|dolphin-emu|yuzu|ryujinx|ppsspp|citra)/, prio: 6, glyph: "󰖺" },
+        { re: /(steam)/, prio: 6, glyph: "\uf1b6" },
+        { re: /(prismlauncher|minecraft|modrinth|atlauncher|multimc|lutris|heroic|gamescope|osu|bottles|wine|protontricks|retroarch|duckstation|pcsx2|rpcs3|dolphin-emu|yuzu|ryujinx|ppsspp|citra)/, prio: 6, glyph: "\uf11b" },
 
-        // --- 5: Графика, 3D, видеомонтаж и стриминг ---
-        { re: /(blender)/, prio: 5, glyph: "󰂫" },
-        { re: /(gimp)/, prio: 5, glyph: "" },
-        { re: /(inkscape)/, prio: 5, glyph: "" },
-        { re: /(krita)/, prio: 5, glyph: "" },
-        { re: /(figma)/, prio: 5, glyph: "" },
-        { re: /(\bobs\b|obsproject)/, prio: 5, glyph: "󰑋" },
-        { re: /(kdenlive)/, prio: 5, glyph: "" },
-        { re: /(resolve|shotcut|openshot|pitivi|handbrake)/, prio: 5, glyph: "󰕧" },
-        { re: /(darktable|rawtherapee|digikam)/, prio: 5, glyph: "󰄄" },
-        { re: /(aseprite|libresprite|pinta|mypaint)/, prio: 5, glyph: "󰏘" },
-        { re: /(freecad|openscad|prusaslicer|orcaslicer|cura)/, prio: 5, glyph: "" },
-        { re: /(loupe|gwenview|\beog\b|swayimg|\bfeh\b|\bimv\b|nomacs|ristretto|viewnior)/, prio: 5, glyph: "󰋩" },
+        { re: /(blender|freecad|openscad|prusaslicer|orcaslicer|cura)/, prio: 5, glyph: "\uf1b2" },
+        { re: /(gimp|inkscape|krita|figma|darktable|rawtherapee|digikam|aseprite|libresprite|pinta|mypaint)/, prio: 5, glyph: "\uf1fc" },
+        { re: /(\bobs\b|obsproject|kdenlive|resolve|shotcut|openshot|pitivi|handbrake)/, prio: 5, glyph: "\uf03d" },
+        { re: /(loupe|gwenview|\beog\b|swayimg|\bfeh\b|\bimv\b|nomacs|ristretto|viewnior)/, prio: 5, glyph: "\uf03e" },
 
-        // --- 4: Заметки, PDF, книги и офис ---
-        { re: /(obsidian)/, prio: 4, glyph: "" },
-        { re: /(logseq)/, prio: 4, glyph: "󱓧" },
-        { re: /(notion|joplin|anytype|appflowy|trilium|standard-notes|xournalpp|rnote)/, prio: 4, glyph: "󰠮" },
-        { re: /(zathura|okular|evince|papers|sioyek|mupdf|qpdfview)/, prio: 4, glyph: "󰈦" },
-        { re: /(calibre|foliate|koreader)/, prio: 4, glyph: "󰗚" },
-        { re: /(libreoffice-writer|swriter)/, prio: 4, glyph: "" },
-        { re: /(libreoffice-calc|scalc)/, prio: 4, glyph: "" },
-        { re: /(libreoffice-impress|simpress)/, prio: 4, glyph: "" },
-        { re: /(libreoffice|soffice)/, prio: 4, glyph: "" },
-        { re: /(onlyoffice|desktopeditors|wps)/, prio: 4, glyph: "󰈙" },
-        { re: /(anki)/, prio: 4, glyph: "󰘸" },
+        { re: /(obsidian|logseq|notion|joplin|anytype|appflowy|trilium|standard-notes|xournalpp|rnote|anki)/, prio: 4, glyph: "\uf249" },
+        { re: /(zathura|okular|evince|papers|sioyek|mupdf|qpdfview|calibre|foliate|koreader)/, prio: 4, glyph: "\uf02d" },
+        { re: /(libreoffice|soffice|swriter|scalc|simpress|onlyoffice|desktopeditors|wps)/, prio: 4, glyph: "\uf15c" },
 
-        // --- 3: Файловые менеджеры и архиваторы ---
-        { re: /(thunar|dolphin|nautilus|nemo|pcmanfm|caja|spacefm|doublecmd|krusader)/, prio: 3, glyph: "󰉋" },
-        { re: /(yazi|ranger|\blf\b|\bmc\b|vifm|nnn)/, prio: 3, glyph: "󰉋" },
-        { re: /(file-roller|\bark\b|engrampa|xarchiver|peazip)/, prio: 3, glyph: "󰗄" },
+        { re: /(thunar|dolphin|nautilus|nemo|pcmanfm|caja|spacefm|doublecmd|krusader|yazi|ranger|\blf\b|\bmc\b|vifm|nnn)/, prio: 3, glyph: "\uf07b" },
+        { re: /(file-roller|\bark\b|engrampa|xarchiver|peazip)/, prio: 3, glyph: "\uf1c6" },
 
-        // --- 2: Безопасность, торренты, виртуализация и система ---
-        { re: /(keepassxc|1password|gnome-keyring|seahorse)/, prio: 2, glyph: "󰌋" },
-        { re: /(bitwarden)/, prio: 2, glyph: "󰞀" },
-        { re: /(qbittorrent|transmission|deluge|fragments|motrix|aria2|nicotine)/, prio: 2, glyph: "󰇚" },
-        { re: /(docker|podman)/, prio: 2, glyph: "" },
-        { re: /(virt-manager|virtualbox|vmware|qemu|gnome-boxes)/, prio: 2, glyph: "󰍹" },
-        { re: /(btop|htop|missioncenter|gnome-system-monitor|ksysguard|plasma-systemmonitor|resources)/, prio: 2, glyph: "󰪧" },
-        { re: /(pavucontrol|easyeffects|helvum|qpwgraph|jamesdsp)/, prio: 2, glyph: "󰕾" },
-        { re: /(blueman|overskride)/, prio: 2, glyph: "󰂯" },
-        { re: /(nm-connection|nm-applet|iwgtk)/, prio: 2, glyph: "󰖩" },
-        { re: /(wireguard|protonvpn|mullvad|openvpn)/, prio: 2, glyph: "" },
-        { re: /(wireshark)/, prio: 2, glyph: "󰛳" },
-        { re: /(gparted|gnome-disks|partitionmanager|baobab|qdirstat|filelight)/, prio: 2, glyph: "󰋊" },
-        { re: /(pamac|bauh|octopi)/, prio: 2, glyph: "" },
-        { re: /(nwg-look|qt5ct|qt6ct|lxappearance|kvantummanager)/, prio: 2, glyph: "" },
-        { re: /(timeshift|bleachbit|stacer|grub-customizer)/, prio: 2, glyph: "󰒓" },
+        { re: /(keepassxc|1password|gnome-keyring|seahorse|bitwarden)/, prio: 2, glyph: "\uf023" },
+        { re: /(qbittorrent|transmission|deluge|fragments|motrix|aria2|nicotine)/, prio: 2, glyph: "\uf019" },
+        { re: /(docker|podman)/, prio: 2, glyph: "\uf308" },
+        { re: /(virt-manager|virtualbox|vmware|qemu|gnome-boxes)/, prio: 2, glyph: "\uf108" },
+        { re: /(btop|htop|missioncenter|gnome-system-monitor|ksysguard|plasma-systemmonitor|resources)/, prio: 2, glyph: "\uf080" },
+        { re: /(pavucontrol|easyeffects|helvum|qpwgraph|jamesdsp)/, prio: 2, glyph: "\uf028" },
+        { re: /(blueman|overskride)/, prio: 2, glyph: "\uf293" },
+        { re: /(nm-connection|nm-applet|iwgtk|wireguard|protonvpn|mullvad|openvpn|wireshark)/, prio: 2, glyph: "\uf1eb" },
+        { re: /(gparted|gnome-disks|partitionmanager|baobab|qdirstat|filelight|pamac|bauh|octopi|nwg-look|qt5ct|qt6ct|lxappearance|kvantummanager|timeshift|bleachbit|stacer|grub-customizer)/, prio: 2, glyph: "\uf013" },
 
-        // --- 1: Терминалы ---
-        { re: /(ghostty)/, prio: 1, glyph: "󰊠" },
-        { re: /(kitty|alacritty|wezterm|foot|konsole|gnome-terminal|ptyxis|tilix|terminator|xterm|urxvt|\bst\b|st-256color|rio|warp)/, prio: 1, glyph: "" }
+        { re: /(ghostty|kitty|alacritty|wezterm|foot|konsole|gnome-terminal|ptyxis|tilix|terminator|xterm|urxvt|\bst\b|st-256color|rio|warp)/, prio: 1, glyph: "\uf120" }
     ]
 
     function matchAppRule(text) {
@@ -214,23 +296,17 @@ Rectangle {
     }
 
     function clientInfoForWindow(w) {
-        if (!w) return { prio: 0, glyph: "󰖯" };
+        if (!w) return { prio: 0, glyph: "" };
         const ipc = w.lastIpcObject || {};
         const cls = ((ipc["class"] || ipc.initialClass || w.appId || "") + "").toLowerCase().trim();
         const title = ((w.title || ipc.title || "") + "").toLowerCase().trim();
         const cacheKey = cls !== "" ? ("c:" + cls) : ("t:" + title);
 
-        if (_appIconCache[cacheKey]) {
-            return _appIconCache[cacheKey];
-        }
+        if (_appIconCache[cacheKey]) return _appIconCache[cacheKey];
 
         let res = matchAppRule(cls);
-        if (!res && title !== "") {
-            res = matchAppRule(title);
-        }
-        if (!res) {
-            res = { prio: 0, glyph: "󰖯" };
-        }
+        if (!res && title !== "") res = matchAppRule(title);
+        if (!res) res = { prio: 0, glyph: "" };
 
         _appIconCache[cacheKey] = res;
         return res;
@@ -305,7 +381,7 @@ Rectangle {
                 "address": addr,
                 "appClass": appClass,
                 "title": title,
-                "glyph": info.glyph,
+                "glyph": info.glyph !== "" ? info.glyph : "\uf2d0",
                 "isFocused": (focusedAddr !== "" && addr === focusedAddr),
                 "isFloating": Boolean(ipc.floating),
                 "isFullscreen": Boolean(w.fullscreen && w.fullscreen !== 0)
@@ -314,52 +390,167 @@ Rectangle {
         return result;
     }
 
-    x: barWindow.shown ? 11 : -44
+    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarDown ===
+    x: barWindow.shown ? barWindow.islandMargin : barWindow.islandHiddenX
     y: 10
-    width: 26
-    height: (barWindow.maxVisibleWs * slotStep) + 62
-    radius: 13
-    color: Theme.bgBase
-    border.width: 0
+    width: barWindow.islandWidth
+    height: (barWindow.maxVisibleWs * slotStep) + 66
+    radius: barWindow.islandRadius
     antialiasing: true
 
-    Canvas {
+    transform: Translate { x: topIsland.shakeX }
+
+    // 1. Матовый чернильный ободок (Ink-Matte Dual-Rim) + инверсия Impact Frame
+    gradient: Gradient {
+        GradientStop { position: 0.0; color: topIsland.impactActive ? "#08080a" : ui.uiAccent }
+        GradientStop { position: 1.0; color: topIsland.impactActive ? "#08080a" : ui.uiBorderActive }
+    }
+
+    // 5. Хроматическая аберрация клинка (RGB Chromatic Split: #00F0FF / #FF1E42)
+    Rectangle {
+        visible: topIsland.chromaOffset > 0.05
+        x: -topIsland.chromaOffset
+        y: 0
+        width: parent.width
+        height: parent.height
+        radius: parent.radius
+        color: "transparent"
+        border.width: 1.25
+        border.color: Qt.alpha("#00f0ff", 0.85)
+        antialiasing: true
+        z: 1
+    }
+
+    Rectangle {
+        visible: topIsland.chromaOffset > 0.05
+        x: topIsland.chromaOffset
+        y: 0
+        width: parent.width
+        height: parent.height
+        radius: parent.radius
+        color: "transparent"
+        border.width: 1.25
+        border.color: Qt.alpha("#ff1e42", 0.85)
+        antialiasing: true
+        z: 1
+    }
+
+    // Внутренний чернильный корпус капсулы + тонкий контрастный контур
+    Rectangle {
+        id: innerShell
         anchors.fill: parent
-        z: 20
-        property color c1: Theme.accentPrimary
-        property color c2: Theme.borderActive
-        onC1Changed: requestPaint()
-        onC2Changed: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        onPaint: {
-            let ctx = getContext("2d");
-            ctx.clearRect(0, 0, width, height);
-            let grad = ctx.createLinearGradient(0, 0, width, height);
-            grad.addColorStop(0.0, c1);
-            grad.addColorStop(1.0, c2);
-            ctx.strokeStyle = grad;
-            ctx.lineWidth = 1.25;
-            let r = 12.4;
-            let x = 0.6, y = 0.6, w = width - 1.2, h = height - 1.2;
-            ctx.beginPath();
-            ctx.moveTo(x + r, y);
-            ctx.arcTo(x + w, y, x + w, y + h, r);
-            ctx.arcTo(x + w, y + h, x, y + h, r);
-            ctx.arcTo(x, y + h, x, y, r);
-            ctx.arcTo(x, y, x + w, y, r);
-            ctx.closePath();
-            ctx.stroke();
+        anchors.margins: 1.25
+        radius: Math.max(2, parent.radius - 1.25)
+        color: topIsland.impactActive ? "#f5f5f7" : Qt.alpha(ui.uiBg, ui.uiPanelAlpha)
+        border.width: 0.75
+        border.color: topIsland.impactActive ? "#08080a" : Qt.alpha(ui.uiText, ui.isDark ? 0.10 : 0.14)
+        clip: true
+        antialiasing: true
+        z: 1
+
+        // 3. Halftone Screentone на подложке трека воркспейсов (кэшированный Canvas)
+        Canvas {
+            id: halftoneCanvas
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: wsTrack.height + 16
+            opacity: (topIsland.containsPointer || liquidPill.isMoving) ? (ui.isManga ? 0.24 : 0.14) : 0.0
+            visible: opacity > 0.01 && !ui.perfMode
+
+            property color dotColor: ui.uiAccent
+            onDotColorChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onWidthChanged: requestPaint()
+
+            Behavior on opacity {
+                NumberAnimation { duration: ui.uiDur(160); easing.type: Easing.OutQuad }
+            }
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                if (width <= 0 || height <= 0) return;
+                ctx.fillStyle = dotColor;
+                const step = 5;
+                for (let py = 3; py < height; py += step) {
+                    const row = Math.round(py / step);
+                    const xOff = (row % 2 === 1) ? 2.5 : 0;
+                    for (let px = 2; px < width - 2; px += step) {
+                        const r = 0.75 + 0.35 * (py / Math.max(1, height));
+                        ctx.beginPath();
+                        ctx.arc(px + xOff, py, r, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
         }
+
+        // 4. Световой след рассечения (Katana Slash Line 45°)
+        Item {
+            visible: topIsland.slashProgress >= 0.0
+            x: -24 + topIsland.slashProgress * (parent.width + 48)
+            y: topIsland.slashY - 12
+            width: 34
+            height: 24
+            rotation: -45
+            z: 18
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width
+                height: 6
+                radius: 3
+                color: Qt.alpha(ui.uiAccent, 0.72)
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width + 6
+                height: 2
+                radius: 1
+                color: "#ffffff"
+            }
+        }
+
+        // 9. Диагональный блик при выезде из ножен (Sheath Slide Auto-Hide)
+        Rectangle {
+            visible: topIsland.sheathProgress >= 0.0
+            x: -10
+            y: -26 + topIsland.sheathProgress * (parent.height + 52)
+            width: parent.width + 20
+            height: 10
+            rotation: -45
+            color: Qt.alpha("#ffffff", 0.42)
+            z: 17
+        }
+
+        // 10. Световой скан при работе с буфером обмена (Clipboard Blade Scan)
+        Rectangle {
+            visible: topIsland.scanProgress >= 0.0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            y: -12 + topIsland.scanProgress * (parent.height + 24)
+            height: 14
+            z: 19
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.alpha(ui.uiAccent, 0.75) }
+                GradientStop { position: 0.55; color: "#ffffff" }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+    }
+
+    HoverHandler {
+        id: islandHoverHandler
     }
 
     scale: topIslandMouse.pressed ? 0.94 : 1.0
     Behavior on scale {
-        NumberAnimation { duration: 110; easing.type: Easing.OutQuad }
+        NumberAnimation { duration: ui.uiDur(110); easing.type: Easing.OutQuad }
     }
-
     Behavior on x {
-        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: ui.uiDur(200); easing.type: ui.uiEaseStd }
     }
 
     WheelHandler {
@@ -373,19 +564,23 @@ Rectangle {
         }
     }
 
+    // Фоновый MouseArea (z: 2 — строго ниже интерактивных элементов z: 10)
     MouseArea {
         id: topIslandMouse
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-        z: 1
+        z: 2
 
         onDoubleClicked: (mouse) => {
-            if (mouse.button === Qt.LeftButton) {
+            if (mouse.button === Qt.LeftButton && mouse.modifiers === Qt.NoModifier) {
+                topIsland.triggerChromaBurst();
                 barWindow.toggleEmptyWorkspace();
             }
         }
 
         onClicked: (mouse) => {
+            if (topIsland.handleClipboardModifiers(mouse)) return;
+            topIsland.triggerChromaBurst();
             if (mouse.button === Qt.MiddleButton) {
                 SystemState.runDevxWall();
             } else if (mouse.button === Qt.RightButton) {
@@ -394,62 +589,141 @@ Rectangle {
         }
     }
 
-    // --- ТРЕК ВОРКСПЕЙСОВ ---
+    // --- ТРЕК ВОРКСПЕЙСОВ (z: 10) ---
     Item {
         id: wsTrack
         anchors.top: parent.top
         anchors.topMargin: 8
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 18
+        width: 20
         height: barWindow.maxVisibleWs * topIsland.slotStep
-        z: 5
+        z: 10
 
+        HoverHandler {
+            id: wsTrackHover
+            onHoveredChanged: {
+                if (hovered) closePopupTimer.stop();
+                else closePopupTimer.restart();
+            }
+        }
+
+        // 4. Magnetic Hover Ghost (120мс, OutCubic)
         Rectangle {
+            id: hoverGhostPill
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 16
+            height: 16
+            radius: Math.min(8, Math.max(3, barWindow.islandRadius - 5))
+            color: ui.uiAccent
+            opacity: (topIsland.hoveredWsId > 0 && topIsland.hoveredWsId !== barWindow.activeWsId) ? 0.24 : 0.0
+            y: Math.max(0, topIsland.hoveredWsId - 1) * topIsland.slotStep + 1
+
+            Behavior on y {
+                NumberAnimation { duration: ui.uiDur(120); easing.type: Easing.OutCubic }
+            }
+            Behavior on opacity {
+                NumberAnimation { duration: ui.uiDur(110) }
+            }
+        }
+
+        // Активная пилюля: Iaijutsu Slash + Split-Shift Reassembly + Liquid Blade Stretch
+        Item {
             id: liquidPill
             anchors.horizontalCenter: parent.horizontalCenter
             readonly property int targetY: topIsland.activeIndex * topIsland.slotStep + 1
+            readonly property bool isMoving: stretchTimer.running || splitShiftAnim.running
             y: targetY
             property int prevTargetY: targetY
             property int moveDist: 0
+            property real splitOffset: 0.0
 
             onTargetYChanged: {
-                moveDist = Math.abs(targetY - prevTargetY);
+                const dist = Math.abs(targetY - prevTargetY);
+                moveDist = dist;
+                const midY = 8 + (targetY + prevTargetY) * 0.5 + 8;
                 prevTargetY = targetY;
-                stretchTimer.restart();
+                if (dist > 0) {
+                    stretchTimer.restart();
+                    topIsland.triggerKatanaSlash(midY, dist >= topIsland.slotStep);
+                    if (ui.uiKatanaFx) splitShiftAnim.restart();
+                }
             }
 
             Timer {
                 id: stretchTimer
-                interval: 190
+                interval: 185
+            }
+
+            // 2. Split-Shift Reassembly (-3px / +3px -> 0 за 160мс OutBack)
+            SequentialAnimation {
+                id: splitShiftAnim
+                NumberAnimation { target: liquidPill; property: "splitOffset"; to: 3.0; duration: 35; easing.type: Easing.OutQuad }
+                NumberAnimation { target: liquidPill; property: "splitOffset"; to: 0.0; duration: ui.uiDur(160); easing.type: Easing.OutBack; easing.overshoot: Math.max(1.2, ui.uiOvershoot) }
             }
 
             Behavior on y {
                 NumberAnimation {
                     id: pillYAnim
-                    duration: 210
-                    easing.type: Easing.OutBack
-                    easing.overshoot: 1.2
+                    duration: ui.uiDur(195)
+                    easing.type: ui.uiEaseEmph
+                    easing.overshoot: Math.max(1.15, ui.uiOvershoot)
                 }
             }
 
-            width: 14
+            width: 16
+            // 3. Liquid Blade Stretch (16px -> до 28px пропорционально дистанции)
             height: (stretchTimer.running && moveDist > 0)
-                    ? Math.min(26, 15 + moveDist * 0.45)
-                    : 15
-            radius: width / 2
-            color: Theme.accentPrimary
-            antialiasing: true
+                    ? Math.min(28, 16 + moveDist * 0.48)
+                    : 16
 
             Behavior on height {
-                NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
+                NumberAnimation { duration: ui.uiDur(150); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+            }
+
+            // Верхняя половина пилюли (сдвиг -splitOffset)
+            Item {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: Math.ceil(parent.height / 2)
+                clip: true
+                x: -liquidPill.splitOffset
+
+                Rectangle {
+                    width: liquidPill.width
+                    height: liquidPill.height
+                    radius: Math.min(width / 2, Math.max(3, barWindow.islandRadius - 5))
+                    color: topIsland.impactActive ? "#08080a" : ui.uiAccent
+                    antialiasing: true
+                }
+            }
+
+            // Нижняя половина пилюли (сдвиг +splitOffset)
+            Item {
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: Math.floor(parent.height / 2)
+                clip: true
+                x: liquidPill.splitOffset
+
+                Rectangle {
+                    y: -(liquidPill.height - parent.height)
+                    width: liquidPill.width
+                    height: liquidPill.height
+                    radius: Math.min(width / 2, Math.max(3, barWindow.islandRadius - 5))
+                    color: topIsland.impactActive ? "#08080a" : ui.uiAccent
+                    antialiasing: true
+                }
             }
 
             Text {
                 anchors.centerIn: parent
-                text: (stretchTimer.running && pillYAnim.running) ? "󰊠" : "󰮯"
-                font.family: Theme.fontMono
-                font.pixelSize: 8
-                color: Theme.bgBase
+                text: String(barWindow.activeWsId)
+                font.family: ui.uiFontMono
+                font.pixelSize: ui.uiFs(8)
+                font.bold: true
+                color: topIsland.impactActive ? "#f5f5f7" : ui.uiOnAccent
             }
         }
 
@@ -466,34 +740,24 @@ Rectangle {
                 readonly property string appGlyph: topIsland.wsBestGlyph(wsId)
 
                 y: index * topIsland.slotStep
-                width: 18
+                width: 20
                 height: topIsland.slotStep
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 16
-                    height: 15
-                    radius: 7.5
-                    color: Theme.accentPrimary
-                    opacity: (!isCurrent && topIsland.hoveredWsId === wsId) ? 0.18 : 0.0
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
-                }
 
                 Text {
                     id: appGlyphIndicator
                     anchors.centerIn: parent
                     visible: !isCurrent && appGlyph !== ""
                     text: appGlyph
-                    font.family: Theme.fontMono
-                    font.pixelSize: 10
-                    color: isUrgent ? Theme.accentPrimary : Theme.textPrimary
-                    opacity: isUrgent ? 1.0 : 0.9
+                    font.family: ui.uiFontMono
+                    font.pixelSize: ui.uiFs(10)
+                    color: topIsland.impactActive ? "#08080a" : (isUrgent ? ui.uiAccent : ui.uiText)
+                    opacity: isUrgent ? 1.0 : 0.92
 
                     SequentialAnimation on opacity {
-                        running: isUrgent && !isCurrent && appGlyph !== ""
+                        running: isUrgent && !isCurrent && appGlyph !== "" && !ui.perfMode
                         loops: Animation.Infinite
-                        NumberAnimation { to: 0.2; duration: 300 }
-                        NumberAnimation { to: 1.0; duration: 300 }
+                        NumberAnimation { to: 0.2; duration: 280 }
+                        NumberAnimation { to: 1.0; duration: 280 }
                     }
                 }
 
@@ -501,25 +765,21 @@ Rectangle {
                     id: dotIndicator
                     anchors.centerIn: parent
                     visible: appGlyph === ""
-                    width: (winCount > 1) ? 3 : (occupied ? 4 : 3)
-                    height: (winCount > 1) ? Math.min(8, 4 + (winCount - 1) * 1.5) : (occupied ? 4 : 3)
-                    radius: 1.5
-                    color: isUrgent ? Theme.accentPrimary : (occupied ? Theme.textPrimary : Theme.textSecondary)
+                    width: (winCount > 1) ? 3.5 : (occupied ? 4.5 : 3)
+                    height: (winCount > 1) ? Math.min(9, 4 + (winCount - 1) * 1.5) : (occupied ? 4.5 : 3)
+                    radius: 1.75
+                    color: topIsland.impactActive ? "#08080a" : (isUrgent ? ui.uiAccent : (occupied ? ui.uiText : ui.uiTextDim))
                     opacity: isCurrent ? 0.0 : (isUrgent ? 1.0 : (occupied ? 0.85 : 0.45))
                     antialiasing: true
 
-                    Behavior on opacity {
-                        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on height {
-                        NumberAnimation { duration: 140; easing.type: Easing.OutQuad }
-                    }
+                    Behavior on opacity { NumberAnimation { duration: ui.uiDur(140); easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: ui.uiDur(140); easing.type: Easing.OutQuad } }
 
                     SequentialAnimation on opacity {
-                        running: isUrgent && !isCurrent && appGlyph === ""
+                        running: isUrgent && !isCurrent && appGlyph === "" && !ui.perfMode
                         loops: Animation.Infinite
-                        NumberAnimation { to: 0.2; duration: 300 }
-                        NumberAnimation { to: 1.0; duration: 300 }
+                        NumberAnimation { to: 0.2; duration: 280 }
+                        NumberAnimation { to: 1.0; duration: 280 }
                     }
                 }
 
@@ -527,6 +787,7 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                     z: 10
 
                     onEntered: {
@@ -536,125 +797,154 @@ Rectangle {
                     onExited: {
                         closePopupTimer.restart();
                     }
-                    onClicked: {
-                        topIsland.hoveredWsId = -1;
-                        topIsland.hyprWorkspace(wsId);
+                    onClicked: (mouse) => {
+                        if (topIsland.handleClipboardModifiers(mouse)) return;
+                        if (mouse.button === Qt.LeftButton) {
+                            topIsland.hoveredWsId = -1;
+                            topIsland.hyprWorkspace(wsId);
+                        } else if (mouse.button === Qt.MiddleButton) {
+                            topIsland.triggerChromaBurst();
+                            SystemState.runDevxWall();
+                        } else if (mouse.button === Qt.RightButton) {
+                            topIsland.triggerChromaBurst();
+                            SystemState.togglePowerMenu();
+                        }
                     }
                 }
             }
         }
     }
 
-    // --- ИНДИКАТОР SPECIAL WORKSPACE ---
+    // --- ИНДИКАТОР SPECIAL WORKSPACE (z: 10) ---
     Rectangle {
         id: specialDot
         anchors.top: wsTrack.bottom
-        anchors.topMargin: 4
+        anchors.topMargin: 5
         anchors.horizontalCenter: parent.horizontalCenter
         width: 6
         height: 6
         rotation: 45
-        radius: 1.5
-        color: SystemState.hasSpecialWorkspace ? Theme.accentPrimary : Theme.bgElevated
-        opacity: SystemState.hasSpecialWorkspace ? 1.0 : 0.35
+        radius: 1.2
+        color: topIsland.impactActive ? "#08080a" : (SystemState.hasSpecialWorkspace ? ui.uiAccent : ui.uiSurface)
+        opacity: SystemState.hasSpecialWorkspace ? 1.0 : 0.48
         antialiasing: true
         z: 10
 
-        Behavior on color { ColorAnimation { duration: 160 } }
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+        Behavior on color { ColorAnimation { duration: ui.uiDur(160) } }
+        Behavior on opacity { NumberAnimation { duration: ui.uiDur(160) } }
 
         MouseArea {
             anchors.fill: parent
             anchors.margins: -4
             cursorShape: Qt.PointingHandCursor
-            z: 12
-            onClicked: SystemState.toggleSpecialWorkspace()
+            onClicked: (mouse) => {
+                if (topIsland.handleClipboardModifiers(mouse)) return;
+                topIsland.triggerChromaBurst();
+                SystemState.toggleSpecialWorkspace();
+            }
         }
     }
 
-    Rectangle {
-        id: midDiv
-        anchors.top: specialDot.bottom
-        anchors.topMargin: 6
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: 10
-        height: 1
-        color: Theme.bgElevated
-    }
-
-    // --- ИНДИКАТОР РЕЖИМА ОКНА И SUBMAP ---
+    // 2. Диагональная фаска-насечка клинка (45° Blade Notch)
     Item {
-        id: winModeBtn
-        anchors.top: midDiv.bottom
+        id: midBladeNotch
+        anchors.top: specialDot.bottom
         anchors.topMargin: 4
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 18
-        height: 14
+        width: 14
+        height: 7
+        z: 10
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 12
+            height: 1.5
+            rotation: -45
+            radius: 0.75
+            antialiasing: true
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: topIsland.impactActive ? "#08080a" : ui.uiAccent }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+    }
+
+    // --- ИНДИКАТОР РЕЖИМА ОКНА И SUBMAP (z: 10) ---
+    Item {
+        id: winModeBtn
+        anchors.top: midBladeNotch.bottom
+        anchors.topMargin: 2
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: 20
+        height: 15
         z: 10
 
         scale: winModeMouse.pressed ? 0.90 : 1.0
-        Behavior on scale { NumberAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: ui.uiDur(90) } }
 
         Text {
             anchors.centerIn: parent
             text: {
-                if (SystemState.submap !== "") return "󰌌";
+                if (SystemState.submap !== "") return "\uf11c";
                 switch (SystemState.activeWindowMode) {
-                    case "pin": return "󰐃";
-                    case "full": return "󰊓";
-                    case "float": return "󰉈";
-                    default: return "󰕰";
+                    case "pin": return "\uf08d";
+                    case "full": return "\uf065";
+                    case "float": return "\uf2d2";
+                    default: return "\uf009";
                 }
             }
-            font.family: Theme.fontMono
-            font.pixelSize: 10
-            color: (SystemState.submap !== "" || SystemState.activeWindowMode !== "tile")
-                   ? Theme.accentPrimary
-                   : Theme.textSecondary
-            opacity: (SystemState.submap !== "" || SystemState.activeWindowMode !== "tile") ? 1.0 : 0.65
+            font.family: ui.uiFontMono
+            font.pixelSize: ui.uiFs(9)
+            color: topIsland.impactActive
+                   ? "#08080a"
+                   : ((SystemState.submap !== "" || SystemState.activeWindowMode !== "tile") ? ui.uiAccent : ui.uiTextDim)
+            opacity: (SystemState.submap !== "" || SystemState.activeWindowMode !== "tile") ? 1.0 : 0.72
         }
 
         MouseArea {
             id: winModeMouse
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            z: 12
-            onClicked: SystemState.toggleFloating()
+            onClicked: (mouse) => {
+                if (topIsland.handleClipboardModifiers(mouse)) return;
+                topIsland.triggerChromaBurst();
+                SystemState.toggleFloating();
+            }
         }
     }
 
-    // --- КНОПКА ПЕРЕКЛЮЧЕНИЯ ОКОН (WIN CYCLE) ---
+    // --- КНОПКА ПЕРЕКЛЮЧЕНИЯ ОКОН (WIN CYCLE) / МИНИ-СТАТУС БУФЕРА (z: 10) ---
     Item {
         id: winCycleBtn
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 4
+        anchors.bottomMargin: 5
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 18
+        width: 22
         height: 16
         z: 10
 
         scale: winCycleMouse.pressed ? 0.92 : 1.0
-        Behavior on scale {
-            NumberAnimation { duration: 90; easing.type: Easing.OutQuad }
-        }
+        Behavior on scale { NumberAnimation { duration: ui.uiDur(90); easing.type: Easing.OutQuad } }
 
         Text {
             anchors.centerIn: parent
-            text: "󰖯"
-            font.family: Theme.fontMono
-            font.pixelSize: 10
-            color: Theme.textPrimary
-            opacity: 0.75
+            text: topIsland.clipMiniStatus !== "" ? topIsland.clipMiniStatus : "\uf0ec"
+            font.family: ui.uiFontMono
+            font.pixelSize: topIsland.clipMiniStatus !== "" ? ui.uiFs(6) : ui.uiFs(9)
+            font.bold: topIsland.clipMiniStatus !== ""
+            color: topIsland.impactActive
+                   ? "#08080a"
+                   : (topIsland.clipMiniStatus !== "" ? ui.uiAccent : ui.uiText)
+            opacity: topIsland.clipMiniStatus !== "" ? 1.0 : 0.80
         }
 
         WheelHandler {
             target: winCycleBtn
             onWheel: (event) => {
-                if (event.angleDelta.y > 0) {
-                    topIsland.hyprCycleWindow("prev");
-                } else if (event.angleDelta.y < 0) {
-                    topIsland.hyprCycleWindow("");
-                }
+                if (event.angleDelta.y > 0) topIsland.hyprCycleWindow("prev");
+                else topIsland.hyprCycleWindow("");
             }
         }
 
@@ -662,56 +952,97 @@ Rectangle {
             id: winCycleMouse
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            z: 12
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onClicked: (mouse) => {
-                if (mouse.button === Qt.RightButton) {
-                    topIsland.hyprCycleWindow("prev");
-                } else {
-                    topIsland.hyprCycleWindow("");
-                }
+                if (topIsland.handleClipboardModifiers(mouse)) return;
+                topIsland.triggerChromaBurst();
+                if (mouse.button === Qt.RightButton) topIsland.hyprCycleWindow("prev");
+                else topIsland.hyprCycleWindow("");
             }
         }
     }
 
     // =========================================================================
-    // ВСПЛЫВАЮЩЕЕ ЖИВОЕ МИНИ-ПРЕВЬЮ ОКОН (SCREENCOPY В VRAM БЕЗ ФАЙЛОВ)
+    // 10. МАНГА-ПАНЕЛЬ ЖИВОГО ПРЕВЬЮ ОКОН (SCREENCOPYVIEW + COPY LIST)
     // =========================================================================
     PopupWindow {
         id: wsPreviewPopup
         anchor.window: topIsland.barWindow
-        anchor.rect.x: 36
+        // Бесшовный мост с перекрытием 1px к правому краю topIsland
+        anchor.rect.x: topIsland.barWindow.islandMargin + topIsland.barWindow.islandWidth - 1
         anchor.rect.y: Math.max(8, 18 + (Math.max(1, topIsland.hoveredWsId) - 1) * topIsland.slotStep - 6)
 
-        implicitWidth: popupCard.implicitWidth
-        implicitHeight: popupCard.implicitHeight
+        implicitWidth: popupCard.implicitWidth + 4
+        implicitHeight: popupCard.implicitHeight + 4
         visible: topIsland.hoveredWsId > 0 && topIsland.barWindow.shown
         color: "transparent"
+
+        // Жёсткая манга-подложка (+2, +2)
+        Rectangle {
+            visible: ui.isManga
+            x: 2
+            y: 2
+            width: popupCard.width
+            height: popupCard.height
+            radius: popupCard.radius
+            color: Qt.alpha(ui.uiAccent, 0.25)
+        }
 
         Rectangle {
             id: popupCard
             readonly property int cols: Math.max(1, Math.min(2, topIsland.hoveredWindows.length))
             implicitWidth: topIsland.hoveredWindows.length > 0
                            ? (cols * 172 + (cols - 1) * 6 + 18)
-                           : 196
+                           : 218
             implicitHeight: popupCol.implicitHeight + 18
-            radius: 14
-            color: Theme.bgBase
-            border.width: 1
+            radius: ui.isManga ? ui.uiRad(12) : ui.uiRad(16)
+            color: Qt.alpha(ui.uiBg, Math.min(1.0, ui.uiPanelAlpha + 0.03))
+            border.width: ui.isManga ? 1.5 : 1
             border.color: (topIsland.hoveredWsId === topIsland.barWindow.activeWsId)
-                          ? Theme.accentPrimary
-                          : Theme.borderActive
+                          ? ui.uiAccent
+                          : ui.uiBorderActive
+            clip: true
             antialiasing: true
+
+            // Угловой манга-скринтон в попапе
+            Canvas {
+                anchors.top: parent.top
+                anchors.right: parent.right
+                width: 84
+                height: 44
+                visible: ui.isManga && !ui.perfMode
+                property color dotCol: ui.uiAccent
+                onDotColChanged: if (visible) requestPaint()
+                onVisibleChanged: if (visible) requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    if (!visible || width <= 0 || height <= 0) return;
+                    ctx.fillStyle = dotCol;
+                    const step = 6;
+                    const maxD = Math.sqrt(width * width + height * height);
+                    for (let py = 4; py < height; py += step) {
+                        const xOff = (Math.round(py / step) % 2 === 1) ? 3 : 0;
+                        for (let px = 0; px < width - 3; px += step) {
+                            const dx = width - (px + xOff);
+                            const k = Math.max(0, 1.0 - Math.sqrt(dx * dx + py * py) / maxD);
+                            if (k > 0.15) {
+                                ctx.globalAlpha = 0.14 * k;
+                                ctx.beginPath();
+                                ctx.arc(px + xOff, py, 1.0, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                        }
+                    }
+                }
+            }
 
             HoverHandler {
                 id: popupHoverHandler
                 onHoveredChanged: {
                     topIsland.popupHovered = hovered;
-                    if (hovered) {
-                        closePopupTimer.stop();
-                    } else {
-                        closePopupTimer.restart();
-                    }
+                    if (hovered) closePopupTimer.stop();
+                    else closePopupTimer.restart();
                 }
             }
 
@@ -725,56 +1056,89 @@ Rectangle {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 5
 
+                    // Контрастный бейдж WS 0X
                     Rectangle {
-                        Layout.preferredHeight: 18
+                        Layout.preferredHeight: 19
                         Layout.preferredWidth: wsBadgeTxt.implicitWidth + 10
-                        radius: 6
+                        radius: ui.isManga ? 4 : 6
                         color: (topIsland.hoveredWsId === topIsland.barWindow.activeWsId)
-                               ? Theme.accentPrimary
-                               : Theme.bgElevated
+                               ? ui.uiAccent
+                               : ui.uiSurface
+                        border.width: ui.isManga ? 1 : 0
+                        border.color: ui.uiAccent
 
                         Text {
                             id: wsBadgeTxt
                             anchors.centerIn: parent
                             text: "WS 0" + Math.max(1, topIsland.hoveredWsId)
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
+                            font.family: ui.uiFontMono
+                            font.pixelSize: ui.uiFs(9)
                             font.bold: true
                             color: (topIsland.hoveredWsId === topIsland.barWindow.activeWsId)
-                                   ? Theme.bgBase
-                                   : Theme.textPrimary
+                                   ? ui.uiOnAccent
+                                   : ui.uiText
                         }
                     }
 
                     Text {
                         Layout.fillWidth: true
                         text: topIsland.hoveredWindows.length > 0
-                              ? (topIsland.hoveredWindows.length + (topIsland.hoveredWindows.length === 1 ? " WINDOW" : " WINDOWS"))
+                              ? (topIsland.hoveredWindows.length + (topIsland.hoveredWindows.length === 1 ? " WIN" : " WINS"))
                               : "EMPTY"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.family: ui.uiFontMono
+                        font.pixelSize: ui.uiFs(8)
                         font.bold: true
-                        color: Theme.textSecondary
+                        color: ui.uiTextDim
+                    }
+
+                    // 4.4 Кнопка COPY LIST в попапе BarUp
+                    Rectangle {
+                        Layout.preferredHeight: 19
+                        Layout.preferredWidth: copyListTxt.implicitWidth + 10
+                        radius: ui.isManga ? 4 : 6
+                        color: copyListMouse.containsMouse ? Qt.alpha(ui.uiAccent, 0.2) : ui.uiCard
+                        border.width: 1
+                        border.color: copyListMouse.containsMouse ? ui.uiAccent : ui.uiBorderDefault
+
+                        Text {
+                            id: copyListTxt
+                            anchors.centerIn: parent
+                            text: "COPY LIST"
+                            font.family: ui.uiFontMono
+                            font.pixelSize: ui.uiFs(7)
+                            font.bold: true
+                            color: copyListMouse.containsMouse ? ui.uiAccent : ui.uiTextDim
+                        }
+
+                        MouseArea {
+                            id: copyListMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                topIsland.barWindow.copyWorkspaceList(topIsland.hoveredWsId, topIsland.hoveredWindows);
+                            }
+                        }
                     }
 
                     Rectangle {
-                        Layout.preferredHeight: 18
+                        Layout.preferredHeight: 19
                         Layout.preferredWidth: goWsTxt.implicitWidth + 10
-                        radius: 6
-                        color: goWsMouse.containsMouse ? Theme.bgElevated : Theme.bgCard
+                        radius: ui.isManga ? 4 : 6
+                        color: goWsMouse.containsMouse ? ui.uiSurface : ui.uiCard
                         border.width: 1
-                        border.color: goWsMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: goWsMouse.containsMouse ? ui.uiAccent : ui.uiBorderDefault
 
                         Text {
                             id: goWsTxt
                             anchors.centerIn: parent
                             text: "OPEN ↗"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 8
+                            font.family: ui.uiFontMono
+                            font.pixelSize: ui.uiFs(7)
                             font.bold: true
-                            color: goWsMouse.containsMouse ? Theme.accentPrimary : Theme.textSecondary
+                            color: goWsMouse.containsMouse ? ui.uiAccent : ui.uiTextDim
                         }
 
                         MouseArea {
@@ -794,6 +1158,18 @@ Rectangle {
                     }
                 }
 
+                // Диагональная манга-линия под шапкой попапа
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: ui.uiAccent }
+                        GradientStop { position: 0.7; color: ui.uiBorderDefault }
+                        GradientStop { position: 1.0; color: "transparent" }
+                    }
+                }
+
                 Grid {
                     Layout.fillWidth: true
                     columns: 2
@@ -809,16 +1185,16 @@ Rectangle {
 
                             width: 172
                             height: 118
-                            radius: 10
-                            color: Theme.bgCard
-                            border.width: 1
+                            radius: ui.isManga ? 6 : 10
+                            color: ui.uiCard
+                            border.width: (modelData.isFocused || thumbMouse.containsMouse) ? 1.5 : 1
                             border.color: thumbMouse.containsMouse
-                                          ? Theme.accentPrimary
-                                          : (modelData.isFocused ? Theme.borderActive : Theme.borderDefault)
+                                          ? ui.uiAccent
+                                          : (modelData.isFocused ? ui.uiAccent : ui.uiBorderDefault)
                             clip: true
 
                             scale: thumbMouse.pressed ? 0.97 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 90 } }
+                            Behavior on scale { NumberAnimation { duration: ui.uiDur(90) } }
 
                             Item {
                                 id: previewBox
@@ -832,9 +1208,9 @@ Rectangle {
                                     anchors.centerIn: parent
                                     visible: !liveView.hasContent
                                     text: modelData.glyph
-                                    font.family: Theme.fontMono
+                                    font.family: ui.uiFontMono
                                     font.pixelSize: 24
-                                    color: Theme.textSecondary
+                                    color: ui.uiTextDim
                                     opacity: 0.65
                                 }
 
@@ -854,10 +1230,10 @@ Rectangle {
                                     anchors.margins: 5
                                     height: 14
                                     width: badgeTxt.implicitWidth + 8
-                                    radius: 4
-                                    color: Theme.bgBase
+                                    radius: 3
+                                    color: modelData.isFocused ? ui.uiAccent : ui.uiBg
                                     border.width: 1
-                                    border.color: modelData.isFocused ? Theme.accentPrimary : Theme.borderDefault
+                                    border.color: modelData.isFocused ? ui.uiAccent : ui.uiBorderDefault
                                     z: 4
 
                                     Text {
@@ -866,10 +1242,10 @@ Rectangle {
                                         text: modelData.isFullscreen
                                               ? "FULL"
                                               : (modelData.isFloating ? "FLOAT" : "FOCUS")
-                                        font.family: Theme.fontMono
+                                        font.family: ui.uiFontMono
                                         font.pixelSize: 7
                                         font.bold: true
-                                        color: modelData.isFocused ? Theme.accentPrimary : Theme.textPrimary
+                                        color: modelData.isFocused ? ui.uiOnAccent : ui.uiText
                                     }
                                 }
                             }
@@ -879,7 +1255,7 @@ Rectangle {
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
                                 height: 26
-                                color: thumbMouse.containsMouse ? Theme.bgElevated : Theme.bgBase
+                                color: thumbMouse.containsMouse ? ui.uiSurface : ui.uiBg
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -889,20 +1265,20 @@ Rectangle {
 
                                     Text {
                                         text: modelData.glyph
-                                        font.family: Theme.fontMono
+                                        font.family: ui.uiFontMono
                                         font.pixelSize: 10
                                         color: (modelData.isFocused || thumbMouse.containsMouse)
-                                               ? Theme.accentPrimary
-                                               : Theme.textSecondary
+                                               ? ui.uiAccent
+                                               : ui.uiTextDim
                                     }
 
                                     Text {
                                         Layout.fillWidth: true
                                         text: modelData.title
-                                        font.family: Theme.fontDisplay
-                                        font.pixelSize: 9
+                                        font.family: ui.uiFontDisplay
+                                        font.pixelSize: ui.uiFs(9)
                                         font.bold: modelData.isFocused || thumbMouse.containsMouse
-                                        color: Theme.textPrimary
+                                        color: ui.uiText
                                         elide: Text.ElideRight
                                     }
                                 }

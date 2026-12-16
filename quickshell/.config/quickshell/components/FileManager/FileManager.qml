@@ -9,10 +9,7 @@ import "../../theme"
 PanelWindow {
     id: root
 
-    IpcHandler {
-        target: "filemanager"
-        function toggle(): void { root.toggle() }
-    }
+    // IPC регистрируется в shell.qml для ленивой загрузки (экономия RAM)
 
     // =====================================================================
     // ===  ДВИЖОК СТИЛЯ И АНИМАЦИЙ (синхронизируется с Settings devx-ui.json)
@@ -118,6 +115,10 @@ PanelWindow {
     readonly property color onAccent: onColor(accent)
     readonly property color cDanger: "#ef4444"
     readonly property color cSuccess: "#22c55e"
+    readonly property color cCyan: "#00F0FF"
+    readonly property color cCrimson: "#FF0055"
+    readonly property color cGold: "#F59E0B"
+    readonly property color cMangaBorder: isDark ? Qt.rgba(1, 1, 1, 0.26) : Qt.rgba(0.06, 0.07, 0.10, 0.34)
 
     readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
     readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
@@ -134,6 +135,7 @@ PanelWindow {
     readonly property real overshoot: mot.ov * overshootMul
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
     readonly property string tabKind: (!animTabs || perfMode || durMul <= 0) ? "none" : (tabAnimOverride !== "auto" ? tabAnimOverride : mot.tab)
+    readonly property bool fxHeavy: !perfMode && !reduceMotion && durMul > 0
 
     function findById(list, id, fallbackIdx) {
         for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i]
@@ -153,11 +155,9 @@ PanelWindow {
     function r(n) { return Math.max(0, Math.round(n * rMul)) }
     function fs(n) { return Math.max(8, Math.round(n * fontScale)) }
     function dur(ms) { return Math.round(ms * durMul) }
-    function iconRadius(sz) {
-        if (iconKind === "circle") return sz / 2
-        if (iconKind === "squircle") return Math.round(sz * 0.28)
-        if (iconKind === "square") return Math.max(3, Math.round(sz * 0.14))
-        return 0
+    function pad2(n) {
+        const v = Math.max(0, Math.floor(n))
+        return v < 10 ? "0" + v : "" + v
     }
     function applyUiCfg(d) {
         if (!d) return
@@ -180,7 +180,180 @@ PanelWindow {
     }
 
     // =====================================================================
-    // ===  СОСТОЯНИЕ И ЛОГИКА ФАЙЛОВОГО МЕНЕДЖЕРА  =======================
+    // ===  MANGA EDIT ENGINE — SHŪCHŪSEN, FLOATING FRAME & TERRITORY GRID
+    // =====================================================================
+    property real shuchusenProgress: 0.0
+    property real shuchusenAlpha: 0.0
+    property real impactFlash: 0.0
+    property real impactScale: 1.0
+    property real chromaticSplit: 0.0
+    property real shakeX: 0.0
+    property real portalZoom: 1.0
+
+    // Manga Panel Split & Floating Frame свойства
+    property real previewTilt: 0.0
+    property real previewFlyX: 0.0
+    property real previewFlyScale: 1.0
+    property real speechPointerY: 60.0
+    property bool hadSelectedItem: false
+
+    // Territory Grid Expansion свойства (/ и Ctrl+H)
+    property real territoryPulse: 0.0
+    property string territoryLabel: "TERRITORY // SEARCH"
+    property int hiddenStrobeSeq: 0
+
+    property string sfxText: ""
+    property real sfxProgress: 0.0
+    property bool sfxDanger: false
+
+    // 1. Shūchūsen Impact (130ms радиальные линии скорости + 60ms ч/б вспышка + отдача 1.028)
+    ParallelAnimation {
+        id: shuchusenImpactAnim
+
+        SequentialAnimation {
+            NumberAnimation { target: root; property: "shuchusenAlpha"; from: 0.0; to: 0.92; duration: 24; easing.type: Easing.OutQuad }
+            NumberAnimation { target: root; property: "shuchusenAlpha"; to: 0.0; duration: 115; easing.type: Easing.OutExpo }
+        }
+
+        NumberAnimation { target: root; property: "shuchusenProgress"; from: 0.0; to: 1.0; duration: 135; easing.type: Easing.OutExpo }
+
+        NumberAnimation { target: root; property: "impactFlash"; from: 0.0; to: 0.0; duration: 0 }
+
+        SequentialAnimation {
+            NumberAnimation { target: root; property: "impactScale"; from: 1.0; to: 1.028; duration: 42; easing.type: Easing.OutQuad }
+            NumberAnimation { target: root; property: "impactScale"; to: 1.0; duration: 185; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
+        }
+
+        SequentialAnimation {
+            NumberAnimation { target: root; property: "chromaticSplit"; from: 0.0; to: 2.8; duration: 25; easing.type: Easing.OutQuad }
+            NumberAnimation { target: root; property: "chromaticSplit"; to: 0.0; duration: 85; easing.type: Easing.OutExpo }
+        }
+    }
+
+    // 2. Katakana SFX Popup (ドン!! / シュッ! / バサッ! / コピー! / 領域展開)
+    NumberAnimation {
+        id: sfxPopupAnim
+        target: root
+        property: "sfxProgress"
+        from: 0.0
+        to: 1.0
+        duration: 360
+        easing.type: Easing.OutExpo
+    }
+
+    // 3. Manga Glitch Shake (на ошибках и подтверждении Trash)
+    SequentialAnimation {
+        id: glitchShakeAnim
+        NumberAnimation { target: root; property: "chromaticSplit"; to: 3.5; duration: 20 }
+        NumberAnimation { target: root; property: "shakeX"; to: -6; duration: 30; easing.type: Easing.OutQuad }
+        NumberAnimation { target: root; property: "shakeX"; to: 5; duration: 30; easing.type: Easing.OutQuad }
+        NumberAnimation { target: root; property: "shakeX"; to: -3; duration: 30; easing.type: Easing.OutQuad }
+        NumberAnimation { target: root; property: "shakeX"; to: 0; duration: 35; easing.type: Easing.OutQuad }
+        NumberAnimation { target: root; property: "chromaticSplit"; to: 0.0; duration: 55 }
+    }
+
+    // 4. Whip-Zoom Portal при переходе в Yazi / Thunar
+    SequentialAnimation {
+        id: portalLaunchAnim
+        property var launchCmd: []
+        ParallelAnimation {
+            NumberAnimation { target: root; property: "portalZoom"; from: 1.0; to: 1.07; duration: 135; easing.type: Easing.OutExpo }
+            NumberAnimation { target: root; property: "impactFlash"; from: 0.0; to: 0.0; duration: 0 }
+        }
+        ScriptAction {
+            script: {
+                if (portalLaunchAnim.launchCmd.length > 0) Quickshell.execDetached(portalLaunchAnim.launchCmd)
+                root.portalZoom = 1.0
+                root.open = false
+            }
+        }
+    }
+
+    // 5. Floating Frame Fly-In для правой колонки Preview (rotation: -2.2° -> 0°, OutBack)
+    ParallelAnimation {
+        id: floatingFrameAnim
+        property bool isFirstAppear: false
+        NumberAnimation {
+            target: root
+            property: "previewTilt"
+            from: -2.2
+            to: 0.0
+            duration: 280
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.75
+        }
+        NumberAnimation {
+            target: root
+            property: "previewFlyX"
+            from: floatingFrameAnim.isFirstAppear ? 46.0 : 14.0
+            to: 0.0
+            duration: 260
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.45
+        }
+        NumberAnimation {
+            target: root
+            property: "previewFlyScale"
+            from: floatingFrameAnim.isFirstAppear ? 0.91 : 0.965
+            to: 1.0
+            duration: 260
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.5
+        }
+    }
+
+    // 6. Territory Grid Expansion Pulse (/ и Ctrl+H)
+    NumberAnimation {
+        id: territoryPulseAnim
+        target: root
+        property: "territoryPulse"
+        from: 0.001
+        to: 1.0
+        duration: 440
+        easing.type: Easing.OutExpo
+    }
+
+    function triggerSfx(label, isDanger) {
+        if (!fxHeavy) return
+        sfxText = label
+        sfxDanger = Boolean(isDanger)
+        sfxProgress = 0.0
+        sfxPopupAnim.restart()
+    }
+
+    function triggerShuchusenImpact(sfxLabel, isDanger) {
+        if (sfxLabel) triggerSfx(sfxLabel, isDanger)
+        if (!fxHeavy) return
+        shuchusenImpactAnim.restart()
+    }
+
+    function triggerGlitchShake(sfxLabel) {
+        if (sfxLabel) triggerSfx(sfxLabel, true)
+        if (!fxHeavy) return
+        glitchShakeAnim.restart()
+    }
+
+    function triggerTerritoryExpansion(modeLabel, sfxLabel) {
+        territoryLabel = modeLabel
+        if (sfxLabel) triggerSfx(sfxLabel, false)
+        if (!fxHeavy) return
+        territoryPulse = 0.001
+        territoryPulseAnim.restart()
+    }
+
+    function launchExternalWithPortal(cmdArray, sfxLabel) {
+        if (!fxHeavy) {
+            Quickshell.execDetached(cmdArray)
+            root.open = false
+            return
+        }
+        triggerSfx(sfxLabel || "ドン!!", false)
+        portalLaunchAnim.launchCmd = cmdArray
+        portalLaunchAnim.restart()
+    }
+
+    // =====================================================================
+    // ===  СОСТОЯНИЕ И ЛОГИКА ФАЙЛОВОГО МЕНЕДЖЕРА + БУФЕР ОБМЕНА          ===
     // =====================================================================
     property bool open: false
     property string currentPath: Quickshell.env("HOME")
@@ -195,27 +368,27 @@ PanelWindow {
     property int selectedIndex: -1
     property var selectedItem: (selectedIndex >= 0 && selectedIndex < filteredItems.length) ? filteredItems[selectedIndex] : null
 
+    property var selectedPaths: []
     property string previewText: ""
     property bool previewLoading: false
 
-    // Внутренний буфер обмена файлами
-    property string clipboardPath: ""
+    property var clipboardPaths: []
     property string clipboardMode: "" // "copy" | "cut"
 
-    // Режим нижнего инлайн-инпута: "" | "mkdir" | "rename" | "trash"
-    property string actionMode: ""
+    property string actionMode: "" // "" | "mkdir" | "mkfile" | "rename" | "trash"
     property string statusError: ""
+    property string statusToast: ""
 
-    // Анимация переключения каталогов и вида
     property real listReveal: 1.0
     property bool pendingReveal: false
+    property int navDir: 1
 
     readonly property string homeDir: Quickshell.env("HOME")
     readonly property string scriptPath: homeDir + "/.config/quickshell/scripts/file_manager.py"
 
     readonly property var bookmarks: [
         { name: "Home",      icon: "\uf015", path: homeDir },
-        { name: "DevX-Desk", icon: "\uf121", path: homeDir + "/Projects/DevX-Desk" },
+        { name: "Desktop",   icon: "\uf108", path: homeDir + "/Desktop" },
         { name: ".config",   icon: "\uf013", path: homeDir + "/.config" },
         { name: "Downloads", icon: "\uf019", path: homeDir + "/Downloads" },
         { name: "Pictures",  icon: "\uf03e", path: homeDir + "/Pictures" },
@@ -248,20 +421,80 @@ PanelWindow {
 
     visible: open || container.opacity > 0.01
     color: "transparent"
-    implicitWidth: Math.min((root.screen ? root.screen.width : 1920) * 0.82 * winScale, 1280)
-    implicitHeight: Math.min((root.screen ? root.screen.height : 1200) * 0.82 * winScale, 820)
+    implicitWidth: Math.min((root.screen ? root.screen.width : 1920) * 0.84 * winScale, 1320)
+    implicitHeight: Math.min((root.screen ? root.screen.height : 1200) * 0.84 * winScale, 840)
     WlrLayershell.namespace: "devx-filemanager"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    // Предзагрузка домашней папки в фоне для мгновенного первого открытия
-    Component.onCompleted: loadDirectory(currentPath, false)
+    Component.onCompleted: {
+        uiCfgFile.reload()
+        loadDirectory(currentPath, false)
+    }
 
-    function triggerReveal() {
-        if (tabKind === "none") {
+    onShowHiddenChanged: {
+        if (root.showHidden) root.hiddenStrobeSeq++
+        if (root.open) {
+            root.triggerTerritoryExpansion(root.showHidden ? "TERRITORY // HIDDEN ON" : "TERRITORY // HIDDEN OFF", "ビシッ!")
+        }
+    }
+
+    Timer {
+        id: statusToastTimer
+        interval: 2400
+        onTriggered: {
+            root.statusToast = ""
+            root.statusError = ""
+        }
+    }
+
+    function showToast(msg, isErr) {
+        if (isErr) {
+            statusError = msg
+            statusToast = ""
+        } else {
+            statusToast = msg
+            statusError = ""
+        }
+        statusToastTimer.restart()
+    }
+
+    function isPathMarked(path) {
+        return selectedPaths.indexOf(path) !== -1
+    }
+
+    function isPathInCutBuffer(path) {
+        return clipboardMode === "cut" && clipboardPaths.indexOf(path) !== -1
+    }
+
+    function toggleMarkItem(item) {
+        if (!item) return
+        let next = selectedPaths.slice()
+        const idx = next.indexOf(item.path)
+        if (idx === -1) next.push(item.path)
+        else next.splice(idx, 1)
+        selectedPaths = next
+    }
+
+    function selectAllFiltered() {
+        let next = []
+        for (let i = 0; i < filteredItems.length; i++) next.push(filteredItems[i].path)
+        selectedPaths = next
+        showToast("Selected " + next.length + " items", false)
+    }
+
+    function getTargetPaths() {
+        if (selectedPaths.length > 0) return selectedPaths.slice()
+        if (selectedItem) return [selectedItem.path]
+        return []
+    }
+
+    function triggerReveal(dir) {
+        navDir = dir || 1
+        if (tabKind === "none" && !fxHeavy) {
             listReveal = 1.0
         } else {
-            listReveal = 0.0
+            listReveal = 0.72
             revealAnim.restart()
         }
     }
@@ -270,15 +503,18 @@ PanelWindow {
         open = !open
         if (open) {
             nowMs = Date.now()
+            uiCfgFile.reload()
             loadDirectory(currentPath, false)
             keyScope.forceActiveFocus()
         }
     }
 
-    function loadDirectory(path, animate) {
+    function loadDirectory(path, animate, dir) {
         if (animate === undefined) animate = true
         statusError = ""
         actionMode = ""
+        selectedPaths = []
+        navDir = dir || (path === parentPath ? -1 : 1)
         pendingReveal = animate && root.open
         listProc.targetPath = path
         listProc.running = false
@@ -296,8 +532,18 @@ PanelWindow {
         schedulePreview()
         if (pendingReveal) {
             pendingReveal = false
-            triggerReveal()
+            triggerReveal(navDir)
+            if (root.open) triggerSfx("シュッ!", false)
         }
+    }
+
+    onSelectedIndexChanged: {
+        const hasItem = selectedIndex >= 0 && selectedIndex < filteredItems.length
+        if (fxHeavy && hasItem) {
+            floatingFrameAnim.isFirstAppear = !hadSelectedItem
+            floatingFrameAnim.restart()
+        }
+        hadSelectedItem = hasItem
     }
 
     function schedulePreview() {
@@ -328,8 +574,9 @@ PanelWindow {
         if (!item) return
         if (item.isDir) {
             searchQuery = ""
-            loadDirectory(item.path, true)
+            loadDirectory(item.path, true, 1)
         } else {
+            triggerShuchusenImpact("ドン!!", false)
             Quickshell.execDetached(["xdg-open", item.path])
         }
     }
@@ -348,6 +595,20 @@ PanelWindow {
         }
     }
 
+    function categoryColor(item) {
+        if (!item) return root.cTextDim
+        switch (item.category) {
+            case "dir":     return root.accent
+            case "code":    return "#38BDF8"
+            case "image":   return "#F472B6"
+            case "video":   return "#A78BFA"
+            case "audio":   return "#34D399"
+            case "archive": return root.cGold
+            case "pdf":     return root.cDanger
+            default:        return root.cTextDim
+        }
+    }
+
     function runShellOp(cmdArray) {
         opProc.command = cmdArray
         opProc.running = false
@@ -355,16 +616,17 @@ PanelWindow {
     }
 
     function startAction(mode) {
-        if ((mode === "rename" || mode === "trash") && !selectedItem) return
+        if ((mode === "rename" || mode === "trash") && getTargetPaths().length === 0) return
         actionMode = mode
-        if (mode === "rename") {
+        if (mode === "rename" && selectedItem) {
             actionInput.text = selectedItem.name
             actionInput.forceActiveFocus()
             actionInput.selectAll()
-        } else if (mode === "mkdir") {
+        } else if (mode === "mkdir" || mode === "mkfile") {
             actionInput.text = ""
             actionInput.forceActiveFocus()
         } else if (mode === "trash") {
+            triggerGlitchShake("危険!!")
             keyScope.forceActiveFocus()
         }
     }
@@ -372,30 +634,143 @@ PanelWindow {
     function commitAction() {
         if (actionMode === "mkdir") {
             const name = actionInput.text.trim()
-            if (name !== "") runShellOp(["mkdir", "-p", currentPath + "/" + name])
+            if (name !== "") {
+                triggerShuchusenImpact("ドン!!", false)
+                runShellOp(["mkdir", "-p", currentPath + "/" + name])
+                showToast("Created folder: " + name, false)
+            }
+        } else if (actionMode === "mkfile") {
+            const name = actionInput.text.trim()
+            if (name !== "") {
+                triggerShuchusenImpact("シュッ!", false)
+                runShellOp(["touch", currentPath + "/" + name])
+                showToast("Created file: " + name, false)
+            }
         } else if (actionMode === "rename" && selectedItem) {
             const name = actionInput.text.trim()
             if (name !== "" && name !== selectedItem.name) {
-                runShellOp(["mv", selectedItem.path, currentPath + "/" + name])
+                triggerSfx("シュッ!", false)
+                runShellOp(["mv", "-n", selectedItem.path, currentPath + "/" + name])
+                showToast("Renamed to: " + name, false)
             }
-        } else if (actionMode === "trash" && selectedItem) {
-            runShellOp(["python3", root.scriptPath, "--trash", selectedItem.path])
+        } else if (actionMode === "trash") {
+            const targets = getTargetPaths()
+            if (targets.length > 0) {
+                triggerShuchusenImpact("ドン!!", true)
+                let pyCode = "import subprocess, sys\nfor p in sys.argv[2:]: subprocess.run(['python3', sys.argv[1], '--trash', p], check=True)\n"
+                runShellOp(["python3", "-c", pyCode, root.scriptPath].concat(targets))
+                showToast("Moved " + targets.length + " item(s) to Trash", false)
+                selectedPaths = []
+            }
         }
         actionMode = ""
         keyScope.forceActiveFocus()
     }
 
-    function pasteClipboard() {
-        if (clipboardPath === "") return
-        const baseName = clipboardPath.split("/").pop()
-        const dest = currentPath + "/" + baseName
-        if (clipboardMode === "copy") {
-            runShellOp(["cp", "-r", clipboardPath, dest])
-        } else if (clipboardMode === "cut") {
-            runShellOp(["mv", clipboardPath, dest])
-            clipboardPath = ""
+    // --- КОПИПАСТА И БУФЕР ОБМЕНА ---
+    function copyOrCutTargets(mode) {
+        const targets = getTargetPaths()
+        if (targets.length === 0) return
+        clipboardPaths = targets
+        clipboardMode = mode
+
+        let uris = []
+        for (let i = 0; i < targets.length; i++) {
+            uris.push("file://" + targets[i].replace(/ /g, "%20"))
+        }
+        const uriPayload = uris.join("\r\n") + "\r\n"
+        Quickshell.execDetached([
+            "sh", "-c",
+            "printf '%s' \"$1\" | wl-copy --type text/uri-list",
+            "sh", uriPayload
+        ])
+
+        triggerSfx(mode === "cut" ? "カット!" : "コピー!", false)
+        showToast((mode === "cut" ? "Cut " : "Copied ") + targets.length + " item(s) + URI", false)
+    }
+
+    function pasteClipboard(asSymlink) {
+        if (clipboardPaths.length === 0) {
+            pasteFromSystemClipboard()
+            return
+        }
+        const mode = asSymlink ? "link" : clipboardMode
+        const pyTransfer = [
+            "import os, shutil, sys",
+            "mode, dest_dir, sources = sys.argv[1], sys.argv[2], sys.argv[3:]",
+            "def unique_dest(d, name):",
+            "    cand = os.path.join(d, name)",
+            "    if not os.path.exists(cand) and not os.path.islink(cand): return cand",
+            "    stem, ext = os.path.splitext(name)",
+            "    if os.path.isdir(os.path.join(d, name)) and not ext: stem, ext = name, ''",
+            "    n = 1",
+            "    while True:",
+            "        suffix = '_copy' if n == 1 else f'_copy{n}'",
+            "        cand = os.path.join(d, f'{stem}{suffix}{ext}')",
+            "        if not os.path.exists(cand) and not os.path.islink(cand): return cand",
+            "        n += 1",
+            "for src in sources:",
+            "    if not os.path.exists(src) and not os.path.islink(src): continue",
+            "    base = os.path.basename(src.rstrip('/'))",
+            "    if mode == 'cut':",
+            "        dst = unique_dest(dest_dir, base)",
+            "        shutil.move(src, dst)",
+            "    elif mode == 'link':",
+            "        dst = unique_dest(dest_dir, base)",
+            "        os.symlink(src, dst)",
+            "    else:",
+            "        dst = unique_dest(dest_dir, base)",
+            "        if os.path.isdir(src) and not os.path.islink(src): shutil.copytree(src, dst, symlinks=True)",
+            "        else: shutil.copy2(src, dst)"
+        ].join("\n")
+
+        triggerShuchusenImpact("ペースト!", false)
+        runShellOp(["python3", "-c", pyTransfer, mode, root.currentPath].concat(clipboardPaths))
+        showToast((mode === "cut" ? "Moved " : (mode === "link" ? "Linked " : "Pasted ")) + clipboardPaths.length + " item(s)", false)
+
+        if (clipboardMode === "cut" && !asSymlink) {
+            clipboardPaths = []
             clipboardMode = ""
         }
+    }
+
+    function duplicateSelected() {
+        const targets = getTargetPaths()
+        if (targets.length === 0) return
+        const oldPaths = clipboardPaths
+        const oldMode = clipboardMode
+        clipboardPaths = targets
+        clipboardMode = "copy"
+        pasteClipboard(false)
+        clipboardPaths = oldPaths
+        clipboardMode = oldMode
+    }
+
+    function copyPathToSystem(onlyName) {
+        if (!selectedItem) return
+        const val = onlyName ? selectedItem.name : selectedItem.path
+        Quickshell.execDetached(["wl-copy", "--", val])
+        triggerSfx("コピー!", false)
+        showToast("Copied " + (onlyName ? "name: " : "path: ") + val, false)
+    }
+
+    function copyContentToSystem() {
+        if (!selectedItem || selectedItem.isDir) return
+        if (selectedItem.category === "image") {
+            Quickshell.execDetached(["sh", "-c", "wl-copy --type image/png < \"$1\"", "sh", selectedItem.path])
+            triggerShuchusenImpact("コピー!", false)
+            showToast("Copied PNG image to clipboard", false)
+        } else {
+            Quickshell.execDetached(["sh", "-c", "wl-copy < \"$1\"", "sh", selectedItem.path])
+            triggerSfx("コピー!", false)
+            showToast("Copied file content to clipboard", false)
+        }
+    }
+
+    function pasteFromSystemClipboard() {
+        pasteSysProc.targetDir = root.currentPath
+        pasteSysProc.running = false
+        pasteSysProc.running = true
     }
 
     Timer {
@@ -409,7 +784,7 @@ PanelWindow {
         id: revealAnim
         target: root
         property: "listReveal"
-        from: 0.0
+        from: 0.72
         to: 1.0
         duration: root.dur(210)
         easing.type: root.easeStd
@@ -429,7 +804,8 @@ PanelWindow {
                 try {
                     const res = JSON.parse(this.text)
                     if (res.error) {
-                        root.statusError = res.error
+                        root.showToast(res.error, true)
+                        root.triggerGlitchShake("エラー!")
                         root.pendingReveal = false
                         root.listReveal = 1.0
                         return
@@ -439,7 +815,7 @@ PanelWindow {
                     root.allItems = res.items
                     root.applyFilter()
                 } catch (e) {
-                    root.statusError = "Parse error"
+                    root.showToast("Parse error", true)
                     root.pendingReveal = false
                     root.listReveal = 1.0
                 }
@@ -467,13 +843,41 @@ PanelWindow {
     Process {
         id: opProc
         onExited: (exitCode) => {
-            if (exitCode !== 0) root.statusError = "Operation failed (" + exitCode + ")"
+            if (exitCode !== 0) {
+                root.showToast("Operation failed (" + exitCode + ")", true)
+                root.triggerGlitchShake("エラー!")
+            }
             root.loadDirectory(root.currentPath, false)
         }
     }
 
-    // =====================================================================
-    // ===  ИНТЕРФЕЙС  =====================================================
+    Process {
+        id: pasteSysProc
+        property string targetDir: root.currentPath
+        command: [
+            "sh", "-c",
+            "ts=$(date +%Y%m%d_%H%M%S); types=$(wl-paste --list-types 2>/dev/null || true); " +
+            "if printf '%s' \"$types\" | grep -q 'image/png'; then " +
+            "  out=\"$1/pasted_${ts}.png\"; wl-paste --type image/png > \"$out\" && printf 'Saved %s' \"$(basename \"$out\")\"; " +
+            "else " +
+            "  out=\"$1/pasted_${ts}.txt\"; wl-paste --no-newline > \"$out\" && printf 'Saved %s' \"$(basename \"$out\")\"; " +
+            "fi",
+            "sh", targetDir
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const msg = text.trim()
+                if (msg !== "") {
+                    root.triggerShuchusenImpact("ペースト!", false)
+                    root.showToast(msg, false)
+                }
+                root.loadDirectory(root.currentPath, false)
+            }
+        }
+    }
+
+// =====================================================================
+    // ===  ИНТЕРФЕЙС                                                      ===
     // =====================================================================
     FocusScope {
         id: keyScope
@@ -481,8 +885,13 @@ PanelWindow {
         focus: true
 
         Keys.onPressed: (event) => {
+            const ctrl = Boolean(event.modifiers & Qt.ControlModifier)
+            const shift = Boolean(event.modifiers & Qt.ShiftModifier)
+            const alt = Boolean(event.modifiers & Qt.AltModifier)
+
             if (event.key === Qt.Key_Escape) {
                 if (root.actionMode !== "") { root.actionMode = ""; event.accepted = true; return }
+                if (root.selectedPaths.length > 0) { root.selectedPaths = []; event.accepted = true; return }
                 if (root.searchQuery !== "") { root.searchQuery = ""; root.applyFilter(); event.accepted = true; return }
                 root.open = false
                 event.accepted = true
@@ -490,11 +899,24 @@ PanelWindow {
                 searchInput.forceActiveFocus()
                 event.accepted = true
             } else if (event.key === Qt.Key_Backspace && root.parentPath !== "") {
-                root.loadDirectory(root.parentPath, true)
+                root.loadDirectory(root.parentPath, true, -1)
                 event.accepted = true
-            } else if (event.key === Qt.Key_H && (event.modifiers & Qt.ControlModifier)) {
+            } else if (event.key === Qt.Key_H && ctrl) {
                 root.showHidden = !root.showHidden
                 root.loadDirectory(root.currentPath, false)
+                event.accepted = true
+            } else if (event.key === Qt.Key_R && ctrl || event.key === Qt.Key_F5) {
+                root.loadDirectory(root.currentPath, true, 1)
+                event.accepted = true
+            } else if (event.key === Qt.Key_A && ctrl) {
+                root.selectAllFiltered()
+                event.accepted = true
+            } else if (event.key === Qt.Key_Space && root.selectedItem) {
+                root.toggleMarkItem(root.selectedItem)
+                if (root.selectedIndex < root.filteredItems.length - 1) {
+                    root.selectedIndex++
+                    root.schedulePreview()
+                }
                 event.accepted = true
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 if (root.actionMode === "trash") root.commitAction()
@@ -512,22 +934,50 @@ PanelWindow {
                     root.schedulePreview()
                 }
                 event.accepted = true
+            } else if (event.key === Qt.Key_Home) {
+                if (root.filteredItems.length > 0) { root.selectedIndex = 0; root.schedulePreview() }
+                event.accepted = true
+            } else if (event.key === Qt.Key_End) {
+                if (root.filteredItems.length > 0) { root.selectedIndex = root.filteredItems.length - 1; root.schedulePreview() }
+                event.accepted = true
             } else if (event.key === Qt.Key_F2) {
                 root.startAction("rename")
                 event.accepted = true
             } else if (event.key === Qt.Key_Delete) {
                 root.startAction("trash")
                 event.accepted = true
-            } else if (event.key === Qt.Key_C && (event.modifiers & Qt.ControlModifier) && root.selectedItem) {
-                root.clipboardPath = root.selectedItem.path
-                root.clipboardMode = "copy"
+            } else if (event.key === Qt.Key_N && ctrl && shift) {
+                root.startAction("mkdir")
                 event.accepted = true
-            } else if (event.key === Qt.Key_X && (event.modifiers & Qt.ControlModifier) && root.selectedItem) {
-                root.clipboardPath = root.selectedItem.path
-                root.clipboardMode = "cut"
+            } else if (event.key === Qt.Key_N && ctrl) {
+                root.startAction("mkfile")
                 event.accepted = true
-            } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier)) {
-                root.pasteClipboard()
+            } else if (event.key === Qt.Key_D && ctrl) {
+                root.duplicateSelected()
+                event.accepted = true
+            } else if (event.key === Qt.Key_C && ctrl && shift) {
+                root.copyPathToSystem(false)
+                event.accepted = true
+            } else if (event.key === Qt.Key_C && ctrl && alt) {
+                root.copyContentToSystem()
+                event.accepted = true
+            } else if (event.key === Qt.Key_C && alt) {
+                root.copyPathToSystem(true)
+                event.accepted = true
+            } else if (event.key === Qt.Key_C && ctrl) {
+                root.copyOrCutTargets("copy")
+                event.accepted = true
+            } else if (event.key === Qt.Key_X && ctrl) {
+                root.copyOrCutTargets("cut")
+                event.accepted = true
+            } else if (event.key === Qt.Key_V && ctrl && shift) {
+                root.pasteFromSystemClipboard()
+                event.accepted = true
+            } else if (event.key === Qt.Key_L && ctrl && shift) {
+                root.pasteClipboard(true)
+                event.accepted = true
+            } else if (event.key === Qt.Key_V && ctrl) {
+                root.pasteClipboard(false)
                 event.accepted = true
             }
         }
@@ -537,18 +987,48 @@ PanelWindow {
             anchors.fill: parent
             radius: root.r(28)
             color: Qt.alpha(root.cBg, root.panelAlpha)
-            border.width: 1
-            border.color: root.glass(root.cText, root.cardBorderW > 0 ? 0.11 : 0.07)
+            border.width: 2
+            border.color: root.cMangaBorder
             clip: true
 
             opacity: root.open ? 1.0 : 0.0
-            scale: (!root.animWindow || root.open) ? 1.0 : root.mot.openScale
+            scale: ((!root.animWindow || root.open) ? 1.0 : root.mot.openScale) * root.impactScale * root.portalZoom
             transform: Translate {
+                x: root.fxHeavy ? root.shakeX : 0
                 y: (!root.animWindow || root.open) ? 0 : root.mot.openY
                 Behavior on y { NumberAnimation { duration: root.dur(300); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
             }
             Behavior on opacity { NumberAnimation { duration: root.dur(210); easing.type: root.easeStd } }
-            Behavior on scale { NumberAnimation { duration: root.dur(320); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+            Behavior on scale {
+                enabled: !shuchusenImpactAnim.running && !portalLaunchAnim.running
+                NumberAnimation { duration: root.dur(320); easing.type: root.easeEmph; easing.overshoot: root.overshoot }
+            }
+
+            // Хроматические рамки-клоны (Cyan / Crimson) во время Shūchūsen Impact / Glitch
+            Rectangle {
+                visible: root.fxHeavy && root.chromaticSplit > 0.1
+                x: Math.round(-root.chromaticSplit)
+                y: 0
+                width: parent.width
+                height: parent.height
+                radius: parent.radius
+                color: "transparent"
+                border.width: 2
+                border.color: Qt.alpha(root.cCyan, 0.72)
+                z: 90
+            }
+            Rectangle {
+                visible: root.fxHeavy && root.chromaticSplit > 0.1
+                x: Math.round(root.chromaticSplit)
+                y: 0
+                width: parent.width
+                height: parent.height
+                radius: parent.radius
+                color: "transparent"
+                border.width: 2
+                border.color: Qt.alpha(root.cCrimson, 0.72)
+                z: 90
+            }
 
             MouseArea {
                 anchors.fill: parent
@@ -570,7 +1050,7 @@ PanelWindow {
                         width: 38; height: 38; radius: root.r(19)
                         color: upMouse.containsMouse ? root.glass(root.accent, 0.16) : root.glass(root.cSurface, 0.65)
                         border.width: 1
-                        border.color: upMouse.containsMouse ? root.accent : root.glass(root.cText, 0.06)
+                        border.color: upMouse.containsMouse ? root.accent : root.glass(root.cText, 0.08)
                         scale: upMouse.pressed ? 0.92 : ((root.hoverFx && upMouse.containsMouse && root.parentPath !== "") ? 1.05 : 1.0)
                         Behavior on color { ColorAnimation { duration: root.dur(140) } }
                         Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
@@ -589,87 +1069,116 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: root.parentPath !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: if (root.parentPath !== "") root.loadDirectory(root.parentPath, true)
+                            onClicked: if (root.parentPath !== "") root.loadDirectory(root.parentPath, true, -1)
                         }
                     }
 
-                    // Интерактивные хлебные крошки пути
+                    // Интерактивные хлебные крошки пути + колонтитул манги VOL.01 // P.XX
                     Rectangle {
                         Layout.fillWidth: true
                         height: 38
                         radius: root.r(19)
                         color: root.glass(root.cSurface, 0.65)
                         border.width: 1
-                        border.color: root.glass(root.cText, 0.06)
+                        border.color: root.glass(root.cText, 0.08)
                         clip: true
 
-                        Row {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
+                        RowLayout {
+                            anchors.fill: parent
                             anchors.leftMargin: 10
-                            spacing: 2
+                            anchors.rightMargin: 10
+                            spacing: 6
 
-                            Repeater {
-                                model: root.pathSegs
-                                delegate: Row {
-                                    required property var modelData
-                                    required property int index
-                                    spacing: 2
+                            Row {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                clip: true
 
-                                    Text {
-                                        visible: index > 0
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "›"
-                                        color: root.cTextDim
-                                        font.family: root.fontUi
-                                        font.pixelSize: root.fs(13)
-                                    }
-
-                                    Rectangle {
-                                        height: 26
-                                        width: segText.implicitWidth + 16
-                                        radius: root.r(13)
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        color: segMouse.containsMouse ? root.glass(root.accent, 0.18)
-                                             : (modelData.path === root.currentPath ? root.glass(root.accent, 0.12) : "transparent")
-                                        scale: segMouse.pressed ? 0.94 : ((root.hoverFx && segMouse.containsMouse) ? 1.03 : 1.0)
-                                        Behavior on color { ColorAnimation { duration: root.dur(130) } }
-                                        Behavior on scale { NumberAnimation { duration: root.dur(130); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                                Repeater {
+                                    model: root.pathSegs
+                                    delegate: Row {
+                                        required property var modelData
+                                        required property int index
+                                        spacing: 2
 
                                         Text {
-                                            id: segText
-                                            anchors.centerIn: parent
-                                            text: modelData.label
-                                            color: (segMouse.containsMouse || modelData.path === root.currentPath) ? root.accent : root.cText
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(12)
-                                            font.bold: modelData.path === root.currentPath
-                                            Behavior on color { ColorAnimation { duration: root.dur(130) } }
+                                            visible: index > 0
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "›"
+                                            color: root.cTextDim
+                                            font.family: root.fontUi
+                                            font.pixelSize: root.fs(13)
                                         }
 
-                                        MouseArea {
-                                            id: segMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                root.searchQuery = ""
-                                                root.loadDirectory(modelData.path, true)
+                                        Rectangle {
+                                            height: 26
+                                            width: segText.implicitWidth + 16
+                                            radius: root.r(13)
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            color: segMouse.containsMouse ? root.glass(root.accent, 0.18)
+                                                 : (modelData.path === root.currentPath ? root.glass(root.accent, 0.14) : "transparent")
+                                            scale: segMouse.pressed ? 0.94 : ((root.hoverFx && segMouse.containsMouse) ? 1.03 : 1.0)
+                                            Behavior on color { ColorAnimation { duration: root.dur(130) } }
+                                            Behavior on scale { NumberAnimation { duration: root.dur(130); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+
+                                            Text {
+                                                id: segText
+                                                anchors.centerIn: parent
+                                                width: parent.width - 8
+                                                horizontalAlignment: Text.AlignHCenter
+                                                elide: Text.ElideRight
+                                                text: modelData.label
+                                                color: (segMouse.containsMouse || modelData.path === root.currentPath) ? root.accent : root.cText
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: root.fs(12)
+                                                font.bold: modelData.path === root.currentPath
+                                                Behavior on color { ColorAnimation { duration: root.dur(130) } }
+                                            }
+
+                                            MouseArea {
+                                                id: segMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    root.searchQuery = ""
+                                                    root.loadDirectory(modelData.path, true, -1)
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+
+                            Rectangle {
+                                width: mangaVolTxt.implicitWidth + 14
+                                height: 22
+                                radius: root.r(10)
+                                color: root.glass(root.accent, 0.12)
+                                border.width: 1
+                                border.color: root.glass(root.accent, 0.35)
+
+                                Text {
+                                    id: mangaVolTxt
+                                    anchors.centerIn: parent
+                                    text: "VOL.01 // P." + root.pad2(Math.max(0, root.selectedIndex + 1)) + "/" + root.pad2(root.filteredItems.length)
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(9)
+                                    font.bold: true
+                                    color: root.accent
+                                }
+                            }
                         }
                     }
 
-                    // Поиск / фильтр
+                    // Поиск / фильтр (триггер Territory Grid Expansion при activeFocus)
                     Rectangle {
-                        Layout.preferredWidth: searchInput.activeFocus ? 245 : 195
+                        id: searchCapsule
+                        Layout.preferredWidth: (searchInput.activeFocus || root.searchQuery !== "") ? 245 : 195
                         height: 38
                         radius: root.r(19)
                         color: root.glass(root.cSurface, 0.72)
-                        border.width: searchInput.activeFocus ? 1.5 : 1
+                        border.width: searchInput.activeFocus ? 2 : 1
                         border.color: searchInput.activeFocus ? root.accent : root.glass(root.cText, 0.08)
                         Behavior on Layout.preferredWidth { NumberAnimation { duration: root.dur(210); easing.type: root.easeStd } }
                         Behavior on border.color { ColorAnimation { duration: root.dur(150) } }
@@ -677,8 +1186,8 @@ PanelWindow {
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 7
+                            anchors.rightMargin: 10
+                            spacing: 6
 
                             Text {
                                 text: "\uf002"
@@ -694,6 +1203,11 @@ PanelWindow {
                                 font.pixelSize: root.fs(12)
                                 clip: true
                                 text: root.searchQuery
+                                onActiveFocusChanged: {
+                                    if (activeFocus) {
+                                        root.triggerTerritoryExpansion("TERRITORY // SEARCH", "領域展開!")
+                                    }
+                                }
                                 onTextChanged: {
                                     root.searchQuery = text
                                     root.applyFilter()
@@ -744,6 +1258,31 @@ PanelWindow {
                                     font.pixelSize: root.fs(12)
                                 }
                             }
+
+                            Rectangle {
+                                visible: root.searchQuery !== ""
+                                width: 20; height: 20; radius: 10
+                                color: clrSearchM.containsMouse ? root.glass(root.accent, 0.25) : root.glass(root.cText, 0.08)
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\uf00d"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(9)
+                                    color: clrSearchM.containsMouse ? root.accent : root.cTextDim
+                                }
+                                MouseArea {
+                                    id: clrSearchM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        searchInput.text = ""
+                                        root.searchQuery = ""
+                                        root.applyFilter()
+                                        keyScope.forceActiveFocus()
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -752,7 +1291,7 @@ PanelWindow {
                         width: 72; height: 38; radius: root.r(19)
                         color: sortMouse.containsMouse ? root.glass(root.accent, 0.16) : root.glass(root.cSurface, 0.65)
                         border.width: 1
-                        border.color: sortMouse.containsMouse ? root.accent : root.glass(root.cText, 0.06)
+                        border.color: sortMouse.containsMouse ? root.accent : root.glass(root.cText, 0.08)
                         scale: sortMouse.pressed ? 0.94 : ((root.hoverFx && sortMouse.containsMouse) ? 1.04 : 1.0)
                         Behavior on color { ColorAnimation { duration: root.dur(140) } }
                         Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
@@ -773,17 +1312,18 @@ PanelWindow {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.sortBy = root.sortBy === "name" ? "mtime" : (root.sortBy === "mtime" ? "size" : "name")
+                                root.triggerSfx("シュッ!", false)
                                 root.loadDirectory(root.currentPath, false)
                             }
                         }
                     }
 
-                    // Скрытые файлы
+                    // Скрытые файлы (триггер Territory Grid Expansion + строб hidden-файлов)
                     Rectangle {
                         width: 38; height: 38; radius: root.r(19)
                         color: root.showHidden ? root.accent : (hidMouse.containsMouse ? root.glass(root.accent, 0.16) : root.glass(root.cSurface, 0.65))
                         border.width: 1
-                        border.color: root.showHidden ? root.accent : (hidMouse.containsMouse ? root.accent : root.glass(root.cText, 0.06))
+                        border.color: root.showHidden ? root.accent : (hidMouse.containsMouse ? root.accent : root.glass(root.cText, 0.08))
                         scale: hidMouse.pressed ? 0.92 : ((root.hoverFx && hidMouse.containsMouse) ? 1.05 : 1.0)
                         Behavior on color { ColorAnimation { duration: root.dur(150) } }
                         Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
@@ -813,7 +1353,7 @@ PanelWindow {
                         width: 38; height: 38; radius: root.r(19)
                         color: viewMouse.containsMouse ? root.glass(root.accent, 0.16) : root.glass(root.cSurface, 0.65)
                         border.width: 1
-                        border.color: viewMouse.containsMouse ? root.accent : root.glass(root.cText, 0.06)
+                        border.color: viewMouse.containsMouse ? root.accent : root.glass(root.cText, 0.08)
                         scale: viewMouse.pressed ? 0.92 : ((root.hoverFx && viewMouse.containsMouse) ? 1.05 : 1.0)
                         Behavior on color { ColorAnimation { duration: root.dur(140) } }
                         Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
@@ -833,17 +1373,18 @@ PanelWindow {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.gridView = !root.gridView
-                                root.triggerReveal()
+                                root.triggerReveal(1)
+                                root.triggerSfx("バサッ!", false)
                             }
                         }
                     }
 
-                    // Открыть в Yazi (Kitty)
+                    // Открыть в Yazi (Kitty) с портальным зумом
                     Rectangle {
                         height: 38; width: yaziRow.implicitWidth + 24; radius: root.r(19)
                         color: yaziMouse.containsMouse ? root.glass(root.accent, 0.18) : root.glass(root.cSurface, 0.65)
                         border.width: 1
-                        border.color: yaziMouse.containsMouse ? root.accent : root.glass(root.cText, 0.06)
+                        border.color: yaziMouse.containsMouse ? root.accent : root.glass(root.cText, 0.08)
                         scale: yaziMouse.pressed ? 0.94 : ((root.hoverFx && yaziMouse.containsMouse) ? 1.04 : 1.0)
                         Behavior on color { ColorAnimation { duration: root.dur(140) } }
                         Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
@@ -861,19 +1402,16 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                Quickshell.execDetached(["kitty", "-e", "yazi", root.currentPath])
-                                root.open = false
-                            }
+                            onClicked: root.launchExternalWithPortal(["kitty", "-e", "yazi", root.currentPath], "ドン!!")
                         }
                     }
 
-                    // Открыть в Thunar
+                    // Открыть в Thunar с портальным зумом
                     Rectangle {
                         height: 38; width: thunarRow.implicitWidth + 24; radius: root.r(19)
                         color: thunarMouse.containsMouse ? root.glass(root.accent, 0.18) : root.glass(root.cSurface, 0.65)
                         border.width: 1
-                        border.color: thunarMouse.containsMouse ? root.accent : root.glass(root.cText, 0.06)
+                        border.color: thunarMouse.containsMouse ? root.accent : root.glass(root.cText, 0.08)
                         scale: thunarMouse.pressed ? 0.94 : ((root.hoverFx && thunarMouse.containsMouse) ? 1.04 : 1.0)
                         Behavior on color { ColorAnimation { duration: root.dur(140) } }
                         Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
@@ -891,10 +1429,7 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                Quickshell.execDetached(["thunar", root.currentPath])
-                                root.open = false
-                            }
+                            onClicked: root.launchExternalWithPortal(["thunar", root.currentPath], "シュッ!")
                         }
                     }
 
@@ -903,7 +1438,7 @@ PanelWindow {
                         width: 38; height: 38; radius: root.r(19)
                         color: closeMouse.containsMouse ? root.glass(root.cDanger, 0.22) : root.glass(root.cSurface, 0.65)
                         border.width: 1
-                        border.color: closeMouse.containsMouse ? root.cDanger : root.glass(root.cText, 0.06)
+                        border.color: closeMouse.containsMouse ? root.cDanger : root.glass(root.cText, 0.08)
                         scale: closeMouse.pressed ? 0.92 : ((root.hoverFx && closeMouse.containsMouse) ? 1.05 : 1.0)
                         Behavior on color { ColorAnimation { duration: root.dur(140) } }
                         Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
@@ -926,35 +1461,76 @@ PanelWindow {
                     }
                 }
 
-                // --- ОСНОВНАЯ ЗОНА (3 колонки) ---
+                // --- ОСНОВНАЯ ЗОНА: MANGA PANEL SPLIT (2px рамки + скошенные зазоры) ---
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: Math.round(12 * root.densK)
+                    spacing: 2
 
-                    // 1. Левая панель закладок
+                    // 1. Левая панель закладок + Док буфера обмена (Фрейм манги 01)
                     Rectangle {
-                        Layout.preferredWidth: 200
+                        id: placesPane
+                        Layout.preferredWidth: 210
                         Layout.fillHeight: true
-                        radius: root.r(22)
-                        color: root.glass(root.cSurface, 0.50)
-                        border.width: 1
-                        border.color: root.glass(root.cText, 0.06)
+                        radius: root.r(18)
+                        color: root.glass(root.cSurface, 0.52)
+                        border.width: 2
+                        border.color: root.cMangaBorder
+                        clip: true
+
+                        // Манга-скринтон (растровые точки на фоне левого фрейма)
+                        Canvas {
+                            anchors.fill: parent
+                            visible: !root.perfMode
+                            opacity: 0.045
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                const tc = root.cText
+                                ctx.fillStyle = Qt.rgba(tc.r, tc.g, tc.b, 1.0).toString()
+                                for (let y = 6; y < height; y += 9) {
+                                    const shift = ((y / 9) % 2) * 4
+                                    for (let x = 6 + shift; x < width; x += 9) {
+                                        ctx.beginPath()
+                                        ctx.arc(x, y, 1.15, 0, Math.PI * 2)
+                                        ctx.fill()
+                                    }
+                                }
+                            }
+                            Connections {
+                                target: root
+                                function onCTextChanged() { parent.requestPaint() }
+                            }
+                        }
 
                         ColumnLayout {
                             anchors.fill: parent
                             anchors.margins: 10
                             spacing: 4
 
-                            Text {
-                                text: "PLACES"
-                                color: root.cTextDim
-                                font.family: root.fontUi
-                                font.pixelSize: root.fs(10)
-                                font.bold: true
+                            RowLayout {
+                                Layout.fillWidth: true
                                 Layout.leftMargin: 10
+                                Layout.rightMargin: 8
                                 Layout.topMargin: 4
                                 Layout.bottomMargin: 4
+
+                                Text {
+                                    text: "PLACES"
+                                    color: root.cTextDim
+                                    font.family: root.fontUi
+                                    font.pixelSize: root.fs(10)
+                                    font.bold: true
+                                }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    visible: root.selectedPaths.length > 0
+                                    text: "MARKED: " + root.selectedPaths.length
+                                    color: root.accent
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.fs(9)
+                                    font.bold: true
+                                }
                             }
 
                             Repeater {
@@ -962,8 +1538,8 @@ PanelWindow {
                                 delegate: Rectangle {
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    height: Math.round(36 * root.densK)
-                                    radius: root.r(16)
+                                    height: Math.round(35 * root.densK)
+                                    radius: root.r(15)
                                     readonly property bool active: root.currentPath === modelData.path
                                     color: active ? (root.selKind === "fill" ? root.accent : root.glass(root.accent, 0.16))
                                                   : (bmMouse.containsMouse ? root.glass(root.cText, 0.06) : "transparent")
@@ -1001,7 +1577,7 @@ PanelWindow {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             root.searchQuery = ""
-                                            root.loadDirectory(modelData.path, true)
+                                            root.loadDirectory(modelData.path, true, 1)
                                         }
                                     }
                                 }
@@ -1009,57 +1585,234 @@ PanelWindow {
 
                             Item { Layout.fillHeight: true }
 
-                            // Индикатор буфера (Copy/Cut)
+                            // Интерактивный док буфера обмена (Copy/Cut + Paste Here)
                             Rectangle {
-                                visible: root.clipboardPath !== ""
+                                visible: root.clipboardPaths.length > 0
                                 Layout.fillWidth: true
-                                height: 52
-                                radius: root.r(14)
-                                color: root.glass(root.accent, 0.14)
+                                height: 82
+                                radius: root.r(15)
+                                color: root.clipboardMode === "cut" ? root.glass(root.cGold, 0.15) : root.glass(root.accent, 0.15)
                                 border.width: 1
-                                border.color: root.glass(root.accent, 0.45)
+                                border.color: root.clipboardMode === "cut" ? root.glass(root.cGold, 0.55) : root.glass(root.accent, 0.55)
 
                                 ColumnLayout {
                                     anchors.fill: parent
-                                    anchors.margins: 8
-                                    spacing: 2
-                                    Text {
-                                        text: root.clipboardMode === "cut" ? "CUT READY · Ctrl+V" : "COPY READY · Ctrl+V"
-                                        color: root.accent
-                                        font.family: root.fontUi
-                                        font.pixelSize: root.fs(9)
-                                        font.bold: true
+                                    anchors.margins: 9
+                                    spacing: 4
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            text: root.clipboardMode === "cut" ? "ゴゴゴ CUT (" + root.clipboardPaths.length + ")" : "COPY (" + root.clipboardPaths.length + ")"
+                                            color: root.clipboardMode === "cut" ? root.cGold : root.accent
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: root.fs(9)
+                                            font.bold: true
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Text {
+                                            text: "\uf00d"
+                                            color: root.cTextDim
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: root.fs(10)
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    root.clipboardPaths = []
+                                                    root.clipboardMode = ""
+                                                }
+                                            }
+                                        }
                                     }
+
                                     Text {
                                         Layout.fillWidth: true
-                                        text: root.clipboardPath.split("/").pop()
+                                        text: root.clipboardPaths.length === 1
+                                              ? root.clipboardPaths[0].split("/").pop()
+                                              : (root.clipboardPaths[0].split("/").pop() + " +" + (root.clipboardPaths.length - 1))
                                         elide: Text.ElideRight
                                         color: root.cText
                                         font.family: root.fontUi
                                         font.pixelSize: root.fs(11)
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        height: 24
+                                        radius: root.r(8)
+                                        color: pasteDockM.containsMouse ? root.accent : root.glass(root.accent, 0.22)
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "PASTE HERE (Ctrl+V)"
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: root.fs(9)
+                                            font.bold: true
+                                            color: pasteDockM.containsMouse ? root.onAccent : root.accent
+                                        }
+                                        MouseArea {
+                                            id: pasteDockM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.pasteClipboard(false)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // 2. Центр: Список / Сетка файлов (ленивый Loader)
+                    // Скошенный межпанельный зазор 1
+                    Canvas {
+                        id: gutterCanvas1
+                        Layout.preferredWidth: 10
+                        Layout.fillHeight: true
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            const bc = root.cMangaBorder
+                            const ac = root.accent
+                            ctx.strokeStyle = Qt.rgba(bc.r, bc.g, bc.b, 0.55).toString()
+                            ctx.lineWidth = 1.5
+                            ctx.beginPath()
+                            ctx.moveTo(width - 2, 14)
+                            ctx.lineTo(2, height - 14)
+                            ctx.stroke()
+                            ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.7).toString()
+                            ctx.fillRect(width * 0.5 - 1.5, 10, 3, 14)
+                            ctx.fillRect(width * 0.5 - 1.5, height - 24, 3, 14)
+                        }
+                        Connections {
+                            target: root
+                            function onIsDarkChanged() { gutterCanvas1.requestPaint() }
+                            function onAccentChanged() { gutterCanvas1.requestPaint() }
+                        }
+                    }
+
+                    // 2. Центр: Список / Сетка файлов + TERRITORY GRID + SHŪCHŪSEN (Фрейм манги 02)
                     Rectangle {
+                        id: centerPanelFrame
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: root.r(22)
-                        color: root.glass(root.cSurface, 0.42)
-                        border.width: 1
-                        border.color: root.glass(root.cText, 0.06)
+                        radius: root.r(18)
+                        color: root.glass(root.cSurface, 0.44)
+                        border.width: 2
+                        border.color: searchInput.activeFocus ? root.accent : root.cMangaBorder
+                        Behavior on border.color { ColorAnimation { duration: root.dur(160) } }
                         clip: true
+
+                        // СЛОЙ TERRITORY GRID EXPANSION (расходится от строки поиска при / и Ctrl+H)
+                        Canvas {
+                            id: territoryGridCanvas
+                            anchors.fill: parent
+                            readonly property bool activePulse: root.fxHeavy && root.territoryPulse > 0.001 && root.territoryPulse < 0.999
+                            readonly property bool activeAmbient: !root.perfMode && (searchInput.activeFocus || root.showHidden)
+                            visible: activePulse || activeAmbient
+                            z: 2
+
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                const ac = root.accent
+                                const p = root.territoryPulse
+                                const pulsing = p > 0.001 && p < 0.999
+                                const originX = Math.max(40, width - 95)
+                                const originY = 0
+                                const maxRadius = Math.hypot(width, height) * 1.1
+                                const waveR = pulsing ? (p * maxRadius) : maxRadius
+
+                                // Координатная сетка (36px)
+                                const gridAlpha = pulsing ? (0.28 * (1.0 - p * 0.65)) : 0.065
+                                ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, gridAlpha).toString()
+                                ctx.lineWidth = 1
+                                const step = 36
+
+                                ctx.beginPath()
+                                for (let x = step; x < width; x += step) {
+                                    ctx.moveTo(x, 0)
+                                    ctx.lineTo(x, height)
+                                }
+                                for (let y = step; y < height; y += step) {
+                                    ctx.moveTo(0, y)
+                                    ctx.lineTo(width, y)
+                                }
+                                ctx.stroke()
+
+                                // Перекрестия в узлах сетки
+                                ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, gridAlpha * 1.6).toString()
+                                for (let gx = step; gx < width; gx += step * 2) {
+                                    for (let gy = step; gy < height; gy += step * 2) {
+                                        ctx.fillRect(gx - 2, gy - 0.5, 5, 1)
+                                        ctx.fillRect(gx - 0.5, gy - 2, 1, 5)
+                                    }
+                                }
+
+                                // Ударная волна расширения территории от строки поиска
+                                if (pulsing) {
+                                    const ringAlpha = (1.0 - p) * 0.85
+                                    ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, ringAlpha).toString()
+                                    ctx.lineWidth = 3.0 * (1.0 - p * 0.5)
+                                    ctx.beginPath()
+                                    ctx.arc(originX, originY, waveR, 0, Math.PI * 2)
+                                    ctx.stroke()
+
+                                    // Внутренний эхо-контур волны
+                                    if (waveR > 48) {
+                                        ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, ringAlpha * 0.45).toString()
+                                        ctx.lineWidth = 1.2
+                                        ctx.beginPath()
+                                        ctx.arc(originX, originY, waveR - 36, 0, Math.PI * 2)
+                                        ctx.stroke()
+                                    }
+                                }
+                            }
+
+                            Connections {
+                                target: root
+                                function onTerritoryPulseChanged() { territoryGridCanvas.requestPaint() }
+                                function onAccentChanged() { territoryGridCanvas.requestPaint() }
+                                function onShowHiddenChanged() { territoryGridCanvas.requestPaint() }
+                            }
+                            Connections {
+                                target: searchInput
+                                function onActiveFocusChanged() { territoryGridCanvas.requestPaint() }
+                            }
+                        }
+
+                        // Телеметрия активной территории в углу
+                        Rectangle {
+                            visible: !root.perfMode && (searchInput.activeFocus || root.showHidden)
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.margins: 10
+                            width: terrTagTxt.implicitWidth + 14
+                            height: 20
+                            radius: root.r(6)
+                            color: root.glass(root.cBg, 0.82)
+                            border.width: 1
+                            border.color: root.glass(root.accent, 0.55)
+                            z: 30
+
+                            Text {
+                                id: terrTagTxt
+                                anchors.centerIn: parent
+                                text: searchInput.activeFocus ? "TERRITORY // SEARCH" : "TERRITORY // HIDDEN"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: root.fs(8)
+                                font.bold: true
+                                color: root.accent
+                            }
+                        }
 
                         Item {
                             anchors.fill: parent
-                            opacity: root.tabKind === "none" ? 1.0 : root.listReveal
+                            z: 5
+                            opacity: (root.tabKind === "none" && !root.fxHeavy) ? 1.0 : root.listReveal
                             scale: root.tabKind === "zoom" ? (0.95 + 0.05 * root.listReveal) : 1.0
                             transform: Translate {
-                                x: root.tabKind === "slideX" ? (1.0 - root.listReveal) * 18 : 0
-                                y: root.tabKind === "slideUp" ? (1.0 - root.listReveal) * 10 : 0
+                                x: (root.tabKind === "slideX" || root.fxHeavy) ? Math.round((1.0 - root.listReveal) * 20 * root.navDir) : 0
+                                y: root.tabKind === "slideUp" ? Math.round((1.0 - root.listReveal) * 10) : 0
                             }
 
                             // Пустая папка
@@ -1100,170 +1853,393 @@ PanelWindow {
                                 sourceComponent: gridViewComp
                             }
                         }
-                    }
 
-                    // 3. Правая панель предпросмотра
-                    Rectangle {
-                        Layout.preferredWidth: root.selectedItem !== null ? 310 : 0
-                        Layout.fillHeight: true
-                        radius: root.r(22)
-                        color: root.glass(root.cSurface, 0.55)
-                        border.width: root.selectedItem !== null ? 1 : 0
-                        border.color: root.glass(root.cText, 0.06)
-                        opacity: root.selectedItem !== null ? 1.0 : 0.0
-                        visible: Layout.preferredWidth > 4
-                        clip: true
-
-                        Behavior on Layout.preferredWidth { NumberAnimation { duration: root.dur(220); easing.type: root.easeStd } }
-                        Behavior on opacity { NumberAnimation { duration: root.dur(180) } }
-
-                        ColumnLayout {
+                        // СЛОЙ SHŪCHŪSEN (集中線 — 48 радиальных линий скорости по периметру)
+                        Canvas {
+                            id: shuchusenCanvas
                             anchors.fill: parent
-                            anchors.margins: 14
-                            spacing: 10
+                            visible: root.fxHeavy && root.shuchusenAlpha > 0.01
+                            opacity: root.shuchusenAlpha
+                            z: 40
+
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                const cx = width * 0.5
+                                const cy = height * 0.5
+                                const maxR = Math.hypot(cx, cy)
+                                const lineCount = 48
+                                const prog = root.shuchusenProgress
+                                const tc = root.isDark ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(0.05, 0.05, 0.08, 0.85)
+                                ctx.fillStyle = tc.toString()
+
+                                for (let i = 0; i < lineCount; i++) {
+                                    const baseAngle = (i / lineCount) * Math.PI * 2
+                                    const jitter = ((i * 37) % 10) * 0.004
+                                    const ang = baseAngle + jitter
+                                    const innerFactor = 0.52 + ((i * 19) % 10) * 0.022
+                                    const innerR = maxR * (innerFactor - prog * 0.14)
+                                    const outerR = maxR * 1.05
+                                    const halfSpread = 0.005 + ((i * 13) % 5) * 0.0022
+
+                                    ctx.beginPath()
+                                    ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR)
+                                    ctx.lineTo(cx + Math.cos(ang - halfSpread) * outerR, cy + Math.sin(ang - halfSpread) * outerR)
+                                    ctx.lineTo(cx + Math.cos(ang + halfSpread) * outerR, cy + Math.sin(ang + halfSpread) * outerR)
+                                    ctx.closePath()
+                                    ctx.fill()
+                                }
+                            }
+
+                            Connections {
+                                target: root
+                                function onShuchusenProgressChanged() { shuchusenCanvas.requestPaint() }
+                            }
+                        }
+
+                        // ВСПЛЫВАЮЩИЙ KATAKANA SFX BADGE
+                        Rectangle {
+                            id: katakanaSfxBadge
+                            visible: root.fxHeavy && root.sfxProgress > 0.001 && root.sfxProgress < 0.999 && root.sfxText !== ""
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 18
+                            width: sfxLbl.implicitWidth + 24
+                            height: 36
+                            radius: root.r(8)
+                            color: root.sfxDanger ? root.cDanger : (root.isDark ? "#ffffff" : "#101114")
+                            border.width: 2
+                            border.color: root.sfxDanger ? "#ffffff" : root.accent
+                            rotation: -4.5
+                            scale: root.sfxProgress < 0.25
+                                   ? (0.65 + (root.sfxProgress / 0.25) * 0.45)
+                                   : (1.10 - ((root.sfxProgress - 0.25) / 0.75) * 0.12)
+                            opacity: root.sfxProgress > 0.65 ? (1.0 - (root.sfxProgress - 0.65) / 0.35) : 1.0
+                            z: 50
 
                             Text {
-                                Layout.fillWidth: true
-                                text: root.selectedItem ? root.selectedItem.name : ""
-                                elide: Text.ElideMiddle
-                                color: root.cText
-                                font.family: root.fontUi
-                                font.pixelSize: root.fs(14)
+                                id: sfxLbl
+                                anchors.centerIn: parent
+                                text: root.sfxText
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: root.fs(15)
                                 font.bold: true
+                                color: root.sfxDanger ? "#ffffff" : (root.isDark ? "#101114" : "#ffffff")
+                            }
+                        }
+                    }
+
+                    // Скошенный межпанельный зазор 2 (появляется вместе с Preview)
+                    Canvas {
+                        id: gutterCanvas2
+                        Layout.preferredWidth: 10
+                        Layout.fillHeight: true
+                        visible: previewPane.visible
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            const bc = root.cMangaBorder
+                            const ac = root.accent
+                            ctx.strokeStyle = Qt.rgba(bc.r, bc.g, bc.b, 0.55).toString()
+                            ctx.lineWidth = 1.5
+                            ctx.beginPath()
+                            ctx.moveTo(2, 14)
+                            ctx.lineTo(width - 2, height - 14)
+                            ctx.stroke()
+                            ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.7).toString()
+                            ctx.fillRect(width * 0.5 - 1.5, 10, 3, 14)
+                            ctx.fillRect(width * 0.5 - 1.5, height - 24, 3, 14)
+                        }
+                        Connections {
+                            target: root
+                            function onIsDarkChanged() { gutterCanvas2.requestPaint() }
+                            function onAccentChanged() { gutterCanvas2.requestPaint() }
+                        }
+                    }
+
+                    // 3. Правая панель предпросмотра: FLOATING MANGA FRAME (-2.2° -> 0°, OutBack)
+                    Item {
+                        id: previewPane
+                        Layout.preferredWidth: root.selectedItem !== null ? 324 : 0
+                        Layout.fillHeight: true
+                        visible: Layout.preferredWidth > 4
+                        clip: false
+                        z: 15
+
+                        Behavior on Layout.preferredWidth {
+                            NumberAnimation {
+                                duration: root.dur(270)
+                                easing.type: root.easeEmph
+                                easing.overshoot: Math.min(1.35, root.overshoot)
+                            }
+                        }
+
+                        Rectangle {
+                            id: floatingPreviewFrame
+                            anchors.fill: parent
+                            radius: root.r(18)
+                            color: root.glass(root.cSurface, 0.72)
+                            border.width: 2
+                            border.color: root.cMangaBorder
+                            clip: true
+
+                            x: root.fxHeavy ? root.previewFlyX : 0
+                            scale: root.fxHeavy ? root.previewFlyScale : 1.0
+                            rotation: root.fxHeavy ? root.previewTilt : 0
+                            opacity: root.selectedItem !== null ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: root.dur(170) } }
+
+                            // Указатель-хвостик реплики манги на левой границе Preview
+                            Canvas {
+                                id: speechTailCanvas
+                                x: 0
+                                y: Math.max(24, Math.min(parent.height - 44, root.speechPointerY))
+                                width: 10
+                                height: 18
+                                visible: !root.gridView && root.selectedItem !== null
+                                z: 10
+                                Behavior on y {
+                                    enabled: root.fxHeavy
+                                    SpringAnimation { spring: 4.5; damping: 0.36 }
+                                }
+                                onPaint: {
+                                    const ctx = getContext("2d")
+                                    ctx.clearRect(0, 0, width, height)
+                                    const ac = root.accent
+                                    ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.9).toString()
+                                    ctx.beginPath()
+                                    ctx.moveTo(0, 9)
+                                    ctx.lineTo(10, 1)
+                                    ctx.lineTo(10, 17)
+                                    ctx.closePath()
+                                    ctx.fill()
+                                }
+                                Connections {
+                                    target: root
+                                    function onAccentChanged() { speechTailCanvas.requestPaint() }
+                                }
                             }
 
-                            RowLayout {
-                                Layout.fillWidth: true
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 10
+
                                 Text {
                                     Layout.fillWidth: true
-                                    text: root.selectedItem ? (root.selectedItem.category.toUpperCase() + " · " + root.selectedItem.sizeText) : ""
-                                    color: root.cTextDim
-                                    font.family: root.fontUi
-                                    font.pixelSize: root.fs(11)
-                                }
-                                Rectangle {
-                                    visible: root.selectedItem !== null && (root.selectedItem.category === "code" || root.selectedItem.category === "text")
-                                    width: zedLbl.implicitWidth + 18; height: 24; radius: root.r(12)
-                                    color: zedMouse.containsMouse ? root.accent : root.glass(root.accent, 0.16)
-                                    scale: zedMouse.pressed ? 0.94 : ((root.hoverFx && zedMouse.containsMouse) ? 1.04 : 1.0)
-                                    Behavior on color { ColorAnimation { duration: root.dur(130) } }
-                                    Behavior on scale { NumberAnimation { duration: root.dur(130); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
-                                    Text {
-                                        id: zedLbl
-                                        anchors.centerIn: parent
-                                        text: "Zed ↗"
-                                        color: zedMouse.containsMouse ? root.onAccent : root.accent
-                                        font.family: root.fontUi
-                                        font.pixelSize: root.fs(10)
-                                        font.bold: true
-                                    }
-                                    MouseArea {
-                                        id: zedMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: if (root.selectedItem) Quickshell.execDetached(["zeditor", root.selectedItem.path])
-                                    }
-                                }
-                            }
-
-                            // Превью картинки
-                            Rectangle {
-                                visible: root.selectedItem !== null && root.selectedItem.category === "image"
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                radius: root.r(14)
-                                color: root.glass(root.cBg, 0.55)
-                                clip: true
-
-                                Image {
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                    sourceSize.width: 512
-                                    sourceSize.height: 512
-                                    source: (root.selectedItem && root.selectedItem.category === "image") ? ("file://" + root.selectedItem.path) : ""
-                                    opacity: status === Image.Ready ? 1.0 : 0.0
-                                    Behavior on opacity { NumberAnimation { duration: root.dur(200) } }
-                                }
-                            }
-
-                            // Превью текста / кода
-                            ScrollView {
-                                visible: root.selectedItem !== null && (root.selectedItem.category === "code" || root.selectedItem.category === "text")
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                clip: true
-
-                                TextArea {
-                                    readOnly: true
-                                    text: root.previewLoading ? "Loading..." : root.previewText
-                                    color: root.cText
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(11)
+                                    text: root.selectedItem ? root.selectedItem.name : ""
                                     wrapMode: Text.WrapAnywhere
-                                    background: Rectangle {
-                                        color: root.glass(root.cBg, 0.55)
-                                        radius: root.r(14)
-                                    }
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                    color: root.cText
+                                    font.family: root.fontUi
+                                    font.pixelSize: root.fs(14)
+                                    font.bold: true
                                 }
-                            }
 
-                            Item {
-                                visible: root.selectedItem !== null && root.selectedItem.category !== "image" && root.selectedItem.category !== "code" && root.selectedItem.category !== "text"
-                                Layout.fillHeight: true
-                            }
-
-                            // Быстрые действия над файлом
-                            GridLayout {
-                                Layout.fillWidth: true
-                                columns: 2
-                                columnSpacing: 8
-                                rowSpacing: 8
-
-                                Repeater {
-                                    model: [
-                                        { label: "New Dir", action: "mkdir",  danger: false },
-                                        { label: "Rename",  action: "rename", danger: false },
-                                        { label: "Copy",    action: "copy",   danger: false },
-                                        { label: "Trash",   action: "trash",  danger: true  }
-                                    ]
-                                    delegate: Rectangle {
-                                        required property var modelData
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Rectangle {
                                         Layout.fillWidth: true
-                                        height: 34; radius: root.r(12)
-                                        color: actMouse.containsMouse
-                                               ? root.glass(modelData.danger ? root.cDanger : root.accent, 0.18)
-                                               : root.glass(root.cBg, 0.52)
-                                        border.width: 1
-                                        border.color: actMouse.containsMouse
-                                                      ? (modelData.danger ? root.cDanger : root.accent)
-                                                      : root.glass(root.cText, 0.06)
-                                        scale: actMouse.pressed ? 0.94 : ((root.hoverFx && actMouse.containsMouse) ? 1.03 : 1.0)
-                                        Behavior on color { ColorAnimation { duration: root.dur(130) } }
-                                        Behavior on border.color { ColorAnimation { duration: root.dur(130) } }
-                                        Behavior on scale { NumberAnimation { duration: root.dur(130); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
-
+                                        Layout.maximumWidth: catBadgeTxt.implicitWidth + 16
+                                        Layout.preferredHeight: 22
+                                        radius: root.r(8)
+                                        color: root.glass(root.categoryColor(root.selectedItem), 0.18)
                                         Text {
+                                            id: catBadgeTxt
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            elide: Text.ElideRight
+                                            text: root.selectedItem ? (root.selectedItem.category.toUpperCase() + " · " + root.selectedItem.sizeText) : ""
+                                            color: root.categoryColor(root.selectedItem)
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: root.fs(10)
+                                            font.bold: true
+                                        }
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    Rectangle {
+                                        visible: root.selectedItem !== null && (root.selectedItem.category === "code" || root.selectedItem.category === "text")
+                                        Layout.preferredWidth: zedLbl.implicitWidth + 18; Layout.preferredHeight: 24; radius: root.r(12)
+                                        color: zedMouse.containsMouse ? root.accent : root.glass(root.accent, 0.16)
+                                        scale: zedMouse.pressed ? 0.94 : ((root.hoverFx && zedMouse.containsMouse) ? 1.04 : 1.0)
+                                        Behavior on color { ColorAnimation { duration: root.dur(130) } }
+                                        Behavior on scale { NumberAnimation { duration: root.dur(130); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                                        Text {
+                                            id: zedLbl
                                             anchors.centerIn: parent
-                                            text: modelData.label
-                                            color: (modelData.danger && actMouse.containsMouse) ? root.cDanger : root.cText
+                                            text: "Zed ↗"
+                                            color: zedMouse.containsMouse ? root.onAccent : root.accent
                                             font.family: root.fontUi
-                                            font.pixelSize: root.fs(11)
-                                            font.weight: Font.Medium
+                                            font.pixelSize: root.fs(10)
+                                            font.bold: true
                                         }
                                         MouseArea {
-                                            id: actMouse
+                                            id: zedMouse
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (modelData.action === "copy" && root.selectedItem) {
-                                                    root.clipboardPath = root.selectedItem.path
-                                                    root.clipboardMode = "copy"
-                                                } else {
-                                                    root.startAction(modelData.action)
+                                            onClicked: if (root.selectedItem) root.launchExternalWithPortal(["zeditor", root.selectedItem.path], "シュッ!")
+                                        }
+                                    }
+                                }
+
+                                // Превью картинки
+                                Rectangle {
+                                    visible: root.selectedItem !== null && root.selectedItem.category === "image"
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: root.r(14)
+                                    color: root.glass(root.cBg, 0.55)
+                                    clip: true
+
+                                    Image {
+                                        anchors.fill: parent
+                                        anchors.margins: 8
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                        sourceSize.width: 512
+                                        sourceSize.height: 512
+                                        source: (root.selectedItem && root.selectedItem.category === "image") ? ("file://" + root.selectedItem.path) : ""
+                                        opacity: status === Image.Ready ? 1.0 : 0.0
+                                        Behavior on opacity { NumberAnimation { duration: root.dur(200) } }
+                                    }
+                                }
+
+                                // Превью текста / кода
+                                ScrollView {
+                                    visible: root.selectedItem !== null && (root.selectedItem.category === "code" || root.selectedItem.category === "text")
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    clip: true
+
+                                    TextArea {
+                                        readOnly: true
+                                        text: root.previewLoading ? "Loading..." : root.previewText
+                                        color: root.cText
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: root.fs(11)
+                                        wrapMode: Text.WrapAnywhere
+                                        background: Rectangle {
+                                            color: root.glass(root.cBg, 0.55)
+                                            radius: root.r(14)
+                                        }
+                                    }
+                                }
+
+                                // Карточка телеметрии для папок / медиа / архивов / PDF
+                                Rectangle {
+                                    visible: root.selectedItem !== null && root.selectedItem.category !== "image" && root.selectedItem.category !== "code" && root.selectedItem.category !== "text"
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: root.r(14)
+                                    color: root.glass(root.cBg, 0.52)
+                                    border.width: 1
+                                    border.color: root.glass(root.cText, 0.06)
+
+                                    ColumnLayout {
+                                        anchors.centerIn: parent
+                                        width: parent.width - 28
+                                        spacing: 10
+
+                                        Text {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: root.selectedItem ? root.iconFor(root.selectedItem) : ""
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 42
+                                            color: root.categoryColor(root.selectedItem)
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: root.selectedItem ? root.selectedItem.path : ""
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: root.fs(10)
+                                            color: root.cTextDim
+                                            wrapMode: Text.WrapAnywhere
+                                            maximumLineCount: 3
+                                            elide: Text.ElideMiddle
+                                        }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 26; radius: root.r(10)
+                                                color: cpPathM.containsMouse ? root.glass(root.accent, 0.22) : root.glass(root.cSurface, 0.85)
+                                                border.width: 1; border.color: root.glass(root.accent, 0.4)
+                                                Text { id: cpPathLbl; anchors.centerIn: parent; text: "Copy Path"; elide: Text.ElideRight; font.family: root.fontUi; font.pixelSize: root.fs(10); color: root.accent; font.bold: true }
+                                                MouseArea { id: cpPathM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.copyPathToSystem(false) }
+                                            }
+
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 26; radius: root.r(10)
+                                                color: cpNameM.containsMouse ? root.glass(root.accent, 0.22) : root.glass(root.cSurface, 0.85)
+                                                border.width: 1; border.color: root.glass(root.cText, 0.1)
+                                                Text { id: cpNameLbl; anchors.centerIn: parent; text: "Copy Name"; elide: Text.ElideRight; font.family: root.fontUi; font.pixelSize: root.fs(10); color: root.cText }
+                                                MouseArea { id: cpNameM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.copyPathToSystem(true) }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Быстрые действия над файлом и буфером (6 кнопок)
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 3
+                                    columnSpacing: 6
+                                    rowSpacing: 6
+
+                                    Repeater {
+                                        model: [
+                                            { label: "New Dir",  action: "mkdir",  danger: false },
+                                            { label: "New File", action: "mkfile", danger: false },
+                                            { label: "Rename",   action: "rename", danger: false },
+                                            { label: "Copy",     action: "copy",   danger: false },
+                                            { label: "Clone",    action: "clone",  danger: false },
+                                            { label: "Trash",    action: "trash",  danger: true  }
+                                        ]
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            height: 32; radius: root.r(11)
+                                            color: actMouse.containsMouse
+                                                   ? root.glass(modelData.danger ? root.cDanger : root.accent, 0.18)
+                                                   : root.glass(root.cBg, 0.55)
+                                            border.width: 1
+                                            border.color: actMouse.containsMouse
+                                                          ? (modelData.danger ? root.cDanger : root.accent)
+                                                          : root.glass(root.cText, 0.08)
+                                            scale: actMouse.pressed ? 0.94 : ((root.hoverFx && actMouse.containsMouse) ? 1.03 : 1.0)
+                                            Behavior on color { ColorAnimation { duration: root.dur(130) } }
+                                            Behavior on border.color { ColorAnimation { duration: root.dur(130) } }
+                                            Behavior on scale { NumberAnimation { duration: root.dur(130); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                width: parent.width - 8
+                                                horizontalAlignment: Text.AlignHCenter
+                                                elide: Text.ElideRight
+                                                text: modelData.label
+                                                color: (modelData.danger && actMouse.containsMouse) ? root.cDanger : root.cText
+                                                font.family: root.fontUi
+                                                font.pixelSize: root.fs(10)
+                                                font.weight: Font.Medium
+                                            }
+                                            MouseArea {
+                                                id: actMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (modelData.action === "copy") root.copyOrCutTargets("copy")
+                                                    else if (modelData.action === "clone") root.duplicateSelected()
+                                                    else root.startAction(modelData.action)
                                                 }
                                             }
                                         }
@@ -1276,12 +2252,16 @@ PanelWindow {
 
                 // --- НИЖНЯЯ ПАНЕЛЬ ДЕЙСТВИЙ / СТАТУСА ---
                 Rectangle {
+                    visible: root.actionMode !== ""
                     Layout.fillWidth: true
+                    Layout.preferredHeight: root.actionMode !== "" ? 40 : 0
                     height: 40
                     radius: root.r(16)
-                    color: root.glass(root.cSurface, 0.62)
-                    border.width: 1
-                    border.color: root.actionMode !== "" ? (root.actionMode === "trash" ? root.cDanger : root.accent) : root.glass(root.cText, 0.06)
+                    color: root.glass(root.cSurface, 0.65)
+                    border.width: 2
+                    border.color: root.actionMode !== ""
+                                  ? (root.actionMode === "trash" ? root.cDanger : root.accent)
+                                  : (root.statusError !== "" ? root.cDanger : (root.statusToast !== "" ? root.cSuccess : root.cMangaBorder))
                     Behavior on border.color { ColorAnimation { duration: root.dur(150) } }
 
                     RowLayout {
@@ -1294,16 +2274,18 @@ PanelWindow {
                             visible: root.actionMode === ""
                             Layout.fillWidth: true
                             text: root.statusError !== "" ? ("Error: " + root.statusError)
-                                  : (root.filteredItems.length + " items · Enter: Open · /: Search · F2: Rename · Del: Trash · Ctrl+H: Hidden")
-                            color: root.statusError !== "" ? root.cDanger : root.cTextDim
+                                  : (root.statusToast !== "" ? ("◆ " + root.statusToast)
+                                  : (root.filteredItems.length + " items · Space: Mark · Ctrl+C/X/V: URI · Ctrl+Shift+C: Path · Ctrl+D: Clone · Ctrl+Shift+V: Paste Clip"))
+                            color: root.statusError !== "" ? root.cDanger : (root.statusToast !== "" ? root.cSuccess : root.cTextDim)
                             font.family: root.fontUi
                             font.pixelSize: root.fs(11)
+                            font.bold: root.statusError !== "" || root.statusToast !== ""
                             elide: Text.ElideRight
                         }
 
                         Text {
-                            visible: root.actionMode === "mkdir" || root.actionMode === "rename"
-                            text: root.actionMode === "mkdir" ? "New folder:" : "Rename to:"
+                            visible: root.actionMode === "mkdir" || root.actionMode === "mkfile" || root.actionMode === "rename"
+                            text: root.actionMode === "mkdir" ? "New folder:" : (root.actionMode === "mkfile" ? "New file:" : "Rename to:")
                             color: root.accent
                             font.family: root.fontUi
                             font.pixelSize: root.fs(11)
@@ -1311,7 +2293,7 @@ PanelWindow {
                         }
                         TextInput {
                             id: actionInput
-                            visible: root.actionMode === "mkdir" || root.actionMode === "rename"
+                            visible: root.actionMode === "mkdir" || root.actionMode === "mkfile" || root.actionMode === "rename"
                             Layout.fillWidth: true
                             color: root.cText
                             font.family: root.fontUi
@@ -1327,7 +2309,9 @@ PanelWindow {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: root.selectedItem ? ("Move '" + root.selectedItem.name + "' to Trash?") : ""
+                                text: root.selectedPaths.length > 1
+                                      ? ("Move " + root.selectedPaths.length + " marked items to Trash?")
+                                      : (root.selectedItem ? ("Move '" + root.selectedItem.name + "' to Trash?") : "")
                                 color: root.cDanger
                                 font.family: root.fontUi
                                 font.pixelSize: root.fs(11)
@@ -1385,11 +2369,20 @@ PanelWindow {
                     }
                 }
             }
+
+            // 60ms MONOCHROME IMPACT FRAME OVERLAY (поверх всего окна)
+            Rectangle {
+                anchors.fill: parent
+                color: root.isDark ? "#ffffff" : "#000000"
+                opacity: root.impactFlash
+                visible: false
+                z: 100
+            }
         }
     }
 
     // =====================================================================
-    // ===  ЛЕНИВЫЕ КОМПОНЕНТЫ СПИСКА И СЕТКИ  ==============================
+    // ===  ЛЕНИВЫЕ КОМПОНЕНТЫ СПИСКА И СЕТКИ + MANGA CLONE AFTERIMAGE      ===
     // =====================================================================
     Component {
         id: listViewComp
@@ -1400,21 +2393,94 @@ PanelWindow {
             model: root.filteredItems
             currentIndex: root.selectedIndex
             clip: true
-            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+
+            onCurrentIndexChanged: {
+                if (currentIndex >= 0) {
+                    positionViewAtIndex(currentIndex, ListView.Contain)
+                    if (currentItem) root.speechPointerY = Math.max(24, currentItem.y - contentY + 12)
+                }
+            }
+            onContentYChanged: {
+                if (currentItem) root.speechPointerY = Math.max(24, currentItem.y - contentY + 12)
+            }
 
             highlightFollowsCurrentItem: false
-            highlight: Rectangle {
+            highlight: Item {
+                id: listHighlightHost
+                x: 0
+                y: 0
                 width: fileList.width
-                height: Math.round(38 * root.densK)
-                radius: root.r(12)
-                color: root.selKind === "fill" ? root.accent : root.glass(root.accent, 0.16)
-                border.width: root.selKind === "outline" ? 1 : 0
-                border.color: root.accent
-                y: fileList.currentItem ? fileList.currentItem.y : 0
+                height: fileList.height
                 visible: root.selectedIndex >= 0
-                Behavior on y {
-                    enabled: !root.perfMode && root.durMul > 0
-                    SpringAnimation { spring: 4.5; damping: 0.34; mass: 0.6 }
+                readonly property real targetY: fileList.currentItem ? fileList.currentItem.y : 0
+                readonly property real rowH: Math.round(38 * root.densK)
+
+                // Клон-шлейф #3 (дальний малиновый контур, высокий damping)
+                Rectangle {
+                    width: parent.width
+                    height: listHighlightHost.rowH
+                    y: listHighlightHost.targetY
+                    radius: root.r(12)
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: root.cCrimson
+                    scale: 0.975
+                    visible: root.fxHeavy && opacity > 0.02
+                    opacity: Math.min(0.42, Math.abs(y - listHighlightHost.targetY) / 44.0)
+                    Behavior on y {
+                        enabled: root.fxHeavy
+                        SpringAnimation { spring: 3.1; damping: 0.54; mass: 0.88 }
+                    }
+                }
+
+                // Клон-шлейф #2 (средний циановый контур, средний damping)
+                Rectangle {
+                    width: parent.width
+                    height: listHighlightHost.rowH
+                    y: listHighlightHost.targetY
+                    radius: root.r(12)
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: root.cCyan
+                    scale: 0.988
+                    visible: root.fxHeavy && opacity > 0.02
+                    opacity: Math.min(0.55, Math.abs(y - listHighlightHost.targetY) / 34.0)
+                    Behavior on y {
+                        enabled: root.fxHeavy
+                        SpringAnimation { spring: 4.0; damping: 0.44; mass: 0.72 }
+                    }
+                }
+
+                // Клон-шлейф #1 (ближний акцентный контур, быстрый damping)
+                Rectangle {
+                    width: parent.width
+                    height: listHighlightHost.rowH
+                    y: listHighlightHost.targetY
+                    radius: root.r(12)
+                    color: root.glass(root.accent, 0.10)
+                    border.width: 2
+                    border.color: root.accent
+                    visible: root.fxHeavy && opacity > 0.02
+                    opacity: Math.min(0.72, Math.abs(y - listHighlightHost.targetY) / 24.0)
+                    Behavior on y {
+                        enabled: root.fxHeavy
+                        SpringAnimation { spring: 4.9; damping: 0.36; mass: 0.60 }
+                    }
+                }
+
+                // Ведущая плашка выделения
+                Rectangle {
+                    width: parent.width
+                    height: listHighlightHost.rowH
+                    y: listHighlightHost.targetY
+                    radius: root.r(12)
+                    color: root.selKind === "fill" ? root.accent : root.glass(root.accent, 0.16)
+                    border.width: root.selKind === "outline" ? 1 : 0
+                    border.color: root.accent
+                    Behavior on y {
+                        enabled: !root.perfMode && root.durMul > 0
+                        SpringAnimation { spring: 5.8; damping: 0.31; mass: 0.50 }
+                    }
                 }
             }
 
@@ -1428,33 +2494,69 @@ PanelWindow {
             }
 
             delegate: Item {
+                id: rowDelegate
                 required property var modelData
                 required property int index
                 width: fileList.width
                 height: Math.round(38 * root.densK)
                 readonly property bool isSel: index === root.selectedIndex
+                readonly property bool isMarked: root.isPathMarked(modelData.path)
+                readonly property bool isCut: root.isPathInCutBuffer(modelData.path)
                 readonly property color selTxt: (isSel && root.selKind === "fill") ? root.onAccent : (isSel ? root.accent : root.cText)
                 readonly property color selDim: (isSel && root.selKind === "fill") ? root.onAccent : root.cTextDim
+
+                property real hiddenStrobeOp: 1.0
+                readonly property int strobeToken: modelData.hidden ? root.hiddenStrobeSeq : 0
+                onStrobeTokenChanged: {
+                    if (strobeToken > 0 && root.fxHeavy) hiddenStrobeAnim.restart()
+                }
+                NumberAnimation { id: hiddenStrobeAnim; target: rowDelegate; property: "hiddenStrobeOp"; from: 0.45; to: 1.0; duration: 140; easing.type: Easing.OutQuad }
+
+                opacity: (isCut ? 0.55 : 1.0) * hiddenStrobeOp
 
                 Rectangle {
                     anchors.fill: parent
                     radius: root.r(12)
-                    color: (!isSel && rowMouse.containsMouse) ? root.glass(root.cText, 0.06) : "transparent"
+                    color: isMarked
+                           ? root.glass(root.accent, 0.12)
+                           : ((!isSel && rowMouse.containsMouse) ? root.glass(root.cText, 0.06) : "transparent")
+                    border.width: isMarked && !isSel ? 1 : 0
+                    border.color: root.glass(root.accent, 0.45)
                     Behavior on color { ColorAnimation { duration: root.dur(120) } }
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 3
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 3
+                    height: 18
+                    radius: 1.5
+                    color: (isSel && root.selKind === "fill") ? root.onAccent : root.categoryColor(modelData)
+                    opacity: isSel ? 1.0 : 0.75
                 }
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 12
+                    anchors.leftMargin: 13
                     anchors.rightMargin: 12
                     spacing: 10
 
                     Text {
+                        visible: isMarked
+                        text: "◆"
+                        color: (isSel && root.selKind === "fill") ? root.onAccent : root.accent
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: root.fs(10)
+                    }
+
+                    Text {
                         text: root.iconFor(modelData)
-                        color: isSel ? selTxt : (modelData.isDir ? root.accent : root.cTextDim)
+                        color: isSel ? selTxt : root.categoryColor(modelData)
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: root.fs(15)
                     }
+
                     Text {
                         Layout.fillWidth: true
                         text: modelData.name + (modelData.isSymlink ? " →" : "")
@@ -1463,8 +2565,9 @@ PanelWindow {
                         font.family: root.fontUi
                         font.pixelSize: root.fs(13)
                         font.weight: isSel ? Font.DemiBold : Font.Normal
-                        opacity: modelData.hidden ? 0.65 : 1.0
+                        opacity: modelData.hidden ? 0.72 : 1.0
                     }
+
                     Text {
                         text: modelData.sizeText
                         color: selDim
@@ -1479,7 +2582,10 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
+                    onClicked: (mouse) => {
+                        if (mouse.modifiers & Qt.ControlModifier) {
+                            root.toggleMarkItem(modelData)
+                        }
                         root.selectedIndex = index
                         root.schedulePreview()
                     }
@@ -1493,7 +2599,8 @@ PanelWindow {
         id: gridViewComp
         GridView {
             id: fileGrid
-            cellWidth: 120
+            readonly property int cols: Math.max(1, Math.floor(width / 116))
+            cellWidth: Math.floor(width / cols)
             cellHeight: 100
             cacheBuffer: 280
             model: root.filteredItems
@@ -1502,18 +2609,75 @@ PanelWindow {
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
 
             highlightFollowsCurrentItem: false
-            highlight: Rectangle {
-                width: 112
-                height: 92
-                radius: root.r(16)
-                color: root.selKind === "fill" ? root.accent : root.glass(root.accent, 0.16)
-                border.width: root.selKind === "outline" ? 1 : 0
-                border.color: root.accent
-                x: fileGrid.currentItem ? fileGrid.currentItem.x : 0
-                y: fileGrid.currentItem ? fileGrid.currentItem.y : 0
+            highlight: Item {
+                id: gridHighlightHost
+                x: 0
+                y: 0
+                width: fileGrid.width
+                height: fileGrid.height
                 visible: root.selectedIndex >= 0
-                Behavior on x { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 4.5; damping: 0.34; mass: 0.6 } }
-                Behavior on y { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 4.5; damping: 0.34; mass: 0.6 } }
+                readonly property real targetX: fileGrid.currentItem ? fileGrid.currentItem.x : 0
+                readonly property real targetY: fileGrid.currentItem ? fileGrid.currentItem.y : 0
+
+                // Клон-шлейф #3 (малиновый контур)
+                Rectangle {
+                    width: Math.max(60, fileGrid.cellWidth - 8); height: 92
+                    x: gridHighlightHost.targetX
+                    y: gridHighlightHost.targetY
+                    radius: root.r(16)
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: root.cCrimson
+                    scale: 0.96
+                    visible: root.fxHeavy && opacity > 0.02
+                    opacity: Math.min(0.42, Math.hypot(x - gridHighlightHost.targetX, y - gridHighlightHost.targetY) / 60.0)
+                    Behavior on x { enabled: root.fxHeavy; SpringAnimation { spring: 3.1; damping: 0.54; mass: 0.88 } }
+                    Behavior on y { enabled: root.fxHeavy; SpringAnimation { spring: 3.1; damping: 0.54; mass: 0.88 } }
+                }
+
+                // Клон-шлейф #2 (циановый контур)
+                Rectangle {
+                    width: Math.max(60, fileGrid.cellWidth - 8); height: 92
+                    x: gridHighlightHost.targetX
+                    y: gridHighlightHost.targetY
+                    radius: root.r(16)
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: root.cCyan
+                    scale: 0.98
+                    visible: root.fxHeavy && opacity > 0.02
+                    opacity: Math.min(0.55, Math.hypot(x - gridHighlightHost.targetX, y - gridHighlightHost.targetY) / 48.0)
+                    Behavior on x { enabled: root.fxHeavy; SpringAnimation { spring: 4.0; damping: 0.44; mass: 0.72 } }
+                    Behavior on y { enabled: root.fxHeavy; SpringAnimation { spring: 4.0; damping: 0.44; mass: 0.72 } }
+                }
+
+                // Клон-шлейф #1 (акцентный контур)
+                Rectangle {
+                    width: Math.max(60, fileGrid.cellWidth - 8); height: 92
+                    x: gridHighlightHost.targetX
+                    y: gridHighlightHost.targetY
+                    radius: root.r(16)
+                    color: root.glass(root.accent, 0.10)
+                    border.width: 2
+                    border.color: root.accent
+                    visible: root.fxHeavy && opacity > 0.02
+                    opacity: Math.min(0.72, Math.hypot(x - gridHighlightHost.targetX, y - gridHighlightHost.targetY) / 36.0)
+                    Behavior on x { enabled: root.fxHeavy; SpringAnimation { spring: 4.9; damping: 0.36; mass: 0.60 } }
+                    Behavior on y { enabled: root.fxHeavy; SpringAnimation { spring: 4.9; damping: 0.36; mass: 0.60 } }
+                }
+
+                // Ведущая карточка выделения
+                Rectangle {
+                    width: Math.max(60, fileGrid.cellWidth - 8); height: 92
+                    x: gridHighlightHost.targetX
+                    y: gridHighlightHost.targetY
+                    radius: root.r(16)
+                    color: root.selKind === "fill" ? root.accent : root.glass(root.accent, 0.16)
+                    border.width: root.selKind === "outline" ? 1 : 0
+                    border.color: root.accent
+                    Behavior on x { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 5.8; damping: 0.31; mass: 0.50 } }
+                    Behavior on y { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 5.8; damping: 0.31; mass: 0.50 } }
+                }
             }
 
             ScrollBar.vertical: ScrollBar {
@@ -1526,17 +2690,44 @@ PanelWindow {
             }
 
             delegate: Item {
+                id: gridDelegate
                 required property var modelData
                 required property int index
-                width: 112; height: 92
+                width: Math.max(60, fileGrid.cellWidth - 8); height: 92
                 readonly property bool isSel: index === root.selectedIndex
+                readonly property bool isMarked: root.isPathMarked(modelData.path)
+                readonly property bool isCut: root.isPathInCutBuffer(modelData.path)
                 readonly property color selTxt: (isSel && root.selKind === "fill") ? root.onAccent : (isSel ? root.accent : root.cText)
+
+                property real hiddenStrobeOp: 1.0
+                readonly property int strobeToken: modelData.hidden ? root.hiddenStrobeSeq : 0
+                onStrobeTokenChanged: {
+                    if (strobeToken > 0 && root.fxHeavy) gridStrobeAnim.restart()
+                }
+                NumberAnimation { id: gridStrobeAnim; target: gridDelegate; property: "hiddenStrobeOp"; from: 0.45; to: 1.0; duration: 140; easing.type: Easing.OutQuad }
+
+                opacity: (isCut ? 0.55 : 1.0) * hiddenStrobeOp
 
                 Rectangle {
                     anchors.fill: parent
                     radius: root.r(16)
-                    color: (!isSel && gridMouse.containsMouse) ? root.glass(root.cText, 0.06) : "transparent"
+                    color: isMarked
+                           ? root.glass(root.accent, 0.12)
+                           : ((!isSel && gridMouse.containsMouse) ? root.glass(root.cText, 0.06) : "transparent")
+                    border.width: isMarked && !isSel ? 1 : 0
+                    border.color: root.glass(root.accent, 0.45)
                     Behavior on color { ColorAnimation { duration: root.dur(120) } }
+                }
+
+                Text {
+                    visible: isMarked
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.margins: 7
+                    text: "◆"
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: root.fs(10)
+                    color: (isSel && root.selKind === "fill") ? root.onAccent : root.accent
                 }
 
                 ColumnLayout {
@@ -1546,7 +2737,7 @@ PanelWindow {
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: root.iconFor(modelData)
-                        color: isSel ? selTxt : (modelData.isDir ? root.accent : root.cTextDim)
+                        color: isSel ? selTxt : root.categoryColor(modelData)
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 28
                         scale: (root.hoverFx && gridMouse.containsMouse) ? 1.08 : 1.0
@@ -1563,6 +2754,7 @@ PanelWindow {
                         font.family: root.fontUi
                         font.pixelSize: root.fs(11)
                         font.weight: isSel ? Font.DemiBold : Font.Normal
+                        opacity: modelData.hidden ? 0.72 : 1.0
                     }
                 }
 
@@ -1571,7 +2763,10 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
+                    onClicked: (mouse) => {
+                        if (mouse.modifiers & Qt.ControlModifier) {
+                            root.toggleMarkItem(modelData)
+                        }
                         root.selectedIndex = index
                         root.schedulePreview()
                     }

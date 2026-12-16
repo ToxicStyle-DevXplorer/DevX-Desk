@@ -6,28 +6,48 @@ import "../../theme"
 import "../../services"
 
 RowLayout {
+    id: connRow
     required property var cc
+    readonly property real t: cc.shardT(0.0)
     Layout.fillWidth: true
     spacing: 8
 
-    // Wi-Fi пилюля с мягким неоновым ореолом при включении
+    opacity: t
+    transform: Translate { y: (1.0 - connRow.t) * -6 }
+
+    // Wi-Fi пилюля (СКМ копирует SSID)
     Rectangle {
+        id: wifiPill
         Layout.preferredHeight: 28
         Layout.preferredWidth: Math.min(148, wifiRow.implicitWidth + 18)
-        radius: 9
-        color: SystemState.wifiEnabled ? Theme.accentPrimary : Theme.bgCard
+        radius: cc.uiRad(9)
+        color: SystemState.wifiEnabled ? cc.uiAccent : cc.uiCard
         border.width: 1
-        border.color: cc.activePopover === "wifi" ? Theme.textPrimary
-                    : (SystemState.wifiEnabled ? Theme.accentPrimary : Theme.borderDefault)
+        border.color: cc.activePopover === "wifi" ? cc.uiText
+                    : (SystemState.wifiEnabled ? cc.uiAccent : cc.uiBorderDefault)
+        antialiasing: true
+
+        scale: wifiMouse.pressed ? 0.93 : 1.0
+        Behavior on scale { NumberAnimation { duration: cc.uiDur(95); easing.type: Easing.OutQuad } }
+        Behavior on color { ColorAnimation { duration: cc.uiDur(140) } }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
-            radius: 12
+            radius: parent.radius + 3
             color: "transparent"
-            border.width: 2
-            border.color: Theme.accentPrimary
+            border.width: 1.5
+            border.color: cc.uiAccent
             opacity: SystemState.wifiEnabled ? 0.28 : 0.0
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: Math.max(2, parent.radius - 1)
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, SystemState.wifiEnabled ? 0.25 : 0.07)
         }
 
         Row {
@@ -39,26 +59,32 @@ RowLayout {
                 width: Math.min(104, implicitWidth)
                 elide: Text.ElideRight
                 text: SystemState.wifiEnabled ? ("󰤨 " + (SystemState.wifiSsid || "ON")) : "󰤭 OFF"
-                font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.family: cc.uiFontMono
+                font.pixelSize: cc.uiFs(9)
                 font.bold: true
-                color: SystemState.wifiEnabled ? Theme.bgBase : Theme.textSecondary
+                color: SystemState.wifiEnabled ? cc.uiOnAccent : cc.uiTextDim
             }
 
             Text {
                 text: cc.activePopover === "wifi" ? "▴" : "▾"
-                font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.family: cc.uiFontMono
+                font.pixelSize: cc.uiFs(9)
                 font.bold: true
-                color: SystemState.wifiEnabled ? Theme.bgBase : Theme.textSecondary
+                color: SystemState.wifiEnabled ? cc.uiOnAccent : cc.uiTextDim
             }
         }
 
         MouseArea {
+            id: wifiMouse
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             onClicked: (mouse) => {
+                if (mouse.button === Qt.MiddleButton) {
+                    const ssid = SystemState.wifiSsid || (SystemState.wifiEnabled ? "ON" : "OFF");
+                    cc.copyText(ssid, "SSID", "conn");
+                    return;
+                }
                 cc.pendingWifiSsid = "";
                 if (mouse.button === Qt.RightButton || mouse.x > width - 24) {
                     cc.activePopover = (cc.activePopover === "wifi") ? "" : "wifi";
@@ -73,22 +99,37 @@ RowLayout {
 
     // Bluetooth пилюля
     Rectangle {
+        id: btPill
         Layout.preferredHeight: 28
         Layout.preferredWidth: btRow.implicitWidth + 18
-        radius: 9
-        color: SystemState.btEnabled ? Theme.accentPrimary : Theme.bgCard
+        radius: cc.uiRad(9)
+        color: SystemState.btEnabled ? cc.uiAccent : cc.uiCard
         border.width: 1
-        border.color: cc.activePopover === "bt" ? Theme.textPrimary
-                    : (SystemState.btEnabled ? Theme.accentPrimary : Theme.borderDefault)
+        border.color: cc.activePopover === "bt" ? cc.uiText
+                    : (SystemState.btEnabled ? cc.uiAccent : cc.uiBorderDefault)
+        antialiasing: true
+
+        scale: btMouse.pressed ? 0.93 : 1.0
+        Behavior on scale { NumberAnimation { duration: cc.uiDur(95); easing.type: Easing.OutQuad } }
+        Behavior on color { ColorAnimation { duration: cc.uiDur(140) } }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
-            radius: 12
+            radius: parent.radius + 3
             color: "transparent"
-            border.width: 2
-            border.color: Theme.accentPrimary
+            border.width: 1.5
+            border.color: cc.uiAccent
             opacity: SystemState.btEnabled ? 0.28 : 0.0
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: Math.max(2, parent.radius - 1)
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, SystemState.btEnabled ? 0.25 : 0.07)
         }
 
         Row {
@@ -98,22 +139,23 @@ RowLayout {
 
             Text {
                 text: SystemState.btEnabled ? "󰂯 BT" : "󰂲 BT"
-                font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.family: cc.uiFontMono
+                font.pixelSize: cc.uiFs(9)
                 font.bold: true
-                color: SystemState.btEnabled ? Theme.bgBase : Theme.textSecondary
+                color: SystemState.btEnabled ? cc.uiOnAccent : cc.uiTextDim
             }
 
             Text {
                 text: cc.activePopover === "bt" ? "▴" : "▾"
-                font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.family: cc.uiFontMono
+                font.pixelSize: cc.uiFs(9)
                 font.bold: true
-                color: SystemState.btEnabled ? Theme.bgBase : Theme.textSecondary
+                color: SystemState.btEnabled ? cc.uiOnAccent : cc.uiTextDim
             }
         }
 
         MouseArea {
+            id: btMouse
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -130,5 +172,81 @@ RowLayout {
         }
     }
 
+    // Кнопка-кристалл копирования HEX-акцента
+    Rectangle {
+        id: hexShardBtn
+        Layout.preferredWidth: 28
+        Layout.preferredHeight: 28
+        radius: cc.uiRad(9)
+        color: hexMouse.containsMouse ? cc.uiElevated : cc.uiCard
+        border.width: 1
+        border.color: hexMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+        antialiasing: true
+
+        scale: hexMouse.pressed ? 0.93 : 1.0
+        Behavior on scale { NumberAnimation { duration: cc.uiDur(95); easing.type: Easing.OutQuad } }
+        Behavior on border.color { ColorAnimation { duration: cc.uiDur(130) } }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 10
+            height: 10
+            rotation: 45
+            radius: 1.5
+            color: cc.uiAccent
+            border.width: 1
+            border.color: "#ffffff"
+            antialiasing: true
+        }
+
+        MouseArea {
+            id: hexMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: cc.copyText(cc.uiAccent.toString().toUpperCase(), "HEX", "conn")
+        }
+    }
+
     Item { Layout.fillWidth: true }
+
+    // HUD-плашка статуса копирования
+    Rectangle {
+        id: copyHudBadge
+        Layout.preferredHeight: 24
+        Layout.preferredWidth: cc.copyHudVisible ? (hudRow.implicitWidth + 14) : 0
+        radius: cc.uiRad(7)
+        color: cc.uiAccent
+        border.width: 1
+        border.color: "#ffffff"
+        opacity: cc.copyHudVisible ? 1.0 : 0.0
+        visible: opacity > 0.01
+        clip: true
+        antialiasing: true
+
+        scale: cc.copyHudVisible ? 1.0 : 0.88
+        Behavior on opacity { NumberAnimation { duration: cc.uiDur(140); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: cc.uiDur(170); easing.type: cc.uiEaseEmph; easing.overshoot: 1.15 } }
+
+        Row {
+            id: hudRow
+            anchors.centerIn: parent
+            spacing: 4
+
+            Text {
+                text: "◆"
+                font.family: cc.uiFontMono
+                font.pixelSize: cc.uiFs(8)
+                color: cc.uiOnAccent
+            }
+
+            Text {
+                text: "SHATTER // " + (cc.copyHudLabel !== "" ? cc.copyHudLabel : "COPIED")
+                font.family: cc.uiFontMono
+                font.pixelSize: cc.uiFs(8)
+                font.bold: true
+                color: cc.uiOnAccent
+            }
+        }
+    }
 }

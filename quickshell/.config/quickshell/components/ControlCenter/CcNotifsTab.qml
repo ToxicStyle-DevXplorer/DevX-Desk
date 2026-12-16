@@ -6,22 +6,20 @@ import "../../theme"
 import "../../services"
 
 ColumnLayout {
-    required property var cc
     id: notifsTabPage
+    required property var cc
     readonly property bool active: cc.rightTab === "notifs"
-    x: active ? 0 : 24
+    x: active ? 0 : 18
+    scale: active ? 1.0 : 0.96
     width: parent.width
     height: parent.height
     opacity: active ? 1.0 : 0.0
     visible: opacity > 0.01
     spacing: 6
 
-    Behavior on x {
-        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
-    }
-    Behavior on opacity {
-        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-    }
+    Behavior on x { NumberAnimation { duration: cc.uiDur(210); easing.type: cc.uiEaseStd } }
+    Behavior on scale { NumberAnimation { duration: cc.uiDur(200); easing.type: cc.uiEaseStd } }
+    Behavior on opacity { NumberAnimation { duration: cc.uiDur(160); easing.type: cc.uiEaseStd } }
 
     RowLayout {
         Layout.fillWidth: true
@@ -30,10 +28,10 @@ ColumnLayout {
 
         Text {
             text: "RECENT ALERTS"
-            font.family: Theme.fontMono
-            font.pixelSize: 8
+            font.family: cc.uiFontMono
+            font.pixelSize: cc.uiFs(8)
             font.bold: true
-            color: Theme.accentPrimary
+            color: cc.uiAccent
         }
 
         Item { Layout.fillWidth: true }
@@ -42,24 +40,31 @@ ColumnLayout {
             visible: NotifService.history.count > 0
             Layout.preferredHeight: 16
             Layout.preferredWidth: clrTxt.implicitWidth + 10
-            radius: 5
-            color: Theme.bgElevated
+            radius: cc.uiRad(5)
+            color: clrMouse.containsMouse ? cc.uiAccent : cc.uiElevated
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: clrMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+            scale: clrMouse.pressed ? 0.93 : 1.0
+            Behavior on scale { NumberAnimation { duration: 90 } }
 
             Text {
                 id: clrTxt
                 anchors.centerIn: parent
                 text: "CLEAR"
-                font.family: Theme.fontMono
-                font.pixelSize: 8
+                font.family: cc.uiFontMono
+                font.pixelSize: cc.uiFs(8)
                 font.bold: true
-                color: Theme.textPrimary
+                color: clrMouse.containsMouse ? cc.uiOnAccent : cc.uiText
             }
             MouseArea {
+                id: clrMouse
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: NotifService.clearHistory()
+                onClicked: {
+                    cc.triggerRightEdgePulse();
+                    NotifService.clearHistory();
+                }
             }
         }
     }
@@ -67,7 +72,12 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 1
-        color: Theme.bgElevated
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: cc.uiAccent }
+            GradientStop { position: 0.5; color: cc.uiElevated }
+            GradientStop { position: 1.0; color: "transparent" }
+        }
     }
 
     Item {
@@ -82,17 +92,17 @@ ColumnLayout {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: NotifService.dndEnabled ? "󰂛" : "󰂚"
-                font.family: Theme.fontMono
+                font.family: cc.uiFontMono
                 font.pixelSize: 18
-                color: Theme.matrixOff
+                color: cc.uiMatrixOff
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: NotifService.dndEnabled ? "DND MODE ACTIVE" : "NO NOTIFICATIONS"
-                font.family: Theme.fontMono
-                font.pixelSize: 9
-                color: Theme.textSecondary
+                font.family: cc.uiFontMono
+                font.pixelSize: cc.uiFs(9)
+                color: cc.uiTextDim
             }
         }
     }
@@ -106,19 +116,50 @@ ColumnLayout {
         model: NotifService.history
 
         delegate: Rectangle {
+            id: notifItemCard
             width: ListView.view.width
             height: histCol.implicitHeight + 12
-            radius: 8
-            color: Theme.bgElevated
+            radius: cc.uiRad(7)
+            color: notifCardMouse.containsMouse ? cc.uiBg : cc.uiElevated
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: notifCardMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+            clip: true
+
+            scale: notifCardMouse.pressed ? 0.96 : 1.0
+            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on border.color { ColorAnimation { duration: 130 } }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: 3
+                anchors.bottomMargin: 3
+                width: 2.5
+                radius: 1
+                color: cc.uiAccent
+            }
+
+            Rectangle {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 2
+                anchors.bottomMargin: 4
+                width: 7
+                height: 1
+                rotation: -45
+                color: cc.uiAccent
+                opacity: notifCardMouse.containsMouse ? 0.9 : 0.35
+            }
 
             Column {
                 id: histCol
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 6
+                anchors.leftMargin: 9
+                anchors.rightMargin: 7
+                anchors.topMargin: 6
                 spacing: 2
 
                 RowLayout {
@@ -126,17 +167,17 @@ ColumnLayout {
                     Text {
                         Layout.fillWidth: true
                         text: model.appName.toUpperCase()
-                        font.family: Theme.fontMono
-                        font.pixelSize: 8
+                        font.family: cc.uiFontMono
+                        font.pixelSize: cc.uiFs(8)
                         font.bold: true
-                        color: Theme.accentPrimary
+                        color: cc.uiAccent
                         elide: Text.ElideRight
                     }
                     Text {
                         text: model.time
-                        font.family: Theme.fontMono
-                        font.pixelSize: 8
-                        color: Theme.textSecondary
+                        font.family: cc.uiFontMono
+                        font.pixelSize: cc.uiFs(8)
+                        color: cc.uiTextDim
                     }
                 }
 
@@ -144,10 +185,10 @@ ColumnLayout {
                     width: parent.width
                     visible: model.summary !== ""
                     text: model.summary
-                    font.family: Theme.fontDisplay
-                    font.pixelSize: 10
+                    font.family: cc.uiFontDisplay
+                    font.pixelSize: cc.uiFs(10)
                     font.bold: true
-                    color: Theme.textPrimary
+                    color: cc.uiText
                     elide: Text.ElideRight
                 }
 
@@ -155,12 +196,24 @@ ColumnLayout {
                     width: parent.width
                     visible: model.body !== ""
                     text: model.body
-                    font.family: Theme.fontDisplay
-                    font.pixelSize: 9
-                    color: Theme.textSecondary
+                    font.family: cc.uiFontDisplay
+                    font.pixelSize: cc.uiFs(9)
+                    color: cc.uiTextDim
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
+                }
+            }
+
+            MouseArea {
+                id: notifCardMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    const txt = "[" + model.appName + "] " + model.summary +
+                                (model.body !== "" ? (": " + model.body) : "");
+                    cc.copyText(txt, "NOTIF", "right");
                 }
             }
         }

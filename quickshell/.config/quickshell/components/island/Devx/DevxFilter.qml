@@ -46,10 +46,7 @@ Item {
     }
 
     // --- Динамический список репозиториев ---
-    property var repoList: [
-        Quickshell.env("HOME") + "/.config/quickshell",
-        Quickshell.env("HOME") + "/glyph-phone"
-    ]
+    property var repoList: Config.devRepos
     property int activeRepoIdx: 0
     property int _repoSlideDir: 1
     property real logoSpinAngle: 0
@@ -404,19 +401,19 @@ Item {
         }
     }
 
-    // Адаптивный таймер: 8с при активной вкладке, 25с в свёрнутом фоне
+    // Адаптивный таймер: 8с при активной вкладке, 60с в свёрнутом фоне
     Timer {
-        interval: root.isTabVisible ? 8000 : 25000
+        interval: root.isTabVisible ? 8000 : 60000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: root.triggerLocalPoll(false)
     }
 
-    // GitHub Actions CI: 45с при активной вкладке, 120с в фоне
+    // GitHub Actions CI: опрашиваем только когда вкладка DevX видна
     Timer {
-        interval: root.isTabVisible ? 45000 : 120000
-        running: true
+        interval: 45000
+        running: root.isTabVisible
         repeat: true
         triggeredOnStart: true
         onTriggered: root.triggerCiPoll()

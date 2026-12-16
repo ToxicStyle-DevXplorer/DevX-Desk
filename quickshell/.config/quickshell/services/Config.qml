@@ -10,8 +10,7 @@ Singleton {
 
     // --- 1. DEVX (репозитории, отслеживаемые локальные порты, туннель) ---
     property var devRepos: [
-        Quickshell.env("HOME") + "/.config/quickshell",
-        Quickshell.env("HOME") + "/glyph-phone"
+        Quickshell.env("HOME") + "/.config/quickshell"
     ]
     property var devWatchPorts: ["3000", "3001", "4200", "5173", "5432", "6379", "8000", "8080", "8888"]
     property int devTunnelPort: 3000
@@ -27,11 +26,11 @@ Singleton {
     property int httpProxyPort: 2080
     property string socksProxyHost: "127.0.0.1"
     property int socksProxyPort: 1080
-    property string fallbackCountry: "UZ"
+    property string fallbackCountry: "US"
     property string portalCheckUrl: "http://nmcheck.gnome.org/check_network_status.txt"
-    property string hotspotSsid: "Arch-Node"
-    property string hotspotDefaultPass: "arch2026"
-    property var enterpriseSsidKeywords: ["eduroam", "inha"]
+    property string hotspotSsid: "DevX-Hotspot"
+    property string hotspotDefaultPass: "devx2026"
+    property var enterpriseSsidKeywords: ["eduroam", "enterprise"]
 
     // --- 4. SYSTEM (пороги батареи и утилит) ---
     property int batteryConservationThreshold: 75
@@ -43,8 +42,7 @@ Singleton {
         return {
             devx: {
                 repos: [
-                    Quickshell.env("HOME") + "/.config/quickshell",
-                    Quickshell.env("HOME") + "/glyph-phone"
+                    Quickshell.env("HOME") + "/.config/quickshell"
                 ],
                 watchPorts: ["3000", "3001", "4200", "5173", "5432", "6379", "8000", "8080", "8888"],
                 tunnelPort: 3000
@@ -60,11 +58,11 @@ Singleton {
                 httpProxyPort: 2080,
                 socksProxyHost: "127.0.0.1",
                 socksProxyPort: 1080,
-                fallbackCountry: "UZ",
+                fallbackCountry: "US",
                 portalCheckUrl: "http://nmcheck.gnome.org/check_network_status.txt",
-                hotspotSsid: "Arch-Node",
-                hotspotDefaultPass: "arch2026",
-                enterpriseSsidKeywords: ["eduroam", "inha"]
+                hotspotSsid: "DevX-Hotspot",
+                hotspotDefaultPass: "devx2026",
+                enterpriseSsidKeywords: ["eduroam", "enterprise"]
             },
             system: {
                 batteryConservationThreshold: 75,
