@@ -13,6 +13,13 @@ end
 ------------------
 -- Автонастройка для любых мониторов и ноутбуков (настраивается через DevX Settings -> Display)
 hl.monitor({
+    output   = "eDP-1",
+    mode     = "1920x1200@60",
+    position = "auto",
+    scale    = "1.25",
+})
+
+hl.monitor({
     output   = "",
     mode     = "preferred",
     position = "auto",
@@ -27,7 +34,7 @@ local fileManager     = "dolphin"
 local fileOverlay     = "quickshell ipc call filemanager toggle"
 local settingsOverlay = "quickshell ipc call settings toggle"
 local menu            = "quickshell -p " .. home .. "/.config/quickshell/components/Launcher/AppLauncher.qml"
-local editor          = "zeditor"
+local editor          = os.getenv("EDITOR") or "nvim"
 
 -------------------
 ---- AUTOSTART ----
@@ -140,7 +147,7 @@ local mainMod = "SUPER"
 -- Основные приложения и оверлеи DevX-Desk
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
-hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(editor))
+hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(terminal .. " -e " .. editor))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
 hl.bind(mainMod .. " + Y",         hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))

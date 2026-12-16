@@ -250,9 +250,19 @@ Rectangle {
                                 anchors.margins: -2.5
                                 radius: 3
                                 color: "transparent"
-                                border.width: 1
+                                border.width: 1.2
                                 border.color: cc.uiAccent
-                                opacity: 0.45
+                                opacity: 0.60
+                            }
+                            Rectangle {
+                                visible: !cc.perfMode
+                                anchors.fill: parent
+                                anchors.margins: -4.5
+                                radius: 4
+                                color: "transparent"
+                                border.width: 1
+                                border.color: "#05d9e8"
+                                opacity: 0.28
                             }
                         }
 

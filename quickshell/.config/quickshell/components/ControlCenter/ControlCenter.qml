@@ -230,15 +230,18 @@ PanelWindow {
 
     Timer {
         interval: 60000
-        running: true
+        running: SystemState.controlCenterOpen
         repeat: true
         onTriggered: ccWindow.nowHour = new Date().getHours()
     }
 
     // =========================================================================
-    // ЕДИНЫЙ ДРАЙВЕР ПЛАВНОЙ СБОРКИ (60–120 FPS, БЕЗ ЛАГОВ И ПРОПУСКОВ)
+    // ЕДИНЫЙ ДРАЙВЕР ПЛАВНОЙ СБОРКИ + TIKTOK EDIT VELOCITY / CHROMATIC FX
     // =========================================================================
     property real openProg: 0.0
+    property real chromaSplit: 0.0
+    property real openSweep: -1.0
+    property real impactGlow: 0.0
 
     function shardT(delayFrac) {
         if (!animWindow || uiDurMul <= 0) return openProg;
@@ -246,27 +249,66 @@ PanelWindow {
         return Math.min(1.0, (openProg - delayFrac) / (1.0 - delayFrac));
     }
 
+    function triggerChromaHit() {
+        if (!uiFxEnabled || perfMode) return;
+        chromaHitAnim.restart();
+    }
+
+    function startOpenAnim() {
+        if (!SystemState.controlCenterOpen) return;
+        openProgAnim.stop();
+        openProgAnim.from = ccWindow.openProg;
+        openProgAnim.to = 1.0;
+        openProgAnim.duration = ccWindow.animWindow ? ccWindow.uiDur(230) : 1;
+        openProgAnim.easing.type = ccWindow.animWindow ? Easing.OutExpo : Easing.Linear;
+        openProgAnim.start();
+        if (ccWindow.uiFxEnabled && !ccWindow.perfMode) {
+            chromaHitAnim.restart();
+            openSweepAnim.restart();
+            impactGlowAnim.restart();
+        }
+        ccKeyScope.forceActiveFocus();
+    }
+
+    function startCloseAnim() {
+        ccWindow.copyHudVisible = false;
+        openProgAnim.stop();
+        openProgAnim.from = ccWindow.openProg;
+        openProgAnim.to = 0.0;
+        openProgAnim.duration = ccWindow.animWindow ? ccWindow.uiDur(135) : 1;
+        openProgAnim.easing.type = Easing.InCubic;
+        openProgAnim.start();
+    }
+
     NumberAnimation {
         id: openProgAnim
         target: ccWindow
         property: "openProg"
-        duration: ccWindow.animWindow ? ccWindow.uiDur(240) : 1
-        easing.type: ccWindow.uiEaseStd
+        duration: ccWindow.animWindow ? ccWindow.uiDur(230) : 1
+        easing.type: Easing.OutExpo
     }
 
-    // 1 кадр после показа PanelWindow, чтобы Wayland успел создать поверхность
-    Timer {
-        id: openKickTimer
-        interval: 16
-        onTriggered: {
-            if (!SystemState.controlCenterOpen) return;
-            openProgAnim.stop();
-            openProgAnim.from = ccWindow.openProg;
-            openProgAnim.to = 1.0;
-            openProgAnim.duration = ccWindow.animWindow ? ccWindow.uiDur(240) : 1;
-            openProgAnim.start();
-            ccKeyScope.forceActiveFocus();
-        }
+    SequentialAnimation {
+        id: chromaHitAnim
+        NumberAnimation { target: ccWindow; property: "chromaSplit"; from: 0.0; to: 1.0; duration: 48; easing.type: Easing.OutQuad }
+        NumberAnimation { target: ccWindow; property: "chromaSplit"; to: 0.0; duration: ccWindow.uiDur(185); easing.type: Easing.OutExpo }
+    }
+
+    SequentialAnimation {
+        id: impactGlowAnim
+        NumberAnimation { target: ccWindow; property: "impactGlow"; from: 0.0; to: 1.0; duration: 60; easing.type: Easing.OutQuad }
+        NumberAnimation { target: ccWindow; property: "impactGlow"; to: 0.0; duration: ccWindow.uiDur(340); easing.type: Easing.OutCubic }
+    }
+
+    NumberAnimation {
+        id: openSweepAnim
+        target: ccWindow
+        property: "openSweep"
+        from: 0.0
+        to: 1.0
+        duration: ccWindow.uiDur(340)
+        easing.type: Easing.OutExpo
+        onStopped: ccWindow.openSweep = -1.0
     }
 
     // =========================================================================
@@ -441,21 +483,17 @@ PanelWindow {
                 if (SystemState.ccTargetTab !== "") {
                     ccWindow.rightTab = SystemState.ccTargetTab;
                 }
-                ccWindow.now = new Date();
-                ccWindow.viewYear = ccWindow.now.getFullYear();
-                ccWindow.viewMonth = ccWindow.now.getMonth();
+                const d = new Date();
+                ccWindow.now = d;
+                ccWindow.nowHour = d.getHours();
+                ccWindow.viewYear = d.getFullYear();
+                ccWindow.viewMonth = d.getMonth();
                 ccWindow.rebuildCalendar(false);
 
-                openProgAnim.stop();
-                openKickTimer.restart();
+                // Моментальный старт на следующем тике цикла событий (без 16ms простоя)
+                Qt.callLater(ccWindow.startOpenAnim);
             } else {
-                openKickTimer.stop();
-                ccWindow.copyHudVisible = false;
-                openProgAnim.stop();
-                openProgAnim.from = ccWindow.openProg;
-                openProgAnim.to = 0.0;
-                openProgAnim.duration = ccWindow.animWindow ? ccWindow.uiDur(160) : 1;
-                openProgAnim.start();
+                ccWindow.startCloseAnim();
             }
         }
         function onCcTargetTabChanged() {
@@ -465,7 +503,12 @@ PanelWindow {
         }
     }
 
-    Component.onCompleted: rebuildCalendar(true)
+    Component.onCompleted: {
+        rebuildCalendar(true);
+        if (SystemState.controlCenterOpen) {
+            Qt.callLater(ccWindow.startOpenAnim);
+        }
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -494,21 +537,121 @@ PanelWindow {
             }
         }
 
+        // RGB Chromatic Split ghost borders (TikTok-edit beat hit при открытии и переключении)
+        Rectangle {
+            visible: ccWindow.chromaSplit > 0.02 && !ccWindow.perfMode
+            x: ccCard.x - ccWindow.chromaSplit * 4.5
+            y: ccCard.y - ccWindow.chromaSplit * 1.2
+            width: ccCard.width
+            height: ccCard.height
+            radius: ccWindow.uiRadOuter
+            color: "transparent"
+            border.width: 1.8
+            border.color: "#ff2a6d"
+            opacity: ccWindow.chromaSplit * 0.72 * ccWindow.openProg
+            scale: ccCard.scale
+            transform: Translate { x: (ccWindow.openProg - 1.0) * 38 }
+            antialiasing: true
+        }
+        Rectangle {
+            visible: ccWindow.chromaSplit > 0.02 && !ccWindow.perfMode
+            x: ccCard.x + ccWindow.chromaSplit * 4.5
+            y: ccCard.y + ccWindow.chromaSplit * 1.2
+            width: ccCard.width
+            height: ccCard.height
+            radius: ccWindow.uiRadOuter
+            color: "transparent"
+            border.width: 1.8
+            border.color: "#05d9e8"
+            opacity: ccWindow.chromaSplit * 0.72 * ccWindow.openProg
+            scale: ccCard.scale
+            transform: Translate { x: (ccWindow.openProg - 1.0) * 38 }
+            antialiasing: true
+        }
+
+        // Мягкий неоновый ореол вокруг панели (без тяжёлого blur)
+        Rectangle {
+            visible: !ccWindow.perfMode
+            x: ccCard.x - 4
+            y: ccCard.y - 4
+            width: ccCard.width + 8
+            height: ccCard.height + 8
+            radius: ccWindow.uiRadOuter + 4
+            color: "transparent"
+            border.width: 2.5
+            border.color: ccWindow.uiAccent
+            opacity: (0.16 + ccWindow.impactGlow * 0.34) * ccWindow.openProg
+            scale: ccCard.scale
+            transform: Translate { x: (ccWindow.openProg - 1.0) * 38 }
+            antialiasing: true
+        }
+
         Rectangle {
             id: ccCard
-            x: 24 + 31 * ccWindow.openProg // 24 -> 55
+            x: 55
             opacity: ccWindow.openProg
-            scale: 0.97 + 0.03 * ccWindow.openProg
+            scale: 0.93 + 0.07 * ccWindow.openProg + ccWindow.chromaSplit * 0.014
+            transform: Translate { x: (ccWindow.openProg - 1.0) * 38 }
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 15
             width: 492
             height: mainCol.implicitHeight + 28
             radius: ccWindow.uiRadOuter
             color: Qt.alpha(ccWindow.uiBg, ccWindow.uiPanelAlpha)
-            border.width: 1
-            border.color: ccWindow.uiBorderActive
+            border.width: 1.2
+            border.color: ccWindow.impactGlow > 0.15 ? ccWindow.uiAccent : ccWindow.uiBorderActive
             clip: true
             antialiasing: true
+
+            // Двухтоновый неоновый градиент подложки (Edit Ambient Bloom)
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                visible: !ccWindow.perfMode
+                z: 0
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Qt.alpha(ccWindow.uiAccent, ccWindow.uiIsDark ? 0.11 : 0.07) }
+                    GradientStop { position: 0.45; color: "transparent" }
+                    GradientStop { position: 0.85; color: Qt.alpha("#05d9e8", ccWindow.uiIsDark ? 0.05 : 0.03) }
+                    GradientStop { position: 1.0; color: Qt.alpha("#ff2a6d", ccWindow.uiIsDark ? 0.09 : 0.04) }
+                }
+            }
+
+            // Верхний RGB-edit акцентный луч
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 2
+                z: 2
+                opacity: 0.72 + ccWindow.impactGlow * 0.28
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 0.18; color: "#ff2a6d" }
+                    GradientStop { position: 0.50; color: ccWindow.uiAccent }
+                    GradientStop { position: 0.82; color: "#05d9e8" }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
+
+            // Нижний тонкий неоновый луч
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1.5
+                z: 2
+                opacity: 0.48 + ccWindow.impactGlow * 0.40
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 0.30; color: ccWindow.uiAccent }
+                    GradientStop { position: 0.70; color: "#ffffff" }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
 
             // Призматический внутренний контур
             Rectangle {
@@ -517,34 +660,49 @@ PanelWindow {
                 radius: Math.max(0, ccWindow.uiRadOuter - 1)
                 color: "transparent"
                 border.width: 1
-                border.color: Qt.alpha(ccWindow.uiAccent, 0.22)
+                border.color: Qt.alpha(ccWindow.uiAccent, 0.28 + ccWindow.impactGlow * 0.35)
                 z: 1
             }
 
-            // Острая верхне-левая фаска блика
-            Rectangle {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.topMargin: 1
-                anchors.leftMargin: 12
-                width: 140
-                height: 1
-                z: 2
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, ccWindow.uiIsDark ? 0.42 : 0.65) }
-                    GradientStop { position: 0.6; color: ccWindow.uiAccent }
-                    GradientStop { position: 1.0; color: "transparent" }
-                }
-            }
-
-            // Угловые линии разлома
+            // Монтажные угловые видоискатели (TikTok Edit Crop-Brackets)
             Item {
                 anchors.fill: parent
+                anchors.margins: 6
                 visible: !ccWindow.perfMode
                 z: 2
-                Rectangle { x: 0; y: 12; width: 10; height: 1; rotation: -45; color: ccWindow.uiAccent; opacity: 0.45 }
-                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.bottomMargin: 12; width: 10; height: 1; rotation: -45; color: ccWindow.uiAccent; opacity: 0.45 }
+                readonly property real brOp: 0.38 + ccWindow.impactGlow * 0.62
+                // Top-Left
+                Rectangle { x: 0; y: 0; width: 10; height: 1.5; color: "#ffffff"; opacity: parent.brOp }
+                Rectangle { x: 0; y: 0; width: 1.5; height: 10; color: ccWindow.uiAccent; opacity: parent.brOp }
+                // Top-Right
+                Rectangle { anchors.right: parent.right; y: 0; width: 10; height: 1.5; color: "#05d9e8"; opacity: parent.brOp }
+                Rectangle { anchors.right: parent.right; y: 0; width: 1.5; height: 10; color: "#ffffff"; opacity: parent.brOp }
+                // Bottom-Left
+                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 10; height: 1.5; color: "#ff2a6d"; opacity: parent.brOp }
+                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 1.5; height: 10; color: "#ffffff"; opacity: parent.brOp }
+                // Bottom-Right
+                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 10; height: 1.5; color: ccWindow.uiAccent; opacity: parent.brOp }
+                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1.5; height: 10; color: "#ffffff"; opacity: parent.brOp }
+            }
+
+            // Диагональный Katana-Edit световой срез при открытии
+            Rectangle {
+                visible: ccWindow.openSweep >= 0.0 && !ccWindow.perfMode
+                x: -140 + ccWindow.openSweep * (parent.width + 280)
+                y: -60
+                width: 64
+                height: parent.height + 120
+                rotation: 22
+                z: 25
+                opacity: (1.0 - ccWindow.openSweep) * 0.85
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 0.35; color: Qt.alpha("#05d9e8", 0.32) }
+                    GradientStop { position: 0.50; color: Qt.rgba(1, 1, 1, 0.55) }
+                    GradientStop { position: 0.65; color: Qt.alpha("#ff2a6d", 0.32) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
             }
 
             MouseArea {
@@ -734,7 +892,13 @@ PanelWindow {
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: ccWindow.rightTab = "media"
+                                        onClicked: {
+                                            if (ccWindow.rightTab !== "media") {
+                                                ccWindow.rightTab = "media";
+                                                ccWindow.triggerChromaHit();
+                                                ccWindow.triggerRightEdgePulse();
+                                            }
+                                        }
                                     }
                                 }
 
@@ -755,7 +919,13 @@ PanelWindow {
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: ccWindow.rightTab = "notifs"
+                                        onClicked: {
+                                            if (ccWindow.rightTab !== "notifs") {
+                                                ccWindow.rightTab = "notifs";
+                                                ccWindow.triggerChromaHit();
+                                                ccWindow.triggerRightEdgePulse();
+                                            }
+                                        }
                                     }
                                 }
                             }

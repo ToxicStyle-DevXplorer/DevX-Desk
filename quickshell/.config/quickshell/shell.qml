@@ -21,6 +21,9 @@ ShellRoot {
     DesktopWidgets {}
     Bar {}
     MainIsland {}
+    // ControlCenter держим предзагруженным (в закрытом состоянии visible=false, 0% CPU),
+    // чтобы открывался из BarDown моментально за 1 кадр без фриза на компиляции 9 QML-файлов
+    ControlCenter {}
 
     // --- Ленивые оверлеи с выгрузкой из RAM после закрытия ---
     IpcHandler {
@@ -178,29 +181,6 @@ ShellRoot {
             id: wallUnloadTimer
             interval: 450
             onTriggered: if (!SystemState.wallpaperPickerOpen) wallpaperLoader.active = false
-        }
-    }
-
-    Loader {
-        id: ccLoader
-        active: false
-        sourceComponent: ControlCenter {}
-        Component.onCompleted: if (SystemState.controlCenterOpen) active = true
-        Connections {
-            target: SystemState
-            function onControlCenterOpenChanged() {
-                if (SystemState.controlCenterOpen) {
-                    ccUnloadTimer.stop();
-                    ccLoader.active = true;
-                } else {
-                    ccUnloadTimer.start();
-                }
-            }
-        }
-        Timer {
-            id: ccUnloadTimer
-            interval: 450
-            onTriggered: if (!SystemState.controlCenterOpen) ccLoader.active = false
         }
     }
 

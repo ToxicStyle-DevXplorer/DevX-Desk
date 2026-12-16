@@ -26,13 +26,26 @@ ColumnLayout {
         spacing: 8
 
         Rectangle {
-            Layout.preferredWidth: 50
-            Layout.preferredHeight: 50
-            radius: cc.uiRad(8)
+            id: artFrame
+            Layout.preferredWidth: 52
+            Layout.preferredHeight: 52
+            radius: cc.uiRad(9)
             color: cc.uiElevated
-            border.width: 1
-            border.color: Qt.alpha(cc.uiAccent, 0.45)
+            border.width: 1.2
+            border.color: SystemState.activeTrackPlaying ? cc.uiAccent : Qt.alpha(cc.uiAccent, 0.45)
             clip: true
+
+            // Неоновая обводка при воспроизведении
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                radius: Math.max(2, parent.radius - 1)
+                color: "transparent"
+                border.width: 1
+                border.color: SystemState.activeTrackPlaying ? "#05d9e8" : "transparent"
+                opacity: 0.55
+                z: 4
+            }
 
             Image {
                 anchors.fill: parent
@@ -40,6 +53,56 @@ ColumnLayout {
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 sourceSize: Qt.size(96, 96)
+            }
+
+            // Тёмная виньетка снизу под живой эквалайзер
+            Rectangle {
+                visible: SystemState.activeTrackPlaying
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 20
+                z: 2
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.72) }
+                }
+            }
+
+            // 5-полосный живой TikTok-эквалайзер поверх обложки (работает только при игре + открытом CC)
+            Row {
+                id: eqRow
+                visible: SystemState.activeTrackPlaying && !cc.perfMode
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 4
+                spacing: 2.5
+                z: 3
+                readonly property bool eqRun: SystemState.activeTrackPlaying && SystemState.controlCenterOpen && cc.openProg > 0.90 && mediaTabPage.active && !cc.perfMode
+
+                Repeater {
+                    model: [
+                        { lo: 4, hi: 14, d1: 240, d2: 310, col: "#ff2a6d" },
+                        { lo: 5, hi: 18, d1: 190, d2: 260, col: cc.uiAccent },
+                        { lo: 6, hi: 16, d1: 280, d2: 210, col: "#ffffff" },
+                        { lo: 4, hi: 17, d1: 210, d2: 290, col: cc.uiAccent },
+                        { lo: 3, hi: 13, d1: 260, d2: 230, col: "#05d9e8" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        anchors.bottom: parent.bottom
+                        width: 3
+                        height: modelData.lo
+                        radius: 1.5
+                        color: modelData.col
+                        SequentialAnimation on height {
+                            running: eqRow.eqRun
+                            loops: Animation.Infinite
+                            NumberAnimation { to: modelData.hi; duration: modelData.d1; easing.type: Easing.OutQuad }
+                            NumberAnimation { to: modelData.lo; duration: modelData.d2; easing.type: Easing.InOutSine }
+                        }
+                    }
+                }
             }
 
             Item {
@@ -183,23 +246,47 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    width: 21
-                    height: 21
-                    radius: cc.uiRad(6)
+                    width: 23
+                    height: 23
+                    radius: cc.uiRad(7)
                     color: cc.uiAccent
                     border.width: 1
                     border.color: "#ffffff"
-                    clip: true
-                    scale: playMouse.pressed ? 0.91 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 90 } }
+                    scale: playMouse.pressed ? 0.88 : (playMouse.containsMouse ? 1.08 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutBack } }
+
+                    // Пульсирующее неоновое кольцо при воспроизведении
+                    Rectangle {
+                        visible: SystemState.activeTrackPlaying && !cc.perfMode
+                        anchors.centerIn: parent
+                        width: parent.width + 6
+                        height: parent.height + 6
+                        radius: parent.radius + 3
+                        color: "transparent"
+                        border.width: 1.5
+                        border.color: cc.uiAccent
+                        opacity: 0.45
+                        SequentialAnimation on scale {
+                            running: SystemState.activeTrackPlaying && SystemState.controlCenterOpen && cc.openProg > 0.90 && mediaTabPage.active && !cc.perfMode
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 0.96; to: 1.22; duration: 680; easing.type: Easing.OutCubic }
+                            NumberAnimation { from: 1.22; to: 0.96; duration: 680; easing.type: Easing.InOutSine }
+                        }
+                    }
 
                     Rectangle {
-                        x: parent.width - 10
-                        y: -4
-                        width: 6
-                        height: parent.height + 8
-                        rotation: 25
-                        color: Qt.rgba(1, 1, 1, 0.35)
+                        anchors.fill: parent
+                        radius: parent.radius
+                        color: "transparent"
+                        clip: true
+                        Rectangle {
+                            x: parent.width - 10
+                            y: -4
+                            width: 6
+                            height: parent.height + 8
+                            rotation: 25
+                            color: Qt.rgba(1, 1, 1, 0.35)
+                        }
                     }
 
                     Text {
@@ -211,8 +298,10 @@ ColumnLayout {
                     MouseArea {
                         id: playMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
+                            cc.triggerChromaHit();
                             cc.triggerRightEdgePulse();
                             SystemState.togglePlayPause();
                         }
@@ -266,7 +355,20 @@ ColumnLayout {
                     width: parent.width * Math.min(1, Math.max(0, SystemState.activeTrackRatio))
                     height: parent.height
                     radius: 1
-                    color: cc.uiAccent
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: "#ff2a6d" }
+                        GradientStop { position: 0.55; color: cc.uiAccent }
+                        GradientStop { position: 1.0; color: "#05d9e8" }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: -1.5
+                        radius: 3
+                        color: cc.uiAccent
+                        opacity: 0.25
+                    }
 
                     Rectangle {
                         anchors.right: parent.right

@@ -42,7 +42,6 @@ PACKAGES=(
     btop
     cava
     fuzzel
-    zed
     scripts
     wallpapers
     font

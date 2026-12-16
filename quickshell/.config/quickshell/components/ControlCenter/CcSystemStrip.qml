@@ -100,35 +100,23 @@ Rectangle {
         z: 4
 
         Repeater {
-            model: [
-                {
-                    "label": "CPU",
-                    "pct": SystemState.cpuUsage,
-                    "sub": SystemState.cpuTemp + "°C",
-                    "critical": (SystemState.cpuUsage >= 80 || SystemState.cpuTemp >= 80)
-                },
-                {
-                    "label": "RAM",
-                    "pct": SystemState.ramPercent,
-                    "sub": SystemState.ramUsedGb + "G",
-                    "critical": (SystemState.ramPercent >= 85)
-                },
-                {
-                    "label": "DISK",
-                    "pct": SystemState.diskPercent,
-                    "sub": SystemState.diskPercent + "%",
-                    "critical": (SystemState.diskPercent >= 90)
-                },
-                {
-                    "label": "BAT",
-                    "pct": SystemState.batteryPercent,
-                    "sub": SystemState.batteryStatus === "Charging" ? "CHG" : "DIS",
-                    "critical": (SystemState.batteryPercent <= 20 && SystemState.batteryStatus !== "Charging")
-                }
-            ]
+            model: ["CPU", "RAM", "DISK", "BAT"]
 
             delegate: Row {
-                required property var modelData
+                id: metricRow
+                required property string modelData
+                readonly property int pct: modelData === "CPU" ? SystemState.cpuUsage
+                                         : (modelData === "RAM" ? SystemState.ramPercent
+                                         : (modelData === "DISK" ? SystemState.diskPercent
+                                         : SystemState.batteryPercent))
+                readonly property string sub: modelData === "CPU" ? (SystemState.cpuTemp + "°C")
+                                            : (modelData === "RAM" ? (SystemState.ramUsedGb + "G")
+                                            : (modelData === "DISK" ? (SystemState.diskPercent + "%")
+                                            : (SystemState.batteryStatus === "Charging" ? "CHG" : "DIS")))
+                readonly property bool critical: modelData === "CPU" ? (SystemState.cpuUsage >= 80 || SystemState.cpuTemp >= 80)
+                                               : (modelData === "RAM" ? (SystemState.ramPercent >= 85)
+                                               : (modelData === "DISK" ? (SystemState.diskPercent >= 90)
+                                               : (SystemState.batteryPercent <= 20 && SystemState.batteryStatus !== "Charging")))
                 Layout.fillWidth: true
                 spacing: 7
 
@@ -138,18 +126,25 @@ Rectangle {
                     height: 46
                     anchors.verticalCenter: parent.verticalCenter
 
-                    readonly property int val: modelData.pct
-                    readonly property bool isCritical: modelData.critical
+                    readonly property int val: metricRow.pct
+                    readonly property bool isCritical: metricRow.critical
                     readonly property color ringColor: isCritical ? "#ff3355" : cc.uiAccent
                     readonly property color trackColor: cc.uiElevated
                     property real pulsePhase: 0.0
 
                     // Пульсация раздробленных колец (только когда открыто и критично)
                     SequentialAnimation on pulsePhase {
-                        running: ringCanvas.isCritical && SystemState.controlCenterOpen && ringCanvas.visible && !cc.perfMode
+                        running: ringCanvas.isCritical && SystemState.controlCenterOpen && cc.openProg > 0.90 && ringCanvas.visible && !cc.perfMode
                         loops: Animation.Infinite
                         NumberAnimation { to: 1.0; duration: 540; easing.type: Easing.InOutSine }
                         NumberAnimation { to: 0.0; duration: 540; easing.type: Easing.InOutSine }
+                    }
+
+                    Connections {
+                        target: SystemState
+                        function onControlCenterOpenChanged() {
+                            if (SystemState.controlCenterOpen) ringCanvas.requestPaint();
+                        }
                     }
 
                     onValChanged: if (SystemState.controlCenterOpen && visible) requestPaint()
@@ -158,7 +153,7 @@ Rectangle {
                     onTrackColorChanged: if (SystemState.controlCenterOpen && visible) requestPaint()
                     onPulsePhaseChanged: if (isCritical && SystemState.controlCenterOpen && visible) requestPaint()
                     onVisibleChanged: if (visible && SystemState.controlCenterOpen) requestPaint()
-                    Component.onCompleted: if (SystemState.controlCenterOpen && visible) requestPaint()
+                    Component.onCompleted: requestPaint()
 
                     onPaint: {
                         const ctx = getContext("2d");
@@ -213,27 +208,44 @@ Rectangle {
                             }
                             ctx.globalAlpha = 1.0;
                         } else {
-                            // Быстрый многослойный ореол (0% CPU blur)
-                            ctx.globalAlpha = 0.22;
-                            ctx.lineWidth = 6.5;
+                            // Хроматическое эхо-кольцо (TikTok Edit RGB aura)
+                            ctx.globalAlpha = 0.26;
+                            ctx.lineWidth = 7.5;
                             ctx.strokeStyle = ringColor;
                             ctx.lineCap = "round";
                             ctx.beginPath();
                             ctx.arc(cx, cy, 13.5, startAngle, endAngle);
                             ctx.stroke();
 
-                            // Основная дуга
+                            ctx.globalAlpha = 0.38;
+                            ctx.lineWidth = 1.6;
+                            ctx.strokeStyle = "#05d9e8";
+                            ctx.beginPath();
+                            ctx.arc(cx + 0.9, cy, 13.8, startAngle, endAngle);
+                            ctx.stroke();
+
+                            ctx.strokeStyle = "#ff2a6d";
+                            ctx.beginPath();
+                            ctx.arc(cx - 0.9, cy, 13.2, startAngle, endAngle);
+                            ctx.stroke();
+
+                            // Основная неоновая дуга
                             ctx.globalAlpha = 1.0;
-                            ctx.lineWidth = 3;
+                            ctx.lineWidth = 3.2;
                             ctx.strokeStyle = ringColor;
                             ctx.beginPath();
                             ctx.arc(cx, cy, 13.5, startAngle, endAngle);
                             ctx.stroke();
 
-                            // Белая искра на острие дуги
+                            // Белая искра на острие дуги + ореол
                             const tipX = cx + Math.cos(endAngle) * 13.5;
                             const tipY = cy + Math.sin(endAngle) * 13.5;
+                            ctx.globalAlpha = 0.45;
                             ctx.fillStyle = "#ffffff";
+                            ctx.beginPath();
+                            ctx.arc(tipX, tipY, 3.2, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.globalAlpha = 1.0;
                             ctx.beginPath();
                             ctx.arc(tipX, tipY, 1.7, 0, Math.PI * 2);
                             ctx.fill();
@@ -242,11 +254,11 @@ Rectangle {
 
                     Text {
                         anchors.centerIn: parent
-                        text: modelData.pct + "%"
+                        text: metricRow.pct + "%"
                         font.family: cc.uiFontMono
                         font.pixelSize: cc.uiFs(8)
                         font.bold: true
-                        color: modelData.critical ? "#ff3355" : cc.uiText
+                        color: metricRow.critical ? "#ff3355" : cc.uiText
                     }
                 }
 
@@ -254,14 +266,14 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
                     Text {
-                        text: modelData.label
+                        text: metricRow.modelData
                         font.family: cc.uiFontMono
                         font.pixelSize: cc.uiFs(9)
                         font.bold: true
-                        color: modelData.critical ? "#ff3355" : cc.uiText
+                        color: metricRow.critical ? "#ff3355" : cc.uiText
                     }
                     Text {
-                        text: modelData.sub
+                        text: metricRow.sub
                         font.family: cc.uiFontMono
                         font.pixelSize: cc.uiFs(8)
                         color: cc.uiTextDim

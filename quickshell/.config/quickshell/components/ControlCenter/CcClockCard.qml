@@ -187,8 +187,35 @@ Rectangle {
 
             // СТИЛЬ 0: MODERN
             Item {
+                id: modernClockItem
                 visible: cc.clockStyleIndex === 0
                 anchors.fill: parent
+
+                readonly property real rgbOff: (cc.chromaSplit * 2.8) + (clockCard.fractureFlash * 2.2) + 0.6
+
+                // Chromatic RGB echo (TikTok-edit split на часах)
+                Row {
+                    visible: !cc.perfMode
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+                    opacity: 0.24 + cc.chromaSplit * 0.45 + clockCard.fractureFlash * 0.35
+                    transform: Translate { x: -modernClockItem.rgbOff }
+                    Text { text: Qt.formatTime(cc.now, SystemState.cfgTime24h ? "HH" : "hh"); font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(27); font.bold: true; color: "#ff2a6d" }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: ":"; font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(23); font.bold: true; color: "#ff2a6d"; opacity: (cc.now.getSeconds() % 2 === 0) ? 1.0 : 0.45 }
+                    Text { text: Qt.formatTime(cc.now, "mm"); font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(27); font.weight: Font.Medium; color: "#ff2a6d" }
+                }
+                Row {
+                    visible: !cc.perfMode
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+                    opacity: 0.24 + cc.chromaSplit * 0.45 + clockCard.fractureFlash * 0.35
+                    transform: Translate { x: modernClockItem.rgbOff }
+                    Text { text: Qt.formatTime(cc.now, SystemState.cfgTime24h ? "HH" : "hh"); font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(27); font.bold: true; color: "#05d9e8" }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: ":"; font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(23); font.bold: true; color: "#05d9e8"; opacity: (cc.now.getSeconds() % 2 === 0) ? 1.0 : 0.45 }
+                    Text { text: Qt.formatTime(cc.now, "mm"); font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(27); font.weight: Font.Medium; color: "#05d9e8" }
+                }
 
                 Row {
                     anchors.left: parent.left
@@ -210,7 +237,8 @@ Rectangle {
                         font.pixelSize: cc.uiFs(23)
                         font.bold: true
                         color: cc.uiAccent
-                        opacity: (cc.now.getSeconds() % 2 === 0) ? 1.0 : 0.45
+                        opacity: (cc.now.getSeconds() % 2 === 0) ? 1.0 : 0.35
+                        Behavior on opacity { NumberAnimation { duration: 160 } }
                     }
 
                     Text {
@@ -224,10 +252,10 @@ Rectangle {
                     Rectangle {
                         anchors.top: parent.top
                         anchors.topMargin: 4
-                        width: 22
+                        width: 24
                         height: 15
                         radius: cc.uiRad(5)
-                        color: Qt.alpha(cc.uiAccent, 0.16)
+                        color: Qt.alpha(cc.uiAccent, 0.20)
                         border.width: 1
                         border.color: cc.uiAccent
 
@@ -245,16 +273,32 @@ Rectangle {
                 Rectangle {
                     anchors.left: parent.left
                     anchors.bottom: parent.bottom
-                    width: 124
-                    height: 2
-                    radius: 1
+                    width: 128
+                    height: 2.5
+                    radius: 1.5
                     color: cc.uiElevated
 
                     Rectangle {
+                        id: secProgFill
                         width: parent.width * (cc.now.getSeconds() / 59.0)
                         height: parent.height
-                        radius: 1
-                        color: cc.uiAccent
+                        radius: 1.5
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: "#ff2a6d" }
+                            GradientStop { position: 0.55; color: cc.uiAccent }
+                            GradientStop { position: 1.0; color: "#05d9e8" }
+                        }
+                        Behavior on width { NumberAnimation { duration: cc.uiDur(260); easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 4
+                            height: 4
+                            radius: 2
+                            color: "#ffffff"
+                        }
                     }
                 }
             }

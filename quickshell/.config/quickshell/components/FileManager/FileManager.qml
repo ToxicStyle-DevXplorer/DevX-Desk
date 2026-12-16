@@ -2061,30 +2061,6 @@ PanelWindow {
                                         }
                                     }
                                     Item { Layout.fillWidth: true }
-                                    Rectangle {
-                                        visible: root.selectedItem !== null && (root.selectedItem.category === "code" || root.selectedItem.category === "text")
-                                        Layout.preferredWidth: zedLbl.implicitWidth + 18; Layout.preferredHeight: 24; radius: root.r(12)
-                                        color: zedMouse.containsMouse ? root.accent : root.glass(root.accent, 0.16)
-                                        scale: zedMouse.pressed ? 0.94 : ((root.hoverFx && zedMouse.containsMouse) ? 1.04 : 1.0)
-                                        Behavior on color { ColorAnimation { duration: root.dur(130) } }
-                                        Behavior on scale { NumberAnimation { duration: root.dur(130); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
-                                        Text {
-                                            id: zedLbl
-                                            anchors.centerIn: parent
-                                            text: "Zed ↗"
-                                            color: zedMouse.containsMouse ? root.onAccent : root.accent
-                                            font.family: root.fontUi
-                                            font.pixelSize: root.fs(10)
-                                            font.bold: true
-                                        }
-                                        MouseArea {
-                                            id: zedMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: if (root.selectedItem) root.launchExternalWithPortal(["zeditor", root.selectedItem.path], "シュッ!")
-                                        }
-                                    }
                                 }
 
                                 // Превью картинки

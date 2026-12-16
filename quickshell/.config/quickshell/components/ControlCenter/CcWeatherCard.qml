@@ -25,7 +25,7 @@ Rectangle {
     readonly property bool isFog: cond === "FOG"
     readonly property bool isClear: cond === "CLEAR"
     readonly property bool isSnow: cond === "SNOW"
-    readonly property bool fxActive: SystemState.controlCenterOpen && visible && !cc.perfMode
+    readonly property bool fxActive: SystemState.controlCenterOpen && cc.openProg > 0.90 && visible && !cc.perfMode
 
     property real fractureFlash: 0.0
     property real sweepProgress: -1.0
@@ -109,7 +109,20 @@ Rectangle {
         }
     }
 
-    // Кристаллические погодные частицы (5 состояний)
+    // Кристаллические погодные частицы (5 состояний) + edit-подсветка
+    Rectangle {
+        visible: !cc.perfMode
+        anchors.fill: parent
+        radius: parent.radius
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: "transparent" }
+            GradientStop { position: 0.65; color: Qt.alpha(cc.uiAccent, cc.uiIsDark ? 0.08 : 0.05) }
+            GradientStop { position: 1.0; color: Qt.alpha("#05d9e8", cc.uiIsDark ? 0.14 : 0.07) }
+        }
+    }
+
     Item {
         anchors.fill: parent
         z: 0

@@ -27,9 +27,26 @@ RowLayout {
                     : (SystemState.wifiEnabled ? cc.uiAccent : cc.uiBorderDefault)
         antialiasing: true
 
-        scale: wifiMouse.pressed ? 0.93 : 1.0
-        Behavior on scale { NumberAnimation { duration: cc.uiDur(95); easing.type: Easing.OutQuad } }
+        scale: wifiMouse.pressed ? 0.92 : (wifiMouse.containsMouse ? 1.03 : 1.0)
+        Behavior on scale { NumberAnimation { duration: cc.uiDur(100); easing.type: Easing.OutBack } }
         Behavior on color { ColorAnimation { duration: cc.uiDur(140) } }
+
+        // Глянцевый диагональный срез на активной пилюле
+        Rectangle {
+            visible: SystemState.wifiEnabled && !cc.perfMode
+            anchors.fill: parent
+            radius: parent.radius
+            color: "transparent"
+            clip: true
+            Rectangle {
+                x: parent.width - 26
+                y: -8
+                width: 10
+                height: parent.height + 16
+                rotation: 24
+                color: Qt.rgba(1, 1, 1, 0.26)
+            }
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -77,6 +94,7 @@ RowLayout {
         MouseArea {
             id: wifiMouse
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             onClicked: (mouse) => {
@@ -109,9 +127,25 @@ RowLayout {
                     : (SystemState.btEnabled ? cc.uiAccent : cc.uiBorderDefault)
         antialiasing: true
 
-        scale: btMouse.pressed ? 0.93 : 1.0
-        Behavior on scale { NumberAnimation { duration: cc.uiDur(95); easing.type: Easing.OutQuad } }
+        scale: btMouse.pressed ? 0.92 : (btMouse.containsMouse ? 1.03 : 1.0)
+        Behavior on scale { NumberAnimation { duration: cc.uiDur(100); easing.type: Easing.OutBack } }
         Behavior on color { ColorAnimation { duration: cc.uiDur(140) } }
+
+        Rectangle {
+            visible: SystemState.btEnabled && !cc.perfMode
+            anchors.fill: parent
+            radius: parent.radius
+            color: "transparent"
+            clip: true
+            Rectangle {
+                x: parent.width - 22
+                y: -8
+                width: 9
+                height: parent.height + 16
+                rotation: 24
+                color: Qt.rgba(1, 1, 1, 0.26)
+            }
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -157,6 +191,7 @@ RowLayout {
         MouseArea {
             id: btMouse
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: (mouse) => {
@@ -191,12 +226,13 @@ RowLayout {
             anchors.centerIn: parent
             width: 10
             height: 10
-            rotation: 45
+            rotation: hexMouse.containsMouse ? 135 : 45
             radius: 1.5
             color: cc.uiAccent
             border.width: 1
             border.color: "#ffffff"
             antialiasing: true
+            Behavior on rotation { NumberAnimation { duration: cc.uiDur(220); easing.type: Easing.OutBack } }
         }
 
         MouseArea {

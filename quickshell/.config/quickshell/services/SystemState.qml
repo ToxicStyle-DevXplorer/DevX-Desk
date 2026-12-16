@@ -293,7 +293,11 @@ Singleton {
 
     function openControlCenterTab(tab) {
         root.ccTargetTab = tab || "media";
-        root.controlCenterOpen = true;
+        if (!root.controlCenterOpen) {
+            closeAllOverlays();
+            root.controlCenterOpen = true;
+            ccDeferredRefreshTimer.restart();
+        }
     }
 
     function toggleFloating() {
@@ -411,15 +415,27 @@ Singleton {
         root.wallpaperPickerOpen = next;
     }
 
+    // Отложенное обновление тяжёлых внешних данных ПОСЛЕ завершения 220ms анимации открытия CC
+    property Timer ccDeferredRefreshTimer: Timer {
+        interval: 260
+        repeat: false
+        onTriggered: {
+            if (!root.controlCenterOpen) return;
+            root.refreshControlCenter();
+            StatsService.refresh();
+            root.syncExternalData(false);
+            root.checkLyrics();
+        }
+    }
+
     function toggleControlCenter() {
         let next = !root.controlCenterOpen;
         closeAllOverlays();
         root.controlCenterOpen = next;
         if (next) {
-            refreshControlCenter();
-            StatsService.refresh();
-            syncExternalData(false);
-            checkLyrics();
+            ccDeferredRefreshTimer.restart();
+        } else {
+            ccDeferredRefreshTimer.stop();
         }
     }
 
