@@ -33,7 +33,7 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Qt.rgba(1, 1, 1, 0.08)
+                strokeColor: Theme.uiMatrixOff
                 fillColor: "transparent"
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 19.5; radiusY: 19.5; startAngle: -90; sweepAngle: 360 }
             }
@@ -48,8 +48,8 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 1.0
-                strokeColor: Qt.rgba(1, 1, 1, 0.12)
-                fillColor: Qt.rgba(1, 1, 1, 0.03)
+                strokeColor: Theme.uiBorder
+                fillColor: Theme.uiTrackBg
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 13.5; radiusY: 13.5; startAngle: 0; sweepAngle: 360 }
             }
         }
@@ -64,7 +64,7 @@ RowLayout {
                 to: 360
                 duration: (sysRoot.fastTelemetryProc.running || sysRoot.fanBoostActive || SystemState.cpuUsage >= 75) ? 1600 : 7500
                 loops: Animation.Infinite
-                running: sysRoot.isCurrentTab
+                running: (sysRoot.isCurrentTab) && Theme.uiAllowAnims
             }
 
             Rectangle {
@@ -81,7 +81,7 @@ RowLayout {
                 width: 2.5
                 height: 2.5
                 radius: 1.25
-                color: Qt.rgba(1, 1, 1, 0.35)
+                color: Theme.uiTextDim
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 1
@@ -92,9 +92,9 @@ RowLayout {
         Text {
             anchors.centerIn: parent
             text: sysRoot.icon
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 16
-            color: reactorHover.hovered ? Theme.textPrimary : reactorLogo.ringColor
+            color: reactorHover.hovered ? Theme.uiText : reactorLogo.ringColor
             rotation: sysRoot.logoSpinAngle
             scale: reactorMouse.pressed ? 0.88 : (reactorHover.hovered ? 1.06 : 1.0)
 
@@ -133,7 +133,7 @@ RowLayout {
 
             Text {
                 text: "CPU " + SystemState.cpuUsage + "%"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 10
                 font.bold: true
                 color: sysRoot.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
@@ -141,7 +141,7 @@ RowLayout {
 
             Text {
                 text: SystemState.cpuTemp + "°C"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 10
                 font.bold: true
                 color: sysRoot.thermalColor(SystemState.cpuTemp)
@@ -149,14 +149,14 @@ RowLayout {
 
             Text {
                 text: "·"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 10
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
             }
 
             Text {
                 text: "RAM " + SystemState.ramPercent + "%"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 10
                 font.bold: true
                 color: "#38BDF8"
@@ -164,17 +164,17 @@ RowLayout {
 
             Text {
                 text: "·"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 10
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
             }
 
             Text {
                 text: "BAT " + SystemState.batteryPercent + "%"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 10
                 font.bold: true
-                color: sysRoot.isCharging ? "#22C55E" : (SystemState.batteryPercent < sysRoot.lowAlertPct ? "#F43F5E" : Theme.textPrimary)
+                color: sysRoot.isCharging ? "#22C55E" : (SystemState.batteryPercent < sysRoot.lowAlertPct ? "#F43F5E" : Theme.uiText)
             }
 
             Item { Layout.fillWidth: true }
@@ -187,32 +187,32 @@ RowLayout {
 
             Text {
                 text: sysRoot.powerWattsText + " · " + sysRoot.batTimeLeft
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 9
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
             }
 
             Text {
                 text: "·"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 9
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
             }
 
             Text {
                 text: (sysRoot.kernelRebootNeeded ? "REBOOT " : "") + sysRoot.kernelShort
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 9
                 font.bold: sysRoot.kernelRebootNeeded
-                color: sysRoot.kernelRebootNeeded ? "#F59E0B" : Theme.textSecondary
+                color: sysRoot.kernelRebootNeeded ? "#F59E0B" : Theme.uiTextDim
             }
 
             Text {
                 visible: sysRoot.pkgUpdatesCount > 0 && sysRoot.failedUnits.length === 0 && sysRoot.lastUsbDev === ""
                 text: "· UPD " + sysRoot.pkgUpdatesCount
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 9
-                color: sysRoot.pkgUpdatesCount > 40 ? "#38BDF8" : Theme.textSecondary
+                color: sysRoot.pkgUpdatesCount > 40 ? "#38BDF8" : Theme.uiTextDim
             }
 
             // Критический индикатор упавшего юнита systemd
@@ -230,7 +230,7 @@ RowLayout {
                     id: fixTxt
                     anchors.centerIn: parent
                     text: "FIX " + sysRoot.failedUnits[0]
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 8
                     font.bold: true
                     color: "#F43F5E"
@@ -258,7 +258,7 @@ RowLayout {
                     id: usbChipTxt
                     anchors.centerIn: parent
                     text: "MOUNT " + sysRoot.lastUsbLabel
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 8
                     font.bold: true
                     color: "#38BDF8"
@@ -291,19 +291,19 @@ RowLayout {
                 radius: 3
                 width: Math.max(42, saveBtnTxt.implicitWidth + 10)
                 height: 20
-                color: sysRoot.conservationMode ? "#22C55E" : (saveHover.hovered ? Qt.rgba(0.13, 0.77, 0.37, 0.22) : Qt.rgba(1, 1, 1, 0.05))
+                color: sysRoot.conservationMode ? "#22C55E" : (saveHover.hovered ? Qt.rgba(0.13, 0.77, 0.37, 0.22) : Theme.uiCard)
                 border.width: 1
-                border.color: sysRoot.conservationMode ? "#22C55E" : Qt.rgba(1, 1, 1, 0.14)
+                border.color: sysRoot.conservationMode ? "#22C55E" : Theme.uiBorder
                 Behavior on color { ColorAnimation { duration: sysRoot.animFast } }
 
                 Text {
                     id: saveBtnTxt
                     anchors.centerIn: parent
                     text: sysRoot.conservationMode ? ("SAVE " + sysRoot.saveThresholdPct + "%") : "100%"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: sysRoot.conservationMode ? Theme.bgBase : Theme.textPrimary
+                    color: sysRoot.conservationMode ? Theme.uiOnAccent : Theme.uiText
                 }
                 HoverHandler { id: saveHover }
                 MouseArea {
@@ -314,7 +314,7 @@ RowLayout {
             }
 
             Rectangle {
-                readonly property color pCol: sysRoot.powerProfile === "power-saver" ? "#38BDF8" : (sysRoot.powerProfile === "performance" ? "#F43F5E" : Theme.accentPrimary)
+                readonly property color pCol: sysRoot.powerProfile === "power-saver" ? "#38BDF8" : (sysRoot.powerProfile === "performance" ? "#F43F5E" : Theme.uiAccent)
                 radius: 3
                 width: Math.max(38, profBtnTxt.implicitWidth + 10)
                 height: 20
@@ -327,10 +327,10 @@ RowLayout {
                     id: profBtnTxt
                     anchors.centerIn: parent
                     text: sysRoot.powerProfile === "power-saver" ? "SAVER" : (sysRoot.powerProfile === "performance" ? "PERF" : "BAL")
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: profHover.hovered ? Theme.bgBase : parent.pCol
+                    color: profHover.hovered ? Theme.uiOnAccent : parent.pCol
                 }
                 HoverHandler { id: profHover }
                 MouseArea {
@@ -351,19 +351,19 @@ RowLayout {
                 radius: 3
                 width: Math.max(42, scopeChipTxt.implicitWidth + 10)
                 height: 20
-                color: active ? Theme.accentPrimary : (scopeChipHover.hovered ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05))
+                color: active ? Theme.uiAccent : (scopeChipHover.hovered ? Qt.alpha(Theme.uiText, 0.09) : Theme.uiCard)
                 border.width: 1
-                border.color: active ? Theme.accentPrimary : Qt.rgba(1, 1, 1, 0.14)
+                border.color: active ? Theme.uiAccent : Theme.uiBorder
                 Behavior on color { ColorAnimation { duration: sysRoot.animFast } }
 
                 Text {
                     id: scopeChipTxt
                     anchors.centerIn: parent
                     text: "SCOPE"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: parent.active ? Theme.bgBase : Theme.textSecondary
+                    color: parent.active ? Theme.uiOnAccent : Theme.uiTextDim
                 }
                 HoverHandler { id: scopeChipHover }
                 MouseArea {
@@ -378,19 +378,19 @@ RowLayout {
                 radius: 3
                 width: Math.max(42, toolsChipTxt.implicitWidth + 10)
                 height: 20
-                color: active ? Theme.accentPrimary : (sysRoot.fanBoostActive ? Qt.rgba(0.22, 0.74, 0.97, 0.2) : (toolsChipHover.hovered ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05)))
+                color: active ? Theme.uiAccent : (sysRoot.fanBoostActive ? Qt.rgba(0.22, 0.74, 0.97, 0.2) : (toolsChipHover.hovered ? Qt.alpha(Theme.uiText, 0.09) : Theme.uiCard))
                 border.width: 1
-                border.color: active ? Theme.accentPrimary : (sysRoot.fanBoostActive ? "#38BDF8" : Qt.rgba(1, 1, 1, 0.14))
+                border.color: active ? Theme.uiAccent : (sysRoot.fanBoostActive ? "#38BDF8" : Theme.uiBorder)
                 Behavior on color { ColorAnimation { duration: sysRoot.animFast } }
 
                 Text {
                     id: toolsChipTxt
                     anchors.centerIn: parent
                     text: sysRoot.fanBoostActive ? ("MAX " + sysRoot.fanBoostLeftSec + "s") : "TOOLS"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: parent.active ? Theme.bgBase : (sysRoot.fanBoostActive ? "#38BDF8" : Theme.textSecondary)
+                    color: parent.active ? Theme.uiOnAccent : (sysRoot.fanBoostActive ? "#38BDF8" : Theme.uiTextDim)
                 }
                 HoverHandler { id: toolsChipHover }
                 MouseArea {

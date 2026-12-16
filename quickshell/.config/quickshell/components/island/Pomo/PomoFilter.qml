@@ -22,8 +22,8 @@ Item {
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: Theme.uiDur(150)
+    readonly property int animSmooth: Theme.uiDur(280)
 
     // --- Флаг фокуса ввода для Wayland (MainIsland.qml) ---
     property bool hasActiveInput: false
@@ -81,7 +81,7 @@ Item {
     // --- Акцент активного режима ---
     readonly property color modeAccent: activeMode === "BREATH"
                                       ? breathColor
-                                      : (activeMode === "STOPWATCH" ? "#38BDF8" : Theme.accentPrimary)
+                                      : (activeMode === "STOPWATCH" ? "#38BDF8" : Theme.uiAccent)
 
     // --- Угол переворота колбы ---
     property real hourglassFlipAngle: 0.0
@@ -258,7 +258,7 @@ Item {
         todoList = next;
         syncVisibleTodos();
         scheduleSave();
-        root.requestBurst("󰃢", "DONE CLEARED", Theme.accentPrimary, 2000, "");
+        root.requestBurst("󰃢", "DONE CLEARED", Theme.uiAccent, 2000, "");
     }
 
     function onMiddleAction() {
@@ -353,10 +353,10 @@ Item {
             text: root.activeMode === "STOPWATCH"
                   ? root.fmtStopwatch(root.swDeciseconds)
                   : (root.activeMode === "BREATH" ? (root.breathPhases[root.breathPhaseIdx] + " " + root.breathSecLeft + "s") : root.fmtMMSS(root.timerLeft))
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
-            color: root.isAnyRunning ? Theme.accentPrimary : Theme.textPrimary
+            color: root.isAnyRunning ? Theme.uiAccent : Theme.uiText
             Behavior on color { ColorAnimation { duration: root.animFast } }
         }
 
@@ -364,19 +364,19 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             height: 14
             width: sesTxt.implicitWidth + 6
-            radius: 4
-            color: Theme.bgElevated
+            radius: Theme.uiRad(4)
+            color: Theme.uiCard
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: Theme.uiBorder
 
             Text {
                 id: sesTxt
                 anchors.centerIn: parent
                 text: "󰄬 " + root.completedSessions
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 7
                 font.bold: true
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
             }
         }
     }
@@ -435,11 +435,11 @@ Item {
                 Rectangle {
                     Layout.preferredHeight: 20
                     Layout.preferredWidth: todoBtnTxt.implicitWidth + 10
-                    radius: 5
+                    radius: Theme.uiRad(5)
                     readonly property bool isOpen: root.activeDrawer === "tasks"
-                    color: isOpen ? Theme.accentPrimary : (tasksHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+                    color: isOpen ? Theme.uiAccent : (tasksHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
                     border.width: 1
-                    border.color: (isOpen || tasksHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: (isOpen || tasksHover.hovered) ? Theme.uiAccent : Theme.uiBorder
                     scale: tasksMa.pressed ? 0.93 : 1.0
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
@@ -450,8 +450,8 @@ Item {
                         id: todoBtnTxt
                         anchors.centerIn: parent
                         text: "󰄲 TASKS (" + root.todoList.length + ")"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: parent.isOpen ? Theme.bgBase : Theme.textPrimary
+                        font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                        color: parent.isOpen ? Theme.uiOnAccent : Theme.uiText
                         Behavior on color { ColorAnimation { duration: root.animFast } }
                     }
 
@@ -470,11 +470,11 @@ Item {
                 Rectangle {
                     Layout.preferredHeight: 20
                     Layout.preferredWidth: noteBtnTxt.implicitWidth + 10
-                    radius: 5
+                    radius: Theme.uiRad(5)
                     readonly property bool isOpen: root.activeDrawer === "notes"
-                    color: isOpen ? Theme.accentPrimary : (notesHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+                    color: isOpen ? Theme.uiAccent : (notesHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
                     border.width: 1
-                    border.color: (isOpen || notesHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: (isOpen || notesHover.hovered) ? Theme.uiAccent : Theme.uiBorder
                     scale: notesMa.pressed ? 0.93 : 1.0
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
@@ -485,8 +485,8 @@ Item {
                         id: noteBtnTxt
                         anchors.centerIn: parent
                         text: "󰎚 SCRATCHPAD"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: parent.isOpen ? Theme.bgBase : Theme.textPrimary
+                        font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                        color: parent.isOpen ? Theme.uiOnAccent : Theme.uiText
                         Behavior on color { ColorAnimation { duration: root.animFast } }
                     }
 
@@ -506,8 +506,8 @@ Item {
 
                 Text {
                     text: "SESSIONS: " + root.completedSessions
-                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                    color: Theme.accentPrimary
+                    font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+                    color: Theme.uiAccent
                 }
             }
 

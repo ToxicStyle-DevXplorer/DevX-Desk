@@ -13,10 +13,10 @@ Rectangle {
     enabled: sysRoot.activeDrawer === "scope"
     Layout.fillWidth: true
     Layout.preferredHeight: 76
-    radius: 4
+    radius: Theme.uiRad(4)
     color: Qt.rgba(0.03, 0.05, 0.08, 0.55)
     border.width: 1
-    border.color: Qt.rgba(1, 1, 1, 0.10)
+    border.color: Theme.uiBorder
     clip: true
 
     WheelHandler {
@@ -43,18 +43,18 @@ Rectangle {
                     radius: 2
                     implicitWidth: tabTxt.implicitWidth + 8
                     implicitHeight: 14
-                    color: sysRoot.scopeTab === index ? Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.22) : "transparent"
+                    color: sysRoot.scopeTab === index ? Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 0.22) : "transparent"
                     border.width: sysRoot.scopeTab === index ? 1 : 0
-                    border.color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.45)
+                    border.color: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 0.45)
 
                     Text {
                         id: tabTxt
                         anchors.centerIn: parent
                         text: modelData
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 8
                         font.bold: sysRoot.scopeTab === index
-                        color: sysRoot.scopeTab === index ? Theme.accentPrimary : Theme.textSecondary
+                        color: sysRoot.scopeTab === index ? Theme.uiAccent : Theme.uiTextDim
                     }
 
                     MouseArea {
@@ -70,15 +70,15 @@ Rectangle {
             Text {
                 visible: sysRoot.scopeTab === 0
                 text: sysRoot.cpuFreqGhz + " · ZRAM " + sysRoot.zramText
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 8
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
             }
 
             Text {
                 visible: sysRoot.scopeTab === 1
                 text: "TOP-3 RAM"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 8
                 color: "#38BDF8"
             }
@@ -86,17 +86,17 @@ Rectangle {
             Text {
                 visible: sysRoot.scopeTab === 2
                 text: "R:" + sysRoot.diskReadRate + " W:" + sysRoot.diskWriteRate + (sysRoot.nvmeTemp >= 0 ? (" · NVMe " + sysRoot.nvmeTemp + "°") : "")
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 8
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
             }
 
             Text {
                 visible: sysRoot.scopeTab === 3
                 text: "HEALTH " + (sysRoot.batHealthPct >= 0 ? (sysRoot.batHealthPct + "%") : "N/A") + (sysRoot.batCycles >= 0 ? (" · " + sysRoot.batCycles + " CYC") : "")
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 8
-                color: sysRoot.batHealthPct >= 80 ? "#22C55E" : Theme.textSecondary
+                color: sysRoot.batHealthPct >= 80 ? "#22C55E" : Theme.uiTextDim
             }
         }
 
@@ -198,7 +198,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: 3
-                        color: Qt.rgba(1, 1, 1, 0.04)
+                        color: Theme.uiTrackBg
 
                         Column {
                             anchors.centerIn: parent
@@ -206,20 +206,20 @@ Rectangle {
                             width: parent.width - 8
                             Text {
                                 text: modelData.name
-                                font.family: Theme.fontMono
+                                font.family: Theme.uiFontMono
                                 font.pixelSize: 9
                                 font.bold: index === 0
-                                color: Theme.textPrimary
+                                color: Theme.uiText
                                 elide: Text.ElideRight
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                             }
                             Text {
                                 text: modelData.mem
-                                font.family: Theme.fontMono
+                                font.family: Theme.uiFontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: index === 0 ? "#38BDF8" : Theme.accentPrimary
+                                color: index === 0 ? "#38BDF8" : Theme.uiAccent
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                             }
@@ -230,9 +230,9 @@ Rectangle {
                 Text {
                     visible: sysRoot.topRamProcs.length === 0
                     text: "SCANNING PROCESSES..."
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
-                    color: Theme.textSecondary
+                    color: Theme.uiTextDim
                     Layout.alignment: Qt.AlignCenter
                 }
             }
@@ -245,32 +245,32 @@ Rectangle {
 
                 Text {
                     text: "DISK USED " + SystemState.diskPercent + "%"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
                     font.bold: true
-                    color: SystemState.diskPercent >= 90 ? "#F43F5E" : Theme.textPrimary
+                    color: SystemState.diskPercent >= 90 ? "#F43F5E" : Theme.uiText
                 }
                 Text {
                     text: "·"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
-                    color: Theme.textSecondary
+                    color: Theme.uiTextDim
                 }
                 Text {
                     text: "/ FREE " + sysRoot.rootSpace
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
-                    color: Theme.accentPrimary
+                    color: Theme.uiAccent
                 }
                 Text {
                     text: "·"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
-                    color: Theme.textSecondary
+                    color: Theme.uiTextDim
                 }
                 Text {
                     text: "/home FREE " + sysRoot.homeSpace
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
                     color: "#38BDF8"
                 }
@@ -285,32 +285,32 @@ Rectangle {
 
                 Text {
                     text: "CAPACITY " + (sysRoot.batHealthPct >= 0 ? (sysRoot.batHealthPct + "%") : "N/A")
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
                     font.bold: true
                     color: sysRoot.batHealthPct >= 80 ? "#22C55E" : "#F59E0B"
                 }
                 Text {
                     text: "·"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
-                    color: Theme.textSecondary
+                    color: Theme.uiTextDim
                 }
                 Text {
                     text: (sysRoot.isCharging ? "CHG ETA " : "LEFT ") + sysRoot.batTimeLeft
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
-                    color: Theme.textPrimary
+                    color: Theme.uiText
                 }
                 Text {
                     text: "·"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
-                    color: Theme.textSecondary
+                    color: Theme.uiTextDim
                 }
                 Text {
                     text: "DRAW " + sysRoot.powerWattsText
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
                     color: sysRoot.isCharging ? "#22C55E" : "#38BDF8"
                 }

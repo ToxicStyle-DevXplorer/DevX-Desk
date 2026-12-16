@@ -18,8 +18,8 @@ Item {
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: Theme.uiDur(145)
+    readonly property int animSmooth: Theme.uiDur(260)
 
     // --- Защита от повторного спама сетевого обновления ---
     property bool isSyncCooldown: false
@@ -37,9 +37,11 @@ Item {
     property int compactPinMode: 0 // 0: auto (torrents/FX), 1: FX only, 2: GitHub + RSS
 
     readonly property bool hasActiveTorrents: SystemState.torrentActiveCount > 0 && !root.torrentPaused
+    readonly property color torrentActiveCol: Theme.uiSuccessSolid
+    readonly property color torrentPausedCol: Theme.uiWarningSolid
     readonly property color logoAccent: root.hasActiveTorrents
-                                      ? "#22C55E"
-                                      : (SystemState.torrentActiveCount > 0 && root.torrentPaused ? "#F59E0B" : Theme.accentPrimary)
+                                      ? root.torrentActiveCol
+                                      : (SystemState.torrentActiveCount > 0 && root.torrentPaused ? root.torrentPausedCol : Theme.uiAccent)
 
     onActiveFxCalcChanged: {
         if (activeFxCalc !== "") _lastFxCalc = activeFxCalc;
@@ -71,7 +73,7 @@ Item {
     }
 
     Behavior on logoSpinAngle {
-        NumberAnimation { duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+        NumberAnimation { duration: Theme.uiDur(500); easing.type: Easing.OutBack; easing.overshoot: 1.15 }
     }
 
     Timer {
@@ -129,7 +131,7 @@ Item {
     function copyText(txt, labelText) {
         if (!txt || txt === "--") return;
         Quickshell.execDetached(["wl-copy", String(txt)]);
-        root.requestBurst("󰆏", labelText + " COPIED", Theme.accentPrimary, 1600, "");
+        root.requestBurst("󰆏", labelText + " COPIED", Theme.uiAccent, 1600, "");
     }
 
     function toggleTorrents() {
@@ -145,7 +147,7 @@ Item {
         root.requestBurst(
             root.torrentPaused ? "󰏤" : "󰐊",
             root.torrentPaused ? "TORRENTS PAUSED" : "TORRENTS RESUMED",
-            root.torrentPaused ? "#F59E0B" : "#22C55E",
+            root.torrentPaused ? root.torrentPausedCol : root.torrentActiveCol,
             1800, ""
         );
     }
@@ -188,10 +190,13 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.compactPinMode === 2 ? "󰊤" : root.icon
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 12
             color: (root.compactPinMode !== 2 && root.hasActiveTorrents)
-                   ? "#22C55E" : Theme.accentPrimary
+                   ? root.torrentActiveCol
+                   : ((root.compactPinMode !== 2 && SystemState.torrentActiveCount > 0 && root.torrentPaused)
+                      ? root.torrentPausedCol
+                      : Theme.uiAccent)
             Behavior on color { ColorAnimation { duration: root.animFast } }
         }
 
@@ -199,20 +204,20 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: {
                 if (root.compactPinMode === 2) {
-                    return "GH " + SystemState.ghUnreadCount + " • " + (root.rssItems[root.rssIndex]?.title || "");
+                    return "GH " + SystemState.ghUnreadCount + " · " + (root.rssItems[root.rssIndex]?.title || "");
                 }
                 if (root.compactPinMode === 0 && SystemState.torrentActiveCount > 0) {
-                    return (root.torrentPaused ? "PAUSED" : ("DL " + SystemState.torrentSpeed)) + " • BTC " + SystemState.fxBtcUsd;
+                    return (root.torrentPaused ? "PAUSED" : ("DL " + SystemState.torrentSpeed)) + " · BTC " + SystemState.fxBtcUsd;
                 }
-                return "USD " + SystemState.fxUsdUzs + " • BTC " + SystemState.fxBtcUsd;
+                return "USD " + SystemState.fxUsdUzs + " · BTC " + SystemState.fxBtcUsd;
             }
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
-            color: Theme.textPrimary
+            color: Theme.uiText
             elide: Text.ElideRight
             maximumLineCount: 1
-            width: implicitWidth > 220 ? 220 : implicitWidth
+            width: implicitWidth > 224 ? 224 : implicitWidth
         }
     }
 
@@ -267,7 +272,7 @@ Item {
                     Item {
                         anchors.fill: parent
                         RotationAnimator on rotation {
-                            running: root.expanded
+                            running: root.expanded && feedsLogoEmblem.visible && Theme.uiAllowAnims
                             from: 0; to: 360
                             duration: root.isSyncCooldown ? 2600 : (root.hasActiveTorrents ? 7500 : 18000)
                             loops: Animation.Infinite
@@ -285,8 +290,8 @@ Item {
                                     width: (logoMouse.containsMouse || root.isSyncCooldown || root.hasActiveTorrents) ? 3.2 : 2.0
                                     height: 1.5
                                     radius: 0.75
-                                    color: (logoMouse.containsMouse || root.isSyncCooldown || root.hasActiveTorrents) ? root.logoAccent : Theme.matrixOff
-                                    Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                                    color: (logoMouse.containsMouse || root.isSyncCooldown || root.hasActiveTorrents) ? root.logoAccent : Theme.uiMatrixOff
+                                    Behavior on width { NumberAnimation { duration: Theme.uiDur(220); easing.type: Theme.uiEaseStd } }
                                     Behavior on color { ColorAnimation { duration: root.animFast } }
                                 }
                             }
@@ -297,7 +302,7 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 4
                         RotationAnimator on rotation {
-                            running: root.expanded
+                            running: root.expanded && feedsLogoEmblem.visible && Theme.uiAllowAnims
                             from: 360; to: 0
                             duration: root.isSyncCooldown ? 2000 : (root.hasActiveTorrents ? 5400 : 13000)
                             loops: Animation.Infinite
@@ -314,7 +319,7 @@ Item {
                                     width: 1.5
                                     height: 1.5
                                     radius: 0.75
-                                    color: Theme.textSecondary
+                                    color: Theme.uiTextDim
                                     opacity: 0.65
                                 }
                             }
@@ -328,7 +333,7 @@ Item {
 
                         ShapePath {
                             strokeWidth: 2.0
-                            strokeColor: Theme.matrixOff
+                            strokeColor: Theme.uiMatrixOff
                             fillColor: "transparent"
                             PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
                         }
@@ -350,9 +355,9 @@ Item {
                         height: 28
                         radius: 14
                         anchors.centerIn: parent
-                        color: Theme.bgElevated
+                        color: Theme.uiCard
                         border.width: 1
-                        border.color: (logoMouse.containsMouse || root.isSyncCooldown) ? root.logoAccent : Theme.borderDefault
+                        border.color: (logoMouse.containsMouse || root.isSyncCooldown) ? root.logoAccent : Theme.uiBorder
                         Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
 
                         Canvas {
@@ -365,9 +370,12 @@ Item {
 
                             readonly property color accentCol: root.logoAccent
                             readonly property bool activePulse: root.isSyncCooldown || root.hasActiveTorrents
+                            readonly property color bgCol: Theme.uiCard
+                            readonly property color textCol: Theme.uiText
 
                             onAccentColChanged: if (root.expanded) requestPaint()
                             onActivePulseChanged: if (root.expanded) requestPaint()
+                            onBgColChanged: if (root.expanded) requestPaint()
                             onVisibleChanged: if (visible) requestPaint()
 
                             onPaint: {
@@ -397,12 +405,12 @@ Item {
 
                                 let nx = cx + r * 0.68;
                                 let ny = cy - r * 0.68;
-                                ctx.fillStyle = Theme.bgElevated;
+                                ctx.fillStyle = bgCol;
                                 ctx.beginPath();
                                 ctx.arc(nx, ny, 2.4, 0, Math.PI * 2);
                                 ctx.fill();
 
-                                ctx.fillStyle = activePulse ? Theme.textPrimary : accentCol;
+                                ctx.fillStyle = activePulse ? textCol : accentCol;
                                 ctx.beginPath();
                                 ctx.arc(nx, ny, 1.5, 0, Math.PI * 2);
                                 ctx.fill();
@@ -435,39 +443,39 @@ Item {
                             property bool isSelected: root.activeFxCalc === modelData.pair
                             Layout.fillWidth: true
                             Layout.preferredHeight: 42
-                            radius: 8
+                            radius: Theme.uiRad(10)
                             color: isSelected
-                                   ? Qt.alpha(Theme.accentPrimary, 0.14)
-                                   : (fxHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.08) : Theme.bgElevated)
+                                   ? Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.16 : 0.12)
+                                   : (fxHover.hovered ? Qt.tint(Theme.uiCard, Qt.alpha(Theme.uiAccent, 0.08)) : Theme.uiCard)
                             border.width: 1
                             border.color: isSelected
-                                          ? Theme.accentPrimary
-                                          : (fxHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.55) : Theme.borderDefault)
+                                          ? Theme.uiAccent
+                                          : (fxHover.hovered ? Qt.alpha(Theme.uiAccent, 0.55) : Theme.uiBorder)
                             scale: fxMa.pressed ? 0.94 : 1.0
 
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                             Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                             Column {
                                 anchors.centerIn: parent
-                                spacing: 1
+                                spacing: 1.5
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: modelData.pair
-                                    font.family: Theme.fontMono
+                                    font.family: Theme.uiFontMono
                                     font.pixelSize: 7
                                     font.bold: true
-                                    color: fxCard.isSelected ? Theme.accentPrimary : Theme.textSecondary
+                                    color: fxCard.isSelected ? Theme.uiAccent : Theme.uiTextDim
                                     Behavior on color { ColorAnimation { duration: root.animFast } }
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: modelData.prefix + (SystemState[modelData.key] || "--")
-                                    font.family: Theme.fontMono
+                                    font.family: Theme.uiFontMono
                                     font.pixelSize: 10
                                     font.bold: true
-                                    color: Theme.accentPrimary
+                                    color: Theme.uiAccent
                                 }
                             }
 
@@ -504,13 +512,13 @@ Item {
                 Layout.preferredHeight: root.activeFxCalc !== "" ? 30 : 0
                 visible: opacity > 0.01
                 opacity: root.activeFxCalc !== "" ? 1.0 : 0.0
-                radius: 7
-                color: Theme.bgElevated
+                radius: Theme.uiRad(9)
+                color: Theme.uiCard
                 border.width: 1
-                border.color: Theme.accentPrimary
+                border.color: Theme.uiAccent
                 clip: true
 
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
                 readonly property string shownFxCalc: root.activeFxCalc !== "" ? root.activeFxCalc : root._lastFxCalc
@@ -544,7 +552,7 @@ Item {
                     opacity: root.activeFxCalc !== "" ? 1.0 : 0.0
                     transform: Translate {
                         y: root.activeFxCalc !== "" ? 0 : -4
-                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
                     }
                     Behavior on opacity { NumberAnimation { duration: root.animFast } }
 
@@ -552,24 +560,24 @@ Item {
                     Rectangle {
                         Layout.preferredWidth: swapCurrencyLbl.implicitWidth + 10
                         Layout.preferredHeight: 20
-                        radius: 5
-                        color: swapHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.18) : Theme.bgCard
+                        radius: Theme.uiRad(6)
+                        color: swapHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiElevated
                         border.width: 1
-                        border.color: swapHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: swapHover.hovered ? Theme.uiAccent : Theme.uiBorder
                         scale: swapMa.pressed ? 0.92 : 1.0
 
                         Behavior on color { ColorAnimation { duration: root.animFast } }
                         Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                         Text {
                             id: swapCurrencyLbl
                             anchors.centerIn: parent
                             text: root.getInputCurrencyLabel(fxDrawer.shownFxCalc, root.fxReversed) + " ⇄"
-                            font.family: Theme.fontMono
+                            font.family: Theme.uiFontMono
                             font.pixelSize: 8
                             font.bold: true
-                            color: Theme.accentPrimary
+                            color: Theme.uiAccent
                         }
 
                         HoverHandler { id: swapHover }
@@ -584,10 +592,10 @@ Item {
                     Rectangle {
                         Layout.preferredWidth: 74
                         Layout.preferredHeight: 20
-                        radius: 5
-                        color: Theme.bgCard
+                        radius: Theme.uiRad(6)
+                        color: Theme.uiElevated
                         border.width: 1
-                        border.color: fxAmtInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: fxAmtInput.activeFocus ? Theme.uiAccent : Theme.uiBorder
                         Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                         TextInput {
@@ -595,10 +603,10 @@ Item {
                             anchors.fill: parent
                             anchors.leftMargin: 5; anchors.rightMargin: 5
                             verticalAlignment: TextInput.AlignVCenter
-                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                            color: Theme.textPrimary
-                            selectionColor: Theme.accentPrimary
-                            selectedTextColor: Theme.bgBase
+                            font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+                            color: Theme.uiText
+                            selectionColor: Theme.uiAccent
+                            selectedTextColor: Theme.uiOnAccent
                             text: root.fxInputAmount
                             selectByMouse: true
                             clip: true
@@ -618,30 +626,30 @@ Item {
 
                     Text {
                         text: "→"
-                        font.family: Theme.fontMono; font.pixelSize: 9
-                        color: Theme.textSecondary
+                        font.family: Theme.uiFontMono; font.pixelSize: 9
+                        color: Theme.uiTextDim
                     }
 
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                         text: root.formatConverted(fxDrawer.shownFxCalc, root.fxInputAmount, root.fxReversed)
-                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
-                        color: "#22C55E"
+                        font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
+                        color: Theme.uiSuccess
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: 20; Layout.preferredHeight: 20; radius: 5
-                        color: copyResHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard
+                        Layout.preferredWidth: 20; Layout.preferredHeight: 20; radius: Theme.uiRad(6)
+                        color: copyResHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiElevated
                         border.width: 1
-                        border.color: copyResHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: copyResHover.hovered ? Theme.uiAccent : Theme.uiBorder
                         scale: copyResMa.pressed ? 0.90 : 1.0
 
                         Behavior on color { ColorAnimation { duration: root.animFast } }
                         Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
-                        Text { anchors.centerIn: parent; text: "󰆏"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.accentPrimary }
+                        Text { anchors.centerIn: parent; text: "󰆏"; font.family: Theme.uiFontMono; font.pixelSize: 9; color: Theme.uiAccent }
                         HoverHandler { id: copyResHover }
                         MouseArea {
                             id: copyResMa
@@ -663,10 +671,10 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
-                    radius: 8
-                    color: Theme.bgElevated
+                    radius: Theme.uiRad(10)
+                    color: Theme.uiCard
                     border.width: 1
-                    border.color: SystemState.torrentActiveCount > 0 ? (root.torrentPaused ? "#F59E0B" : "#22C55E") : Theme.borderDefault
+                    border.color: SystemState.torrentActiveCount > 0 ? (root.torrentPaused ? root.torrentPausedCol : root.torrentActiveCol) : Theme.uiBorder
                     Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
 
                     RowLayout {
@@ -677,16 +685,16 @@ Item {
                         Text {
                             id: torrentGlyph
                             text: root.torrentPaused ? "󰏤" : "󰇚"
-                            font.family: Theme.fontMono
+                            font.family: Theme.uiFontMono
                             font.pixelSize: 14
-                            color: SystemState.torrentActiveCount > 0 ? (root.torrentPaused ? "#F59E0B" : "#22C55E") : Theme.textSecondary
+                            color: SystemState.torrentActiveCount > 0 ? (root.torrentPaused ? root.torrentPausedCol : root.torrentActiveCol) : Theme.uiTextDim
                             Behavior on color { ColorAnimation { duration: root.animFast } }
 
                             property real dlOffset: 0
                             transform: Translate { y: torrentGlyph.dlOffset }
 
                             SequentialAnimation on dlOffset {
-                                running: root.expanded && root.hasActiveTorrents
+                                running: root.expanded && torrentGlyph.visible && root.hasActiveTorrents && Theme.uiAllowAnims
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 1.6; duration: 650; easing.type: Easing.InOutSine }
                                 NumberAnimation { to: -1.0; duration: 650; easing.type: Easing.InOutSine }
@@ -699,19 +707,21 @@ Item {
                             spacing: 2
 
                             Text {
-                                text: "TORRENTS (" + SystemState.torrentActiveCount + ") • " + (root.torrentPaused ? "PAUSED" : SystemState.torrentSpeed)
-                                font.family: Theme.fontMono
+                                text: "TORRENTS (" + SystemState.torrentActiveCount + ") · " + (root.torrentPaused ? "PAUSED" : SystemState.torrentSpeed)
+                                font.family: Theme.uiFontMono
                                 font.pixelSize: 8
                                 font.bold: true
-                                color: SystemState.torrentActiveCount > 0 ? (root.torrentPaused ? "#FBBF24" : "#4ADE80") : Theme.textSecondary
+                                color: SystemState.torrentActiveCount > 0
+                                       ? (root.torrentPaused ? Theme.uiWarning : Theme.uiSuccess)
+                                       : Theme.uiTextDim
                                 Behavior on color { ColorAnimation { duration: root.animFast } }
                             }
 
                             Text {
                                 text: SystemState.torrentSummary
-                                font.family: Theme.fontMono
+                                font.family: Theme.uiFontDisplay
                                 font.pixelSize: 8
-                                color: Theme.textPrimary
+                                color: Theme.uiText
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -719,17 +729,17 @@ Item {
                             Rectangle {
                                 visible: SystemState.torrentActiveCount > 0
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 2
-                                radius: 1
-                                color: Theme.bgCard
+                                Layout.preferredHeight: 2.5
+                                radius: 1.25
+                                color: Theme.uiTrackBg
 
                                 Rectangle {
                                     width: parent.width * Math.max(0.04, Math.min(1.0, Number(SystemState.torrentProgress) || 0))
                                     height: parent.height
-                                    radius: 1
-                                    color: root.torrentPaused ? "#F59E0B" : "#22C55E"
+                                    radius: 1.25
+                                    color: root.torrentPaused ? root.torrentPausedCol : root.torrentActiveCol
 
-                                    Behavior on width { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                                    Behavior on width { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
                                     Behavior on color { ColorAnimation { duration: root.animFast } }
                                 }
                             }
@@ -739,21 +749,21 @@ Item {
                             visible: SystemState.torrentActiveCount > 0
                             Layout.preferredWidth: 24
                             Layout.preferredHeight: 24
-                            radius: 6
-                            readonly property color pauseAccent: root.torrentPaused ? "#22C55E" : "#F59E0B"
-                            color: pauseHover.hovered ? Qt.alpha(pauseAccent, 0.16) : Theme.bgCard
+                            radius: Theme.uiRad(7)
+                            readonly property color pauseAccent: root.torrentPaused ? root.torrentActiveCol : root.torrentPausedCol
+                            color: pauseHover.hovered ? Qt.alpha(pauseAccent, 0.16) : Theme.uiElevated
                             border.width: 1
-                            border.color: pauseHover.hovered ? pauseAccent : Theme.borderDefault
+                            border.color: pauseHover.hovered ? pauseAccent : Theme.uiBorder
                             scale: pauseMa.pressed ? 0.90 : 1.0
 
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                             Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: root.torrentPaused ? "󰐊" : "󰏤"
-                                font.family: Theme.fontMono; font.pixelSize: 10
+                                font.family: Theme.uiFontMono; font.pixelSize: 10
                                 color: parent.pauseAccent
                                 Behavior on color { ColorAnimation { duration: root.animFast } }
                             }
@@ -770,28 +780,28 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 114
+                    Layout.preferredWidth: 118
                     Layout.preferredHeight: 44
-                    radius: 8
-                    color: ghHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.10) : Theme.bgElevated
+                    radius: Theme.uiRad(10)
+                    color: ghHover.hovered ? Qt.tint(Theme.uiCard, Qt.alpha(Theme.uiAccent, 0.10)) : Theme.uiCard
                     border.width: 1
-                    border.color: (SystemState.ghUnreadCount > 0 || ghHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: (SystemState.ghUnreadCount > 0 || ghHover.hovered) ? Theme.uiAccent : Theme.uiBorder
                     scale: ghMa.pressed ? 0.95 : 1.0
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.margins: root.gridGap
-                        spacing: 5
+                        spacing: 6
 
                         Text {
                             text: "󰊤"
-                            font.family: Theme.fontMono
+                            font.family: Theme.uiFontMono
                             font.pixelSize: 14
-                            color: (SystemState.ghUnreadCount > 0 || ghHover.hovered) ? Theme.accentPrimary : Theme.textSecondary
+                            color: (SystemState.ghUnreadCount > 0 || ghHover.hovered) ? Theme.uiAccent : Theme.uiTextDim
                             scale: ghHover.hovered ? 1.1 : 1.0
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                             Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutBack } }
@@ -801,17 +811,17 @@ Item {
                             spacing: 1
                             Text {
                                 text: "GITHUB"
-                                font.family: Theme.fontMono
+                                font.family: Theme.uiFontMono
                                 font.pixelSize: 7
                                 font.bold: true
-                                color: Theme.textSecondary
+                                color: Theme.uiTextDim
                             }
                             Text {
                                 text: SystemState.ghUnreadCount + " UNREAD"
-                                font.family: Theme.fontMono
+                                font.family: Theme.uiFontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: SystemState.ghUnreadCount > 0 ? Theme.accentPrimary : Theme.textPrimary
+                                color: SystemState.ghUnreadCount > 0 ? Theme.uiAccent : Theme.uiText
                                 Behavior on color { ColorAnimation { duration: root.animFast } }
                             }
                         }
@@ -836,10 +846,10 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 30
-                radius: 8
-                color: Theme.bgElevated
+                radius: Theme.uiRad(9)
+                color: Theme.uiCard
                 border.width: 1
-                border.color: rssBoxHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.45) : Theme.borderDefault
+                border.color: rssBoxHover.hovered ? Qt.alpha(Theme.uiAccent, 0.45) : Theme.uiBorder
                 Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                 HoverHandler { id: rssBoxHover }
@@ -857,10 +867,10 @@ Item {
                         text: root.rssItems.length > 1
                               ? ("󰑫 " + (root.rssIndex + 1) + "/" + root.rssItems.length)
                               : "󰑫 RSS"
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 8
                         font.bold: true
-                        color: "#F59E0B"
+                        color: Theme.uiWarning
                     }
 
                     Item {
@@ -885,15 +895,15 @@ Item {
                                 property: "slideX"
                                 from: root._rssSlideDir * 12
                                 to: 0
-                                duration: 220
-                                easing.type: Easing.OutQuint
+                                duration: Theme.uiDur(210)
+                                easing.type: Theme.uiEaseStd
                             }
                             NumberAnimation {
                                 target: rssTitleTxt.parent
                                 property: "textAlpha"
                                 from: 0.2
                                 to: 1.0
-                                duration: 200
+                                duration: Theme.uiDur(190)
                                 easing.type: Easing.OutCubic
                             }
                         }
@@ -905,9 +915,9 @@ Item {
                             opacity: parent.textAlpha
                             transform: Translate { x: parent.slideX }
                             text: (root.rssItems[root.rssIndex] && root.rssItems[root.rssIndex].title) || SystemState.rssHeadline
-                            font.family: Theme.fontMono
+                            font.family: Theme.uiFontDisplay
                             font.pixelSize: 8
-                            color: rssTitleMa.containsMouse ? Theme.accentPrimary : Theme.textPrimary
+                            color: rssTitleMa.containsMouse ? Theme.uiAccent : Theme.uiText
                             elide: Text.ElideRight
                             Behavior on color { ColorAnimation { duration: root.animFast } }
 
@@ -934,33 +944,33 @@ Item {
                         spacing: 3
 
                         Rectangle {
-                            width: 16; height: 18; radius: 4
-                            color: prevHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgCard
+                            width: 17; height: 18; radius: Theme.uiRad(5)
+                            color: prevHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiElevated
                             border.width: 1
-                            border.color: prevHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                            border.color: prevHover.hovered ? Theme.uiAccent : Theme.uiBorder
                             scale: prevMa.pressed ? 0.88 : 1.0
 
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                             Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
-                            Text { anchors.centerIn: parent; text: "‹"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textPrimary }
+                            Text { anchors.centerIn: parent; text: "‹"; font.family: Theme.uiFontMono; font.pixelSize: 9; color: Theme.uiText }
                             HoverHandler { id: prevHover }
                             MouseArea { id: prevMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleRss(-1) }
                         }
 
                         Rectangle {
-                            width: 16; height: 18; radius: 4
-                            color: nextHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgCard
+                            width: 17; height: 18; radius: Theme.uiRad(5)
+                            color: nextHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiElevated
                             border.width: 1
-                            border.color: nextHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                            border.color: nextHover.hovered ? Theme.uiAccent : Theme.uiBorder
                             scale: nextMa.pressed ? 0.88 : 1.0
 
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                             Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
-                            Text { anchors.centerIn: parent; text: "›"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.textPrimary }
+                            Text { anchors.centerIn: parent; text: "›"; font.family: Theme.uiFontMono; font.pixelSize: 9; color: Theme.uiText }
                             HoverHandler { id: nextHover }
                             MouseArea { id: nextMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleRss(1) }
                         }
@@ -969,32 +979,32 @@ Item {
                     Text {
                         visible: root.lastSyncStr !== "--:--"
                         text: root.lastSyncStr
-                        font.family: Theme.fontMono; font.pixelSize: 7
-                        color: Theme.textSecondary
+                        font.family: Theme.uiFontMono; font.pixelSize: 7
+                        color: Theme.uiTextDim
                     }
                     Rectangle {
                         Layout.preferredHeight: 20
                         Layout.preferredWidth: refLbl.implicitWidth + 10
-                        radius: 5
+                        radius: Theme.uiRad(6)
                         color: root.isSyncCooldown
-                               ? Theme.accentPrimary
-                               : (syncHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgCard)
+                               ? Theme.uiAccent
+                               : (syncHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiElevated)
                         border.width: 1
-                        border.color: (root.isSyncCooldown || syncHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: (root.isSyncCooldown || syncHover.hovered) ? Theme.uiAccent : Theme.uiBorder
                         scale: syncMa.pressed ? 0.92 : 1.0
 
                         Behavior on color { ColorAnimation { duration: root.animFast } }
                         Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                         Text {
                             id: refLbl
                             anchors.centerIn: parent
                             text: root.isSyncCooldown ? "WAIT" : "SYNC"
-                            font.family: Theme.fontMono
+                            font.family: Theme.uiFontMono
                             font.pixelSize: 7
                             font.bold: true
-                            color: root.isSyncCooldown ? Theme.bgBase : Theme.accentPrimary
+                            color: root.isSyncCooldown ? Theme.uiOnAccent : Theme.uiAccent
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                         }
 

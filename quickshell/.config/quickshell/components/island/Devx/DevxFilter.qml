@@ -23,8 +23,8 @@ Item {
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: Theme.uiDur(150)
+    readonly property int animSmooth: Theme.uiDur(280)
 
     // --- Динамическая высота: 128 базовый -> 172 с панелью портов ---
     property string activeDrawer: "" // "", "ports"
@@ -80,7 +80,7 @@ Item {
     readonly property bool hasWarnState: root.dirtyFilesCount > 0 || root.isPushing || root.ciStatus === "in_progress"
     readonly property color logoAccent: root.hasCritAlert
                                       ? "#F43F5E"
-                                      : (root.hasWarnState ? "#F59E0B" : Theme.accentPrimary)
+                                      : (root.hasWarnState ? "#F59E0B" : Theme.uiAccent)
 
     // --- Флаги защиты от гонок при быстром переключении репозитория ---
     property bool _pendingLocalRefresh: false
@@ -156,7 +156,7 @@ Item {
             "fi",
             "sh", repoPath
         ]);
-        root.requestBurst("󰊤", "OPEN GITHUB", Theme.accentPrimary, 2500, "");
+        root.requestBurst("󰊤", "OPEN GITHUB", Theme.uiAccent, 2500, "");
     }
 
     function syncCommitAndPush() {
@@ -450,10 +450,10 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.currentRepoName + ":" + root.gitBranch + (root.dirtyFilesCount > 0 ? (" *" + root.dirtyFilesCount) : "")
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
-            color: root.dirtyFilesCount > 0 ? "#F59E0B" : Theme.textPrimary
+            color: root.dirtyFilesCount > 0 ? "#F59E0B" : Theme.uiText
             Behavior on color { ColorAnimation { duration: root.animFast } }
         }
 
@@ -461,19 +461,19 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             height: 14
             width: cmpTodayTxt.implicitWidth + 6
-            radius: 4
-            color: Qt.alpha(Theme.accentPrimary, 0.2)
+            radius: Theme.uiRad(4)
+            color: Qt.alpha(Theme.uiAccent, 0.2)
             border.width: 1
-            border.color: Theme.accentPrimary
+            border.color: Theme.uiAccent
 
             Text {
                 id: cmpTodayTxt
                 anchors.centerIn: parent
                 text: root.todayCommits + "c"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 7
                 font.bold: true
-                color: Theme.accentPrimary
+                color: Theme.uiAccent
             }
         }
     }
@@ -507,33 +507,33 @@ Item {
                 spacing: root.gridGap
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 6
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: Theme.uiRad(6)
+                    color: Theme.uiCard; border.width: 1; border.color: Theme.uiBorder
                     Text {
                         anchors.centerIn: parent
                         text: "TODAY: " + root.todayCommits + " COMMITS"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary
+                        font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true; color: Theme.uiText
                     }
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: 6
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Layout.fillWidth: true; Layout.preferredHeight: 20; radius: Theme.uiRad(6)
+                    color: Theme.uiCard; border.width: 1; border.color: Theme.uiBorder
                     Row {
                         anchors.centerIn: parent
                         spacing: root.gridGap
-                        Text { text: "+" + root.todayAddedLines; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#22C55E" }
-                        Text { text: "-" + root.todayDeletedLines; font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: "#F43F5E" }
+                        Text { text: "+" + root.todayAddedLines; font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: "#22C55E" }
+                        Text { text: "-" + root.todayDeletedLines; font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: "#F43F5E" }
                     }
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 76; Layout.preferredHeight: 20; radius: 6
+                    Layout.preferredWidth: 76; Layout.preferredHeight: 20; radius: Theme.uiRad(6)
                     color: root.qsErrorCount > 0
                            ? Qt.alpha("#F43F5E", qsHover.hovered ? 0.30 : 0.22)
-                           : (qsHover.hovered ? Qt.alpha("#4ADE80", 0.12) : Theme.bgElevated)
+                           : (qsHover.hovered ? Qt.alpha("#4ADE80", 0.12) : Theme.uiCard)
                     border.width: 1
-                    border.color: root.qsErrorCount > 0 ? "#F43F5E" : (qsHover.hovered ? "#4ADE80" : Theme.borderDefault)
+                    border.color: root.qsErrorCount > 0 ? "#F43F5E" : (qsHover.hovered ? "#4ADE80" : Theme.uiBorder)
                     scale: qsMa.pressed ? 0.93 : 1.0
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
@@ -543,7 +543,7 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: root.qsErrorCount > 0 ? ("󰀦 QS:" + root.qsErrorCount) : "󰄬 QS OK"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                        font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
                         color: root.qsErrorCount > 0 ? "#FCA5A5" : "#4ADE80"
                         Behavior on color { ColorAnimation { duration: root.animFast } }
                     }

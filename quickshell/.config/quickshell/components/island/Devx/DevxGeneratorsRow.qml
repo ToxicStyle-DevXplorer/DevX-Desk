@@ -22,10 +22,10 @@ RowLayout {
         delegate: Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 20
-            radius: 5
-            color: genHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
+            radius: Theme.uiRad(5)
+            color: genHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard
             border.width: 1
-            border.color: genHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+            border.color: genHover.hovered ? Theme.uiAccent : Theme.uiBorder
             scale: genMa.pressed ? 0.92 : 1.0
 
             Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
@@ -35,8 +35,8 @@ RowLayout {
             Text {
                 anchors.centerIn: parent
                 text: modelData.lbl
-                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                color: genHover.hovered ? Theme.accentPrimary : Theme.textPrimary
+                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                color: genHover.hovered ? Theme.uiAccent : Theme.uiText
                 Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
             }
 
@@ -46,11 +46,11 @@ RowLayout {
     }
 
     Rectangle {
-        Layout.preferredWidth: 60; Layout.preferredHeight: 20; radius: 5
+        Layout.preferredWidth: 60; Layout.preferredHeight: 20; radius: Theme.uiRad(5)
         readonly property bool isOpen: devxRoot.activeDrawer === "ports"
-        color: isOpen ? Theme.accentPrimary : (portsHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+        color: isOpen ? Theme.uiAccent : (portsHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
         border.width: 1
-        border.color: (isOpen || devxRoot.activeDevPortsModel.count > 0 || portsHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+        border.color: (isOpen || devxRoot.activeDevPortsModel.count > 0 || portsHover.hovered) ? Theme.uiAccent : Theme.uiBorder
         scale: portsMa.pressed ? 0.92 : 1.0
 
         Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
@@ -60,8 +60,8 @@ RowLayout {
         Text {
             anchors.centerIn: parent
             text: "PORTS:" + devxRoot.activeDevPortsModel.count
-            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-            color: parent.isOpen ? Theme.bgBase : (devxRoot.activeDevPortsModel.count > 0 ? Theme.accentPrimary : Theme.textSecondary)
+            font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+            color: parent.isOpen ? Theme.uiOnAccent : (devxRoot.activeDevPortsModel.count > 0 ? Theme.uiAccent : Theme.uiTextDim)
             Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
         }
 

@@ -23,8 +23,8 @@ Item {
 
     // --- Геометрия и анимации ---
     readonly property int gridGap: 6
-    readonly property int animFast: 120
-    readonly property int animSmooth: 220
+    readonly property int animFast: Theme.uiDur(120)
+    readonly property int animSmooth: Theme.uiDur(220)
     readonly property real baseExpandedHeight: 66
     readonly property real drawerContentHeight: activeDrawer === "scope" ? 76 : (activeDrawer === "tools" ? 56 : 0)
     readonly property real expandedHeight: baseExpandedHeight + (activeDrawer !== "" ? (drawerContentHeight + gridGap) : 0)
@@ -139,7 +139,7 @@ Item {
     function thermalColor(val) {
         if (val >= 85) return "#F43F5E";
         if (val >= 60) return "#F59E0B";
-        return Theme.accentPrimary;
+        return Theme.uiAccent;
     }
 
     function toggleDrawer(name) {
@@ -188,7 +188,7 @@ Item {
         let next = powerProfile === "power-saver" ? "balanced" : (powerProfile === "balanced" ? "performance" : "power-saver");
         powerProfile = next;
         Quickshell.execDetached(["powerprofilesctl", "set", next]);
-        let col = next === "power-saver" ? "#38BDF8" : (next === "performance" ? "#F43F5E" : Theme.accentPrimary);
+        let col = next === "power-saver" ? "#38BDF8" : (next === "performance" ? "#F43F5E" : Theme.uiAccent);
         let lbl = next === "power-saver" ? "SAVER" : (next === "performance" ? "PERF" : "BALANCED");
         root.requestBurst("󱐋", lbl, col, 3000, "");
     }
@@ -243,7 +243,7 @@ Item {
 
     function trimRamCaches() {
         Quickshell.execDetached(["sh", "-c", "sync; echo 3 | pkexec tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true"]);
-        root.requestBurst("󰃢", "RAM TRIMMED", Theme.accentPrimary, 3000, "");
+        root.requestBurst("󰃢", "RAM TRIMMED", Theme.uiAccent, 3000, "");
     }
 
     function copyFastfetchSummary() {
@@ -257,7 +257,7 @@ Item {
     function restartFailedUnit(unitName) {
         if (!unitName) return;
         Quickshell.execDetached(["sh", "-c", "systemctl restart \"$1\" 2>/dev/null || systemctl --user restart \"$1\" 2>/dev/null", "sh", unitName]);
-        root.requestBurst("󰑐", "RESTARTING", Theme.accentPrimary, 2500, "");
+        root.requestBurst("󰑐", "RESTARTING", Theme.uiAccent, 2500, "");
         if (!slowPollProc.running) slowPollProc.running = true;
     }
 
@@ -695,7 +695,7 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "CPU " + SystemState.cpuUsage + "%"
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
             color: root.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
@@ -704,15 +704,15 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "·"
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
-            color: Theme.textSecondary
+            color: Theme.uiTextDim
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: SystemState.cpuTemp + "°C"
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
             color: root.thermalColor(SystemState.cpuTemp)
@@ -721,15 +721,15 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "·"
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
-            color: Theme.textSecondary
+            color: Theme.uiTextDim
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "RAM " + SystemState.ramPercent + "%"
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
             color: "#38BDF8"

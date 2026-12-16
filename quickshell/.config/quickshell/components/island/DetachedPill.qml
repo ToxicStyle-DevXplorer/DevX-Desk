@@ -6,7 +6,7 @@ Item {
     id: pillRoot
 
     required property Item anchorCard
-    property color baseBorderColor: Theme.borderDefault
+    property color baseBorderColor: Theme.uiBorder
     property string side: "right" // "right" или "left"
     property bool active: false
     // Когда основной остров раскрывается, капля мгновенно поглощается, не улетая вбок
@@ -16,12 +16,12 @@ Item {
     property string icon: ""
     property string text: ""
     property string hoverText: ""
-    property color accentColor: Theme.accentPrimary
+    property color accentColor: Theme.uiAccent
     property bool pulsing: false
     property bool badgeDot: false
-    property color badgeColor: "#F43F5E"
+    property color badgeColor: Theme.uiDangerSolid
     property real progress: -1.0 // 0.0 .. 1.0 (отрицательное значение отключает индикатор)
-    property real maxWidth: 196
+    property real maxWidth: 204
 
     signal clicked()
     signal doubleClicked()
@@ -30,30 +30,31 @@ Item {
     signal longPressed()
     signal wheelDelta(real deltaY)
 
-    // --- Единая сетка отступов и таймингов ---
+    // --- Единая сетка отступов и таймингов (из Settings) ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: Theme.uiDur(145)
+    readonly property int animSmooth: Theme.uiDur(260)
 
     property real splitProgress: active ? 1.0 : 0.0
 
     Behavior on splitProgress {
         NumberAnimation {
-            duration: pillRoot.swallowing ? 170 : 300
-            easing.type: Easing.OutQuint
+            duration: Theme.uiDur(pillRoot.swallowing ? 165 : 290)
+            easing.type: Theme.uiEaseStd
         }
     }
 
     visible: splitProgress > 0.02
 
     readonly property string displayText: (pillHover.hovered && hoverText.length > 0) ? hoverText : text
-    // 24px высота сателлита идеально центрируется внутри 28px-выреза основного острова (2px сверху и снизу)
-    readonly property real pillHeight: 24
+    // 26px высота сателлита идеально центрируется внутри 30px-капсулы основного острова (по 2px сверху и снизу)
+    readonly property real pillHeight: 26
+    readonly property real pillRadius: Math.min(pillHeight / 2, Math.max(7, Math.round((pillHeight / 2) * Math.max(0.65, Theme.uiRMul))))
     readonly property real maxGap: 9
     readonly property real currentGap: maxGap * Math.max(0, (splitProgress - 0.35) / 0.65)
 
     // Округление до 2px + табличные цифры убирают вибрацию при тике таймера/секундомера
-    readonly property real rawPillWidth: Math.ceil((contentRow.implicitWidth + (displayText.length > 0 ? 16 : 12)) / 2) * 2
+    readonly property real rawPillWidth: Math.ceil((contentRow.implicitWidth + (displayText.length > 0 ? 18 : 14)) / 2) * 2
     readonly property real targetPillWidth: Math.min(maxWidth, Math.max(pillHeight, rawPillWidth))
     property real pillWidth: targetPillWidth
 
@@ -61,7 +62,7 @@ Item {
         enabled: pillRoot.splitProgress > 0.15 && !pillRoot.swallowing
         NumberAnimation {
             duration: pillRoot.animFast
-            easing.type: Easing.OutQuint
+            easing.type: Theme.uiEaseStd
         }
     }
 
@@ -81,7 +82,7 @@ Item {
              : Math.min(1.0, splitProgress * 2.5)
 
     // =========================================================================
-    // АППАРАТНАЯ ВЯЗКАЯ ПЕРЕМЫЧКА НА GPU (БЕСШОВНАЯ СТЫКОВКА С ОСНОВНЫМ ОСТРОВОМ)
+    // АППАРАТНАЯ ВЯЗКАЯ ПЕРЕМЫЧКА НА GPU (БЕСШОВНАЯ СТЫКОВКА В LIGHT И DARK)
     // =========================================================================
     Shape {
         id: bridgeShape
@@ -99,7 +100,6 @@ Item {
         width: 26
         height: pillRoot.pillHeight
 
-        // Предвычисленные геометрические параметры кривой Безье
         readonly property real clampedGap: Math.min(9.0, Math.max(-4.0, pillRoot.gapFromCard))
         readonly property real stretch: (clampedGap + 4.0) / 13.0
         readonly property real neckHalfHeight: (pillRoot.pillHeight * 0.46) * Math.pow(1.0 - stretch, 1.4)
@@ -114,18 +114,18 @@ Item {
                                        : Math.min(width, 14.0 + clampedGap)
         readonly property real midX: (leftX + rightX) * 0.5
         readonly property bool validNeck: neckHalfHeight >= 0.5 && (rightX - leftX) >= 2.0
+        readonly property color fillCol: Qt.alpha(Theme.uiBg, Theme.uiAlpha)
         readonly property color strokeCol: Qt.tint(
             pillRoot.baseBorderColor,
-            Qt.alpha(pillRoot.accentColor, bubbleBody.borderTintAlpha * 0.55)
+            Qt.alpha(pillRoot.accentColor, Math.max(0.28, bubbleBody.borderTintAlpha * 0.65))
         )
 
         opacity: neckOpacity
 
-        // Заливка тела перемычки (0.5 .. height - 0.5 точно совпадает с линией 1px-рамки)
         ShapePath {
             strokeWidth: 0
             strokeColor: "transparent"
-            fillColor: bridgeShape.validNeck ? Theme.bgBase : "transparent"
+            fillColor: bridgeShape.validNeck ? bridgeShape.fillCol : "transparent"
 
             startX: bridgeShape.leftX
             startY: 0.5
@@ -152,7 +152,6 @@ Item {
             }
         }
 
-        // Верхняя контурная дуга
         ShapePath {
             strokeWidth: 1
             strokeColor: bridgeShape.validNeck ? bridgeShape.strokeCol : "transparent"
@@ -169,7 +168,6 @@ Item {
             }
         }
 
-        // Нижняя контурная дуга
         ShapePath {
             strokeWidth: 1
             strokeColor: bridgeShape.validNeck ? bridgeShape.strokeCol : "transparent"
@@ -188,16 +186,16 @@ Item {
     }
 
     // =========================================================================
-    // САМА ОТДЕЛИВШАЯСЯ КАПЛЯ
+    // САМА ОТДЕЛИВШАЯСЯ ХРУСТАЛЬНАЯ КАПЛЯ
     // =========================================================================
     Rectangle {
         id: bubbleBody
         z: 2
         anchors.fill: parent
-        radius: pillRoot.pillHeight / 2
+        radius: pillRoot.pillRadius
         border.width: 1
+        clip: true
 
-        // Плавный коэффициент наведения и пульсация без конфликта декларативных биндингов
         property real hoverMix: pillHover.hovered ? 1.0 : 0.0
         Behavior on hoverMix { NumberAnimation { duration: pillRoot.animFast; easing.type: Easing.OutCubic } }
 
@@ -209,14 +207,16 @@ Item {
         }
 
         SequentialAnimation on pulsePhase {
-            running: bubbleBody.isPulsingNow
+            running: bubbleBody.isPulsingNow && Theme.uiAllowAnims
             loops: Animation.Infinite
-            NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
-            NumberAnimation { to: 0.0; duration: 750; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 1.0; duration: 760; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 0.0; duration: 760; easing.type: Easing.InOutSine }
+            onRunningChanged: if (!running) bubbleBody.pulsePhase = 0.0
         }
 
-        readonly property real borderTintAlpha: Math.max(bubbleBody.hoverMix * 0.85, bubbleBody.pulsePhase * 0.65)
-        color: Qt.tint(Theme.bgBase, Qt.alpha(pillRoot.accentColor, bubbleBody.hoverMix * 0.10))
+        readonly property real borderTintAlpha: Math.max(bubbleBody.hoverMix * 0.85, bubbleBody.pulsePhase * 0.72)
+        readonly property color surfaceBase: Qt.alpha(Theme.uiBg, Theme.uiAlpha)
+        color: Qt.tint(surfaceBase, Qt.alpha(pillRoot.accentColor, bubbleBody.hoverMix * (Theme.uiIsDark ? 0.12 : 0.08) + bubbleBody.pulsePhase * 0.06))
         border.color: Qt.tint(pillRoot.baseBorderColor, Qt.alpha(pillRoot.accentColor, borderTintAlpha))
 
         // Кэшируем в FBO только на время анимации полёта/масштабирования
@@ -225,19 +225,31 @@ Item {
 
         transformOrigin: pillRoot.side === "right" ? Item.Left : Item.Right
         scale: (0.84 + 0.16 * Math.min(1.0, pillRoot.splitProgress * 1.2)) * (pillMa.pressed ? 0.92 : 1.0)
-        Behavior on scale { NumberAnimation { duration: pillRoot.animFast; easing.type: Easing.OutQuint } }
+        Behavior on scale { NumberAnimation { duration: pillRoot.animFast; easing.type: Theme.uiEaseStd } }
+
+        // Внутренний верхний Specular-ободок
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: Math.max(0, parent.radius - 1)
+            color: "transparent"
+            border.width: 1
+            border.color: Theme.uiSpecTop
+            opacity: Theme.uiIsDark ? 0.45 : 0.78
+            enabled: false
+        }
 
         // Тонкий встроенный индикатор прогресса вдоль нижней кромки капли
         Rectangle {
             visible: opacity > 0.01
             opacity: pillRoot.progress >= 0.0 ? 1.0 : 0.0
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 2
+            anchors.bottomMargin: 2.5
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.max(8, parent.width - pillRoot.pillHeight * 0.85)
             height: 2
             radius: 1
-            color: Theme.bgElevated
+            color: Theme.uiTrackBg
             Behavior on opacity { NumberAnimation { duration: pillRoot.animFast; easing.type: Easing.OutCubic } }
 
             Rectangle {
@@ -245,7 +257,8 @@ Item {
                 height: parent.height
                 radius: 1
                 color: pillRoot.accentColor
-                Behavior on width { NumberAnimation { duration: pillRoot.animFast; easing.type: Easing.OutQuint } }
+                Behavior on width { NumberAnimation { duration: pillRoot.animFast; easing.type: Theme.uiEaseStd } }
+                Behavior on color { ColorAnimation { duration: pillRoot.animFast } }
             }
         }
 
@@ -259,7 +272,7 @@ Item {
                 id: iconGlyph
                 anchors.verticalCenter: parent.verticalCenter
                 text: pillRoot.icon
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 10
                 color: pillRoot.accentColor
                 Behavior on color { ColorAnimation { duration: pillRoot.animFast } }
@@ -269,14 +282,14 @@ Item {
                 id: labelTxt
                 anchors.verticalCenter: parent.verticalCenter
                 visible: pillRoot.displayText.length > 0
-                width: Math.min(implicitWidth, Math.max(24, pillRoot.maxWidth - iconGlyph.implicitWidth - 24))
+                width: Math.min(implicitWidth, Math.max(24, pillRoot.maxWidth - iconGlyph.implicitWidth - 26))
                 elide: Text.ElideRight
                 text: pillRoot.displayText
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 10
                 font.bold: true
                 font.features: ({ "tnum": 1 })
-                color: Theme.textPrimary
+                color: Theme.uiText
             }
         }
 
@@ -287,17 +300,17 @@ Item {
             scale: pillRoot.badgeDot ? 1.0 : 0.5
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 2
-            anchors.rightMargin: 3
-            width: 5
-            height: 5
-            radius: 2.5
+            anchors.topMargin: 2.5
+            anchors.rightMargin: 3.5
+            width: 5.5
+            height: 5.5
+            radius: 2.75
             color: pillRoot.badgeColor
             border.width: 1
-            border.color: Theme.bgBase
+            border.color: Theme.uiBg
 
             Behavior on opacity { NumberAnimation { duration: pillRoot.animFast; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: pillRoot.animFast; easing.type: Easing.OutQuint } }
+            Behavior on scale { NumberAnimation { duration: pillRoot.animFast; easing.type: Theme.uiEaseStd } }
         }
 
         HoverHandler {

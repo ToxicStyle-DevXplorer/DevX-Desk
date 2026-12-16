@@ -15,10 +15,10 @@ Rectangle {
     visible: pomoRoot.activeDrawer !== ""
     enabled: pomoRoot.activeDrawer !== ""
     opacity: pomoRoot.activeDrawer !== "" ? 1.0 : 0.0
-    radius: 8
-    color: Theme.bgElevated
+    radius: Theme.uiRad(8)
+    color: Theme.uiCard
     border.width: 1
-    border.color: Theme.accentPrimary
+    border.color: Theme.uiAccent
     clip: true
 
     Behavior on opacity { NumberAnimation { duration: pomoRoot.animFast; easing.type: Easing.OutCubic } }
@@ -43,10 +43,10 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 19
-            radius: 5
-            color: Theme.bgCard
+            radius: Theme.uiRad(5)
+            color: Theme.uiElevated
             border.width: 1
-            border.color: todoInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+            border.color: todoInput.activeFocus ? Theme.uiAccent : Theme.uiBorder
             Behavior on border.color { ColorAnimation { duration: pomoRoot.animFast } }
 
             RowLayout {
@@ -57,10 +57,10 @@ Rectangle {
                 TextInput {
                     id: todoInput
                     Layout.fillWidth: true
-                    font.family: Theme.fontMono; font.pixelSize: 8
-                    color: Theme.textPrimary
-                    selectionColor: Theme.accentPrimary
-                    selectedTextColor: Theme.bgBase
+                    font.family: Theme.uiFontMono; font.pixelSize: 8
+                    color: Theme.uiText
+                    selectionColor: Theme.uiAccent
+                    selectedTextColor: Theme.uiOnAccent
                     clip: true
                     enabled: pomoRoot.activeDrawer === "tasks"
                     onVisibleChanged: if (!visible) focus = false
@@ -75,16 +75,16 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: todoInput.text.length === 0
                         text: "+ Add task (Enter to add, LMB done, RMB del)..."
-                        font.family: Theme.fontMono; font.pixelSize: 7
-                        color: Theme.textSecondary
+                        font.family: Theme.uiFontMono; font.pixelSize: 7
+                        color: Theme.uiTextDim
                     }
                 }
 
                 Text {
                     visible: todoInput.text.length > 0
                     text: "×"
-                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                    color: clearInputHover.hovered ? "#F43F5E" : Theme.textSecondary
+                    font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
+                    color: clearInputHover.hovered ? "#F43F5E" : Theme.uiTextDim
                     Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
                     HoverHandler { id: clearInputHover }
                     MouseArea {
@@ -103,11 +103,11 @@ Rectangle {
                 delegate: Rectangle {
                     height: 17
                     width: Math.min(118, tTxt.implicitWidth + 10)
-                    radius: 4
+                    radius: Theme.uiRad(4)
                     clip: true
-                    color: todoChipHover.hovered ? Qt.alpha(model.done ? "#22C55E" : Theme.accentPrimary, 0.12) : Theme.bgCard
+                    color: todoChipHover.hovered ? Qt.alpha(model.done ? "#22C55E" : Theme.uiAccent, 0.12) : Theme.uiElevated
                     border.width: 1
-                    border.color: model.done ? "#22C55E" : (todoChipHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
+                    border.color: model.done ? "#22C55E" : (todoChipHover.hovered ? Theme.uiAccent : Theme.uiBorder)
                     scale: todoChipMa.pressed ? 0.94 : 1.0
 
                     Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
@@ -120,9 +120,9 @@ Rectangle {
                         width: Math.min(108, implicitWidth)
                         elide: Text.ElideRight
                         text: (model.done ? "✓ " : "○ ") + model.text
-                        font.family: Theme.fontMono; font.pixelSize: 7
+                        font.family: Theme.uiFontMono; font.pixelSize: 7
                         font.strikeout: model.done
-                        color: model.done ? Theme.textSecondary : Theme.textPrimary
+                        color: model.done ? Theme.uiTextDim : Theme.uiText
                     }
 
                     HoverHandler { id: todoChipHover }
@@ -143,10 +143,10 @@ Rectangle {
                 visible: pomoRoot.todoList.length > 3
                 height: 17
                 width: moreTxt.implicitWidth + 8
-                radius: 4
-                color: moreHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard
+                radius: Theme.uiRad(4)
+                color: moreHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiElevated
                 border.width: 1
-                border.color: Theme.accentPrimary
+                border.color: Theme.uiAccent
                 scale: moreMa.pressed ? 0.92 : 1.0
 
                 Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
@@ -156,8 +156,8 @@ Rectangle {
                     id: moreTxt
                     anchors.centerIn: parent
                     text: "+" + (pomoRoot.todoList.length - 3)
-                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                    color: Theme.accentPrimary
+                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                    color: Theme.uiAccent
                 }
 
                 HoverHandler { id: moreHover }
@@ -177,21 +177,21 @@ Rectangle {
         enabled: pomoRoot.activeDrawer === "notes"
         anchors.fill: parent
         anchors.margins: 5
-        radius: 5
-        color: Theme.bgCard
+        radius: Theme.uiRad(5)
+        color: Theme.uiElevated
         border.width: 1
-        border.color: scratchEdit.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+        border.color: scratchEdit.activeFocus ? Theme.uiAccent : Theme.uiBorder
         Behavior on border.color { ColorAnimation { duration: pomoRoot.animFast } }
 
         TextEdit {
             id: scratchEdit
             anchors.fill: parent
             anchors.margins: 4
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 8
-            color: Theme.textPrimary
-            selectionColor: Theme.accentPrimary
-            selectedTextColor: Theme.bgBase
+            color: Theme.uiText
+            selectionColor: Theme.uiAccent
+            selectedTextColor: Theme.uiOnAccent
             wrapMode: TextEdit.Wrap
             clip: true
 
@@ -224,8 +224,8 @@ Rectangle {
             Text {
                 visible: scratchEdit.text.length === 0
                 text: "Quick scratchpad (Esc to unfocus, auto-saved)..."
-                font.family: Theme.fontMono; font.pixelSize: 8
-                color: Theme.textSecondary
+                font.family: Theme.uiFontMono; font.pixelSize: 8
+                color: Theme.uiTextDim
             }
         }
     }

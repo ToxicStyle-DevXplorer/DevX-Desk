@@ -24,8 +24,8 @@ Item {
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: Theme.uiDur(150)
+    readonly property int animSmooth: Theme.uiDur(280)
 
     // --- Динамическая высота: 112 базовый -> 176 с кинетической сценой лирики ---
     property string activeDrawer: "" // "", "lyrics"
@@ -164,7 +164,7 @@ Item {
     function cycleSpeed() {
         speedIdx = (speedIdx + 1) % speedSteps.length;
         runPlayerCtl(["rate", String(speedSteps[speedIdx])]);
-        root.requestBurst("󰓅", "SPEED " + speedSteps[speedIdx] + "x", Theme.accentPrimary, 1600, "");
+        root.requestBurst("󰓅", "SPEED " + speedSteps[speedIdx] + "x", Theme.uiAccent, 1600, "");
     }
 
     function cyclePlayer() {
@@ -756,10 +756,10 @@ Item {
             width: Math.min(132, implicitWidth)
             elide: Text.ElideRight
             text: root.trackTitle
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
-            color: root.isPlaying ? Theme.textPrimary : Theme.textSecondary
+            color: root.isPlaying ? Theme.uiText : Theme.uiTextDim
         }
 
         Row {
@@ -775,7 +775,7 @@ Item {
                     width: 1.8
                     height: Math.max(2, 10 * (root.cavaBars[index * 7] || 0.25))
                     radius: 0.9
-                    color: Theme.accentPrimary
+                    color: Theme.uiAccent
                     Behavior on height { NumberAnimation { duration: 80; easing.type: Easing.OutQuad } }
                 }
             }

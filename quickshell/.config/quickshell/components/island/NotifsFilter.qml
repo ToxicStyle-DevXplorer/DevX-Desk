@@ -18,8 +18,8 @@ Item {
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: Theme.uiDur(145)
+    readonly property int animSmooth: Theme.uiDur(260)
 
     // --- Адаптивная высота: 152 базовый -> 176 при быстром ответе ---
     readonly property real expandedHeight: replyingNotifId !== -1 ? 176 : 152
@@ -120,7 +120,8 @@ Item {
                     body: body,
                     timeStr: item.time || item.timeStr || "",
                     urgency: item.urgency !== undefined ? item.urgency : 1,
-                    hasReply: !!item.hasReply
+                    hasReply: !!item.hasReply,
+                    isChat: chat
                 });
             }
             filteredCount++;
@@ -173,7 +174,7 @@ Item {
         visibleNotifsModel.clear();
         root.unreadCount = 0;
         root.latestTitle = "NO NEW ALERTS";
-        root.requestBurst("󰂛", "INBOX CLEARED", Theme.accentPrimary, 1800, "");
+        root.requestBurst("󰂛", "INBOX CLEARED", Theme.uiAccent, 1800, "");
     }
 
     function onMiddleAction() {
@@ -197,31 +198,31 @@ Item {
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: SystemState.isRecording || SystemState.screenShareActive
-            height: 14
-            width: recBadge.implicitWidth + 6
-            radius: 4
-            color: Qt.rgba(0.96, 0.25, 0.37, 0.22)
+            height: 15
+            width: recBadge.implicitWidth + 8
+            radius: Theme.uiRad(5)
+            color: Qt.alpha(Theme.uiDangerSolid, Theme.uiIsDark ? 0.22 : 0.14)
             border.width: 1
-            border.color: "#F43F5E"
+            border.color: Theme.uiDangerSolid
 
             Text {
                 id: recBadge
                 anchors.centerIn: parent
                 text: "REC"
-                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                color: "#FCA5A5"
+                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                color: Theme.uiDanger
             }
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(136, implicitWidth)
+            width: Math.min(144, implicitWidth)
             elide: Text.ElideRight
             text: root.latestTitle
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: root.unreadCount > 0
-            color: root.unreadCount > 0 ? Theme.textPrimary : Theme.textSecondary
+            color: root.unreadCount > 0 ? Theme.uiText : Theme.uiTextDim
             Behavior on color { ColorAnimation { duration: root.animFast } }
         }
 
@@ -229,20 +230,20 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: opacity > 0.01
             opacity: root.unreadCount > 0 ? 1.0 : 0.0
-            height: 14
-            width: cntTxt.implicitWidth + 6
-            radius: 4
-            color: Theme.accentPrimary
+            height: 15
+            width: cntTxt.implicitWidth + 8
+            radius: Theme.uiRad(5)
+            color: Theme.uiAccent
             Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
             Text {
                 id: cntTxt
                 anchors.centerIn: parent
                 text: String(root.unreadCount)
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 8
                 font.bold: true
-                color: Theme.bgBase
+                color: Theme.uiOnAccent
             }
         }
     }
@@ -270,25 +271,25 @@ Item {
                     model: ["ALL", "CHAT", "SYS"]
                     delegate: Rectangle {
                         id: catPill
-                        Layout.preferredHeight: 20
-                        Layout.preferredWidth: catTxt.implicitWidth + 12
-                        radius: 6
+                        Layout.preferredHeight: 21
+                        Layout.preferredWidth: catTxt.implicitWidth + 14
+                        radius: Theme.uiRad(7)
                         readonly property bool isSelected: root.categoryFilter === modelData
-                        color: isSelected ? Theme.accentPrimary : (catHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated)
+                        color: isSelected ? Theme.uiAccent : (catHover.hovered ? Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.14 : 0.10) : Theme.uiCard)
                         border.width: 1
-                        border.color: (isSelected || catHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                        border.color: (isSelected || catHover.hovered) ? Theme.uiAccent : Theme.uiBorder
                         scale: catMa.pressed ? 0.93 : 1.0
 
                         Behavior on color { ColorAnimation { duration: root.animFast } }
                         Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                         Text {
                             id: catTxt
                             anchors.centerIn: parent
                             text: modelData
-                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                            color: catPill.isSelected ? Theme.bgBase : Theme.textPrimary
+                            font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+                            color: catPill.isSelected ? Theme.uiOnAccent : Theme.uiText
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                         }
 
@@ -311,31 +312,31 @@ Item {
 
                 Text {
                     text: root.unreadCount + " INBOX"
-                    font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
+                    font.family: Theme.uiFontMono; font.pixelSize: 8; color: Theme.uiTextDim
                 }
 
                 Rectangle {
                     enabled: root.unreadCount > 0
                     visible: opacity > 0.01
                     opacity: root.unreadCount > 0 ? 1.0 : 0.0
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: clrTxt.implicitWidth + 12
-                    radius: 6
-                    color: clrHover.hovered ? Qt.alpha("#F43F5E", 0.16) : Theme.bgElevated
+                    Layout.preferredHeight: 21
+                    Layout.preferredWidth: clrTxt.implicitWidth + 14
+                    radius: Theme.uiRad(7)
+                    color: clrHover.hovered ? Qt.alpha(Theme.uiDangerSolid, 0.16) : Theme.uiCard
                     border.width: 1
-                    border.color: "#F43F5E"
+                    border.color: Qt.alpha(Theme.uiDangerSolid, clrHover.hovered ? 0.9 : 0.55)
                     scale: clrMa.pressed ? 0.93 : 1.0
 
                     Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
                     Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                     Text {
                         id: clrTxt
                         anchors.centerIn: parent
                         text: "CLEAR ALL"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: "#FCA5A5"
+                        font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+                        color: Theme.uiDanger
                     }
 
                     HoverHandler { id: clrHover }
@@ -357,9 +358,9 @@ Item {
                     visible: opacity > 0.01
                     opacity: visibleNotifsModel.count === 0 ? 1.0 : 0.0
                     anchors.centerIn: parent
-                    text: "󰂛 INBOX ZERO"
-                    font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                    color: Theme.textSecondary
+                    text: "󰂛  INBOX ZERO"
+                    font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
+                    color: Theme.uiTextDim
                     Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
                 }
 
@@ -378,19 +379,30 @@ Item {
                             id: notifCard
                             property bool isReplying: root.replyingNotifId === model.nid
                             Layout.fillWidth: true
-                            Layout.preferredHeight: isReplying ? 59 : 35
-                            radius: 7
-                            color: cardHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.06) : Theme.bgElevated
+                            Layout.preferredHeight: isReplying ? 60 : 36
+                            radius: Theme.uiRad(9)
+                            color: cardHover.hovered ? Qt.tint(Theme.uiCard, Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.08 : 0.06)) : Theme.uiCard
                             border.width: 1
-                            border.color: isReplying ? Theme.accentPrimary
-                                          : (model.urgency === 2 ? "#F43F5E"
-                                             : (cardHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.45) : Theme.borderDefault))
+                            border.color: isReplying ? Theme.uiAccent
+                                          : (model.urgency === 2 ? Theme.uiDangerSolid
+                                             : (cardHover.hovered ? Qt.alpha(Theme.uiAccent, 0.48) : Theme.uiBorder))
                             scale: cardDismissMa.pressed ? 0.985 : 1.0
                             clip: true
 
                             Behavior on color { ColorAnimation { duration: root.animFast } }
                             Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
+
+                            // Чистый вертикальный цветовой маркер категории слева
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                width: 2.5
+                                color: model.urgency === 2
+                                       ? Theme.uiDangerSolid
+                                       : (model.isChat ? Theme.uiAccent : Qt.alpha(Theme.uiTextDim, 0.45))
+                            }
 
                             HoverHandler { id: cardHover }
 
@@ -404,7 +416,7 @@ Item {
 
                             ColumnLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 7; anchors.rightMargin: 6; anchors.topMargin: 4; anchors.bottomMargin: 4
+                                anchors.leftMargin: 9; anchors.rightMargin: 7; anchors.topMargin: 4; anchors.bottomMargin: 4
                                 spacing: 4
 
                                 RowLayout {
@@ -413,8 +425,8 @@ Item {
 
                                     Text {
                                         text: model.glyph
-                                        font.family: Theme.fontMono; font.pixelSize: 12
-                                        color: model.urgency === 2 ? "#F43F5E" : Theme.accentPrimary
+                                        font.family: Theme.uiFontMono; font.pixelSize: 12
+                                        color: model.urgency === 2 ? Theme.uiDangerSolid : Theme.uiAccent
                                     }
 
                                     ColumnLayout {
@@ -423,24 +435,24 @@ Item {
 
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            spacing: 4
+                                            spacing: 5
                                             Text {
                                                 text: model.appName.toUpperCase()
-                                                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                                color: Theme.accentPrimary
+                                                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                                                color: model.urgency === 2 ? Theme.uiDanger : Theme.uiAccent
                                             }
                                             Text {
                                                 Layout.fillWidth: true
                                                 elide: Text.ElideRight
                                                 text: model.summary
-                                                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                                                color: Theme.textPrimary
+                                                font.family: Theme.uiFontDisplay; font.pixelSize: 8; font.bold: true
+                                                color: Theme.uiText
                                             }
                                             Text {
                                                 visible: model.timeStr.length > 0
                                                 text: model.timeStr
-                                                font.family: Theme.fontMono; font.pixelSize: 7
-                                                color: Theme.textSecondary
+                                                font.family: Theme.uiFontMono; font.pixelSize: 7
+                                                color: Theme.uiTextDim
                                             }
                                         }
 
@@ -449,30 +461,30 @@ Item {
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
                                             text: model.body
-                                            font.family: Theme.fontMono; font.pixelSize: 7
-                                            color: Theme.textSecondary
+                                            font.family: Theme.uiFontDisplay; font.pixelSize: 8
+                                            color: Theme.uiTextDim
                                         }
                                     }
 
                                     // Кнопка REPLY
                                     Rectangle {
                                         visible: model.hasReply
-                                        Layout.preferredHeight: 18
-                                        Layout.preferredWidth: 38
-                                        radius: 5
-                                        color: notifCard.isReplying ? Theme.accentPrimary : (replyHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard)
+                                        Layout.preferredHeight: 19
+                                        Layout.preferredWidth: 40
+                                        radius: Theme.uiRad(6)
+                                        color: notifCard.isReplying ? Theme.uiAccent : (replyHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiElevated)
                                         border.width: 1
-                                        border.color: Theme.accentPrimary
+                                        border.color: Theme.uiAccent
                                         scale: replyMa.pressed ? 0.92 : 1.0
 
                                         Behavior on color { ColorAnimation { duration: root.animFast } }
-                                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                                         Text {
                                             anchors.centerIn: parent
                                             text: "REPLY"
-                                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                            color: notifCard.isReplying ? Theme.bgBase : Theme.accentPrimary
+                                            font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                                            color: notifCard.isReplying ? Theme.uiOnAccent : Theme.uiAccent
                                             Behavior on color { ColorAnimation { duration: root.animFast } }
                                         }
 
@@ -489,23 +501,23 @@ Item {
 
                                     // Закрыть одно уведомление
                                     Rectangle {
-                                        Layout.preferredHeight: 18
-                                        Layout.preferredWidth: 18
-                                        radius: 5
-                                        color: closeHover.hovered ? Qt.alpha("#F43F5E", 0.18) : Theme.bgCard
+                                        Layout.preferredHeight: 19
+                                        Layout.preferredWidth: 19
+                                        radius: Theme.uiRad(6)
+                                        color: closeHover.hovered ? Qt.alpha(Theme.uiDangerSolid, 0.16) : Theme.uiElevated
                                         border.width: 1
-                                        border.color: closeHover.hovered ? "#F43F5E" : Theme.borderDefault
+                                        border.color: closeHover.hovered ? Theme.uiDangerSolid : Theme.uiBorder
                                         scale: closeMa.pressed ? 0.90 : 1.0
 
                                         Behavior on color { ColorAnimation { duration: root.animFast } }
                                         Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                                         Text {
                                             anchors.centerIn: parent
                                             text: "✕"
-                                            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                                            color: closeHover.hovered ? "#FCA5A5" : Theme.textSecondary
+                                            font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+                                            color: closeHover.hovered ? Theme.uiDanger : Theme.uiTextDim
                                             Behavior on color { ColorAnimation { duration: root.animFast } }
                                         }
 
@@ -525,11 +537,11 @@ Item {
                                     visible: notifCard.isReplying
                                     opacity: notifCard.isReplying ? 1.0 : 0.0
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: notifCard.isReplying ? 20 : 0
-                                    radius: 5
-                                    color: Theme.bgCard
+                                    Layout.preferredHeight: notifCard.isReplying ? 21 : 0
+                                    radius: Theme.uiRad(6)
+                                    color: Theme.uiElevated
                                     border.width: 1
-                                    border.color: inlineReplyInput.activeFocus ? Theme.accentPrimary : Theme.borderDefault
+                                    border.color: inlineReplyInput.activeFocus ? Theme.uiAccent : Theme.uiBorder
                                     clip: true
 
                                     Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
@@ -537,16 +549,16 @@ Item {
 
                                     RowLayout {
                                         anchors.fill: parent
-                                        anchors.leftMargin: 6; anchors.rightMargin: 3
+                                        anchors.leftMargin: 7; anchors.rightMargin: 3
                                         spacing: 4
 
                                         TextInput {
                                             id: inlineReplyInput
                                             Layout.fillWidth: true
-                                            font.family: Theme.fontMono; font.pixelSize: 8
-                                            color: Theme.textPrimary
-                                            selectionColor: Theme.accentPrimary
-                                            selectedTextColor: Theme.bgBase
+                                            font.family: Theme.uiFontDisplay; font.pixelSize: 8
+                                            color: Theme.uiText
+                                            selectionColor: Theme.uiAccent
+                                            selectedTextColor: Theme.uiOnAccent
                                             clip: true
                                             enabled: notifCard.isReplying
                                             focus: notifCard.isReplying
@@ -563,26 +575,26 @@ Item {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 visible: inlineReplyInput.text.length === 0
                                                 text: "Type reply and press Enter..."
-                                                font.family: Theme.fontMono; font.pixelSize: 7
-                                                color: Theme.textSecondary
+                                                font.family: Theme.uiFontDisplay; font.pixelSize: 8
+                                                color: Theme.uiTextDim
                                             }
                                         }
 
                                         Rectangle {
                                             Layout.preferredWidth: 18
-                                            Layout.preferredHeight: 15
-                                            radius: 4
-                                            color: sendHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.18) : "transparent"
+                                            Layout.preferredHeight: 16
+                                            radius: Theme.uiRad(5)
+                                            color: sendHover.hovered ? Qt.alpha(Theme.uiAccent, 0.18) : "transparent"
                                             scale: sendMa.pressed ? 0.90 : 1.0
 
                                             Behavior on color { ColorAnimation { duration: root.animFast } }
-                                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: "↵"
-                                                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
-                                                color: Theme.accentPrimary
+                                                font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
+                                                color: Theme.uiAccent
                                             }
 
                                             HoverHandler { id: sendHover }

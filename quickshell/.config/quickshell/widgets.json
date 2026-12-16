@@ -1,4 +1,16 @@
 {
   "editMode": false,
-  "widgets": []
+  "widgets": [
+    {
+      "type": "batpack",
+      "size": "bat_prog",
+      "styleMode": "auto",
+      "opacity": 0.55,
+      "scale": 1,
+      "id": "w_1797433329437",
+      "x": 1219,
+      "y": 139,
+      "imagePath": ""
+    }
+  ]
 }

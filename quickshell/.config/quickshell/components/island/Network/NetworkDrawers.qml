@@ -15,10 +15,10 @@ Rectangle {
     visible: netRoot.activeDrawer !== ""
     enabled: netRoot.activeDrawer !== ""
     opacity: netRoot.activeDrawer !== "" ? 1.0 : 0.0
-    radius: 8
-    color: Theme.bgElevated
+    radius: Theme.uiRad(8)
+    color: Theme.uiCard
     border.width: 1
-    border.color: Theme.borderDefault
+    border.color: Theme.uiBorder
     clip: true
 
     Behavior on opacity { NumberAnimation { duration: netRoot.animFast; easing.type: Easing.OutCubic } }
@@ -36,9 +36,9 @@ Rectangle {
             Repeater {
                 model: netRoot.nearbyNetworks
                 delegate: Rectangle {
-                    height: 36; width: netCol.implicitWidth + 12; radius: 6
-                    color: modelData.active ? Theme.accentPrimary : (netItemHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgCard)
-                    border.width: 1; border.color: (modelData.active || netItemHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    height: 36; width: netCol.implicitWidth + 12; radius: Theme.uiRad(6)
+                    color: modelData.active ? Theme.uiAccent : (netItemHover.hovered ? Qt.alpha(Theme.uiAccent, 0.12) : Theme.uiElevated)
+                    border.width: 1; border.color: (modelData.active || netItemHover.hovered) ? Theme.uiAccent : Theme.uiBorder
                     scale: netItemMa.pressed ? 0.94 : 1.0
 
                     Behavior on color { ColorAnimation { duration: netRoot.animFast } }
@@ -49,8 +49,8 @@ Rectangle {
                         id: netCol
                         anchors.centerIn: parent
                         spacing: 1
-                        Text { text: modelData.ssid; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: modelData.active ? Theme.bgBase : Theme.textPrimary }
-                        Text { text: modelData.sig + "% · " + (modelData.sec || "OPEN"); font.family: Theme.fontMono; font.pixelSize: 7; color: modelData.active ? Theme.bgBase : Theme.textSecondary }
+                        Text { text: modelData.ssid; font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true; color: modelData.active ? Theme.uiOnAccent : Theme.uiText }
+                        Text { text: modelData.sig + "% · " + (modelData.sec || "OPEN"); font.family: Theme.uiFontMono; font.pixelSize: 7; color: modelData.active ? Theme.uiOnAccent : Theme.uiTextDim }
                     }
 
                     HoverHandler { id: netItemHover }
@@ -66,16 +66,16 @@ Rectangle {
         Item { Layout.fillWidth: true }
 
         Rectangle {
-            height: 36; width: 58; radius: 6
-            color: resetWifiHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgCard
-            border.width: 1; border.color: resetWifiHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+            height: 36; width: 58; radius: Theme.uiRad(6)
+            color: resetWifiHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiElevated
+            border.width: 1; border.color: resetWifiHover.hovered ? Theme.uiAccent : Theme.uiBorder
             scale: resetWifiMa.pressed ? 0.93 : 1.0
 
             Behavior on color { ColorAnimation { duration: netRoot.animFast } }
             Behavior on border.color { ColorAnimation { duration: netRoot.animFast } }
             Behavior on scale { NumberAnimation { duration: netRoot.animFast; easing.type: Easing.OutQuint } }
 
-            Text { anchors.centerIn: parent; text: "󰑐 RESET"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.accentPrimary }
+            Text { anchors.centerIn: parent; text: "󰑐 RESET"; font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true; color: Theme.uiAccent }
             HoverHandler { id: resetWifiHover }
             MouseArea { id: resetWifiMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: netRoot.reconnectWifi() }
         }
@@ -93,7 +93,7 @@ Rectangle {
             visible: !netRoot.qrNoPsk && netRoot.qrMatrix.length > 0
             Layout.preferredWidth: 40
             Layout.preferredHeight: 40
-            radius: 4
+            radius: Theme.uiRad(4)
             color: "#FFFFFF"
             clip: true
 
@@ -133,24 +133,24 @@ Rectangle {
                 text: netRoot.qrNoPsk
                       ? ("NO PSK FOR " + netRoot.ssidName + " (802.1X / OPEN)")
                       : ("SCAN TO JOIN WI-FI (" + netRoot.ssidName + ")")
-                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
+                font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiText
             }
             Text {
                 text: "Hotspot Pass: " + netRoot.hotspotPass + " · ↓" + netRoot.todayRxText + " ↑" + netRoot.todayTxText
-                font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
+                font.family: Theme.uiFontMono; font.pixelSize: 7; color: Theme.uiTextDim
             }
         }
 
         Rectangle {
-            height: 26; width: 62; radius: 6
-            color: newPassHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.15) : Theme.bgCard
-            border.width: 1; border.color: Theme.accentPrimary
+            height: 26; width: 62; radius: Theme.uiRad(6)
+            color: newPassHover.hovered ? Qt.alpha(Theme.uiAccent, 0.15) : Theme.uiElevated
+            border.width: 1; border.color: Theme.uiAccent
             scale: newPassMa.pressed ? 0.93 : 1.0
 
             Behavior on color { ColorAnimation { duration: netRoot.animFast } }
             Behavior on scale { NumberAnimation { duration: netRoot.animFast; easing.type: Easing.OutQuint } }
 
-            Text { anchors.centerIn: parent; text: "NEW PASS"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.accentPrimary }
+            Text { anchors.centerIn: parent; text: "NEW PASS"; font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true; color: Theme.uiAccent }
             HoverHandler { id: newPassHover }
             MouseArea { id: newPassMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: netRoot.regenHotspotPass() }
         }
@@ -184,10 +184,10 @@ Rectangle {
             delegate: Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 18
-                radius: 5
-                color: modelData.on ? Theme.accentPrimary : (devCellHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgCard)
+                radius: Theme.uiRad(5)
+                color: modelData.on ? Theme.uiAccent : (devCellHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiElevated)
                 border.width: 1
-                border.color: (modelData.on || devCellHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                border.color: (modelData.on || devCellHover.hovered) ? Theme.uiAccent : Theme.uiBorder
                 scale: devCellMa.pressed ? 0.92 : 1.0
 
                 Behavior on color { ColorAnimation { duration: netRoot.animFast } }
@@ -197,8 +197,8 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: modelData.lbl
-                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                    color: modelData.on ? Theme.bgBase : Theme.textPrimary
+                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                    color: modelData.on ? Theme.uiOnAccent : Theme.uiText
                 }
 
                 HoverHandler { id: devCellHover }

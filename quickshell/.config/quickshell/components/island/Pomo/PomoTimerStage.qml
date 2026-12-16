@@ -47,7 +47,7 @@ RowLayout {
         Item {
             anchors.fill: parent
             RotationAnimator on rotation {
-                running: pomoRoot.isCurrentTab && pomoRoot.isAnyRunning
+                running: (pomoRoot.isCurrentTab && pomoRoot.isAnyRunning) && Theme.uiAllowAnims
                 from: 0; to: 360
                 duration: pomoRoot.activeMode === "STOPWATCH" ? 2400 : 12000
                 loops: Animation.Infinite
@@ -65,7 +65,7 @@ RowLayout {
                         width: pomoRoot.isAnyRunning ? 3.2 : 2.0
                         height: 1.5
                         radius: 0.75
-                        color: (hgMouse.containsMouse || pomoRoot.isAnyRunning) ? pomoRoot.modeAccent : Theme.matrixOff
+                        color: (hgMouse.containsMouse || pomoRoot.isAnyRunning) ? pomoRoot.modeAccent : Theme.uiMatrixOff
                         Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
                     }
                 }
@@ -77,7 +77,7 @@ RowLayout {
             anchors.fill: parent
             anchors.margins: 4
             RotationAnimator on rotation {
-                running: pomoRoot.isCurrentTab && pomoRoot.isAnyRunning
+                running: (pomoRoot.isCurrentTab && pomoRoot.isAnyRunning) && Theme.uiAllowAnims
                 from: 360; to: 0
                 duration: pomoRoot.activeMode === "STOPWATCH" ? 1800 : 8500
                 loops: Animation.Infinite
@@ -94,7 +94,7 @@ RowLayout {
                         width: 1.5
                         height: 1.5
                         radius: 0.75
-                        color: Theme.textSecondary
+                        color: Theme.uiTextDim
                         opacity: 0.6
                     }
                 }
@@ -109,7 +109,7 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.matrixOff
+                strokeColor: Theme.uiMatrixOff
                 fillColor: "transparent"
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
             }
@@ -132,9 +132,9 @@ RowLayout {
             height: 28
             radius: 14
             anchors.centerIn: parent
-            color: Theme.bgElevated
+            color: Theme.uiCard
             border.width: 1
-            border.color: hgMouse.containsMouse ? pomoRoot.modeAccent : Theme.borderDefault
+            border.color: hgMouse.containsMouse ? pomoRoot.modeAccent : Theme.uiBorder
             Behavior on border.color { ColorAnimation { duration: pomoRoot.animSmooth } }
 
             Item {
@@ -231,7 +231,7 @@ RowLayout {
                         }
 
                         // 3. Стеклянный контур колб
-                        ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.55);
+                        ctx.strokeStyle = Qt.alpha(Theme.uiText, 0.55);
                         ctx.lineWidth = 1.15;
                         ctx.lineJoin = "round";
                         ctx.beginPath();
@@ -272,7 +272,7 @@ RowLayout {
                     x: hourglassHolder.width * 0.5 - 0.7
                     width: 1.4
                     height: 1.4
-                    color: Theme.textPrimary
+                    color: Theme.uiText
                     NumberAnimation on y {
                         running: pomoRoot.isCurrentTab && hourglassHolder.flowing
                         from: hourglassHolder.height * 0.5
@@ -287,7 +287,7 @@ RowLayout {
                     x: hourglassHolder.width * 0.5 - 0.7
                     width: 1.4
                     height: 1.4
-                    color: Theme.textPrimary
+                    color: Theme.uiText
                     SequentialAnimation on y {
                         running: pomoRoot.isCurrentTab && hourglassHolder.flowing
                         loops: Animation.Infinite
@@ -376,10 +376,10 @@ RowLayout {
                       : (pomoRoot.activeMode === "BREATH"
                          ? (pomoRoot.breathPhases[pomoRoot.breathPhaseIdx] + " • " + pomoRoot.breathSecLeft + "s")
                          : pomoRoot.fmtMMSS(pomoRoot.timerLeft))
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 20
                 font.bold: true
-                color: (pomoRoot.activeMode === "BREATH" && pomoRoot.breathRunning) ? pomoRoot.breathColor : Theme.textPrimary
+                color: (pomoRoot.activeMode === "BREATH" && pomoRoot.breathRunning) ? pomoRoot.breathColor : Theme.uiText
                 Behavior on color { ColorAnimation { duration: pomoRoot.animSmooth } }
             }
 
@@ -399,11 +399,11 @@ RowLayout {
             Repeater {
                 model: [25, 5, 15, 45]
                 delegate: Rectangle {
-                    width: 30; height: 15; radius: 4
+                    width: 30; height: 15; radius: Theme.uiRad(4)
                     readonly property bool isActivePreset: pomoRoot.timerTotal === modelData * 60
-                    color: isActivePreset ? Theme.accentPrimary : (presetHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+                    color: isActivePreset ? Theme.uiAccent : (presetHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
                     border.width: 1
-                    border.color: (isActivePreset || presetHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: (isActivePreset || presetHover.hovered) ? Theme.uiAccent : Theme.uiBorder
                     scale: presetMa.pressed ? 0.92 : 1.0
 
                     Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
@@ -413,8 +413,8 @@ RowLayout {
                     Text {
                         anchors.centerIn: parent
                         text: modelData + "m"
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: parent.isActivePreset ? Theme.bgBase : Theme.textSecondary
+                        font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                        color: parent.isActivePreset ? Theme.uiOnAccent : Theme.uiTextDim
                         Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
                     }
 
@@ -436,19 +436,19 @@ RowLayout {
             Repeater {
                 model: ["IN", "HOLD", "OUT", "WAIT"]
                 delegate: Rectangle {
-                    width: 30; height: 15; radius: 4
+                    width: 30; height: 15; radius: Theme.uiRad(4)
                     readonly property bool isPhaseNow: pomoRoot.breathPhaseIdx === index
-                    color: isPhaseNow ? Theme.accentPrimary : Theme.bgElevated
+                    color: isPhaseNow ? Theme.uiAccent : Theme.uiCard
                     border.width: 1
-                    border.color: isPhaseNow ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: isPhaseNow ? Theme.uiAccent : Theme.uiBorder
                     Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
                     Behavior on border.color { ColorAnimation { duration: pomoRoot.animFast } }
 
                     Text {
                         anchors.centerIn: parent
                         text: modelData
-                        font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                        color: parent.isPhaseNow ? Theme.bgBase : Theme.textSecondary
+                        font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                        color: parent.isPhaseNow ? Theme.uiOnAccent : Theme.uiTextDim
                     }
                 }
             }
@@ -458,8 +458,8 @@ RowLayout {
         Text {
             visible: pomoRoot.activeMode === "STOPWATCH"
             text: pomoRoot.swRunning ? "RUNNING • 0.1s" : "CHRONOGRAPH • 0.1s"
-            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-            color: pomoRoot.swRunning ? Theme.accentPrimary : Theme.textSecondary
+            font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+            color: pomoRoot.swRunning ? Theme.uiAccent : Theme.uiTextDim
         }
     }
 
@@ -467,11 +467,11 @@ RowLayout {
     Rectangle {
         Layout.preferredWidth: 60
         Layout.preferredHeight: 38
-        radius: 8
+        radius: Theme.uiRad(8)
         property bool runningNow: pomoRoot.activeMode === "POMO" ? pomoRoot.timerRunning : (pomoRoot.activeMode === "STOPWATCH" ? pomoRoot.swRunning : pomoRoot.breathRunning)
-        color: runningNow ? "#F59E0B" : Theme.accentPrimary
+        color: runningNow ? "#F59E0B" : Theme.uiAccent
         border.width: 1
-        border.color: startHover.hovered ? "#FFFFFF" : (runningNow ? "#FBBF24" : Theme.accentPrimary)
+        border.color: startHover.hovered ? "#FFFFFF" : (runningNow ? "#FBBF24" : Theme.uiAccent)
         opacity: startHover.hovered ? 0.92 : 1.0
         scale: startMa.pressed ? 0.93 : 1.0
 
@@ -483,8 +483,8 @@ RowLayout {
         Text {
             anchors.centerIn: parent
             text: parent.runningNow ? "PAUSE" : "START"
-            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
-            color: Theme.bgBase
+            font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
+            color: Theme.uiOnAccent
         }
 
         HoverHandler { id: startHover }
@@ -499,10 +499,10 @@ RowLayout {
     Rectangle {
         Layout.preferredWidth: 46
         Layout.preferredHeight: 38
-        radius: 8
-        color: resetHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated
+        radius: Theme.uiRad(8)
+        color: resetHover.hovered ? Qt.alpha(Theme.uiAccent, 0.12) : Theme.uiCard
         border.width: 1
-        border.color: resetHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+        border.color: resetHover.hovered ? Theme.uiAccent : Theme.uiBorder
         scale: resetMa.pressed ? 0.93 : 1.0
 
         Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
@@ -512,8 +512,8 @@ RowLayout {
         Text {
             anchors.centerIn: parent
             text: "RESET"
-            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-            color: resetHover.hovered ? Theme.accentPrimary : Theme.textPrimary
+            font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+            color: resetHover.hovered ? Theme.uiAccent : Theme.uiText
             Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
         }
 

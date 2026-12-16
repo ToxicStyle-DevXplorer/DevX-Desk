@@ -1419,13 +1419,19 @@ PanelWindow {
 
 
 
+    readonly property int designW: 1180
+
+    readonly property int designH: 780
+
+    readonly property real fitScale: Math.max(0.42, Math.min(((root.screen ? root.screen.width : 1920) * 0.90) / designW, ((root.screen ? root.screen.height : 1200) * 0.90) / designH, root.winScale))
+
     visible: open || container.opacity > 0.01
 
     color: "transparent"
 
-    implicitWidth: Math.min((root.screen ? root.screen.width : 1920) * 0.92, Math.round(1180 * root.winScale))
+    implicitWidth: Math.round(designW * fitScale)
 
-    implicitHeight: Math.min((root.screen ? root.screen.height : 1200) * 0.9, Math.round(800 * root.winScale))
+    implicitHeight: Math.round(designH * fitScale)
 
     WlrLayershell.namespace: "devx-settings"
 
@@ -2761,7 +2767,7 @@ PanelWindow {
 
     FocusScope {
 
-        id: keyScope; anchors.fill: parent; focus: true
+        id: keyScope; anchors.centerIn: parent; width: root.designW; height: root.designH; scale: root.fitScale; transformOrigin: Item.Center; focus: true
 
         Keys.onPressed: (event) => {
 

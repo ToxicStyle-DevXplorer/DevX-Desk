@@ -16,10 +16,10 @@ Rectangle {
     visible: isOpen
     enabled: isOpen
     opacity: isOpen ? 1.0 : 0.0
-    radius: 8
-    color: Theme.bgElevated
+    radius: Theme.uiRad(8)
+    color: Theme.uiCard
     border.width: 1
-    border.color: Theme.borderDefault
+    border.color: Theme.uiBorder
     clip: true
 
     Behavior on opacity { NumberAnimation { duration: mediaRoot.animFast; easing.type: Easing.OutCubic } }
@@ -33,9 +33,9 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: mediaRoot.lyricsProc.running ? "FETCHING LYRICS..." : "NO LYRICS FOUND"
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 8
-            color: Theme.textSecondary
+            color: Theme.uiTextDim
         }
 
         Rectangle {
@@ -43,19 +43,19 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             height: 18
             width: retryTxt.implicitWidth + 10
-            radius: 5
-            color: Theme.bgCard
+            radius: Theme.uiRad(5)
+            color: Theme.uiElevated
             border.width: 1
-            border.color: Theme.borderDefault
+            border.color: Theme.uiBorder
 
             Text {
                 id: retryTxt
                 anchors.centerIn: parent
                 text: "↻ RETRY"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 7
                 font.bold: true
-                color: Theme.accentPrimary
+                color: Theme.uiAccent
             }
             MouseArea {
                 anchors.fill: parent
@@ -139,10 +139,10 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: modelData.text
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
                     font.bold: true
-                    color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.34)
+                    color: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 0.34)
                 }
 
                 // Основной текст предложения
@@ -152,10 +152,10 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: modelData.text
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 9
                     font.bold: lineDelegate.isCurrent
-                    color: lineDelegate.isCurrent ? Theme.textPrimary : Theme.textSecondary
+                    color: lineDelegate.isCurrent ? Theme.uiText : Theme.uiTextDim
 
                     Behavior on color { ColorAnimation { duration: 220 } }
                 }

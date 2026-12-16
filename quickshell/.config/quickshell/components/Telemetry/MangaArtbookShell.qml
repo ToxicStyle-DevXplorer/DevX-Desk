@@ -2,13 +2,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
+import "../Shared"
 
 Item {
     id: book
     required property var dash
-    width: Math.max(680, parent.width - 56)
-    height: Math.max(420, parent.height - 44)
-    scale: Math.min(1, parent.width / width, parent.height / height)
+    width: 1240
+    height: 760
+    scale: Math.max(0.42, Math.min((parent.width - 40) / width, (parent.height - 40) / height))
+    transformOrigin: Item.Center
     opacity: dash.isOpen ? 1 : 0
     enabled: visible && dash.isOpen
     readonly property bool motion: enabled && !dash.perfMode && !dash.reduceMotion
@@ -1052,6 +1054,31 @@ Item {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Единый TikTok Edit × Manga слой поверх манга-артбука (RGB лучи, видоискатели, хрома на входе и перелистывании)
+    MangaEditChrome {
+        id: artbookEditChrome
+        accent: book.dash.cAccent
+        radius: 14
+        isDark: book.dash.isDark
+        perfMode: book.dash.perfMode
+        fxEnabled: book.motion
+        durMul: book.dash.durMul
+        tagText: "DEVX // ARTBOOK"
+        showAmbient: false
+        showHalftone: false
+        clip: true
+        z: 95
+        Connections {
+            target: book
+            function onEnabledChanged() {
+                if (book.enabled) artbookEditChrome.triggerImpact();
+            }
+            function onCurrentPageChanged() {
+                if (book.enabled) artbookEditChrome.triggerChromaOnly();
             }
         }
     }

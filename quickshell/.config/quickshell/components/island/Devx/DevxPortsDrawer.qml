@@ -15,10 +15,10 @@ Rectangle {
     visible: opacity > 0.01
     enabled: devxRoot.activeDrawer === "ports"
     opacity: devxRoot.activeDrawer === "ports" ? 1.0 : 0.0
-    radius: 8
-    color: Theme.bgElevated
+    radius: Theme.uiRad(8)
+    color: Theme.uiCard
     border.width: 1
-    border.color: Theme.accentPrimary
+    border.color: Theme.uiAccent
     clip: true
 
     Behavior on opacity { NumberAnimation { duration: devxRoot.animFast; easing.type: Easing.OutCubic } }
@@ -36,21 +36,21 @@ Rectangle {
 
         Text {
             text: "LISTEN:"
-            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.accentPrimary
+            font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiAccent
         }
 
         Text {
             visible: devxRoot.activeDevPortsModel.count === 0
             text: "NO DEV SERVERS ON 3000 / 5173 / 8000 / 8080"
-            font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.textSecondary
+            font.family: Theme.uiFontMono; font.pixelSize: 8; color: Theme.uiTextDim
         }
 
         Repeater {
             model: devxRoot.activeDevPortsModel
             delegate: Rectangle {
-                height: 24; width: portLbl.implicitWidth + 12; radius: 6
-                color: portHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard
-                border.width: 1; border.color: Theme.accentPrimary
+                height: 24; width: portLbl.implicitWidth + 12; radius: Theme.uiRad(6)
+                color: portHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiElevated
+                border.width: 1; border.color: Theme.uiAccent
                 scale: portMa.pressed ? 0.92 : 1.0
 
                 Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
@@ -60,7 +60,7 @@ Rectangle {
                     id: portLbl
                     anchors.centerIn: parent
                     text: ":" + model.portStr
-                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
+                    font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiText
                 }
 
                 HoverHandler { id: portHover }

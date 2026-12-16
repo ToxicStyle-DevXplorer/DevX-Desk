@@ -755,9 +755,14 @@ ShellRoot {
 
         FocusScope {
             id: mainScope
+            readonly property real designW: 1160
+            readonly property real designH: 710
+            readonly property real fitScale: Math.max(0.42, Math.min((parent.width - 48) / designW, (parent.height - 56) / designH, root.winScale))
             anchors.centerIn: parent
-            width: Math.min(parent.width - 64, Math.round(1160 * root.winScale))
-            height: Math.min(parent.height - 80, Math.round(710 * root.winScale))
+            width: designW
+            height: designH
+            scale: fitScale
+            transformOrigin: Item.Center
             focus: true
 
             Component.onCompleted: searchBox.forceActiveFocus()

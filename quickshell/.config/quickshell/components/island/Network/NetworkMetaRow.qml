@@ -16,17 +16,17 @@ RowLayout {
     Rectangle {
         Layout.preferredHeight: 22
         Layout.preferredWidth: sigTxt.implicitWidth + 10
-        radius: 6
-        color: Theme.bgElevated
+        radius: Theme.uiRad(6)
+        color: Theme.uiCard
         border.width: 1
-        border.color: Theme.borderDefault
+        border.color: Theme.uiBorder
         Text {
             id: sigTxt
             anchors.centerIn: parent
             text: netRoot.ethActive
                   ? ("󰈀 " + netRoot.ethLinkSpeed)
                   : ("󰤨 " + netRoot.signalPct + "% · " + netRoot.wifiChanWidth)
-            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.textPrimary
+            font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true; color: Theme.uiText
         }
     }
 
@@ -34,10 +34,10 @@ RowLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 22
-        radius: 6
-        color: ipHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated
+        radius: Theme.uiRad(6)
+        color: ipHover.hovered ? Qt.alpha(Theme.uiAccent, 0.12) : Theme.uiCard
         border.width: 1
-        border.color: ipHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+        border.color: ipHover.hovered ? Theme.uiAccent : Theme.uiBorder
         scale: ipMa.pressed ? 0.96 : 1.0
 
         Behavior on color { ColorAnimation { duration: netRoot.animFast } }
@@ -50,7 +50,7 @@ RowLayout {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: netRoot.localIp + " · " + netRoot.wanCountry
-            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: Theme.accentPrimary
+            font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true; color: Theme.uiAccent
         }
 
         HoverHandler { id: ipHover }
@@ -70,10 +70,10 @@ RowLayout {
     Rectangle {
         Layout.preferredHeight: 22
         Layout.preferredWidth: dnsTxt.implicitWidth + 10
-        radius: 6
-        color: netRoot.dnsModeIdx > 0 ? Theme.accentPrimary : (dnsHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+        radius: Theme.uiRad(6)
+        color: netRoot.dnsModeIdx > 0 ? Theme.uiAccent : (dnsHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
         border.width: 1
-        border.color: (netRoot.dnsModeIdx > 0 || dnsHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+        border.color: (netRoot.dnsModeIdx > 0 || dnsHover.hovered) ? Theme.uiAccent : Theme.uiBorder
         scale: dnsMa.pressed ? 0.93 : 1.0
 
         Behavior on color { ColorAnimation { duration: netRoot.animFast } }
@@ -84,8 +84,8 @@ RowLayout {
             id: dnsTxt
             anchors.centerIn: parent
             text: "DNS:" + netRoot.dnsModes[netRoot.dnsModeIdx]
-            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-            color: netRoot.dnsModeIdx > 0 ? Theme.bgBase : Theme.textPrimary
+            font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+            color: netRoot.dnsModeIdx > 0 ? Theme.uiOnAccent : Theme.uiText
         }
 
         HoverHandler { id: dnsHover }
@@ -96,17 +96,17 @@ RowLayout {
     Rectangle {
         Layout.preferredHeight: 22
         Layout.preferredWidth: 26
-        radius: 6
-        color: netRoot.activeDrawer === "qr" ? Theme.accentPrimary : (qrHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+        radius: Theme.uiRad(6)
+        color: netRoot.activeDrawer === "qr" ? Theme.uiAccent : (qrHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
         border.width: 1
-        border.color: (netRoot.activeDrawer === "qr" || qrHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+        border.color: (netRoot.activeDrawer === "qr" || qrHover.hovered) ? Theme.uiAccent : Theme.uiBorder
         scale: qrMa.pressed ? 0.93 : 1.0
 
         Behavior on color { ColorAnimation { duration: netRoot.animFast } }
         Behavior on border.color { ColorAnimation { duration: netRoot.animFast } }
         Behavior on scale { NumberAnimation { duration: netRoot.animFast; easing.type: Easing.OutQuint } }
 
-        Text { anchors.centerIn: parent; text: "QR"; font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true; color: netRoot.activeDrawer === "qr" ? Theme.bgBase : Theme.textPrimary }
+        Text { anchors.centerIn: parent; text: "QR"; font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true; color: netRoot.activeDrawer === "qr" ? Theme.uiOnAccent : Theme.uiText }
         HoverHandler { id: qrHover }
         MouseArea {
             id: qrMa
@@ -122,10 +122,10 @@ RowLayout {
     Rectangle {
         Layout.preferredHeight: 22
         Layout.preferredWidth: 42
-        radius: 6
-        color: netRoot.activeDrawer === "dev" ? Theme.accentPrimary : (devHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+        radius: Theme.uiRad(6)
+        color: netRoot.activeDrawer === "dev" ? Theme.uiAccent : (devHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
         border.width: 1
-        border.color: (netRoot.activeDrawer === "dev" || devHover.hovered) ? Theme.accentPrimary : Theme.borderDefault
+        border.color: (netRoot.activeDrawer === "dev" || devHover.hovered) ? Theme.uiAccent : Theme.uiBorder
         scale: devMa.pressed ? 0.93 : 1.0
 
         Behavior on color { ColorAnimation { duration: netRoot.animFast } }
@@ -135,8 +135,8 @@ RowLayout {
         Text {
             anchors.centerIn: parent
             text: netRoot.activeDrawer === "dev" ? "TOOLS ▴" : "TOOLS ▾"
-            font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-            color: netRoot.activeDrawer === "dev" ? Theme.bgBase : Theme.accentPrimary
+            font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+            color: netRoot.activeDrawer === "dev" ? Theme.uiOnAccent : Theme.uiAccent
         }
 
         HoverHandler { id: devHover }

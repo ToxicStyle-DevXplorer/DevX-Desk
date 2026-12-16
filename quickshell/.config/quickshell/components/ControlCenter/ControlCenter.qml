@@ -537,6 +537,8 @@ PanelWindow {
             }
         }
 
+        readonly property real ccFitScale: Math.max(0.50, Math.min(1.0, (width - 70) / 492, (height - 30) / Math.max(1, ccCard.height)))
+
         // RGB Chromatic Split ghost borders (TikTok-edit beat hit при открытии и переключении)
         Rectangle {
             visible: ccWindow.chromaSplit > 0.02 && !ccWindow.perfMode
@@ -550,6 +552,7 @@ PanelWindow {
             border.color: "#ff2a6d"
             opacity: ccWindow.chromaSplit * 0.72 * ccWindow.openProg
             scale: ccCard.scale
+            transformOrigin: Item.BottomLeft
             transform: Translate { x: (ccWindow.openProg - 1.0) * 38 }
             antialiasing: true
         }
@@ -565,6 +568,7 @@ PanelWindow {
             border.color: "#05d9e8"
             opacity: ccWindow.chromaSplit * 0.72 * ccWindow.openProg
             scale: ccCard.scale
+            transformOrigin: Item.BottomLeft
             transform: Translate { x: (ccWindow.openProg - 1.0) * 38 }
             antialiasing: true
         }
@@ -582,6 +586,7 @@ PanelWindow {
             border.color: ccWindow.uiAccent
             opacity: (0.16 + ccWindow.impactGlow * 0.34) * ccWindow.openProg
             scale: ccCard.scale
+            transformOrigin: Item.BottomLeft
             transform: Translate { x: (ccWindow.openProg - 1.0) * 38 }
             antialiasing: true
         }
@@ -590,7 +595,8 @@ PanelWindow {
             id: ccCard
             x: 55
             opacity: ccWindow.openProg
-            scale: 0.93 + 0.07 * ccWindow.openProg + ccWindow.chromaSplit * 0.014
+            scale: (0.93 + 0.07 * ccWindow.openProg + ccWindow.chromaSplit * 0.014) * ccKeyScope.ccFitScale
+            transformOrigin: Item.BottomLeft
             transform: Translate { x: (ccWindow.openProg - 1.0) * 38 }
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 15
@@ -683,6 +689,23 @@ PanelWindow {
                 // Bottom-Right
                 Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 10; height: 1.5; color: ccWindow.uiAccent; opacity: parent.brOp }
                 Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1.5; height: 10; color: "#ffffff"; opacity: parent.brOp }
+            }
+
+            // Манга-штамп модуля (единая система с FM / OV / TELEM / LOCK)
+            Text {
+                visible: !ccWindow.perfMode
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 20
+                anchors.bottomMargin: 4
+                text: "DEVX // CC"
+                font.family: ccWindow.uiFontMono
+                font.pixelSize: 8
+                font.bold: true
+                font.letterSpacing: 1.4
+                color: ccWindow.uiIsDark ? "#ffffff" : "#111116"
+                opacity: 0.24 + ccWindow.impactGlow * 0.45
+                z: 4
             }
 
             // Диагональный Katana-Edit световой срез при открытии

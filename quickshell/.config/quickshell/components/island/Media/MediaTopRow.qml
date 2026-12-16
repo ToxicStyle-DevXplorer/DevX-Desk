@@ -25,9 +25,9 @@ RowLayout {
             width: 44
             height: 44
             radius: 22
-            color: Qt.alpha(Theme.accentPrimary, mediaRoot.isPlaying ? (0.04 + mediaRoot.bassEnergy * 0.12) : 0.0)
+            color: Qt.alpha(Theme.uiAccent, mediaRoot.isPlaying ? (0.04 + mediaRoot.bassEnergy * 0.12) : 0.0)
             border.width: 1
-            border.color: Theme.accentPrimary
+            border.color: Theme.uiAccent
             opacity: mediaRoot.isPlaying ? (0.18 + mediaRoot.bassEnergy * 0.52) : 0.0
             scale: mediaRoot.isPlaying ? (0.86 + mediaRoot.bassEnergy * 0.22) : 0.80
             Behavior on scale { NumberAnimation { duration: 85; easing.type: Easing.OutQuad } }
@@ -38,7 +38,7 @@ RowLayout {
         Item {
             anchors.fill: parent
             RotationAnimator on rotation {
-                running: mediaRoot.isPlaying && mediaRoot.isCurrentTab
+                running: (mediaRoot.isPlaying && mediaRoot.isCurrentTab) && Theme.uiAllowAnims
                 from: 0; to: 360; duration: 7500; loops: Animation.Infinite
             }
 
@@ -54,7 +54,7 @@ RowLayout {
                         width: mediaRoot.isPlaying ? 3.5 : 2.0
                         height: 1.5
                         radius: 0.75
-                        color: mediaRoot.isPlaying ? Theme.accentPrimary : Theme.matrixOff
+                        color: mediaRoot.isPlaying ? Theme.uiAccent : Theme.uiMatrixOff
                         Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
                     }
                 }
@@ -66,7 +66,7 @@ RowLayout {
             anchors.fill: parent
             anchors.margins: 4
             RotationAnimator on rotation {
-                running: mediaRoot.isPlaying && mediaRoot.isCurrentTab
+                running: (mediaRoot.isPlaying && mediaRoot.isCurrentTab) && Theme.uiAllowAnims
                 from: 360; to: 0; duration: 5200; loops: Animation.Infinite
             }
 
@@ -81,7 +81,7 @@ RowLayout {
                         width: 1.6
                         height: 1.6
                         radius: 0.8
-                        color: Theme.textSecondary
+                        color: Theme.uiTextDim
                         opacity: mediaRoot.isPlaying ? 0.75 : 0.25
                     }
                 }
@@ -96,14 +96,14 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.matrixOff
+                strokeColor: Theme.uiMatrixOff
                 fillColor: "transparent"
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
             }
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.accentPrimary
+                strokeColor: Theme.uiAccent
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 PathAngleArc {
@@ -119,9 +119,9 @@ RowLayout {
             height: 28
             radius: 14
             anchors.centerIn: parent
-            color: Theme.bgElevated
+            color: Theme.uiCard
             border.width: 1
-            border.color: mediaRoot.isPlaying ? Theme.accentPrimary : Theme.borderDefault
+            border.color: mediaRoot.isPlaying ? Theme.uiAccent : Theme.uiBorder
             Behavior on border.color { ColorAnimation { duration: mediaRoot.animSmooth } }
 
             Row {
@@ -144,7 +144,7 @@ RowLayout {
                                 ? Math.max(3.5, 14 * Math.min(1.0, modelData))
                                 : (index === 2 ? 7 : 3.5)
                         radius: 1.0
-                        color: index === 2 ? Theme.textPrimary : Theme.accentPrimary
+                        color: index === 2 ? Theme.uiText : Theme.uiAccent
                         Behavior on height { NumberAnimation { duration: 75; easing.type: Easing.OutQuad } }
                     }
                 }
@@ -195,20 +195,20 @@ RowLayout {
                 anchors.topMargin: -0.5
                 elide: Text.ElideRight
                 text: mediaRoot.trackTitle
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 11
                 font.bold: true
-                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.34)
+                color: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 0.34)
             }
             Text {
                 id: titleCore
                 anchors.fill: parent
                 elide: Text.ElideRight
                 text: mediaRoot.trackTitle
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 11
                 font.bold: true
-                color: Theme.textPrimary
+                color: Theme.uiText
             }
         }
 
@@ -222,26 +222,26 @@ RowLayout {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 text: mediaRoot.trackArtist
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 8
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
             }
 
             Rectangle {
                 visible: mediaRoot.currentPlayerName !== ""
                 height: 15
                 width: plTxt.implicitWidth + 8
-                radius: 4
-                color: Theme.bgElevated
+                radius: Theme.uiRad(4)
+                color: Theme.uiCard
                 border.width: 1
-                border.color: mediaRoot.availablePlayers.length > 1 ? Theme.accentPrimary : Theme.borderDefault
+                border.color: mediaRoot.availablePlayers.length > 1 ? Theme.uiAccent : Theme.uiBorder
 
                 Text {
                     id: plTxt
                     anchors.centerIn: parent
                     text: mediaRoot.currentPlayerName.split(".")[0].toUpperCase()
-                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                    color: Theme.accentPrimary
+                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                    color: Theme.uiAccent
                 }
 
                 WheelHandler { onWheel: mediaRoot.cyclePlayer() }
@@ -261,10 +261,10 @@ RowLayout {
         Rectangle {
             Layout.preferredHeight: 16
             Layout.preferredWidth: 50
-            radius: 5
-            color: mediaRoot.activeDrawer === "lyrics" ? Theme.accentPrimary : Theme.bgElevated
+            radius: Theme.uiRad(5)
+            color: mediaRoot.activeDrawer === "lyrics" ? Theme.uiAccent : Theme.uiCard
             border.width: 1
-            border.color: (mediaRoot.activeDrawer === "lyrics" || mediaRoot.lyricLines.length > 0) ? Theme.accentPrimary : Theme.borderDefault
+            border.color: (mediaRoot.activeDrawer === "lyrics" || mediaRoot.lyricLines.length > 0) ? Theme.uiAccent : Theme.uiBorder
             scale: lyricsBtnMa.pressed ? 0.94 : 1.0
 
             Behavior on color { ColorAnimation { duration: mediaRoot.animFast } }
@@ -278,14 +278,14 @@ RowLayout {
                     visible: mediaRoot.lyricLines.length > 0 || mediaRoot.lyricsProc.running
                     width: 4; height: 4; radius: 2
                     color: mediaRoot.activeDrawer === "lyrics"
-                           ? Theme.bgBase
+                           ? Theme.uiOnAccent
                            : (mediaRoot.lyricsProc.running ? "#F59E0B" : "#22C55E")
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "LYRICS"
-                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                    color: mediaRoot.activeDrawer === "lyrics" ? Theme.bgBase : (mediaRoot.lyricLines.length > 0 ? Theme.accentPrimary : Theme.textSecondary)
+                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                    color: mediaRoot.activeDrawer === "lyrics" ? Theme.uiOnAccent : (mediaRoot.lyricLines.length > 0 ? Theme.uiAccent : Theme.uiTextDim)
                 }
             }
             MouseArea {
@@ -299,10 +299,10 @@ RowLayout {
         Rectangle {
             Layout.preferredHeight: 16
             Layout.preferredWidth: 50
-            radius: 5
-            color: mediaRoot.speedIdx > 0 ? Theme.accentPrimary : Theme.bgElevated
+            radius: Theme.uiRad(5)
+            color: mediaRoot.speedIdx > 0 ? Theme.uiAccent : Theme.uiCard
             border.width: 1
-            border.color: mediaRoot.speedIdx > 0 ? Theme.accentPrimary : Theme.borderDefault
+            border.color: mediaRoot.speedIdx > 0 ? Theme.uiAccent : Theme.uiBorder
             scale: speedBtnMa.pressed ? 0.94 : 1.0
 
             Behavior on color { ColorAnimation { duration: mediaRoot.animFast } }
@@ -311,8 +311,8 @@ RowLayout {
             Text {
                 anchors.centerIn: parent
                 text: mediaRoot.playbackRate + "x"
-                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                color: mediaRoot.speedIdx > 0 ? Theme.bgBase : Theme.textPrimary
+                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                color: mediaRoot.speedIdx > 0 ? Theme.uiOnAccent : Theme.uiText
             }
             MouseArea {
                 id: speedBtnMa

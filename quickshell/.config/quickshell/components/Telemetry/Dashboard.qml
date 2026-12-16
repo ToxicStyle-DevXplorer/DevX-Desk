@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
 import "../../services"
+import "../Shared"
 
 PanelWindow {
     id: dashWindow
@@ -982,9 +983,12 @@ PanelWindow {
         Rectangle {
             id: consoleShell
             visible: !dashWindow.isManga
+            readonly property real designW: 1020
+            readonly property real designH: 478
+            readonly property real fitScale: Math.max(0.45, Math.min((parent.width - 32) / designW, (parent.height - 32) / designH, dashWindow.winScale))
             anchors.centerIn: parent
-            width: Math.min(parent.width - 32, Math.round(1020 * dashWindow.winScale))
-            height: Math.min(parent.height - 32, Math.round(478 * dashWindow.winScale))
+            width: designW
+            height: designH
             radius: dashWindow.r(24)
             color: Qt.alpha(dashWindow.cBgBase, dashWindow.panelAlpha)
             border.width: 1
@@ -993,12 +997,32 @@ PanelWindow {
             clip: true
 
             opacity: dashWindow.isOpen ? 1.0 : 0.0
-            scale: (dashWindow.animWindow && !dashWindow.isOpen) ? dashWindow.mot.openScale : 1.0
+            scale: ((dashWindow.animWindow && !dashWindow.isOpen) ? dashWindow.mot.openScale : 1.0) * fitScale
+            transformOrigin: Item.Center
 
             Behavior on color { ColorAnimation { duration: dashWindow.dur(220) } }
             Behavior on border.color { ColorAnimation { duration: dashWindow.dur(180) } }
             Behavior on opacity { NumberAnimation { duration: dashWindow.dur(180); easing.type: dashWindow.easeStd } }
             Behavior on scale { NumberAnimation { duration: dashWindow.dur(260); easing.type: dashWindow.easeEmph; easing.overshoot: dashWindow.overshoot } }
+
+            // Единый слой TikTok Edit × Manga (RGB лучи, видоискатели, полутона, катана-блик)
+            MangaEditChrome {
+                id: dashEditChrome
+                accent: dashWindow.cAccent
+                radius: consoleShell.radius
+                isDark: dashWindow.isDark
+                perfMode: dashWindow.perfMode
+                fxEnabled: dashWindow.animWindow
+                durMul: dashWindow.durMul
+                tagText: "DEVX // TELEMETRY"
+                z: 88
+                Connections {
+                    target: dashWindow
+                    function onIsOpenChanged() {
+                        if (dashWindow.isOpen && !dashWindow.isManga) dashEditChrome.triggerImpact();
+                    }
+                }
+            }
 
             Rectangle {
                 anchors.fill: parent

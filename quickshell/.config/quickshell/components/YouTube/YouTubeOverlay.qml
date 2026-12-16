@@ -7,6 +7,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import "../../theme"
+import "../Shared"
 
 PanelWindow {
     id: root
@@ -1427,9 +1428,12 @@ PanelWindow {
 
         Rectangle {
             id: mainPanel
+            readonly property real designW: 1280
+            readonly property real designH: 770
+            readonly property real fitScale: Math.max(0.42, Math.min((parent.width - 32) / designW, (parent.height - 32) / designH, root.winScale))
             anchors.centerIn: parent
-            width: Math.min(parent.width - 32, Math.round(1280 * root.winScale))
-            height: Math.min(parent.height - 32, Math.round(770 * root.winScale))
+            width: designW
+            height: designH
             radius: root.r(22)
             color: Qt.alpha(root.cBgBase, root.panelAlpha)
             border.width: 1
@@ -1442,7 +1446,8 @@ PanelWindow {
             }
 
             opacity: root.overlayVisible ? 1.0 : 0.0
-            scale: (root.animWindow && !root.overlayVisible) ? root.mot.openScale : 1.0
+            scale: ((root.animWindow && !root.overlayVisible) ? root.mot.openScale : 1.0) * fitScale
+            transformOrigin: Item.Center
             transform: Translate {
                 y: (root.animWindow && !root.overlayVisible) ? root.mot.openY : 0
                 Behavior on y {
@@ -1468,6 +1473,29 @@ PanelWindow {
 
             MouseArea {
                 anchors.fill: parent
+            }
+
+            // Единый слой TikTok Edit × Manga (RGB лучи, видоискатели, полутона, катана-блик)
+            MangaEditChrome {
+                id: ytEditChrome
+                accent: root.cAccent
+                radius: mainPanel.radius
+                isDark: root.isDark
+                perfMode: root.perfMode
+                fxEnabled: root.motion
+                durMul: root.durMul
+                tagText: "DEVX // DENPA"
+                showAmbient: false
+                z: 88
+                Connections {
+                    target: root
+                    function onOverlayVisibleChanged() {
+                        if (root.overlayVisible) ytEditChrome.triggerImpact();
+                    }
+                    function onModeIndexChanged() {
+                        if (root.overlayVisible) ytEditChrome.triggerChromaOnly();
+                    }
+                }
             }
 
             Repeater {

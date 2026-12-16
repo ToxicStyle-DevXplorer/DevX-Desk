@@ -1004,12 +1004,15 @@ ShellRoot {
             focus: true
             Component.onCompleted: searchInput.forceActiveFocus()
 
-            // Контейнер монтажного стола NLE Deck
+            // Контейнер монтажного стола NLE Deck (фиксированный эталонный холст + пропорциональный fitScale)
             Rectangle {
                 id: nleDeckFrame
+                readonly property real designW: 1340
+                readonly property real designH: 820
+                readonly property real fitScale: Math.max(0.42, Math.min((parent.width - 32) / designW, (parent.height - 32) / designH, root.winScale))
                 anchors.centerIn: parent
-                width: Math.min(parent.width - 32, Math.round(1340 * root.winScale))
-                height: parent.height - 32
+                width: designW
+                height: designH
                 radius: root.r(24)
                 color: Qt.alpha(root.cBgBase, root.solid ? 0.98 : 0.90)
                 border.width: 1
@@ -1017,7 +1020,8 @@ ShellRoot {
                 clip: true
 
                 opacity: (!root.animWindow || !root.fxHeavy || root.animShown) ? 1.0 : 0.0
-                scale: (!root.animWindow || !root.fxHeavy || root.animShown) ? 1.0 : 0.96
+                scale: ((!root.animWindow || !root.fxHeavy || root.animShown) ? 1.0 : 0.96) * fitScale
+                transformOrigin: Item.Center
                 Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutExpo } }
                 Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutExpo } }
 

@@ -22,8 +22,8 @@ Item {
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: Theme.uiDur(150)
+    readonly property int animSmooth: Theme.uiDur(280)
 
     // --- Динамическая высота: 88 компактный -> 140 с 12-часовым графиком ---
     property bool showHourlyChart: false
@@ -524,7 +524,7 @@ Item {
 
     function cycleProvider() {
         providerIdx = (providerIdx + 1) % providers.length;
-        root.requestBurst("󰖕", currentProvider.toUpperCase(), Theme.accentPrimary, 2000, "");
+        root.requestBurst("󰖕", currentProvider.toUpperCase(), Theme.uiAccent, 2000, "");
         SystemState.showHwOsd("󰖕", "WEATHER SOURCE", currentProvider.toUpperCase(), false);
         isRefreshing = false;
         refreshAllWeather();
@@ -556,10 +556,10 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.tempNow + "°"
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
-            color: Theme.textPrimary
+            color: Theme.uiText
         }
 
         Text {
@@ -567,10 +567,10 @@ Item {
             text: root.rainChanceNow >= 20
                   ? ("󰖗 " + root.rainChanceNow + "%")
                   : root.condText
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 9
             font.bold: root.rainChanceNow >= 20
-            color: root.rainChanceNow >= 20 ? "#38BDF8" : Theme.textSecondary
+            color: root.rainChanceNow >= 20 ? "#38BDF8" : Theme.uiTextDim
         }
 
         Rectangle {
@@ -621,34 +621,34 @@ Item {
                 spacing: root.gridGap
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: Theme.uiRad(6)
+                    color: Theme.uiCard; border.width: 1; border.color: Theme.uiBorder
                     Text {
                         anchors.centerIn: parent
                         text: "󰖎 " + root.humidity + "%"
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
+                        font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiText
                     }
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
-                    color: Theme.bgElevated; border.width: 1
-                    border.color: root.windGusts >= 12 ? "#F59E0B" : Theme.borderDefault
+                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: Theme.uiRad(6)
+                    color: Theme.uiCard; border.width: 1
+                    border.color: root.windGusts >= 12 ? "#F59E0B" : Theme.uiBorder
                     Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
                     Text {
                         anchors.centerIn: parent
                         text: "󰖝 " + root.windSpeed + "m/s " + root.windArrow
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textPrimary
+                        font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiText
                     }
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 6
-                    color: Theme.bgElevated; border.width: 1; border.color: Theme.borderDefault
+                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: Theme.uiRad(6)
+                    color: Theme.uiCard; border.width: 1; border.color: Theme.uiBorder
                     Text {
                         anchors.centerIn: parent
                         text: root.pressureMmHg + "mm " + root.pressureTrend
-                        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true; color: Theme.textSecondary
+                        font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiTextDim
                     }
                 }
             }

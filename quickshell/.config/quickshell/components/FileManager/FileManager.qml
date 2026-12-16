@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
+import "../Shared"
 
 PanelWindow {
     id: root
@@ -115,8 +116,8 @@ PanelWindow {
     readonly property color onAccent: onColor(accent)
     readonly property color cDanger: "#ef4444"
     readonly property color cSuccess: "#22c55e"
-    readonly property color cCyan: "#00F0FF"
-    readonly property color cCrimson: "#FF0055"
+    readonly property color cCyan: "#05d9e8"
+    readonly property color cCrimson: "#ff2a6d"
     readonly property color cGold: "#F59E0B"
     readonly property color cMangaBorder: isDark ? Qt.rgba(1, 1, 1, 0.26) : Qt.rgba(0.06, 0.07, 0.10, 0.34)
 
@@ -419,10 +420,14 @@ PanelWindow {
         return segs
     }
 
+    readonly property int designW: 1180
+    readonly property int designH: 740
+    readonly property real fitScale: Math.max(0.42, Math.min(((root.screen ? root.screen.width : 1920) * 0.88) / designW, ((root.screen ? root.screen.height : 1200) * 0.88) / designH, root.winScale))
+
     visible: open || container.opacity > 0.01
     color: "transparent"
-    implicitWidth: Math.min((root.screen ? root.screen.width : 1920) * 0.84 * winScale, 1320)
-    implicitHeight: Math.min((root.screen ? root.screen.height : 1200) * 0.84 * winScale, 840)
+    implicitWidth: Math.round(designW * fitScale)
+    implicitHeight: Math.round(designH * fitScale)
     WlrLayershell.namespace: "devx-filemanager"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
@@ -881,7 +886,11 @@ PanelWindow {
     // =====================================================================
     FocusScope {
         id: keyScope
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: root.designW
+        height: root.designH
+        scale: root.fitScale
+        transformOrigin: Item.Center
         focus: true
 
         Keys.onPressed: (event) => {
@@ -1002,6 +1011,25 @@ PanelWindow {
             Behavior on scale {
                 enabled: !shuchusenImpactAnim.running && !portalLaunchAnim.running
                 NumberAnimation { duration: root.dur(320); easing.type: root.easeEmph; easing.overshoot: root.overshoot }
+            }
+
+            // Единый слой TikTok Edit × Manga (RGB лучи, видоискатели, полутона, катана-блик)
+            MangaEditChrome {
+                id: fmEditChrome
+                accent: root.accent
+                radius: container.radius
+                isDark: root.isDark
+                perfMode: root.perfMode
+                fxEnabled: root.fxHeavy
+                durMul: root.durMul
+                tagText: "DEVX // FILES"
+                z: 88
+                Connections {
+                    target: root
+                    function onOpenChanged() {
+                        if (root.open) fmEditChrome.triggerImpact();
+                    }
+                }
             }
 
             // Хроматические рамки-клоны (Cyan / Crimson) во время Shūchūsen Impact / Glitch

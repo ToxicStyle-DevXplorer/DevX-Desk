@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../../theme"
 import "../../services"
+import "../Shared"
 
 PanelWindow {
     id: ovWindow
@@ -1072,9 +1073,14 @@ PanelWindow {
 
     FocusScope {
         id: containerBox
+        readonly property real designW: 1320
+        readonly property real designH: 810
+        readonly property real fitScale: Math.max(0.42, Math.min((parent.width - 48) / designW, (parent.height - 56) / designH, ovWindow.winScale))
         anchors.centerIn: parent
-        width: Math.min(parent.width - 56, Math.round(1320 * ovWindow.winScale))
-        height: Math.min(parent.height - 72, Math.round(810 * ovWindow.winScale))
+        width: designW
+        height: designH
+        scale: fitScale
+        transformOrigin: Item.Center
         focus: true
 
         Keys.onReturnPressed: {
@@ -1157,6 +1163,25 @@ PanelWindow {
             }
             Behavior on opacity { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(200) : 0; easing.type: ovWindow.easeStd } }
             Behavior on scale { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(300) : 0; easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+
+            // Единый слой TikTok Edit × Manga (RGB лучи, видоискатели, полутона, катана-блик)
+            MangaEditChrome {
+                id: ovEditChrome
+                accent: ovWindow.accent
+                radius: container.radius
+                isDark: ovWindow.isDark
+                perfMode: ovWindow.perfMode
+                fxEnabled: ovWindow.animWindow
+                durMul: ovWindow.durMul
+                tagText: ""
+                z: 88
+                Connections {
+                    target: ovWindow
+                    function onAnimShownChanged() {
+                        if (ovWindow.animShown) ovEditChrome.triggerImpact();
+                    }
+                }
+            }
 
             // Внутренний тонкий световой контур (Dual-Rim Blueprint Frame)
             Rectangle {

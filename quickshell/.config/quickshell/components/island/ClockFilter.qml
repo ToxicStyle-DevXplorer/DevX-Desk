@@ -23,8 +23,8 @@ Item {
 
     // --- Единая сетка отступов и длительностей ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 240
+    readonly property int animFast: Theme.uiDur(145)
+    readonly property int animSmooth: Theme.uiDur(235)
 
     // --- Состояние UI ---
     property string activeDrawer: "" // "", "world", "alarm"
@@ -38,7 +38,7 @@ Item {
         let len = clockFaceNames.length;
         clockFaceMode = (clockFaceMode + step + len) % len;
         saveCacheNow();
-        root.requestBurst("󰥔", clockFaceNames[clockFaceMode], Theme.accentPrimary, 1600, "");
+        root.requestBurst("󰥔", clockFaceNames[clockFaceMode], Theme.uiAccent, 1600, "");
     }
 
     onExpandedChanged: {
@@ -80,10 +80,10 @@ Item {
     // --- Фаза суток ---
     readonly property var sunPhase: {
         let h = root.currentHour;
-        if (h >= 5 && h < 8)   return { name: "DAWN",   icon: "󰖜", color: "#F59E0B" };
-        if (h >= 8 && h < 17)  return { name: "DAY",    icon: "󰖙", color: Theme.accentPrimary };
-        if (h >= 17 && h < 20) return { name: "GOLDEN", icon: "󰖛", color: "#FB923C" };
-        return                        { name: "NIGHT",  icon: "󰖔", color: "#93C5FD" };
+        if (h >= 5 && h < 8)   return { name: "DAWN",   icon: "󰖜", color: Theme.uiWarning };
+        if (h >= 8 && h < 17)  return { name: "DAY",    icon: "󰖙", color: Theme.uiAccent };
+        if (h >= 17 && h < 20) return { name: "GOLDEN", icon: "󰖛", color: Theme.uiIsDark ? "#FB923C" : "#EA580C" };
+        return                        { name: "NIGHT",  icon: "󰖔", color: Theme.uiInfo };
     }
 
     // --- Номер недели ---
@@ -249,29 +249,38 @@ Item {
             id: cmpTimeCore
             anchors.verticalCenter: parent.verticalCenter
             text: Qt.formatDateTime(root.now, "HH:mm:ss")
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
             font.features: ({ "tnum": 1 })
-            color: Theme.textPrimary
+            color: Theme.uiText
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "·"
+            font.family: Theme.uiFontMono
+            font.pixelSize: 10
+            color: Theme.uiTextDim
+            opacity: 0.65
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.compactDateStr
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 9
-            color: Theme.textSecondary
+            color: Theme.uiTextDim
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.alarmActive
             text: "󰀠 " + Math.ceil(root.alarmLeftSec / 60) + "m"
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 8
             font.bold: true
-            color: "#FBBF24"
+            color: Theme.uiWarning
         }
     }
 
@@ -307,14 +316,25 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: 22
-                        color: Theme.bgElevated
+                        color: Theme.uiCard
                         border.width: 1
-                        border.color: Theme.borderDefault
+                        border.color: dialMouse.containsMouse ? Theme.uiBorderActive : Theme.uiBorder
                         visible: opacity > 0.01
                         opacity: root.clockFaceMode === 0 ? 1.0 : 0.0
                         scale: root.clockFaceMode === 0 ? 1.0 : 0.90
                         Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            radius: 21
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Theme.uiSpecTop
+                            opacity: 0.45
+                        }
 
                         Repeater {
                             model: 12
@@ -324,18 +344,19 @@ Item {
                                 Rectangle {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
-                                    anchors.topMargin: 3
-                                    width: (index % 3 === 0) ? 1.4 : 0.8
-                                    height: (index % 3 === 0) ? 3.5 : 2
-                                    radius: 0.5
-                                    color: (index % 3 === 0) ? Theme.accentPrimary : Theme.textSecondary
+                                    anchors.topMargin: 3.5
+                                    width: (index % 3 === 0) ? 1.5 : 0.9
+                                    height: (index % 3 === 0) ? 3.8 : 2.1
+                                    radius: 0.6
+                                    color: (index % 3 === 0) ? Theme.uiAccent : Theme.uiTextDim
+                                    opacity: (index % 3 === 0) ? 1.0 : 0.65
                                 }
                             }
                         }
 
                         Rectangle {
                             width: 2; height: 11; radius: 1
-                            color: Theme.textPrimary
+                            color: Theme.uiText
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.verticalCenter
                             transform: Rotation {
@@ -346,7 +367,7 @@ Item {
 
                         Rectangle {
                             width: 1.5; height: 15; radius: 0.75
-                            color: Theme.accentPrimary
+                            color: Theme.uiAccent
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.verticalCenter
                             transform: Rotation {
@@ -357,7 +378,7 @@ Item {
 
                         Rectangle {
                             width: 1; height: 16; radius: 0.5
-                            color: "#F43F5E"
+                            color: Theme.uiDangerSolid
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.verticalCenter
                             transform: Rotation {
@@ -367,24 +388,32 @@ Item {
                         }
 
                         Rectangle {
-                            width: 3.5; height: 3.5; radius: 1.75
+                            width: 8; height: 8; radius: 4
                             anchors.centerIn: parent
-                            color: Theme.accentPrimary
+                            color: Theme.uiAccent
+                            opacity: 0.18
+                        }
+
+                        Rectangle {
+                            width: 3.6; height: 3.6; radius: 1.8
+                            anchors.centerIn: parent
+                            color: Theme.uiAccent
                         }
                     }
 
                     // 1: MATRIX BCD
                     Rectangle {
                         anchors.fill: parent
-                        radius: 10
-                        color: Theme.bgElevated
+                        radius: Theme.uiRad(11)
+                        color: Theme.uiCard
                         border.width: 1
-                        border.color: Theme.borderDefault
+                        border.color: dialMouse.containsMouse ? Theme.uiBorderActive : Theme.uiBorder
                         visible: opacity > 0.01
                         opacity: root.clockFaceMode === 1 ? 1.0 : 0.0
                         scale: root.clockFaceMode === 1 ? 1.0 : 0.90
                         Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                         readonly property var bcdDigits: [
                             Math.floor(root.now.getHours() / 10),
@@ -416,9 +445,9 @@ Item {
                                             height: 4
                                             radius: 2
                                             color: bitOn
-                                                   ? (bcdCol.colIdx >= 4 ? "#F43F5E" : (bcdCol.colIdx >= 2 ? Theme.accentPrimary : Theme.textPrimary))
-                                                   : Theme.matrixOff
-                                            Behavior on color { ColorAnimation { duration: 140 } }
+                                                   ? (bcdCol.colIdx >= 4 ? Theme.uiDangerSolid : (bcdCol.colIdx >= 2 ? Theme.uiAccent : Theme.uiText))
+                                                   : Theme.uiMatrixOff
+                                            Behavior on color { ColorAnimation { duration: Theme.uiDur(140) } }
                                         }
                                     }
                                 }
@@ -430,14 +459,15 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: 22
-                        color: Theme.bgElevated
+                        color: Theme.uiCard
                         border.width: 1
-                        border.color: Theme.borderDefault
+                        border.color: dialMouse.containsMouse ? Theme.uiBorderActive : Theme.uiBorder
                         visible: opacity > 0.01
                         opacity: root.clockFaceMode === 2 ? 1.0 : 0.0
                         scale: root.clockFaceMode === 2 ? 1.0 : 0.90
                         Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                         readonly property real hProg: ((root.now.getHours() % 12) + root.now.getMinutes() / 60) / 12
                         readonly property real mProg: (root.now.getMinutes() + root.now.getSeconds() / 60) / 60
@@ -449,28 +479,30 @@ Item {
                             antialiasing: true
 
                             ShapePath {
-                                strokeWidth: 2.2; strokeColor: Theme.matrixOff; fillColor: "transparent"
+                                strokeWidth: 2.2; strokeColor: Theme.uiMatrixOff; fillColor: "transparent"
                                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
                             }
                             ShapePath {
-                                strokeWidth: 2.2; strokeColor: Theme.matrixOff; fillColor: "transparent"
+                                strokeWidth: 2.2; strokeColor: Theme.uiMatrixOff; fillColor: "transparent"
                                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 13; radiusY: 13; startAngle: -90; sweepAngle: 360 }
                             }
                             ShapePath {
-                                strokeWidth: 2.2; strokeColor: Theme.matrixOff; fillColor: "transparent"
+                                strokeWidth: 2.2; strokeColor: Theme.uiMatrixOff; fillColor: "transparent"
                                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 9; radiusY: 9; startAngle: -90; sweepAngle: 360 }
                             }
 
                             ShapePath {
-                                strokeWidth: 2.2; strokeColor: "#F43F5E"; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                strokeWidth: 2.2
+                                strokeColor: Theme.uiDangerSolid
+                                fillColor: "transparent"; capStyle: ShapePath.RoundCap
                                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: parent.parent.sProg * 360 }
                             }
                             ShapePath {
-                                strokeWidth: 2.2; strokeColor: Theme.accentPrimary; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                strokeWidth: 2.2; strokeColor: Theme.uiAccent; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 13; radiusY: 13; startAngle: -90; sweepAngle: parent.parent.mProg * 360 }
                             }
                             ShapePath {
-                                strokeWidth: 2.2; strokeColor: Theme.textPrimary; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                strokeWidth: 2.2; strokeColor: Theme.uiText; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 9; radiusY: 9; startAngle: -90; sweepAngle: parent.parent.hProg * 360 }
                             }
                         }
@@ -480,14 +512,15 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: 22
-                        color: Theme.bgElevated
+                        color: Theme.uiCard
                         border.width: 1
-                        border.color: Theme.borderDefault
+                        border.color: dialMouse.containsMouse ? Theme.uiBorderActive : Theme.uiBorder
                         visible: opacity > 0.01
                         opacity: root.clockFaceMode === 3 ? 1.0 : 0.0
                         scale: root.clockFaceMode === 3 ? 1.0 : 0.90
                         Behavior on opacity { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
+                        Behavior on border.color { ColorAnimation { duration: root.animFast } }
 
                         Repeater {
                             model: 24
@@ -505,9 +538,9 @@ Item {
                                     height: (index % 6 === 0) ? 3.2 : 2.0
                                     radius: 1
                                     color: lit
-                                           ? (index === curStep ? "#F43F5E" : Theme.accentPrimary)
-                                           : Theme.matrixOff
-                                    Behavior on color { ColorAnimation { duration: 140 } }
+                                           ? (index === curStep ? Theme.uiDangerSolid : Theme.uiAccent)
+                                           : Theme.uiMatrixOff
+                                    Behavior on color { ColorAnimation { duration: Theme.uiDur(140) } }
                                 }
                             }
                         }
@@ -515,17 +548,17 @@ Item {
                         Rectangle {
                             width: 24; height: 24; radius: 12
                             anchors.centerIn: parent
-                            color: Theme.bgCard
+                            color: Theme.uiElevated
                             border.width: 1
-                            border.color: Theme.borderDefault
+                            border.color: Theme.uiBorder
 
                             Text {
                                 anchors.centerIn: parent
                                 text: root.pad2(root.currentHour)
-                                font.family: Theme.fontMono
+                                font.family: Theme.uiFontMono
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: Theme.textPrimary
+                                color: Theme.uiText
                             }
                         }
                     }
@@ -545,10 +578,10 @@ Item {
                     }
                 }
 
-                // Неоновые цифровые часы и чистая строка даты
+                // Крупные точные цифровые часы и чистая строка даты
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 2
+                    Layout.leftMargin: 4
                     spacing: 2
 
                     RowLayout {
@@ -557,24 +590,27 @@ Item {
                         Text {
                             id: mainTimeCore
                             text: Qt.formatDateTime(root.now, "HH:mm:ss")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 18
+                            font.family: Theme.uiFontMono
+                            font.pixelSize: 19
                             font.bold: true
+                            font.letterSpacing: 0.4
                             font.features: ({ "tnum": 1 })
-                            color: Theme.textPrimary
+                            color: Theme.uiText
                         }
 
                         Rectangle {
-                            height: 16
-                            width: phaseLbl.implicitWidth + 10
-                            radius: 4
-                            color: Qt.alpha(root.sunPhase.color, 0.14)
+                            height: 17
+                            width: phaseLbl.implicitWidth + 11
+                            radius: Theme.uiRad(6)
+                            color: Qt.alpha(root.sunPhase.color, Theme.uiIsDark ? 0.16 : 0.12)
+                            border.width: 1
+                            border.color: Qt.alpha(root.sunPhase.color, Theme.uiIsDark ? 0.28 : 0.24)
 
                             Text {
                                 id: phaseLbl
                                 anchors.centerIn: parent
                                 text: root.sunPhase.icon + " " + root.sunPhase.name
-                                font.family: Theme.fontMono
+                                font.family: Theme.uiFontMono
                                 font.pixelSize: 8
                                 font.bold: true
                                 color: root.sunPhase.color
@@ -583,10 +619,11 @@ Item {
                     }
 
                     Text {
-                        text: root.fullDateStr + " • W" + root.isoWeek
-                        font.family: Theme.fontMono
+                        text: root.fullDateStr + "  ·  W" + root.isoWeek
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 8
-                        color: Theme.textSecondary
+                        font.letterSpacing: 0.3
+                        color: Theme.uiTextDim
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -594,17 +631,17 @@ Item {
 
                 // Кнопка быстрого перехода в Pomodoro
                 Rectangle {
-                    Layout.preferredWidth: 48
+                    Layout.preferredWidth: 50
                     Layout.preferredHeight: 44
-                    radius: 8
-                    color: pomoBtnMouse.containsMouse ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated
+                    radius: Theme.uiRad(10)
+                    color: pomoBtnMouse.containsMouse ? Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.16 : 0.12) : Theme.uiCard
                     border.width: 1
-                    border.color: pomoBtnMouse.containsMouse ? Theme.accentPrimary : Theme.borderDefault
-                    scale: pomoBtnMouse.pressed ? 0.95 : 1.0
+                    border.color: pomoBtnMouse.containsMouse ? Theme.uiAccent : Theme.uiBorder
+                    scale: pomoBtnMouse.pressed ? 0.94 : 1.0
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                     Column {
                         anchors.centerIn: parent
@@ -612,17 +649,17 @@ Item {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "󰔟"
-                            font.family: Theme.fontMono
+                            font.family: Theme.uiFontMono
                             font.pixelSize: 12
-                            color: Theme.accentPrimary
+                            color: Theme.uiAccent
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "POMO"
-                            font.family: Theme.fontMono
+                            font.family: Theme.uiFontMono
                             font.pixelSize: 8
                             font.bold: true
-                            color: Theme.textPrimary
+                            color: Theme.uiText
                         }
                     }
                     MouseArea {
@@ -644,42 +681,42 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 24
-                    radius: 6
-                    color: Theme.bgElevated
+                    Layout.preferredHeight: 25
+                    radius: Theme.uiRad(8)
+                    color: Theme.uiCard
                     border.width: 1
-                    border.color: Theme.borderDefault
+                    border.color: Theme.uiBorder
 
                     Text {
                         anchors.centerIn: parent
                         text: "󰍹 " + root.fmtScreenTime(root.screenTimeSec)
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 8
                         font.bold: true
-                        color: Theme.textPrimary
+                        color: Theme.uiText
                     }
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 66
-                    Layout.preferredHeight: 24
-                    radius: 6
-                    color: root.hourlyChime ? Theme.accentPrimary : Theme.bgElevated
+                    Layout.preferredWidth: 68
+                    Layout.preferredHeight: 25
+                    radius: Theme.uiRad(8)
+                    color: root.hourlyChime ? Theme.uiAccent : Theme.uiCard
                     border.width: 1
-                    border.color: root.hourlyChime ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: root.hourlyChime ? Theme.uiAccent : Theme.uiBorder
                     scale: chimeMouse.pressed ? 0.95 : 1.0
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                     Text {
                         anchors.centerIn: parent
                         text: root.hourlyChime ? "󰂚 CHIME" : "󰂛 MUTE"
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 8
                         font.bold: true
-                        color: root.hourlyChime ? Theme.bgBase : Theme.textSecondary
+                        color: root.hourlyChime ? Theme.uiOnAccent : Theme.uiTextDim
                     }
                     MouseArea {
                         id: chimeMouse
@@ -693,25 +730,25 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 66
-                    Layout.preferredHeight: 24
-                    radius: 6
-                    color: root.activeDrawer === "world" ? Theme.accentPrimary : Theme.bgElevated
+                    Layout.preferredWidth: 68
+                    Layout.preferredHeight: 25
+                    radius: Theme.uiRad(8)
+                    color: root.activeDrawer === "world" ? Theme.uiAccent : Theme.uiCard
                     border.width: 1
-                    border.color: root.activeDrawer === "world" ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: root.activeDrawer === "world" ? Theme.uiAccent : Theme.uiBorder
                     scale: worldMouse.pressed ? 0.95 : 1.0
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                     Text {
                         anchors.centerIn: parent
                         text: "󰖈 WORLD"
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 8
                         font.bold: true
-                        color: root.activeDrawer === "world" ? Theme.bgBase : Theme.textPrimary
+                        color: root.activeDrawer === "world" ? Theme.uiOnAccent : Theme.uiText
                     }
                     MouseArea {
                         id: worldMouse
@@ -722,25 +759,25 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 68
-                    Layout.preferredHeight: 24
-                    radius: 6
-                    color: root.activeDrawer === "alarm" ? Theme.accentPrimary : (root.alarmActive ? "#F59E0B" : Theme.bgElevated)
+                    Layout.preferredWidth: 70
+                    Layout.preferredHeight: 25
+                    radius: Theme.uiRad(8)
+                    color: root.activeDrawer === "alarm" ? Theme.uiAccent : (root.alarmActive ? Theme.uiWarningSolid : Theme.uiCard)
                     border.width: 1
-                    border.color: root.activeDrawer === "alarm" ? Theme.accentPrimary : (root.alarmActive ? "#FBBF24" : Theme.borderDefault)
+                    border.color: root.activeDrawer === "alarm" ? Theme.uiAccent : (root.alarmActive ? Theme.uiWarningSolid : Theme.uiBorder)
                     scale: alarmBtnMouse.pressed ? 0.95 : 1.0
 
                     Behavior on color { ColorAnimation { duration: root.animFast } }
                     Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                     Text {
                         anchors.centerIn: parent
                         text: root.alarmActive ? ("󰀠 " + Math.ceil(root.alarmLeftSec / 60) + "m") : "󰀠 ALARM"
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 8
                         font.bold: true
-                        color: (root.activeDrawer === "alarm" || root.alarmActive) ? Theme.bgBase : Theme.textPrimary
+                        color: (root.activeDrawer === "alarm" || root.alarmActive) ? Theme.uiOnAccent : Theme.uiText
                     }
                     MouseArea {
                         id: alarmBtnMouse
@@ -762,15 +799,15 @@ Item {
                 visible: isOpen
                 enabled: isOpen
                 opacity: isOpen ? 1.0 : 0.0
-                radius: 8
-                color: Theme.bgElevated
+                radius: Theme.uiRad(10)
+                color: Theme.uiTrackBg
                 border.width: 1
-                border.color: Theme.borderDefault
+                border.color: Theme.uiBorderSubtle
                 clip: true
 
                 Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
 
-                // 1. Мировые часовые пояса (4 равные карточки, отступ 6px со всех сторон)
+                // 1. Мировые часовые пояса
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: root.gridGap
@@ -780,7 +817,7 @@ Item {
                     opacity: root.activeDrawer === "world" ? 1.0 : 0.0
                     transform: Translate {
                         y: root.activeDrawer === "world" ? 0 : 6
-                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
                     }
 
                     Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
@@ -790,39 +827,41 @@ Item {
                         delegate: Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 6
-                            color: Theme.bgCard
+                            radius: Theme.uiRad(7)
+                            color: Theme.uiCard
+                            border.width: 1
+                            border.color: Theme.uiBorderSubtle
 
                             readonly property string zoneTime: root.getWorldTime(modelData.tz, modelData.offset)
 
                             Column {
                                 anchors.centerIn: parent
-                                spacing: 2
+                                spacing: 1.5
 
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: modelData.city
-                                    font.family: Theme.fontMono
+                                    font.family: Theme.uiFontMono
                                     font.pixelSize: 7
-                                    color: Theme.textSecondary
+                                    color: Theme.uiTextDim
                                 }
 
                                 Text {
                                     id: wzCore
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: zoneTime
-                                    font.family: Theme.fontMono
+                                    font.family: Theme.uiFontMono
                                     font.pixelSize: 11
                                     font.bold: true
                                     font.features: ({ "tnum": 1 })
-                                    color: Theme.textPrimary
+                                    color: Theme.uiText
                                 }
                             }
                         }
                     }
                 }
 
-                // 2. Быстрый будильник (равные отступы 6px и плавный переход)
+                // 2. Быстрый будильник
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: root.gridGap
@@ -832,7 +871,7 @@ Item {
                     opacity: root.activeDrawer === "alarm" ? 1.0 : 0.0
                     transform: Translate {
                         y: root.activeDrawer === "alarm" ? 0 : 6
-                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Easing.OutQuint } }
+                        Behavior on y { NumberAnimation { duration: root.animSmooth; easing.type: Theme.uiEaseStd } }
                     }
 
                     Behavior on opacity { NumberAnimation { duration: root.animFast; easing.type: Easing.OutCubic } }
@@ -843,10 +882,10 @@ Item {
                         text: root.alarmActive
                               ? (Math.floor(root.alarmLeftSec / 60) + ":" + root.pad2(root.alarmLeftSec % 60))
                               : "TIMER"
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: root.alarmActive ? "#FBBF24" : Theme.textSecondary
+                        color: root.alarmActive ? Theme.uiWarning : Theme.uiTextDim
                     }
 
                     Repeater {
@@ -854,20 +893,23 @@ Item {
                         delegate: Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 6
-                            color: presetMouse.containsMouse ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgCard
+                            radius: Theme.uiRad(7)
+                            color: presetMouse.containsMouse ? Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.18 : 0.13) : Theme.uiCard
+                            border.width: 1
+                            border.color: presetMouse.containsMouse ? Theme.uiAccent : Theme.uiBorderSubtle
                             scale: presetMouse.pressed ? 0.95 : 1.0
 
                             Behavior on color { ColorAnimation { duration: root.animFast } }
-                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                            Behavior on border.color { ColorAnimation { duration: root.animFast } }
+                            Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "+" + modelData + "m"
-                                font.family: Theme.fontMono
+                                font.family: Theme.uiFontMono
                                 font.pixelSize: 8
                                 font.bold: true
-                                color: Theme.accentPrimary
+                                color: Theme.uiAccent
                             }
                             MouseArea {
                                 id: presetMouse
@@ -881,17 +923,17 @@ Item {
 
                     Rectangle {
                         visible: root.alarmActive
-                        Layout.preferredWidth: 52
+                        Layout.preferredWidth: 54
                         Layout.fillHeight: true
-                        radius: 6
-                        color: "#F43F5E"
+                        radius: Theme.uiRad(7)
+                        color: Theme.uiDangerSolid
                         scale: stopMouse.pressed ? 0.95 : 1.0
-                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                        Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Theme.uiEaseStd } }
 
                         Text {
                             anchors.centerIn: parent
                             text: "STOP"
-                            font.family: Theme.fontMono
+                            font.family: Theme.uiFontMono
                             font.pixelSize: 8
                             font.bold: true
                             color: "#FFFFFF"

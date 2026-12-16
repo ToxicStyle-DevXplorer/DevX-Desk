@@ -15,10 +15,10 @@ Rectangle {
     visible: weatherRoot.showHourlyChart
     enabled: weatherRoot.showHourlyChart
     opacity: weatherRoot.showHourlyChart ? 1.0 : 0.0
-    radius: 8
-    color: Theme.bgElevated
+    radius: Theme.uiRad(8)
+    color: Theme.uiCard
     border.width: 1
-    border.color: Theme.borderDefault
+    border.color: Theme.uiBorder
     clip: true
 
     Behavior on opacity { NumberAnimation { duration: weatherRoot.animFast; easing.type: Easing.OutCubic } }
@@ -37,12 +37,12 @@ Rectangle {
             Layout.fillWidth: true
             Text {
                 text: "󰖜 " + weatherRoot.sunriseTime + " · 󰖛 " + weatherRoot.sunsetTime
-                font.family: Theme.fontMono; font.pixelSize: 7; color: Theme.textSecondary
+                font.family: Theme.uiFontMono; font.pixelSize: 7; color: Theme.uiTextDim
             }
             Item { Layout.fillWidth: true }
             Text {
                 text: "AQI " + weatherRoot.aqiUs + " · " + weatherRoot.currentProvider
-                font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
                 color: weatherRoot.aqiColor
             }
         }
@@ -82,7 +82,7 @@ Rectangle {
                 }
 
                 // Чистая одиночная кривая Безье
-                ctx.strokeStyle = Theme.accentPrimary;
+                ctx.strokeStyle = Theme.uiAccent;
                 ctx.lineWidth = 1.6;
                 ctx.lineCap = "round";
                 ctx.beginPath();
@@ -98,18 +98,18 @@ Rectangle {
                 for (let m = 0; m < coords.length; m++) {
                     let c = coords[m];
 
-                    ctx.fillStyle = Theme.bgElevated;
+                    ctx.fillStyle = Theme.uiCard;
                     ctx.beginPath();
                     ctx.arc(c.x, c.y, 2.3, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.lineWidth = 1.3;
-                    ctx.strokeStyle = Theme.accentPrimary;
+                    ctx.strokeStyle = Theme.uiAccent;
                     ctx.stroke();
 
-                    ctx.fillStyle = Theme.textPrimary;
+                    ctx.fillStyle = Theme.uiText;
                     ctx.fillText(c.temp + "°", c.x, Math.max(7, c.y - 4));
 
-                    ctx.fillStyle = c.rain >= 30 ? "#38BDF8" : Theme.textSecondary;
+                    ctx.fillStyle = c.rain >= 30 ? "#38BDF8" : Theme.uiTextDim;
                     ctx.fillText(c.hr, c.x, height - 1);
                 }
             }

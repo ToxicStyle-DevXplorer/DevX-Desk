@@ -982,6 +982,26 @@ WlSessionLockSurface {
                         }
                     }
 
+                    // TikTok Edit RGB Chromatic Split за гигантскими манга-часами
+                    Column {
+                        visible: !root.perfMode
+                        anchors.centerIn: parent
+                        anchors.horizontalCenterOffset: -4 - (censorStrip.slamScale - 1.0) * 24 - (root.flash ? 8 : 0)
+                        spacing: -Math.round(stackedClock.digitPx * 0.22)
+                        opacity: 0.34 + Math.min(0.45, Math.abs(censorStrip.slamScale - 1.0) * 1.4) + (root.flash ? 0.45 : 0.0)
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: stackedClock.hhStr; color: "#ff2a6d"; font.family: root.fontUi; font.pixelSize: stackedClock.digitPx; font.weight: Font.Black; lineHeight: 0.78 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: stackedClock.mmStr; color: "#ff2a6d"; font.family: root.fontUi; font.pixelSize: stackedClock.digitPx; font.weight: Font.Black; lineHeight: 0.78 }
+                    }
+                    Column {
+                        visible: !root.perfMode
+                        anchors.centerIn: parent
+                        anchors.horizontalCenterOffset: 4 + (censorStrip.slamScale - 1.0) * 24 + (root.flash ? 8 : 0)
+                        spacing: -Math.round(stackedClock.digitPx * 0.22)
+                        opacity: 0.34 + Math.min(0.45, Math.abs(censorStrip.slamScale - 1.0) * 1.4) + (root.flash ? 0.45 : 0.0)
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: stackedClock.hhStr; color: "#05d9e8"; font.family: root.fontUi; font.pixelSize: stackedClock.digitPx; font.weight: Font.Black; lineHeight: 0.78 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: stackedClock.mmStr; color: "#05d9e8"; font.family: root.fontUi; font.pixelSize: stackedClock.digitPx; font.weight: Font.Black; lineHeight: 0.78 }
+                    }
+
                     // Внутренняя сердцевина цифр (просвечивает звуковую волну позади)
                     Column {
                         anchors.centerIn: parent
@@ -1019,7 +1039,7 @@ WlSessionLockSurface {
             // -------------------------------------------------------------
             Item {
                 id: lyricPosterBand
-                width: 1920
+                width: parent.width
                 height: 146
                 anchors.verticalCenter: stackedClock.verticalCenter
                 anchors.verticalCenterOffset: 4
@@ -1027,7 +1047,7 @@ WlSessionLockSurface {
                 // Верхняя техническая бегущая строка (lyricPrev Ticker №9)
                 Rectangle {
                     id: topTickerStrip
-                    width: 1920
+                    width: parent.width
                     height: 26
                     anchors.bottom: censorStrip.top
                     color: Qt.alpha(root.cBg, 0.88)
@@ -1063,14 +1083,43 @@ WlSessionLockSurface {
                     }
                 }
 
-                // Главная «цензурная» лента во всю ширину постера (Brutalist Lyric Strip №7)
+                // Главная «цензурная» лента во всю ширину постера (Brutalist Lyric Strip №7 + Edit RGB лучи)
                 Rectangle {
                     id: censorStrip
-                    width: 1920
+                    width: parent.width
                     height: 78
                     anchors.centerIn: parent
                     color: root.stripFillColor
                     clip: true
+
+                    Rectangle {
+                        visible: !root.perfMode
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        height: 2
+                        z: 10
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: "#ff2a6d" }
+                            GradientStop { position: 0.5; color: root.accent }
+                            GradientStop { position: 1.0; color: "#05d9e8" }
+                        }
+                    }
+                    Rectangle {
+                        visible: !root.perfMode
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        height: 2
+                        z: 10
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: "#05d9e8" }
+                            GradientStop { position: 0.5; color: "#ffffff" }
+                            GradientStop { position: 1.0; color: "#ff2a6d" }
+                        }
+                    }
 
                     // Кинетический текст реплики с чередующимся микро-наклоном -1.8° / +1.8° (№8)
                     property real slamScale: 1.0
@@ -1237,6 +1286,22 @@ WlSessionLockSurface {
             anchors.fill: parent
             opacity: root.auth.leaving ? 0.0 : root.uiAlpha
             Behavior on opacity { NumberAnimation { duration: Math.max(1, root.dur(260)) } }
+
+            // Единая рамка видоискателей TikTok Edit × Manga по краям экрана блокировки
+            Item {
+                visible: !root.perfMode
+                anchors.fill: parent
+                anchors.margins: 24
+                z: 0
+                Rectangle { x: 0; y: 0; width: 22; height: 2; color: "#ffffff"; opacity: 0.65 }
+                Rectangle { x: 0; y: 0; width: 2; height: 22; color: root.accent; opacity: 0.85 }
+                Rectangle { anchors.right: parent.right; y: 0; width: 22; height: 2; color: "#05d9e8"; opacity: 0.85 }
+                Rectangle { anchors.right: parent.right; y: 0; width: 2; height: 22; color: "#ffffff"; opacity: 0.65 }
+                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 22; height: 2; color: "#ff2a6d"; opacity: 0.85 }
+                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 2; height: 22; color: "#ffffff"; opacity: 0.65 }
+                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 22; height: 2; color: root.accent; opacity: 0.85 }
+                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 2; height: 22; color: "#ffffff"; opacity: 0.65 }
+            }
 
             // ВЕРХНИЙ ЛЕВЫЙ УГОЛ: USR // user@host + аптайм
             Column {

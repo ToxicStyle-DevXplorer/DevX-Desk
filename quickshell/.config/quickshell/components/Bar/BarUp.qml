@@ -84,9 +84,9 @@ Rectangle {
 
     SequentialAnimation {
         id: chromaPulseAnim
-        NumberAnimation { target: topIsland; property: "chromaOffset"; to: 1.5; duration: 30; easing.type: Easing.OutQuad }
+        NumberAnimation { target: topIsland; property: "chromaOffset"; to: 2.6; duration: 32; easing.type: Easing.OutQuad }
         PauseAnimation { duration: 35 }
-        NumberAnimation { target: topIsland; property: "chromaOffset"; to: 0.0; duration: 55; easing.type: Easing.InQuad }
+        NumberAnimation { target: topIsland; property: "chromaOffset"; to: 0.0; duration: 85; easing.type: Easing.OutExpo }
     }
 
     SequentialAnimation {
@@ -406,7 +406,7 @@ Rectangle {
         GradientStop { position: 1.0; color: topIsland.impactActive ? "#08080a" : ui.uiBorderActive }
     }
 
-    // 5. Хроматическая аберрация клинка (RGB Chromatic Split: #00F0FF / #FF1E42)
+    // 5. Хроматическая аберрация клинка (Единый TikTok-Edit RGB Split: #05d9e8 / #ff2a6d)
     Rectangle {
         visible: topIsland.chromaOffset > 0.05
         x: -topIsland.chromaOffset
@@ -415,8 +415,8 @@ Rectangle {
         height: parent.height
         radius: parent.radius
         color: "transparent"
-        border.width: 1.25
-        border.color: Qt.alpha("#00f0ff", 0.85)
+        border.width: 1.5
+        border.color: Qt.alpha("#05d9e8", 0.88)
         antialiasing: true
         z: 1
     }
@@ -429,8 +429,8 @@ Rectangle {
         height: parent.height
         radius: parent.radius
         color: "transparent"
-        border.width: 1.25
-        border.color: Qt.alpha("#ff1e42", 0.85)
+        border.width: 1.5
+        border.color: Qt.alpha("#ff2a6d", 0.88)
         antialiasing: true
         z: 1
     }
@@ -447,6 +447,38 @@ Rectangle {
         clip: true
         antialiasing: true
         z: 1
+
+        // Единый TikTok-Edit RGB луч сверху и снизу капсулы
+        Rectangle {
+            visible: !ui.perfMode
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 2
+            z: 15
+            opacity: 0.78
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "#ff2a6d" }
+                GradientStop { position: 0.5; color: ui.uiAccent }
+                GradientStop { position: 1.0; color: "#05d9e8" }
+            }
+        }
+        Rectangle {
+            visible: !ui.perfMode
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 1.5
+            z: 15
+            opacity: 0.55
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "#05d9e8" }
+                GradientStop { position: 0.5; color: "#ffffff" }
+                GradientStop { position: 1.0; color: "#ff2a6d" }
+            }
+        }
 
         // 3. Halftone Screentone на подложке трека воркспейсов (кэшированный Canvas)
         Canvas {

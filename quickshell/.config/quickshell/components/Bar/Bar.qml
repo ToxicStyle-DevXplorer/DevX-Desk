@@ -651,6 +651,7 @@ Scope {
             Item {
                 id: barContent
                 anchors.fill: parent
+                readonly property real barFitScale: Math.max(0.52, Math.min(1.0, (height - 28) / Math.max(1, topIsland.height + bottomIsland.height)))
                 opacity: barWindow.isFocusedMonitor ? 1.0 : 0.65
                 Behavior on opacity {
                     NumberAnimation { duration: barRoot.uiDur(220); easing.type: barRoot.uiEaseStd }
@@ -659,11 +660,15 @@ Scope {
                 BarUp {
                     id: topIsland
                     barWindow: barWindow
+                    scale: barContent.barFitScale
+                    transformOrigin: Item.TopLeft
                 }
 
                 BarDown {
                     id: bottomIsland
                     barWindow: barWindow
+                    scale: barContent.barFitScale
+                    transformOrigin: Item.BottomLeft
                 }
             }
         }

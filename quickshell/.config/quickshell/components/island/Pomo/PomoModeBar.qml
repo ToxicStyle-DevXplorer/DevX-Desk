@@ -14,7 +14,7 @@ Item {
     Layout.preferredHeight: 20
     property int hoveredIdx: -1
 
-    // Фоновые слоты кнопок (исходный тёмный фон Theme.bgElevated)
+    // Фоновые слоты кнопок (исходный тёмный фон Theme.uiCard)
     RowLayout {
         anchors.fill: parent
         spacing: 4
@@ -24,19 +24,19 @@ Item {
             delegate: Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 6
+                radius: Theme.uiRad(6)
                 readonly property bool isSelected: pomoRoot.activeMode === modelData
                 readonly property bool isHovered: modeSwitchBar.hoveredIdx === index
-                color: (!isSelected && isHovered) ? Qt.alpha(Theme.accentPrimary, 0.12) : Theme.bgElevated
+                color: (!isSelected && isHovered) ? Qt.alpha(Theme.uiAccent, 0.12) : Theme.uiCard
                 border.width: 1
-                border.color: (isSelected || isHovered) ? Theme.accentPrimary : Theme.borderDefault
+                border.color: (isSelected || isHovered) ? Theme.uiAccent : Theme.uiBorder
                 Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
                 Behavior on border.color { ColorAnimation { duration: pomoRoot.animFast } }
             }
         }
     }
 
-    // Сплошная плашка цвета Theme.accentPrimary с упругой жидкой физикой перетекания
+    // Сплошная плашка цвета Theme.uiAccent с упругой жидкой физикой перетекания
     Rectangle {
         id: liquidIndicator
         readonly property real gapW: 4
@@ -45,10 +45,10 @@ Item {
         y: 0
         width: itemW
         height: modeSwitchBar.height
-        radius: 6
-        color: Theme.accentPrimary
+        radius: Theme.uiRad(6)
+        color: Theme.uiAccent
         border.width: 1
-        border.color: Theme.accentPrimary
+        border.color: Theme.uiAccent
 
         property real stretchX: 1.0
         property real stretchY: 1.0
@@ -99,10 +99,10 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     text: modelData
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 7
                     font.bold: true
-                    color: parent.isSelected ? Theme.bgBase : Theme.textPrimary
+                    color: parent.isSelected ? Theme.uiOnAccent : Theme.uiText
                     scale: modeMa.pressed ? 0.92 : (parent.isSelected ? 1.03 : 1.0)
                     Behavior on color { ColorAnimation { duration: pomoRoot.animFast } }
                     Behavior on scale { NumberAnimation { duration: pomoRoot.animSmooth; easing.type: Easing.OutBack } }

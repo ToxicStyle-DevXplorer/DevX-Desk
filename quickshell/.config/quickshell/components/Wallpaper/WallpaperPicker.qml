@@ -847,16 +847,20 @@ PanelWindow {
     // =========================================================================
     Rectangle {
         id: modalBox
+        readonly property real designW: 1280
+        readonly property real designH: 680
+        readonly property real fitScale: Math.max(0.42, Math.min((parent.width - 36) / designW, (parent.height - 48) / designH, wallWindow.winScale || 1.0))
         anchors.centerIn: parent
-        width: Math.min(parent.width - 36, Math.round(1280 * (wallWindow.winScale || 1.0)))
-        height: Math.min(parent.height - 48, Math.round(680 * (wallWindow.winScale || 1.0)))
+        width: designW
+        height: designH
         radius: wallWindow.r(24)
         color: Qt.alpha(wallWindow.cBgBase, wallWindow.panelAlpha)
         border.width: 1
         border.color: wallWindow.cBorderActive
         Behavior on color { ColorAnimation { duration: wallWindow.dur(200) } }
         opacity: wallWindow.peekMode ? 0.10 : 1.0
-        scale: wallWindow.peekMode ? 0.94 : 1.0
+        scale: (wallWindow.peekMode ? 0.94 : 1.0) * fitScale
+        transformOrigin: Item.Center
         Behavior on scale { NumberAnimation { duration: (typeof wallWindow.dur === "function") ? wallWindow.dur(180) : 180; easing.type: wallWindow.easeStd ? wallWindow.easeStd : Easing.OutCubic } }
 
         Behavior on opacity { NumberAnimation { duration: wallWindow.dur(140) } }

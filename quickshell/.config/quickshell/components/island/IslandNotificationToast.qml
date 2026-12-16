@@ -10,10 +10,10 @@ Item {
     required property var islandRoot
     id: liveToastCard
     anchors.fill: parent
-    anchors.topMargin: islandRoot.islandCard.cornerRadius + (islandRoot.liveToastActive ? 6 : 0)
-    anchors.leftMargin: 10
-    anchors.rightMargin: 10
-    anchors.bottomMargin: 8
+    anchors.topMargin: islandRoot.islandCard.cornerRadius + (islandRoot.liveToastActive ? 8 : 0)
+    anchors.leftMargin: 12
+    anchors.rightMargin: 12
+    anchors.bottomMargin: 10
     z: 90
     opacity: islandRoot.liveToastActive ? 1.0 : 0.0
     scale: islandRoot.liveToastActive ? 1.0 : 0.95
@@ -21,33 +21,49 @@ Item {
     enabled: islandRoot.liveToastActive
     visible: opacity > 0.02
 
-    Behavior on opacity { NumberAnimation { duration: islandRoot.liveToastActive ? 180 : 80; easing.type: Easing.OutCubic } }
+    readonly property bool isUrgent: NotifService.latestUrgency === 2
+    readonly property color toneColor: isUrgent ? Theme.uiDangerSolid : Theme.uiAccent
+
+    Behavior on opacity { NumberAnimation { duration: Theme.uiDur(islandRoot.liveToastActive ? 180 : 80); easing.type: Easing.OutCubic } }
     Behavior on scale { NumberAnimation { duration: islandRoot.animDuration; easing.type: islandRoot.animEasing } }
     Behavior on anchors.topMargin { NumberAnimation { duration: islandRoot.animDuration; easing.type: islandRoot.animEasing } }
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: islandRoot.gridGap
+        spacing: 8
 
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 10
+            spacing: 11
 
-            Rectangle {
-                Layout.preferredWidth: 36
-                Layout.preferredHeight: 36
-                radius: 18
-                color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.16)
-                border.width: 1.5
-                border.color: NotifService.latestUrgency === 2 ? "#F43F5E" : Theme.accentPrimary
+            // Двойной кольцевой аватар с мягким ореолом
+            Item {
+                Layout.preferredWidth: 38
+                Layout.preferredHeight: 38
 
-                Text {
+                Rectangle {
                     anchors.centerIn: parent
-                    text: islandRoot.appGlyph(NotifService.latestAppName + " " + NotifService.latestSummary)
-                    font.family: Theme.fontMono
-                    font.pixelSize: 16
-                    color: NotifService.latestUrgency === 2 ? "#F43F5E" : Theme.accentPrimary
+                    width: 42; height: 42
+                    radius: Theme.uiIconStyle === "square" ? Theme.uiRad(10) : 21
+                    color: liveToastCard.toneColor
+                    opacity: Theme.uiIsDark ? 0.14 : 0.10
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Theme.uiIconStyle === "square" ? Theme.uiRad(9) : 19
+                    color: Qt.alpha(liveToastCard.toneColor, Theme.uiIsDark ? 0.18 : 0.13)
+                    border.width: 1.5
+                    border.color: liveToastCard.toneColor
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: islandRoot.appGlyph(NotifService.latestAppName + " " + NotifService.latestSummary)
+                        font.family: Theme.uiFontMono
+                        font.pixelSize: 16
+                        color: liveToastCard.toneColor
+                    }
                 }
             }
 
@@ -58,29 +74,32 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: islandRoot.gridGap
+                    spacing: 6
 
                     Text {
                         text: (NotifService.latestAppName || "ALERT").toUpperCase()
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: Theme.accentPrimary
+                        font.letterSpacing: 0.4
+                        color: liveToastCard.toneColor
                     }
 
                     Rectangle {
-                        height: 13
-                        width: liveBadge.implicitWidth + 8
-                        radius: 4
-                        color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.2)
+                        height: 14
+                        width: liveBadge.implicitWidth + 10
+                        radius: Theme.uiRad(5)
+                        color: Qt.alpha(liveToastCard.toneColor, Theme.uiIsDark ? 0.22 : 0.14)
+                        border.width: 1
+                        border.color: Qt.alpha(liveToastCard.toneColor, 0.35)
                         Text {
                             id: liveBadge
                             anchors.centerIn: parent
-                            text: "NEW"
-                            font.family: Theme.fontMono
+                            text: liveToastCard.isUrgent ? "URGENT" : "NEW"
+                            font.family: Theme.uiFontMono
                             font.pixelSize: 7
                             font.bold: true
-                            color: Theme.accentPrimary
+                            color: liveToastCard.toneColor
                         }
                     }
 
@@ -88,19 +107,19 @@ Item {
 
                     Text {
                         text: NotifService.latestTime
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 8
-                        color: Theme.textSecondary
+                        color: Theme.uiTextDim
                     }
                 }
 
                 Text {
                     visible: NotifService.latestSummary.length > 0
                     text: NotifService.latestSummary
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.family: Theme.uiFontDisplay
+                    font.pixelSize: 12
                     font.bold: true
-                    color: Theme.textPrimary
+                    color: Theme.uiText
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
@@ -108,9 +127,9 @@ Item {
                 Text {
                     visible: NotifService.latestBody.length > 0
                     text: NotifService.latestBody
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontDisplay
                     font.pixelSize: 10
-                    color: Theme.textSecondary
+                    color: Theme.uiTextDim
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -123,12 +142,12 @@ Item {
                 Layout.alignment: Qt.AlignTop
 
                 Rectangle {
-                    Layout.preferredWidth: 20
-                    Layout.preferredHeight: 20
-                    radius: 6
-                    color: closeToastHover.hovered ? Qt.alpha("#F43F5E", 0.16) : Theme.bgElevated
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    radius: Theme.uiRad(7)
+                    color: closeToastHover.hovered ? Qt.alpha(Theme.uiDangerSolid, 0.16) : Theme.uiCard
                     border.width: 1
-                    border.color: closeToastHover.hovered ? "#F43F5E" : Theme.borderDefault
+                    border.color: closeToastHover.hovered ? Theme.uiDangerSolid : Theme.uiBorder
                     scale: closeToastMa.pressed ? 0.90 : 1.0
                     Behavior on color { ColorAnimation { duration: islandRoot.animFastDuration } }
                     Behavior on border.color { ColorAnimation { duration: islandRoot.animFastDuration } }
@@ -137,10 +156,10 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: "✕"
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: closeToastHover.hovered ? "#F43F5E" : Theme.textSecondary
+                        color: closeToastHover.hovered ? Theme.uiDanger : Theme.uiTextDim
                         Behavior on color { ColorAnimation { duration: islandRoot.animFastDuration } }
                     }
                     HoverHandler { id: closeToastHover }
@@ -158,12 +177,12 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 20
-                    Layout.preferredHeight: 20
-                    radius: 6
-                    color: inboxToastHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgElevated
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    radius: Theme.uiRad(7)
+                    color: inboxToastHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiCard
                     border.width: 1
-                    border.color: inboxToastHover.hovered ? Theme.accentPrimary : Theme.borderDefault
+                    border.color: inboxToastHover.hovered ? Theme.uiAccent : Theme.uiBorder
                     scale: inboxToastMa.pressed ? 0.90 : 1.0
                     Behavior on color { ColorAnimation { duration: islandRoot.animFastDuration } }
                     Behavior on border.color { ColorAnimation { duration: islandRoot.animFastDuration } }
@@ -172,9 +191,9 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: "󰂚"
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 10
-                        color: Theme.accentPrimary
+                        color: Theme.uiAccent
                     }
                     HoverHandler { id: inboxToastHover }
                     MouseArea {
@@ -191,14 +210,14 @@ Item {
 
                 Rectangle {
                     visible: NotifService.latestHasReply
-                    Layout.preferredWidth: 20
-                    Layout.preferredHeight: 20
-                    radius: 6
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    radius: Theme.uiRad(7)
                     color: islandRoot.toastReplyOpen
-                           ? Theme.accentPrimary
-                           : (replyToastHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.16) : Theme.bgElevated)
+                           ? Theme.uiAccent
+                           : (replyToastHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiCard)
                     border.width: 1
-                    border.color: Theme.accentPrimary
+                    border.color: Theme.uiAccent
                     scale: replyToastMa.pressed ? 0.90 : 1.0
                     Behavior on color { ColorAnimation { duration: islandRoot.animFastDuration } }
                     Behavior on scale { NumberAnimation { duration: islandRoot.animFastDuration; easing.type: islandRoot.animEasing } }
@@ -206,9 +225,9 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: "󰑚"
-                        font.family: Theme.fontMono
+                        font.family: Theme.uiFontMono
                         font.pixelSize: 10
-                        color: islandRoot.toastReplyOpen ? Theme.bgBase : Theme.accentPrimary
+                        color: islandRoot.toastReplyOpen ? Theme.uiOnAccent : Theme.uiAccent
                     }
                     HoverHandler { id: replyToastHover }
                     MouseArea {
@@ -224,24 +243,27 @@ Item {
         Rectangle {
             visible: islandRoot.toastReplyOpen && NotifService.latestHasReply
             Layout.fillWidth: true
-            Layout.preferredHeight: 24
-            radius: 6
-            color: Theme.bgElevated
+            Layout.preferredHeight: 26
+            radius: Theme.uiRad(8)
+            color: Theme.uiCard
             border.width: 1
-            border.color: Theme.accentPrimary
+            border.color: toastReplyField.activeFocus ? Theme.uiAccent : Theme.uiBorder
+            Behavior on border.color { ColorAnimation { duration: islandRoot.animFastDuration } }
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 8
-                anchors.rightMargin: 6
-                spacing: islandRoot.gridGap
+                anchors.leftMargin: 9
+                anchors.rightMargin: 7
+                spacing: 6
 
                 TextInput {
                     id: toastReplyField
                     Layout.fillWidth: true
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontDisplay
                     font.pixelSize: 10
-                    color: Theme.textPrimary
+                    color: Theme.uiText
+                    selectionColor: Theme.uiAccent
+                    selectedTextColor: Theme.uiOnAccent
                     clip: true
                     focus: visible
                     onVisibleChanged: if (visible) forceActiveFocus()
@@ -261,18 +283,18 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: toastReplyField.text.length === 0
                         text: NotifService.latestReplyPlaceholder
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        color: Theme.textSecondary
+                        font.family: Theme.uiFontDisplay
+                        font.pixelSize: 10
+                        color: Theme.uiTextDim
                     }
                 }
 
                 Text {
                     text: "↵"
-                    font.family: Theme.fontMono
+                    font.family: Theme.uiFontMono
                     font.pixelSize: 12
                     font.bold: true
-                    color: Theme.accentPrimary
+                    color: Theme.uiAccent
                     scale: sendReplyMa.pressed ? 0.88 : 1.0
                     Behavior on scale { NumberAnimation { duration: islandRoot.animFastDuration; easing.type: islandRoot.animEasing } }
 
@@ -292,17 +314,19 @@ Item {
             }
         }
 
+        // Тонкая полоса таймера уведомления
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 2
-            radius: 1
-            color: Qt.rgba(1, 1, 1, 0.08)
+            Layout.preferredHeight: 2.5
+            radius: 1.25
+            color: Theme.uiTrackBg
+            clip: true
 
             Rectangle {
                 width: parent.width * islandRoot.toastProgress
                 height: parent.height
-                radius: 1
-                color: NotifService.latestUrgency === 2 ? "#F43F5E" : Theme.accentPrimary
+                radius: 1.25
+                color: liveToastCard.toneColor
             }
         }
     }

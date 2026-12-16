@@ -639,9 +639,12 @@ PanelWindow {
         // =====================================================================
         Rectangle {
             id: consoleShell
+            readonly property real designW: 960
+            readonly property real designH: 446
+            readonly property real fitScale: Math.max(0.45, Math.min((parent.width - 32) / designW, (parent.height - 32) / designH, 1.0))
             anchors.centerIn: parent
-            width: Math.min(parent.width - 32, 960)
-            height: 446
+            width: designW
+            height: designH
             radius: 24
             color: Theme.bgBase
             border.width: (powerWindow.isConfirming || powerWindow.isGraceActive) ? 1.5 : 1
@@ -649,7 +652,8 @@ PanelWindow {
             antialiasing: true
 
             opacity: powerWindow.isOpen ? (powerWindow.peekMode ? 0.14 : 1.0) : 0.0
-            scale: powerWindow.isOpen ? (powerWindow.peekMode ? 0.97 : 1.0) : 0.95
+            scale: (powerWindow.isOpen ? (powerWindow.peekMode ? 0.97 : 1.0) : 0.95) * fitScale
+            transformOrigin: Item.Center
 
             Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
             Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutBack; easing.overshoot: 1.08 } }

@@ -22,7 +22,7 @@ RowLayout {
 
         readonly property color reactorAccent: (!netRoot.internetOnline || netRoot.captivePortalDetected)
                                              ? "#F43F5E"
-                                             : (netRoot.airplaneMode ? "#F59E0B" : (netRoot.vpnActive ? "#A855F7" : (netRoot.usbTetherActive ? "#06B6D4" : Theme.accentPrimary)))
+                                             : (netRoot.airplaneMode ? "#F59E0B" : (netRoot.vpnActive ? "#A855F7" : (netRoot.usbTetherActive ? "#06B6D4" : Theme.uiAccent)))
         readonly property real arcRatio: netRoot.airplaneMode
                                        ? 0.0
                                        : (netRoot.ethActive || netRoot.usbTetherActive ? Math.max(0.18, netRoot.channelLoadRatio) : Math.max(0.08, netRoot.signalPct / 100.0))
@@ -31,7 +31,7 @@ RowLayout {
         Item {
             anchors.fill: parent
             RotationAnimator on rotation {
-                running: netRoot.isCurrentTab && !netRoot.airplaneMode
+                running: (netRoot.isCurrentTab && !netRoot.airplaneMode) && Theme.uiAllowAnims
                 from: 0; to: 360
                 duration: netRoot.hasActiveTraffic ? 2400 : 18000
                 loops: Animation.Infinite
@@ -49,7 +49,7 @@ RowLayout {
                         width: (netReactorMouse.containsMouse || netRoot.hasActiveTraffic) ? 3.2 : 2.0
                         height: 1.5
                         radius: 0.75
-                        color: (netReactorMouse.containsMouse || netRoot.hasActiveTraffic) ? netLogoEmblem.reactorAccent : Theme.matrixOff
+                        color: (netReactorMouse.containsMouse || netRoot.hasActiveTraffic) ? netLogoEmblem.reactorAccent : Theme.uiMatrixOff
                         Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
                         Behavior on color { ColorAnimation { duration: netRoot.animFast } }
                     }
@@ -62,7 +62,7 @@ RowLayout {
             anchors.fill: parent
             anchors.margins: 4
             RotationAnimator on rotation {
-                running: netRoot.isCurrentTab && !netRoot.airplaneMode
+                running: (netRoot.isCurrentTab && !netRoot.airplaneMode) && Theme.uiAllowAnims
                 from: 360; to: 0
                 duration: netRoot.hasActiveTraffic ? 1700 : 13000
                 loops: Animation.Infinite
@@ -79,7 +79,7 @@ RowLayout {
                         width: 1.5
                         height: 1.5
                         radius: 0.75
-                        color: Theme.textSecondary
+                        color: Theme.uiTextDim
                         opacity: 0.55
                     }
                 }
@@ -94,7 +94,7 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.matrixOff
+                strokeColor: Theme.uiMatrixOff
                 fillColor: "transparent"
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
             }
@@ -117,16 +117,16 @@ RowLayout {
             height: 28
             radius: 14
             anchors.centerIn: parent
-            color: Theme.bgElevated
+            color: Theme.uiCard
             border.width: 1
-            border.color: !netRoot.internetOnline ? "#F43F5E" : (netReactorMouse.containsMouse ? netLogoEmblem.reactorAccent : Theme.borderDefault)
+            border.color: !netRoot.internetOnline ? "#F43F5E" : (netReactorMouse.containsMouse ? netLogoEmblem.reactorAccent : Theme.uiBorder)
             Behavior on border.color { ColorAnimation { duration: netRoot.animFast } }
 
             Text {
                 anchors.centerIn: parent
                 rotation: netRoot.logoSpinAngle
                 text: netRoot.airplaneMode ? "󰀝" : (netRoot.usbTetherActive ? "󰕓" : (netRoot.ethActive ? "󰈀" : (SystemState.wifiEnabled ? "󰤨" : "󰤭")))
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 15
                 color: netLogoEmblem.reactorAccent
                 Behavior on color { ColorAnimation { duration: netRoot.animSmooth } }
@@ -175,8 +175,8 @@ RowLayout {
 
             Text {
                 text: netRoot.airplaneMode ? "AIRPLANE" : (netRoot.activeIface.toUpperCase() + " · " + (netRoot.ethActive ? netRoot.ethLinkSpeed : netRoot.wifiBand))
-                font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
-                color: Theme.textSecondary
+                font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
+                color: Theme.uiTextDim
                 elide: Text.ElideRight
             }
 
@@ -185,7 +185,7 @@ RowLayout {
                 visible: netRoot.captivePortalDetected || !netRoot.internetOnline
                 height: 14
                 width: alertNetTxt.implicitWidth + 6
-                radius: 4
+                radius: Theme.uiRad(4)
                 color: Qt.rgba(0.96, 0.25, 0.37, 0.18)
                 border.width: 1
                 border.color: "#F43F5E"
@@ -193,7 +193,7 @@ RowLayout {
                     id: alertNetTxt
                     anchors.centerIn: parent
                     text: netRoot.captivePortalDetected ? "PORTAL" : "OFFLINE"
-                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
+                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
                     color: "#FCA5A5"
                 }
             }
@@ -209,15 +209,15 @@ RowLayout {
 
             Text {
                 text: netRoot.airplaneMode ? "OFF" : (netRoot.internetOnline ? (netRoot.pingMs + "ms") : "LOSS")
-                font.family: Theme.fontMono; font.pixelSize: 17; font.bold: true
-                color: Theme.textPrimary
+                font.family: Theme.uiFontMono; font.pixelSize: 17; font.bold: true
+                color: Theme.uiText
             }
 
             Text {
                 visible: !netRoot.airplaneMode
                 text: "↓" + netRoot.rxRateText + " ↑" + netRoot.txRateText
-                font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                color: netRoot.hasActiveTraffic ? "#38BDF8" : Theme.textSecondary
+                font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+                color: netRoot.hasActiveTraffic ? "#38BDF8" : Theme.uiTextDim
             }
 
             Item { Layout.fillWidth: true }
@@ -232,12 +232,12 @@ RowLayout {
         Rectangle {
             height: 44
             width: 74
-            radius: 7
-            property color btnAccent: netRoot.usbTetherActive ? "#06B6D4" : Theme.accentPrimary
+            radius: Theme.uiRad(7)
+            property color btnAccent: netRoot.usbTetherActive ? "#06B6D4" : Theme.uiAccent
             property bool isActive: SystemState.wifiEnabled || netRoot.usbTetherActive
-            color: isActive ? btnAccent : (wifiHover.hovered ? Qt.alpha(btnAccent, 0.14) : Theme.bgElevated)
+            color: isActive ? btnAccent : (wifiHover.hovered ? Qt.alpha(btnAccent, 0.14) : Theme.uiCard)
             border.width: 1
-            border.color: isActive ? btnAccent : (wifiHover.hovered ? btnAccent : Theme.borderDefault)
+            border.color: isActive ? btnAccent : (wifiHover.hovered ? btnAccent : Theme.uiBorder)
             scale: wifiMa.pressed ? 0.94 : 1.0
 
             Behavior on color { ColorAnimation { duration: netRoot.animFast } }
@@ -251,8 +251,8 @@ RowLayout {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: netRoot.usbTetherActive ? "󰕓 USB" : (SystemState.wifiEnabled ? "󰤨 WI-FI" : "󰤭 OFF")
-                    font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-                    color: parent.parent.isActive ? Theme.bgBase : Theme.textPrimary
+                    font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+                    color: parent.parent.isActive ? Theme.uiOnAccent : Theme.uiText
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -260,8 +260,8 @@ RowLayout {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: netRoot.usbTetherActive ? netRoot.usbIfaceName : (SystemState.wifiEnabled ? netRoot.ssidName : "DISABLED")
-                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                    color: parent.parent.isActive ? Theme.bgBase : Theme.textSecondary
+                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                    color: parent.parent.isActive ? Theme.uiOnAccent : Theme.uiTextDim
                 }
             }
 
@@ -286,10 +286,10 @@ RowLayout {
         Rectangle {
             height: 44
             width: 42
-            radius: 7
-            color: SystemState.btEnabled ? Theme.accentPrimary : (btHover.hovered ? Qt.alpha(Theme.accentPrimary, 0.14) : Theme.bgElevated)
+            radius: Theme.uiRad(7)
+            color: SystemState.btEnabled ? Theme.uiAccent : (btHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
             border.width: 1
-            border.color: SystemState.btEnabled ? Theme.accentPrimary : (btHover.hovered ? Theme.accentPrimary : Theme.borderDefault)
+            border.color: SystemState.btEnabled ? Theme.uiAccent : (btHover.hovered ? Theme.uiAccent : Theme.uiBorder)
             scale: btMa.pressed ? 0.94 : 1.0
 
             Behavior on color { ColorAnimation { duration: netRoot.animFast } }
@@ -302,14 +302,14 @@ RowLayout {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: SystemState.btEnabled ? "󰂯" : "󰂲"
-                    font.family: Theme.fontMono; font.pixelSize: 12
-                    color: SystemState.btEnabled ? Theme.bgBase : Theme.textPrimary
+                    font.family: Theme.uiFontMono; font.pixelSize: 12
+                    color: SystemState.btEnabled ? Theme.uiOnAccent : Theme.uiText
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: SystemState.btEnabled ? "BT ON" : "BT"
-                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                    color: SystemState.btEnabled ? Theme.bgBase : Theme.textSecondary
+                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                    color: SystemState.btEnabled ? Theme.uiOnAccent : Theme.uiTextDim
                 }
             }
 
@@ -326,10 +326,10 @@ RowLayout {
         Rectangle {
             height: 44
             width: 50
-            radius: 7
-            color: netRoot.vpnActive ? "#A855F7" : (vpnHover.hovered ? Qt.alpha("#A855F7", 0.14) : Theme.bgElevated)
+            radius: Theme.uiRad(7)
+            color: netRoot.vpnActive ? "#A855F7" : (vpnHover.hovered ? Qt.alpha("#A855F7", 0.14) : Theme.uiCard)
             border.width: 1
-            border.color: netRoot.vpnActive ? "#C084FC" : (vpnHover.hovered ? "#A855F7" : Theme.borderDefault)
+            border.color: netRoot.vpnActive ? "#C084FC" : (vpnHover.hovered ? "#A855F7" : Theme.uiBorder)
             scale: vpnMa.pressed ? 0.94 : 1.0
 
             Behavior on color { ColorAnimation { duration: netRoot.animFast } }
@@ -342,14 +342,14 @@ RowLayout {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: netRoot.vpnActive ? "󰖂" : "󰦞"
-                    font.family: Theme.fontMono; font.pixelSize: 12
-                    color: netRoot.vpnActive ? "#FFFFFF" : Theme.textPrimary
+                    font.family: Theme.uiFontMono; font.pixelSize: 12
+                    color: netRoot.vpnActive ? "#FFFFFF" : Theme.uiText
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: netRoot.vpnActive ? (netRoot.wanCountry + "·VPN") : "VPN"
-                    font.family: Theme.fontMono; font.pixelSize: 7; font.bold: true
-                    color: netRoot.vpnActive ? "#FFFFFF" : Theme.textSecondary
+                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
+                    color: netRoot.vpnActive ? "#FFFFFF" : Theme.uiTextDim
                 }
             }
 

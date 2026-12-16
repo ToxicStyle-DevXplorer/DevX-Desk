@@ -17,8 +17,8 @@ RowLayout {
         text: waveMa.containsMouse && mediaRoot.durationSec > 0
               ? mediaRoot.fmtTime((waveMa.mouseX / Math.max(1, waveMa.width)) * mediaRoot.durationSec)
               : mediaRoot.fmtTime(mediaRoot.positionSec)
-        font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
-        color: waveMa.containsMouse ? Theme.accentPrimary : Theme.textSecondary
+        font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
+        color: waveMa.containsMouse ? Theme.uiAccent : Theme.uiTextDim
         Behavior on color { ColorAnimation { duration: 150 } }
     }
 
@@ -77,8 +77,8 @@ RowLayout {
                 let hover = waveContainer.hoverSmooth;
                 let mx = waveMa.mouseX;
                 let my = waveMa.mouseY;
-                let acc = Theme.accentPrimary;
-                let offCol = Theme.matrixOff;
+                let acc = Theme.uiAccent;
+                let offCol = Theme.uiMatrixOff;
                 let bars = mediaRoot.cavaBars;
                 let bLen = bars ? bars.length : 0;
 
@@ -173,7 +173,7 @@ RowLayout {
                                 let ty = sampleY(tx, 0.0, 1.0);
                                 ctx.beginPath();
                                 ctx.arc(tx, ty, 1.5 - k * 0.3, 0, Math.PI * 2);
-                                ctx.fillStyle = Qt.rgba(1, 1, 1, (0.55 - k * 0.14) * energy);
+                                ctx.fillStyle = Qt.alpha(Theme.uiText, (0.55 - k * 0.14) * energy);
                                 ctx.fill();
                             }
                         }
@@ -194,7 +194,7 @@ RowLayout {
                 // Корпус кольца
                 ctx.beginPath();
                 ctx.arc(headX, orbY, orbR, 0, Math.PI * 2);
-                ctx.fillStyle = Theme.bgElevated;
+                ctx.fillStyle = Theme.uiCard;
                 ctx.fill();
                 ctx.lineWidth = 1.6;
                 ctx.strokeStyle = acc;
@@ -203,7 +203,7 @@ RowLayout {
                 // Яркое ядро внутри кольца
                 ctx.beginPath();
                 ctx.arc(headX, orbY, 1.3 + hover * 0.4, 0, Math.PI * 2);
-                ctx.fillStyle = Theme.textPrimary;
+                ctx.fillStyle = Theme.uiText;
                 ctx.fill();
             }
         }
@@ -215,7 +215,7 @@ RowLayout {
             y: 2
             width: 1
             height: parent.height - 4
-            color: Theme.accentPrimary
+            color: Theme.uiAccent
             opacity: 0.45
         }
 
@@ -237,7 +237,7 @@ RowLayout {
         Layout.preferredWidth: 28
         horizontalAlignment: Text.AlignRight
         text: mediaRoot.fmtTime(mediaRoot.durationSec)
-        font.family: Theme.fontMono; font.pixelSize: 8
-        color: Theme.textSecondary
+        font.family: Theme.uiFontMono; font.pixelSize: 8
+        color: Theme.uiTextDim
     }
 }

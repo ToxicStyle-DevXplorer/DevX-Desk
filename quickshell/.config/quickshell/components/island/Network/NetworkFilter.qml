@@ -23,8 +23,8 @@ Item {
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: 150
-    readonly property int animSmooth: 280
+    readonly property int animFast: Theme.uiDur(150)
+    readonly property int animSmooth: Theme.uiDur(280)
 
     // --- Динамическая высота: 88 компактный -> 144 с панелью инструментов ---
     property string activeDrawer: "" // "", "wifi", "qr", "dev"
@@ -145,7 +145,7 @@ Item {
             pingProc.running = true;
         }
         if (showBurst) {
-            root.requestBurst("󰑐", "NET SYNCED", Theme.accentPrimary, 1600, "");
+            root.requestBurst("󰑐", "NET SYNCED", Theme.uiAccent, 1600, "");
         }
     }
 
@@ -187,7 +187,7 @@ Item {
             root.requestBurst("󰀃", "HOTSPOT ON", "#06B6D4", 3000, "");
         } else {
             Quickshell.execDetached(["sh", "-c", "nmcli con down Hotspot 2>/dev/null || true"]);
-            root.requestBurst("󰀃", "HOTSPOT OFF", Theme.textSecondary, 2500, "");
+            root.requestBurst("󰀃", "HOTSPOT OFF", Theme.uiTextDim, 2500, "");
         }
     }
 
@@ -210,7 +210,7 @@ Item {
             "CON=$(nmcli -t -f NAME,TYPE con show --active | awk -F: '$2~/wireless/{print $1; exit}'); " +
             "[ -n \"$CON\" ] && (nmcli con down \"$CON\"; sleep 0.8; nmcli con up \"$CON\")"
         ]);
-        root.requestBurst("󰑐", "RECONNECTING", Theme.accentPrimary, 2800, "");
+        root.requestBurst("󰑐", "RECONNECTING", Theme.uiAccent, 2800, "");
     }
 
     function toggleVpn() {
@@ -238,7 +238,7 @@ Item {
             "resolvectl flush-caches 2>/dev/null || true",
             "sh", ip
         ]);
-        root.requestBurst("󰇖", "DNS: " + m, Theme.accentPrimary, 2500, "");
+        root.requestBurst("󰇖", "DNS: " + m, Theme.uiAccent, 2500, "");
     }
 
     function runAutoHeal() {
@@ -264,7 +264,7 @@ Item {
         } else {
             Quickshell.execDetached(["rm", "-f", stateFile]);
         }
-        root.requestBurst("󰒍", proxyActive ? "PROXY :2080" : "PROXY OFF", proxyActive ? "#A855F7" : Theme.textSecondary, 2500, "");
+        root.requestBurst("󰒍", proxyActive ? "PROXY :2080" : "PROXY OFF", proxyActive ? "#A855F7" : Theme.uiTextDim, 2500, "");
     }
 
     function toggleGitProxy() {
@@ -274,7 +274,7 @@ Item {
         } else {
             Quickshell.execDetached(["git", "config", "--global", "--unset", "http.proxy"]);
         }
-        root.requestBurst("󰊢", gitProxyActive ? "GIT PROXY ON" : "GIT DIRECT", Theme.accentPrimary, 2500, "");
+        root.requestBurst("󰊢", gitProxyActive ? "GIT PROXY ON" : "GIT DIRECT", Theme.uiAccent, 2500, "");
     }
 
     function spoofMacAddress() {
@@ -292,7 +292,7 @@ Item {
     function toggleIpv6() {
         ipv6Disabled = !ipv6Disabled;
         Quickshell.execDetached(["pkexec", "sysctl", "-w", "net.ipv6.conf.all.disable_ipv6=" + (ipv6Disabled ? "1" : "0")]);
-        root.requestBurst("󰩠", ipv6Disabled ? "IPv6 OFF" : "IPv6 ON", Theme.accentPrimary, 2500, "");
+        root.requestBurst("󰩠", ipv6Disabled ? "IPv6 OFF" : "IPv6 ON", Theme.uiAccent, 2500, "");
     }
 
     function toggleKillSwitch() {
@@ -320,7 +320,7 @@ Item {
         } else {
             Quickshell.execDetached(["sh", "-c", "systemctl --user stop syncthing 2>/dev/null || pkill -x syncthing 2>/dev/null || true"]);
         }
-        root.requestBurst("󰓦", nextState ? "SYNCTHING ON" : "SYNCTHING OFF", nextState ? "#22C55E" : Theme.textSecondary, 2500, "");
+        root.requestBurst("󰓦", nextState ? "SYNCTHING ON" : "SYNCTHING OFF", nextState ? "#22C55E" : Theme.uiTextDim, 2500, "");
     }
 
     function connectAdbWifi() {
@@ -679,13 +679,13 @@ Item {
 
             Text {
                 text: "↓" + root.rxRateText
-                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
                 color: "#38BDF8"
             }
 
             Text {
                 text: "↑" + root.txRateText
-                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
                 color: "#A855F7"
             }
         }
@@ -696,10 +696,10 @@ Item {
             width: Math.min(82, implicitWidth)
             elide: Text.ElideRight
             text: root.airplaneMode ? "AIRPLANE" : (root.usbTetherActive ? "USB NET" : (root.ethActive ? "ETHERNET" : root.ssidName))
-            font.family: Theme.fontMono
+            font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
-            color: root.usbTetherActive ? "#06B6D4" : Theme.textPrimary
+            color: root.usbTetherActive ? "#06B6D4" : Theme.uiText
         }
 
         Rectangle {
@@ -707,7 +707,7 @@ Item {
             visible: !root.airplaneMode
             height: 14
             width: cmpPingTxt.implicitWidth + 6
-            radius: 4
+            radius: Theme.uiRad(4)
             color: Qt.alpha(root.pingColor, 0.18)
             border.width: 1
             border.color: root.pingColor
@@ -717,7 +717,7 @@ Item {
                 id: cmpPingTxt
                 anchors.centerIn: parent
                 text: root.internetOnline ? (root.pingMs + "ms") : "LOSS"
-                font.family: Theme.fontMono
+                font.family: Theme.uiFontMono
                 font.pixelSize: 7
                 font.bold: true
                 color: root.pingColor
