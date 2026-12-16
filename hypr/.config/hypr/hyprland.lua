@@ -13,13 +13,6 @@ end
 ------------------
 -- Автонастройка для любых мониторов и ноутбуков (настраивается через DevX Settings -> Display)
 hl.monitor({
-    output   = "eDP-1",
-    mode     = "1920x1200@60",
-    position = "auto",
-    scale    = "1",
-})
-
-hl.monitor({
     output   = "",
     mode     = "preferred",
     position = "auto",
@@ -40,7 +33,7 @@ local editor          = os.getenv("EDITOR") or "nvim"
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); if [ ! -f \"$WALL\" ]; then WALL=$(find \"$HOME/Pictures/Wallpapers\" -maxdepth 1 -type f \\( -iname \"*.jpg\" -o -iname \"*.jpeg\" -o -iname \"*.png\" -o -iname \"*.webp\" \\) 2>/dev/null | sort | head -n1); fi; [ -f \"$WALL\" ] && \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
+    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); if [ ! -f \"$WALL\" ]; then WALL=$(find -L \"$HOME/Pictures/Wallpapers\" -maxdepth 1 -type f \\( -iname \"*.jpg\" -o -iname \"*.jpeg\" -o -iname \"*.png\" -o -iname \"*.webp\" \\) 2>/dev/null | sort | head -n1); fi; [ -f \"$WALL\" ] && \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("python3 " .. home .. "/.config/quickshell/components/Clipboard/clip_daemon.py --watch")

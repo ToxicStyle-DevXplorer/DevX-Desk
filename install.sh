@@ -54,17 +54,20 @@ run()  { if [ "$DRY_RUN" -eq 1 ]; then printf '  [dry-run] %s\n' "$*"; else "$@"
 # 1. Опциональная установка зависимостей (Arch Linux)
 if [ "$INSTALL_DEPS" -eq 1 ] && command -v pacman >/dev/null 2>&1; then
     PACMAN_PKGS=(
-        hyprland hypridle kitty fastfetch fuzzel btop cava
-        grim wl-clipboard brightnessctl playerctl wireplumber
+        hyprland hypridle hyprpolkitagent kitty fastfetch fuzzel btop cava
+        grim slurp wl-clipboard brightnessctl playerctl wireplumber
         networkmanager bluez-utils python python-pillow stow
-        ttf-jetbrains-mono-nerd libnotify
+        ttf-jetbrains-mono-nerd libnotify ffmpeg mpv yt-dlp
+        dolphin curl jq
     )
     log "Installing Arch Linux packages..."
     run sudo pacman -S --needed "${PACMAN_PKGS[@]}"
     for aur_helper in paru yay; do
         if command -v "$aur_helper" >/dev/null 2>&1; then
-            log "Installing AUR packages via $aur_helper (quickshell, matugen, swww)..."
+            log "Installing core AUR packages via $aur_helper (quickshell, matugen, swww)..."
             run "$aur_helper" -S --needed quickshell-git matugen-bin swww || true
+            log "Installing optional AUR extras via $aur_helper (mpvpaper, bibata-cursor-theme)..."
+            run "$aur_helper" -S --needed mpvpaper bibata-cursor-theme || true
             break
         fi
     done
@@ -164,7 +167,7 @@ fi
 
 # 6. Первичная генерация цветовой схемы Matugen и выбор стартовых обоев
 if [ "$DRY_RUN" -eq 0 ]; then
-    FIRST_WALL="$(find "$TARGET_HOME/Pictures/Wallpapers" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort | head -n1 || true)"
+    FIRST_WALL="$(find -L "$TARGET_HOME/Pictures/Wallpapers" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort | head -n1 || true)"
     if [ -n "$FIRST_WALL" ]; then
         if [ ! -f "$TARGET_HOME/.cache/devx-current-wall" ]; then
             printf '%s\n' "$FIRST_WALL" > "$TARGET_HOME/.cache/devx-current-wall"
