@@ -35,6 +35,39 @@ cd DevX-Desk
 
 ---
 
+## Зависимости
+
+Если устанавливаешь зависимости вручную (без `--install-deps`), понадобятся следующие пакеты:
+
+### Официальные репозитории Arch Linux (`pacman`)
+
+- **Композитор и сессия:** `hyprland`, `hypridle`, `hyprpolkitagent`
+- **Терминал и утилиты UI:** `kitty`, `fuzzel`, `dolphin`, `fastfetch`, `btop`, `cava`
+- **Скриншоты и буфер обмена:** `grim`, `slurp`, `wl-clipboard`, `libnotify`
+- **Система, звук и сеть:** `wireplumber`, `brightnessctl`, `playerctl`, `networkmanager`, `bluez-utils`
+- **Медиа и оверлеи:** `ffmpeg`, `mpv`, `yt-dlp`
+- **Скрипты и деплой:** `python`, `python-pillow`, `stow`, `curl`, `jq`
+- **Шрифты:** `ttf-jetbrains-mono-nerd`
+
+```bash
+sudo pacman -S --needed \
+  hyprland hypridle hyprpolkitagent kitty fastfetch fuzzel btop cava \
+  grim slurp wl-clipboard brightnessctl playerctl wireplumber \
+  networkmanager bluez-utils python python-pillow stow \
+  ttf-jetbrains-mono-nerd libnotify ffmpeg mpv yt-dlp dolphin curl jq
+```
+
+### AUR (`paru` или `yay`)
+
+- **Обязательные:** `quickshell-git`, `matugen-bin`, `swww` *(оболочка, генерация палитры и обои)*
+- **Опциональные:** `mpvpaper` *(живые `.mp4`-обои)*, `bibata-cursor-theme` *(тема курсора `Bibata-Modern-Classic`)*
+
+```bash
+yay -S --needed quickshell-git matugen-bin swww mpvpaper bibata-cursor-theme
+```
+
+---
+
 ## Основные хоткеи
 
 | Сочетание | Действие |
