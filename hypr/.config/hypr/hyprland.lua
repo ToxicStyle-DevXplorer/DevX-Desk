@@ -297,3 +297,15 @@ hl.window_rule({
     keep_aspect_ratio = true,
     no_initial_focus  = true,
 })
+
+-- Сайдбары End4: выезд с края (правый справа, левый слева)
+hl.layer_rule({
+    name      = "sidebar-right-slide",
+    match     = { namespace = "^quickshell:sidebarRight$" },
+    animation = "slide right",
+})
+hl.layer_rule({
+    name      = "sidebar-left-slide",
+    match     = { namespace = "^quickshell:sidebarLeft$" },
+    animation = "slide left",
+})

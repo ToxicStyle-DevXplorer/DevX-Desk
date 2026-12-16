@@ -33,10 +33,6 @@ output_path = "~/.config/gtk-3.0/colors.css"
 input_path = "~/.config/matugen/templates/gtk-colors.css"
 output_path = "~/.config/gtk-4.0/colors.css"
 
-[templates.zed]
-input_path = "~/.config/matugen/templates/zed-theme.json"
-output_path = "~/.config/zed/themes/devx-matugen.json"
-
 [templates.browser]
 input_path = "~/.config/matugen/templates/browser-userChrome.css"
 output_path = "~/.cache/wal/devx-browser.css"
