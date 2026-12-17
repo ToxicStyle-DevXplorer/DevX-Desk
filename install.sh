@@ -101,7 +101,7 @@ install_packages() {
         qt6-svg qt6-wayland
         # Desktop apps & CLI utilities invoked by keybinds, bar, island & overlays
         kitty fastfetch fuzzel btop dolphin yazi
-        grim slurp wl-clipboard cliphist swappy imagemagick tesseract
+        grim slurp wl-clipboard cliphist swappy imagemagick tesseract tesseract-data-eng tesseract-data-rus
         brightnessctl playerctl libnotify ffmpeg mpv yt-dlp trash-cli
         # Fonts (CJK for Katakana SFX, Nerd icons, Emoji) & GTK/icon theme
         ttf-jetbrains-mono-nerd noto-fonts noto-fonts-cjk noto-fonts-emoji
