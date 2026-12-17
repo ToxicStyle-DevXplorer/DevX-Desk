@@ -161,6 +161,11 @@ Item {
             }
         }
         function onCurrentIndexChanged() {
+            if (wall.isRestoringWallIndex) {
+                deck.prevIndex = wall.currentIndex;
+                deck.syncActiveArtwork(true);
+                return;
+            }
             if (deck.isDropping) return;
             let total = wall.wallpapers.length;
             let dir = 1;

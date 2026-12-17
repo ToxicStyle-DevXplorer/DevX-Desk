@@ -1,4 +1,84 @@
 {
   "editMode": false,
-  "widgets": []
+  "widgets": [
+    {
+      "type": "digitalpack",
+      "size": "2x2",
+      "styleMode": "auto",
+      "opacity": 1,
+      "scale": 1,
+      "style": "digital_nested",
+      "id": "w_1797512349663",
+      "x": 373,
+      "y": 153,
+      "imagePath": ""
+    },
+    {
+      "type": "digitalpack",
+      "size": "2x1",
+      "styleMode": "auto",
+      "opacity": 1,
+      "scale": 1,
+      "style": "its_time",
+      "id": "w_1797512366885",
+      "x": 361,
+      "y": 416,
+      "imagePath": ""
+    },
+    {
+      "type": "githubpack",
+      "size": "gh_streak",
+      "styleMode": "auto",
+      "opacity": 1,
+      "scale": 1,
+      "id": "w_1797512389244",
+      "x": 980,
+      "y": 169,
+      "imagePath": ""
+    },
+    {
+      "type": "batpack",
+      "size": "bat_cells",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797530160541",
+      "x": 787,
+      "y": 249,
+      "imagePath": ""
+    },
+    {
+      "type": "batpack",
+      "size": "bat_matrix",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797530160811",
+      "x": 1437,
+      "y": 283,
+      "imagePath": ""
+    },
+    {
+      "type": "batpack",
+      "size": "dev_info",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797530161033",
+      "x": 334,
+      "y": 691,
+      "imagePath": ""
+    },
+    {
+      "type": "batpack",
+      "size": "bat_prog",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1797530161230",
+      "x": 1099,
+      "y": 522,
+      "imagePath": ""
+    }
+  ]
 }

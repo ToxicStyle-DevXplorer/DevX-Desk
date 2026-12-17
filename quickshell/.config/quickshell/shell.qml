@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "components/FileManager"
+import "components/Player"
 import "components/Settings"
 import "components/YouTube"
 import "theme"
@@ -56,6 +57,52 @@ ShellRoot {
             id: fmUnloadTimer
             interval: 550
             onTriggered: if (!fileManagerLoader.item || !fileManagerLoader.item.open) fileManagerLoader.active = false
+        }
+    }
+
+    // --- Локальный музыкальный плеер (Super + H), ленивая загрузка с сохранением фонового звука ---
+    IpcHandler {
+        target: "player"
+        function _ensure(): var {
+            if (!playerLoader.active) {
+                playerUnloadTimer.stop();
+                playerLoader.active = true;
+            }
+            return playerLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.openPlayer(); }
+        function playPause(): void { let it = _ensure(); if (it) it.playPause(); }
+        function next(): void { let it = _ensure(); if (it) it.nextTrack(); }
+        function prev(): void { let it = _ensure(); if (it) it.prevTrack(); }
+        function playFile(path: string): void { let it = _ensure(); if (it) { it.openPlayer(); it.playFile(path); } }
+    }
+
+    Loader {
+        id: playerLoader
+        active: false
+        sourceComponent: MusicPlayer {}
+        readonly property bool hasActiveAudio: item !== null && item.hasActiveAudio
+        Connections {
+            target: playerLoader.item
+            ignoreUnknownSignals: true
+            function onOpenChanged() {
+                if (playerLoader.item && playerLoader.item.open) {
+                    playerUnloadTimer.stop();
+                } else if (!playerLoader.hasActiveAudio) {
+                    playerUnloadTimer.restart();
+                }
+            }
+            function onHasActiveAudioChanged() {
+                if (!playerLoader.hasActiveAudio && (!playerLoader.item || !playerLoader.item.open)) {
+                    playerUnloadTimer.restart();
+                }
+            }
+        }
+        Timer {
+            id: playerUnloadTimer
+            interval: 600
+            onTriggered: if (!playerLoader.item || (!playerLoader.item.open && !playerLoader.hasActiveAudio)) playerLoader.active = false
         }
     }
 

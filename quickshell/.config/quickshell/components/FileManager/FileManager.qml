@@ -180,6 +180,20 @@ PanelWindow {
         }
     }
 
+    FileView {
+        id: fmStateFile
+        path: root.fmStatePath
+        blockLoading: true
+        onLoaded: root.applyFmState(text())
+    }
+
+    Timer {
+        id: saveFmStateTimer
+        interval: 90
+        repeat: false
+        onTriggered: root.saveFmStateNow()
+    }
+
     // =====================================================================
     // ===  MANGA EDIT ENGINE — SHŪCHŪSEN, FLOATING FRAME & TERRITORY GRID
     // =====================================================================
@@ -364,6 +378,14 @@ PanelWindow {
     property bool gridView: false
     property string searchQuery: ""
 
+    readonly property string fmStatePath: Quickshell.env("HOME") + "/.config/quickshell/filemanager_state.json"
+    property bool fmStateReady: false
+    property bool initialFallbackPending: true
+    property int gridCols: 4
+    property real gridKickX: 0.0
+    property real gridKickY: 0.0
+    property real gridPulseScale: 1.0
+
     property var allItems: []
     property var filteredItems: []
     property int selectedIndex: -1
@@ -434,10 +456,68 @@ PanelWindow {
 
     Component.onCompleted: {
         uiCfgFile.reload()
+        fmStateFile.reload()
+        applyFmState(fmStateFile.text())
         loadDirectory(currentPath, false)
     }
 
+    function applyFmState(raw) {
+        const wasReady = fmStateReady
+        fmStateReady = true
+        let changed = false
+        try {
+            const d = JSON.parse((raw || "").trim() || "{}")
+            if (typeof d.showHidden === "boolean" && root.showHidden !== d.showHidden) {
+                root.showHidden = d.showHidden
+                changed = true
+            }
+            if (typeof d.gridView === "boolean") root.gridView = d.gridView
+            if (typeof d.sortBy === "string" && (d.sortBy === "name" || d.sortBy === "mtime" || d.sortBy === "size")) {
+                if (root.sortBy !== d.sortBy) {
+                    root.sortBy = d.sortBy
+                    changed = true
+                }
+            }
+            if (typeof d.currentPath === "string" && d.currentPath.trim() !== "" && root.currentPath !== d.currentPath.trim()) {
+                root.currentPath = d.currentPath.trim()
+                changed = true
+            }
+        } catch (e) {}
+        if (wasReady && changed) {
+            loadDirectory(root.currentPath, false)
+        }
+    }
+
+    function scheduleSaveFmState() {
+        if (!fmStateReady) return
+        saveFmStateTimer.restart()
+    }
+
+    function saveFmStateNow() {
+        saveFmStateTimer.stop()
+        const payload = JSON.stringify({
+            currentPath: root.currentPath || root.homeDir,
+            showHidden: root.showHidden,
+            gridView: root.gridView,
+            sortBy: root.sortBy
+        })
+        Quickshell.execDetached([
+            "sh", "-c",
+            "DIR=$(dirname \"$1\"); mkdir -p \"$DIR\" && TMP=\"${1}.tmp.$$\" && printf '%s' \"$2\" > \"$TMP\" && mv -f \"$TMP\" \"$1\"",
+            "sh", root.fmStatePath, payload
+        ])
+    }
+
+    onOpenChanged: {
+        if (!root.open && root.fmStateReady) root.saveFmStateNow()
+    }
+
+    onCurrentPathChanged: scheduleSaveFmState()
+    onGridViewChanged: scheduleSaveFmState()
+    onSortByChanged: scheduleSaveFmState()
+
     onShowHiddenChanged: {
+        scheduleSaveFmState()
         if (root.showHidden) root.hiddenStrobeSeq++
         if (root.open) {
             root.triggerTerritoryExpansion(root.showHidden ? "TERRITORY // HIDDEN ON" : "TERRITORY // HIDDEN OFF", "ビシッ!")
@@ -549,6 +629,73 @@ PanelWindow {
             floatingFrameAnim.restart()
         }
         hadSelectedItem = hasItem
+    }
+
+    ParallelAnimation {
+        id: gridImpulseAnim
+        NumberAnimation { target: root; property: "gridKickX"; to: 0.0; duration: root.dur(170); easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "gridKickY"; to: 0.0; duration: root.dur(170); easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "gridPulseScale"; to: 1.0; duration: root.dur(190); easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+    }
+
+    function triggerGridImpulse(dx, dy, hitEdge) {
+        if (perfMode || durMul <= 0) return
+        gridImpulseAnim.stop()
+        const k = hitEdge ? 4.5 : 8.5
+        gridKickX = dx * k
+        gridKickY = dy * k
+        gridPulseScale = hitEdge ? 0.97 : 1.075
+        gridImpulseAnim.start()
+    }
+
+    function moveSelection(dx, dy) {
+        const count = filteredItems.length
+        if (count <= 0) return
+        if (selectedIndex < 0) {
+            selectedIndex = 0
+            schedulePreview()
+            return
+        }
+        if (gridView) {
+            const cols = Math.max(1, gridCols)
+            let next = selectedIndex
+            if (dx !== 0) {
+                next = selectedIndex + dx
+            } else if (dy !== 0) {
+                const curRow = Math.floor(selectedIndex / cols)
+                const lastRow = Math.floor((count - 1) / cols)
+                if (dy > 0) {
+                    if (curRow < lastRow) next = Math.min(count - 1, selectedIndex + cols)
+                    else { triggerGridImpulse(0, 1, true); return }
+                } else {
+                    if (curRow > 0) next = Math.max(0, selectedIndex - cols)
+                    else { triggerGridImpulse(0, -1, true); return }
+                }
+            }
+            if (next < 0 || next >= count) {
+                triggerGridImpulse(dx, dy, true)
+                return
+            }
+            if (next !== selectedIndex) {
+                selectedIndex = next
+                schedulePreview()
+                triggerGridImpulse(dx, dy, false)
+            }
+        } else {
+            if (dx < 0) {
+                if (parentPath !== "") loadDirectory(parentPath, true, -1)
+                return
+            }
+            if (dx > 0) {
+                if (selectedItem && selectedItem.isDir) activateItem(selectedItem)
+                return
+            }
+            const next = Math.max(0, Math.min(count - 1, selectedIndex + dy))
+            if (next !== selectedIndex) {
+                selectedIndex = next
+                schedulePreview()
+            }
+        }
     }
 
     function schedulePreview() {
@@ -809,12 +956,20 @@ PanelWindow {
                 try {
                     const res = JSON.parse(this.text)
                     if (res.error) {
+                        if (root.initialFallbackPending && root.currentPath !== root.homeDir) {
+                            root.initialFallbackPending = false
+                            root.currentPath = root.homeDir
+                            root.saveFmStateNow()
+                            root.loadDirectory(root.homeDir, false)
+                            return
+                        }
                         root.showToast(res.error, true)
                         root.triggerGlitchShake("エラー!")
                         root.pendingReveal = false
                         root.listReveal = 1.0
                         return
                     }
+                    root.initialFallbackPending = false
                     root.currentPath = res.path
                     root.parentPath = res.parent
                     root.allItems = res.items
@@ -931,17 +1086,17 @@ PanelWindow {
                 if (root.actionMode === "trash") root.commitAction()
                 else root.activateItem(root.selectedItem)
                 event.accepted = true
-            } else if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
-                if (root.selectedIndex < root.filteredItems.length - 1) {
-                    root.selectedIndex++
-                    root.schedulePreview()
-                }
+            } else if (event.key === Qt.Key_Down || (event.key === Qt.Key_J && !ctrl && !alt)) {
+                root.moveSelection(0, 1)
                 event.accepted = true
-            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
-                if (root.selectedIndex > 0) {
-                    root.selectedIndex--
-                    root.schedulePreview()
-                }
+            } else if (event.key === Qt.Key_Up || (event.key === Qt.Key_K && !ctrl && !alt)) {
+                root.moveSelection(0, -1)
+                event.accepted = true
+            } else if (event.key === Qt.Key_Right || (event.key === Qt.Key_L && !ctrl && !alt)) {
+                root.moveSelection(1, 0)
+                event.accepted = true
+            } else if (event.key === Qt.Key_Left || (event.key === Qt.Key_H && !ctrl && !alt)) {
+                root.moveSelection(-1, 0)
                 event.accepted = true
             } else if (event.key === Qt.Key_Home) {
                 if (root.filteredItems.length > 0) { root.selectedIndex = 0; root.schedulePreview() }
@@ -2610,7 +2765,45 @@ PanelWindow {
             model: root.filteredItems
             currentIndex: root.selectedIndex
             clip: true
-            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
+
+            onColsChanged: root.gridCols = cols
+            Component.onCompleted: {
+                root.gridCols = cols
+                if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
+            }
+
+            NumberAnimation {
+                id: gridScrollAnim
+                target: fileGrid
+                property: "contentY"
+                duration: root.dur(145)
+                easing.type: Easing.OutCubic
+            }
+
+            onCurrentIndexChanged: {
+                if (currentIndex < 0) return
+                if (root.perfMode || root.durMul <= 0) {
+                    positionViewAtIndex(currentIndex, GridView.Contain)
+                    return
+                }
+                const row = Math.floor(currentIndex / Math.max(1, cols))
+                const rowTop = row * cellHeight
+                const rowBottom = rowTop + cellHeight
+                const maxY = Math.max(0, contentHeight - height)
+                let targetY = -1
+                if (rowTop < contentY) {
+                    targetY = Math.max(0, rowTop - 6)
+                } else if (rowBottom > contentY + height) {
+                    targetY = Math.min(maxY, rowBottom - height + 6)
+                }
+                if (targetY >= 0 && Math.abs(targetY - contentY) > 1) {
+                    gridScrollAnim.stop()
+                    gridScrollAnim.to = targetY
+                    gridScrollAnim.start()
+                } else {
+                    positionViewAtIndex(currentIndex, GridView.Contain)
+                }
+            }
 
             highlightFollowsCurrentItem: false
             highlight: Item {
@@ -2679,8 +2872,11 @@ PanelWindow {
                     color: root.selKind === "fill" ? root.accent : root.glass(root.accent, 0.16)
                     border.width: root.selKind === "outline" ? 1 : 0
                     border.color: root.accent
-                    Behavior on x { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 5.8; damping: 0.31; mass: 0.50 } }
-                    Behavior on y { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 5.8; damping: 0.31; mass: 0.50 } }
+                    scale: root.gridPulseScale
+                    transformOrigin: Item.Center
+                    transform: Translate { x: root.gridKickX; y: root.gridKickY }
+                    Behavior on x { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 7.4; damping: 0.40; mass: 0.42 } }
+                    Behavior on y { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 7.4; damping: 0.40; mass: 0.42 } }
                 }
             }
 
@@ -2711,6 +2907,9 @@ PanelWindow {
                 NumberAnimation { id: gridStrobeAnim; target: gridDelegate; property: "hiddenStrobeOp"; from: 0.45; to: 1.0; duration: 140; easing.type: Easing.OutQuad }
 
                 opacity: (isCut ? 0.55 : 1.0) * hiddenStrobeOp
+                scale: (!root.perfMode && root.durMul > 0 && isSel) ? 1.035 : ((root.hoverFx && gridMouse.containsMouse) ? 1.02 : 1.0)
+                transformOrigin: Item.Center
+                Behavior on scale { enabled: !root.perfMode && root.durMul > 0; SpringAnimation { spring: 6.5; damping: 0.45; mass: 0.45 } }
 
                 Rectangle {
                     anchors.fill: parent

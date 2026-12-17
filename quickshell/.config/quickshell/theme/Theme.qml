@@ -60,7 +60,10 @@ QtObject {
     property real uiAnimSpeed: 1.0
     property real uiOvershootMul: 1.0
     property bool uiReduceMotion: false
+    property bool uiAnimWindow: true
+    property bool uiAnimTabs: true
     property bool uiAnimHover: true
+    property string uiTabAnimOverride: "auto"
     property bool uiPerfMode: false
 
     property int _nowHour: new Date().getHours()
@@ -105,19 +108,19 @@ QtObject {
     ]
 
     readonly property var _animProfiles: [
-        { id: "manga",   mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.10 },
-        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15 },
-        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.60 },
-        { id: "coloros", mul: 1.15, std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.90 },
-        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.00 },
-        { id: "ios",     mul: 1.05, std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.25 },
-        { id: "fluent",  mul: 0.80, std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.00 },
-        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.60 },
-        { id: "gnome",   mul: 0.90, std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.00 },
-        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00 },
-        { id: "playful", mul: 1.25, std: Easing.OutBack,  emph: Easing.OutBack,  ov: 1.90 },
-        { id: "minimal", mul: 0.60, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00 },
-        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.00 }
+        { id: "manga",   mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.08, tab: "slideX",  openScale: 0.96, openY: 0 },
+        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
+        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.70, tab: "slideX",  openScale: 0.86, openY: 0 },
+        { id: "coloros", mul: 1.20, std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.90, tab: "zoom",    openScale: 0.88, openY: 0 },
+        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.00, tab: "slideUp", openScale: 0.90, openY: 0 },
+        { id: "ios",     mul: 1.10, std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.30, tab: "slideX",  openScale: 0.96, openY: 40 },
+        { id: "fluent",  mul: 0.80, std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.00, tab: "slideUp", openScale: 0.98, openY: 24 },
+        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.60, tab: "fade",    openScale: 0.97, openY: 0 },
+        { id: "gnome",   mul: 0.90, std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.00, tab: "slideX",  openScale: 0.95, openY: 0 },
+        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00, tab: "fade",    openScale: 0.96, openY: 0 },
+        { id: "playful", mul: 1.30, std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.40, tab: "zoom",    openScale: 0.70, openY: 0 },
+        { id: "minimal", mul: 0.60, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00, tab: "fade",    openScale: 1.00, openY: 0 },
+        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.00, tab: "none",    openScale: 1.00, openY: 0 }
     ]
 
     function _findById(list, id, fallbackIdx) {
@@ -227,6 +230,9 @@ QtObject {
     readonly property int uiEaseStd: _uiMot.std
     readonly property int uiEaseEmph: uiPerfMode ? _uiMot.std : _uiMot.emph
     readonly property real uiOvershoot: Math.max(0.0, _uiMot.ov * uiOvershootMul)
+    readonly property string uiTabAnim: (!uiAnimTabs || uiPerfMode || uiDurMul <= 0.01) ? "none" : (uiTabAnimOverride !== "auto" ? uiTabAnimOverride : _uiMot.tab)
+    readonly property real uiOpenScale: _uiMot.openScale
+    readonly property real uiOpenY: _uiMot.openY
     readonly property bool uiFxEnabled: !uiPerfMode && !uiReduceMotion && uiDurMul > 0.01
     readonly property bool uiAllowAnims: !uiPerfMode && !uiReduceMotion && uiDurMul > 0.01
 
@@ -318,7 +324,10 @@ QtObject {
                 if (typeof cfg.animSpeed === "number") root.uiAnimSpeed = cfg.animSpeed;
                 if (typeof cfg.overshootMul === "number") root.uiOvershootMul = cfg.overshootMul;
                 if (typeof cfg.reduceMotion === "boolean") root.uiReduceMotion = cfg.reduceMotion;
+                if (typeof cfg.animWindow === "boolean") root.uiAnimWindow = cfg.animWindow;
+                if (typeof cfg.animTabs === "boolean") root.uiAnimTabs = cfg.animTabs;
                 if (typeof cfg.animHover === "boolean") root.uiAnimHover = cfg.animHover;
+                if (typeof cfg.tabAnimOverride === "string") root.uiTabAnimOverride = cfg.tabAnimOverride;
                 if (typeof cfg.perfMode === "boolean") root.uiPerfMode = cfg.perfMode;
                 if (typeof cfg.lockStyle === "string" && cfg.lockStyle.length > 0) root.uiLockStyle = cfg.lockStyle;
             } catch (e) {

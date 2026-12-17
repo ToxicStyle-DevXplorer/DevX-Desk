@@ -34,7 +34,7 @@ local editor          = os.getenv("EDITOR") or "nvim"
 -------------------
 hl.on("hyprland.start", function ()
     hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); if [ ! -f \"$WALL\" ]; then WALL=$(find -L \"$HOME/Pictures/Wallpapers\" -maxdepth 1 -type f \\( -iname \"*.jpg\" -o -iname \"*.jpeg\" -o -iname \"*.png\" -o -iname \"*.webp\" \\) 2>/dev/null | sort | head -n1); fi; [ -f \"$WALL\" ] && \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
-    hl.exec_cmd("systemctl --user start hyprpolkitagent")
+    hl.exec_cmd("sh -c 'systemctl --user start hyprpolkitagent 2>/dev/null || /usr/lib/hyprpolkitagent 2>/dev/null || /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 2>/dev/null || true'")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("python3 " .. home .. "/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
 end)
@@ -47,6 +47,7 @@ hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Classic")
 hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
 hl.env("HYPRCURSOR_SIZE", "16")
 hl.env("TERMINAL", "kitty")
+hl.env("PATH", home .. "/.local/bin:" .. (os.getenv("PATH") or "/usr/local/bin:/usr/bin"))
 
 -----------------------
 ---- LOOK AND FEEL ----
@@ -142,6 +143,7 @@ hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(terminal .. " -e " .. editor))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
+hl.bind(mainMod .. " + H",         hl.dsp.exec_cmd("quickshell ipc call player toggle"))
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
 hl.bind(mainMod .. " + Y",         hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))

@@ -1,349 +1,302 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
 import "../../theme"
 import "../../services"
-import "../Shared"
 
 ColumnLayout {
+    id: telWing
     required property var power
-    Layout.preferredWidth: 256
-    Layout.minimumWidth: 244
-    Layout.fillHeight: true
-    spacing: 8
+    spacing: 12
 
+    readonly property bool onBattery: SystemState.hasBattery && SystemState.batteryStatus.toLowerCase() === "discharging"
+
+    // 1. КОМПАКТНАЯ КАРТОЧКА БАТАРЕИ И ПИТАНИЯ
     Rectangle {
         Layout.fillWidth: true
-        Layout.fillHeight: false
-        Layout.preferredHeight: 92
-        Layout.maximumHeight: 92
-        radius: 16
-        color: Theme.bgCard
+        Layout.preferredHeight: 126
+        radius: power.r(20)
+        color: power.cCard
         border.width: 1
-        border.color: Theme.borderDefault
+        border.color: power.cBorder
 
-        readonly property bool onBattery: SystemState.hasBattery && SystemState.batteryStatus.toLowerCase() === "discharging"
-
-        ColumnLayout {
+        RowLayout {
             anchors.fill: parent
-            anchors.margins: 11
-            spacing: 5
+            anchors.margins: 14
+            spacing: 14
 
-            RowLayout {
-                Layout.fillWidth: true
-                Text {
-                    text: "POWER STATE"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 9
-                    font.bold: true
-                    font.letterSpacing: 0.7
-                    color: Theme.textSecondary
+            Item {
+                Layout.preferredWidth: 88
+                Layout.preferredHeight: 88
+
+                Canvas {
+                    id: batRing
+                    anchors.fill: parent
+                    antialiasing: true
+                    property int pct: SystemState.hasBattery ? SystemState.batteryPercent : 100
+                    property color fgCol: telWing.onBattery ? (pct <= 20 ? power.cDanger : power.cWarning) : power.cSuccess
+                    property color trkCol: Qt.alpha(power.cText, 0.12)
+                    onPctChanged: requestPaint()
+                    onFgColChanged: requestPaint()
+                    onTrkColChanged: requestPaint()
+                    Component.onCompleted: requestPaint()
+                    onPaint: {
+                        let ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        let cx = width / 2, cy = height / 2, r = 36;
+                        ctx.lineWidth = 8;
+                        ctx.lineCap = "round";
+                        ctx.strokeStyle = trkCol;
+                        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+                        ctx.strokeStyle = fgCol;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, pct / 100.0));
+                        ctx.stroke();
+                    }
                 }
-                Item { Layout.fillWidth: true }
-                Text {
-                    text: SystemState.hasBattery ? (SystemState.batteryPercent + "%") : "AC"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 15
-                    font.bold: true
-                    color: parent.parent.parent.onBattery ? "#FACC15" : "#22C55E"
+
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 0
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: SystemState.hasBattery ? (SystemState.batteryPercent + "%") : "AC"
+                        font.family: power.fontMono
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: power.cText
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: telWing.onBattery ? "БАТ" : "СЕТЬ"
+                        font.family: power.fontUi
+                        font.pixelSize: 9
+                        font.bold: true
+                        color: power.cTextDim
+                    }
                 }
             }
 
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 3
+                Text {
+                    text: "Питание"
+                    font.family: power.fontUi
+                    font.pixelSize: 11
+                    color: power.cTextDim
+                }
+                Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: SystemState.hasBattery ? (telWing.onBattery ? "От батареи" : "Заряжается") : "От сети"
+                    font.family: power.fontUi
+                    font.pixelSize: power.fs(15)
+                    font.bold: true
+                    color: telWing.onBattery ? power.cWarning : power.cSuccess
+                }
+                Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: power.kernelLabel
+                    font.family: power.fontMono
+                    font.pixelSize: 10
+                    color: power.cTextDim
+                }
+                Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: power.uptimeLabel
+                    font.family: power.fontMono
+                    font.pixelSize: 10
+                    color: power.cAccent
+                }
+            }
+        }
+    }
+
+    // 2. КОМПАКТНЫЕ БЫСТРЫЕ ПЕРЕКЛЮЧАТЕЛИ (СТРОКИ ВМЕСТО ГИГАНТСКИХ КОРОБОК!)
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: quickCol.implicitHeight + 28
+        radius: power.r(20)
+        color: power.cCard
+        border.width: 1
+        border.color: power.cBorder
+
+        ColumnLayout {
+            id: quickCol
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 10
+
+            Text {
+                text: "Быстрые режимы"
+                font.family: power.fontUi
+                font.pixelSize: power.fs(13)
+                font.bold: true
+                color: power.cText
+            }
+
+            // Профиль питания
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 5
-                radius: 2.5
-                color: Theme.bgElevated
+                height: 46
+                radius: power.r(12)
+                color: profMa.containsMouse ? Qt.alpha(power.cText, 0.05) : power.cElevated
+                border.width: 1
+                border.color: SystemState.powerProfile === "performance" ? power.cAccent : (profMa.containsMouse ? power.cBorderActive : power.cBorder)
+                scale: profMa.pressed ? 0.96 : ((power.hoverFx && profMa.containsMouse) ? 1.015 : 1.0)
+                Behavior on scale { NumberAnimation { duration: power.dur(160); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
+                Behavior on color { ColorAnimation { duration: power.dur(140) } }
+                Behavior on border.color { ColorAnimation { duration: power.dur(140) } }
 
-                Rectangle {
-                    width: Math.max(5, parent.width * Math.min(1.0, Math.max(0.0, (SystemState.hasBattery ? SystemState.batteryPercent : 100) / 100.0)))
-                    height: parent.height
-                    radius: 2.5
-                    color: parent.parent.parent.onBattery ? "#FACC15" : "#22C55E"
-                    Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 0
+                        Text { text: "Профиль ЦП"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cText }
+                        Text { text: "Нажми, чтобы переключить"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
+                    }
+                    Rectangle {
+                        height: 24; width: profT.implicitWidth + 14; radius: power.r(8)
+                        color: Qt.alpha(SystemState.powerProfile === "performance" ? power.cAccent : (SystemState.powerProfile === "power-saver" ? power.cSuccess : power.cText), 0.14)
+                        Behavior on color { ColorAnimation { duration: power.dur(150) } }
+                        Text {
+                            id: profT
+                            anchors.centerIn: parent
+                            text: SystemState.powerProfile === "power-saver" ? "Эко" : (SystemState.powerProfile === "performance" ? "Турбо" : "Баланс")
+                            font.family: power.fontUi; font.pixelSize: 11; font.bold: true
+                            color: SystemState.powerProfile === "performance" ? power.cAccent : (SystemState.powerProfile === "power-saver" ? power.cSuccess : power.cText)
+                        }
+                    }
+                }
+                MouseArea { id: profMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.cyclePowerProfile() }
+            }
+
+            // Ночной Eco-режим Hyprland
+            Rectangle {
+                Layout.fillWidth: true
+                height: 46
+                radius: power.r(12)
+                color: power.hyprEcoMode ? Qt.alpha(power.cSuccess, 0.12) : power.cElevated
+                border.width: 1
+                border.color: power.hyprEcoMode ? power.cSuccess : power.cBorder
+
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 0
+                        Text { text: "Hypr Eco"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cText }
+                        Text { text: "Убрать блюр и тени"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
+                    }
+                    PowerToggle {
+                        power: telWing.power
+                        checked: power.hyprEcoMode
+                        onToggled: () => power.toggleHyprEcoMode()
+                    }
+                }
+            }
+
+            // Защита от случайного нажатия
+            Rectangle {
+                Layout.fillWidth: true
+                height: 46
+                radius: power.r(12)
+                color: power.cElevated
+                border.width: 1
+                border.color: power.cBorder
+
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 0
+                        Text { text: "Защита нажатия"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cText }
+                        Text { text: power.requireConfirm ? "Повторный клик за " + power.confirmSec + "с" : "Выполнять сразу"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
+                    }
+                    PowerToggle {
+                        power: telWing.power
+                        checked: power.requireConfirm
+                        onToggled: (v) => {
+                            power.requireConfirm = v;
+                            power.confirmSec = v ? 4 : 0;
+                            power.cancelConfirmation();
+                            power.savePowerCfg();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. СВОДКА АКТИВНЫХ ПРАВИЛ (ЗАПОЛНЯЕТ НИЗ ПРАВОЙ КОЛОНКИ АККУРАТНО)
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        radius: power.r(20)
+        color: power.cCard
+        border.width: 1
+        border.color: power.cBorder
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 8
+
+            Text {
+                text: "Активные правила"
+                font.family: power.fontUi
+                font.pixelSize: power.fs(13)
+                font.bold: true
+                color: power.cText
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Гасить экран"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Item { Layout.fillWidth: true }
+                Text { text: power.idleActive ? power.fmtDur(power.effScreenOff) : "На паузе"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Блокировка"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Item { Layout.fillWidth: true }
+                Text { text: power.idleActive ? power.fmtDur(power.lockSec) : "На паузе"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Автосон"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Item { Layout.fillWidth: true }
+                Text { text: power.idleActive ? power.fmtDur(power.suspendSec) : "На паузе"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
+            }
+
+            Rectangle { Layout.fillWidth: true; height: 1; color: power.cBorder }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Триггер"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Item { Layout.fillWidth: true }
+                Text {
+                    text: power.watcherArmed
+                          ? (power.watcherMode === "torrent" ? "Торрент" : (power.watcherMode === "wifi_stop" ? "Wi-Fi " + power.wifiStopMinutes + "м" : (power.watcherMode === "process" ? power.watchedProcessName : "Бат " + power.batteryThresholdPct + "%")))
+                          : "Выкл"
+                    font.family: power.fontUi; font.pixelSize: 11; font.bold: true
+                    color: power.watcherArmed ? power.cAccent : power.cTextDim
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Таймер"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Item { Layout.fillWidth: true }
+                Text {
+                    text: power.timerRunning ? power.formatDuration(power.timerRemainingSec) : "Выкл"
+                    font.family: power.fontMono; font.pixelSize: 11; font.bold: true
+                    color: power.timerRunning ? power.cAccent : power.cTextDim
                 }
             }
 
             Item { Layout.fillHeight: true }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Text {
-                    text: SystemState.hasBattery ? SystemState.batteryStatus.toUpperCase() : "EXTERNAL POWER"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 8
-                    font.bold: true
-                    color: Theme.textPrimary
-                }
-                Item { Layout.fillWidth: true }
-                Text {
-                    text: power.kernelLabel
-                    font.family: Theme.fontMono
-                    font.pixelSize: 8
-                    color: Theme.accentPrimary
-                }
-            }
-        }
-    }
-
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        radius: 16
-        color: Theme.bgCard
-        border.width: 1
-        border.color: Theme.borderDefault
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 11
-            spacing: 7
-
-            Text {
-                text: "SYSTEM TUNING"
-                font.family: Theme.fontMono
-                font.pixelSize: 9
-                font.bold: true
-                font.letterSpacing: 0.7
-                color: Theme.textSecondary
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                columns: 2
-                rowSpacing: 6
-                columnSpacing: 6
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 11
-                    color: profToggleMouse.containsMouse ? Theme.bgBase : Theme.bgElevated
-                    border.width: 1
-                    border.color: SystemState.powerProfile === "performance" ? Theme.accentPrimary : Theme.borderDefault
-                    scale: profToggleMouse.pressed ? 0.94 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.25 } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
-                    Behavior on border.color { ColorAnimation { duration: 180 } }
-
-                    Column {
-                        anchors.centerIn: parent
-                        width: parent.width - 14
-                        spacing: 3
-                        Text {
-                            text: "PROFILE"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 7
-                            font.bold: true
-                            color: Theme.textSecondary
-                        }
-                        Text {
-                            width: parent.width
-                            elide: Text.ElideRight
-                            text: SystemState.powerProfile === "power-saver" ? "LOW" : SystemState.powerProfile.toUpperCase()
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: SystemState.powerProfile === "performance"
-                                   ? Theme.accentPrimary
-                                   : (SystemState.powerProfile === "power-saver" ? "#22C55E" : Theme.textPrimary)
-                            Behavior on color { ColorAnimation { duration: 180 } }
-                        }
-                    }
-
-                    MouseArea {
-                        id: profToggleMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: power.cyclePowerProfile()
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 11
-                    color: ecoToggleMouse.containsMouse ? Theme.bgBase : Theme.bgElevated
-                    border.width: 1
-                    border.color: power.hyprEcoMode ? "#22C55E" : Theme.borderDefault
-                    scale: ecoToggleMouse.pressed ? 0.94 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.25 } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
-                    Behavior on border.color { ColorAnimation { duration: 180 } }
-
-                    Column {
-                        anchors.centerIn: parent
-                        width: parent.width - 14
-                        spacing: 3
-                        Text {
-                            text: "HYPR ECO"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 7
-                            font.bold: true
-                            color: Theme.textSecondary
-                        }
-                        Text {
-                            text: power.hyprEcoMode ? "ON" : "OFF"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: power.hyprEcoMode ? "#22C55E" : Theme.textPrimary
-                            Behavior on color { ColorAnimation { duration: 180 } }
-                        }
-                    }
-
-                    MouseArea {
-                        id: ecoToggleMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: power.toggleHyprEcoMode()
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 11
-                    color: guardToggleMouse.containsMouse ? Theme.bgBase : Theme.bgElevated
-                    border.width: 1
-                    border.color: !power.requireConfirm ? "#FACC15" : Theme.borderDefault
-                    scale: guardToggleMouse.pressed ? 0.94 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.25 } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
-                    Behavior on border.color { ColorAnimation { duration: 180 } }
-
-                    Column {
-                        anchors.centerIn: parent
-                        width: parent.width - 14
-                        spacing: 3
-                        Text {
-                            text: "GUARD"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 7
-                            font.bold: true
-                            color: Theme.textSecondary
-                        }
-                        Text {
-                            text: power.requireConfirm ? "3.5S" : "INSTANT"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: power.requireConfirm ? Theme.textPrimary : "#FACC15"
-                            Behavior on color { ColorAnimation { duration: 180 } }
-                        }
-                    }
-
-                    MouseArea {
-                        id: guardToggleMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            power.requireConfirm = !power.requireConfirm;
-                            power.cancelConfirmation();
-                            power.flashStatus(power.requireConfirm ? "GUARD // 3.5S" : "GUARD // INSTANT");
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 11
-                    color: lockSuspMouse.containsMouse ? Theme.bgBase : Theme.bgElevated
-                    border.width: 1
-                    border.color: SystemState.lockOnSuspend ? "#38BDF8" : Theme.borderDefault
-                    scale: lockSuspMouse.pressed ? 0.94 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack; easing.overshoot: 1.25 } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
-                    Behavior on border.color { ColorAnimation { duration: 180 } }
-
-                    Column {
-                        anchors.centerIn: parent
-                        width: parent.width - 14
-                        spacing: 3
-                        Text {
-                            text: "SLEEP LOCK"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 7
-                            font.bold: true
-                            color: Theme.textSecondary
-                        }
-                        Text {
-                            text: SystemState.lockOnSuspend ? "ON" : "OFF"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: SystemState.lockOnSuspend ? "#38BDF8" : Theme.textSecondary
-                            Behavior on color { ColorAnimation { duration: 180 } }
-                        }
-                    }
-
-                    MouseArea {
-                        id: lockSuspMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            SystemState.lockOnSuspend = !SystemState.lockOnSuspend;
-                            power.flashStatus("SUSPEND LOCK // " + (SystemState.lockOnSuspend ? "ON" : "OFF"));
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.fillHeight: false
-        Layout.preferredHeight: 68
-        Layout.maximumHeight: 68
-        radius: 16
-        color: Theme.bgCard
-        border.width: 1
-        border.color: Theme.borderDefault
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 6
-
-            Text {
-                text: "AUTO-ACTION GRACE"
-                font.family: Theme.fontMono
-                font.pixelSize: 8
-                font.bold: true
-                font.letterSpacing: 0.6
-                color: Theme.textSecondary
-            }
-
-            LiquidPillTrack {
-                Layout.fillWidth: true
-                Layout.fillHeight: false
-                Layout.preferredHeight: 26
-                Layout.maximumHeight: 26
-                equalWidth: true
-                showTrackBorder: false
-                showSlotBorders: true
-                trackRadius: 7
-                padding: 0
-                spacing: 5
-                fontSize: 8
-                defaultTint: Theme.accentPrimary
-                currentId: String(power.graceDurationSec)
-                items: [
-                    { "id": "15", "label": "15S", "tint": Theme.accentPrimary },
-                    { "id": "30", "label": "30S", "tint": Theme.accentPrimary },
-                    { "id": "60", "label": "60S", "tint": Theme.accentPrimary }
-                ]
-                onSelected: (itemId) => power.graceDurationSec = parseInt(itemId)
-            }
         }
     }
 }

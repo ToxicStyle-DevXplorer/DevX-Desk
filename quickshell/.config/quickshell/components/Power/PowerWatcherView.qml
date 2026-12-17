@@ -1,71 +1,161 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
 import "../../theme"
 import "../../services"
-import "../Shared"
 
 ColumnLayout {
+    id: watchView
     required property var power
-    visible: power.automationTab === 1
-    opacity: visible ? 1.0 : 0.0
-    Behavior on opacity { NumberAnimation { duration: 180 } }
-    Layout.fillWidth: true
-    Layout.fillHeight: true
-    spacing: 7
+    visible: power.centerTab === 0
+    spacing: 10
 
-    LiquidPillTrack {
+    // 1. ЧТО СДЕЛАТЬ ПРИ СРАБАТЫВАНИИ (СКОЛЬЗЯЩИЙ ИНДИКАТОР КАК В ШАПКЕ)
+    RowLayout {
         Layout.fillWidth: true
-        Layout.fillHeight: false
-        Layout.preferredHeight: 26
-        Layout.maximumHeight: 26
-        equalWidth: true
-        showTrackBorder: false
-        showSlotBorders: true
-        trackRadius: 7
-        padding: 0
-        spacing: 4
-        fontSize: 8
-        defaultTint: Theme.accentPrimary
-        currentId: power.watcherTargetAction
-        items: power.automationActions
-        onSelected: (itemId) => power.watcherTargetAction = itemId
+        spacing: 8
+        Text {
+            text: "Действие:"
+            font.family: power.fontUi
+            font.pixelSize: power.fs(12)
+            font.bold: true
+            color: power.cTextDim
+        }
+
+        Rectangle {
+            id: actTrack
+            Layout.fillWidth: true
+            height: 36
+            radius: power.r(12)
+            color: power.cElevated
+            border.width: 1
+            border.color: power.cBorder
+
+            // Скользящая цветная плашка выбранного действия
+            Rectangle {
+                id: actSlider
+                readonly property int selIdx: {
+                    for (let i = 0; i < power.automationActions.length; i++) {
+                        if (power.automationActions[i].id === power.watcherTargetAction) return i;
+                    }
+                    return 0;
+                }
+                readonly property Item targetBtn: actRep.count > selIdx ? actRep.itemAt(selIdx) : null
+                readonly property color targetTint: power.automationActions[selIdx] ? power.automationActions[selIdx].tint : power.cAccent
+                visible: targetBtn !== null
+                x: targetBtn ? (4 + targetBtn.x) : 4
+                y: 4
+                width: targetBtn ? targetBtn.width : 0
+                height: 28
+                radius: power.r(9)
+                color: targetTint
+
+                Behavior on x {
+                    enabled: power.animTabs && power.dur(220) > 0
+                    NumberAnimation {
+                        duration: power.dur(260)
+                        easing.type: power.easeEmph
+                        easing.overshoot: power.overshoot * 0.85
+                    }
+                }
+                Behavior on width {
+                    enabled: power.animTabs && power.dur(220) > 0
+                    NumberAnimation {
+                        duration: power.dur(220)
+                        easing.type: power.easeStd
+                    }
+                }
+                Behavior on color {
+                    ColorAnimation { duration: power.dur(180) }
+                }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 4
+                spacing: 4
+                Repeater {
+                    id: actRep
+                    model: power.automationActions
+                    delegate: Item {
+                        required property var modelData
+                        readonly property bool sel: power.watcherTargetAction === modelData.id
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        scale: actBtnMa.pressed ? 0.95 : ((power.hoverFx && actBtnMa.containsMouse && !sel) ? 1.02 : 1.0)
+                        Behavior on scale {
+                            NumberAnimation {
+                                duration: power.dur(160)
+                                easing.type: power.easeEmph
+                                easing.overshoot: power.overshoot
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            font.family: power.fontUi
+                            font.pixelSize: power.fs(11)
+                            font.bold: sel
+                            color: sel ? "#ffffff" : (actBtnMa.containsMouse ? power.cText : power.cTextDim)
+                            Behavior on color { ColorAnimation { duration: power.dur(150) } }
+                        }
+
+                        MouseArea {
+                            id: actBtnMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: power.watcherTargetAction = modelData.id
+                        }
+                    }
+                }
+            }
+        }
     }
 
+    // 2. ЖИВОЙ МОНИТОР СЕТИ, WI-FI И ТОРРЕНТОВ
     Rectangle {
         Layout.fillWidth: true
-        Layout.fillHeight: false
-        Layout.preferredHeight: 54
-        Layout.maximumHeight: 54
-        radius: 11
-        color: Theme.bgElevated
+        implicitHeight: monCol.implicitHeight + 20
+        radius: power.r(14)
+        color: power.watcherArmed ? Qt.alpha(power.cAccent, 0.10) : power.cElevated
         border.width: 1
-        border.color: power.watcherArmed ? "#38BDF8" : Theme.borderDefault
-        Behavior on border.color { ColorAnimation { duration: 200 } }
+        border.color: power.watcherArmed ? power.cAccent : power.cBorder
 
         ColumnLayout {
+            id: monCol
             anchors.fill: parent
-            anchors.margins: 8
-            spacing: 3
+            anchors.margins: 10
+            spacing: 6
 
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 10
                 Text {
-                    text: "↓" + power.formatSpeed(power.currentRxKBs) + "  ↑" + power.formatSpeed(power.currentTxKBs)
-                    font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    text: "↓ " + power.formatSpeed(power.currentRxKBs) + "   ↑ " + power.formatSpeed(power.currentTxKBs)
+                    font.family: power.fontMono
+                    font.pixelSize: 11
                     font.bold: true
-                    color: "#38BDF8"
+                    color: power.cInfo
+                }
+                Rectangle {
+                    height: 20; width: wfT.implicitWidth + 12; radius: power.r(6)
+                    color: Qt.alpha(power.wifiConnected ? power.cSuccess : power.cDanger, 0.14)
+                    Text {
+                        id: wfT
+                        anchors.centerIn: parent
+                        text: power.wifiConnected ? ("Wi-Fi: " + (power.wifiSsid || "OK")) : "Wi-Fi: Отключён"
+                        font.family: power.fontUi; font.pixelSize: 10; font.bold: true
+                        color: power.wifiConnected ? power.cSuccess : power.cDanger
+                    }
                 }
                 Item { Layout.fillWidth: true }
                 Text {
-                    text: power.torrentClientBusy ? "TORRENT BUSY" : "TORRENT IDLE"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 8
+                    text: power.torrentClientBusy ? "Загрузка активна" : "Загрузок нет"
+                    font.family: power.fontUi
+                    font.pixelSize: 11
                     font.bold: true
-                    color: power.torrentClientBusy ? "#FACC15" : "#22C55E"
+                    color: power.torrentClientBusy ? power.cWarning : power.cSuccess
                 }
             }
 
@@ -74,233 +164,316 @@ ColumnLayout {
                 elide: Text.ElideRight
                 text: power.watcherArmed
                       ? power.watcherStatusText
-                      : ("PROCS: " + (power.activeDownloadsList !== "" ? power.activeDownloadsList : "NONE"))
-                font.family: Theme.fontMono
-                font.pixelSize: 8
+                      : ("Процессы: " + power.activeDownloadsList)
+                font.family: power.fontUi
+                font.pixelSize: power.fs(11)
                 font.bold: power.watcherArmed
-                color: power.watcherArmed ? Theme.accentPrimary : Theme.textSecondary
+                color: power.watcherArmed ? power.cAccent : power.cTextDim
+            }
+
+            // Прогресс-бар ожидания, когда триггер уже запущен
+            Rectangle {
+                visible: power.watcherArmed && power.watcherProgress > 0
+                Layout.fillWidth: true
+                height: 4
+                radius: 2
+                color: Qt.alpha(power.cText, 0.12)
+                Rectangle {
+                    width: parent.width * power.watcherProgress
+                    height: parent.height
+                    radius: 2
+                    color: power.cAccent
+                    Behavior on width { NumberAnimation { duration: 300 } }
+                }
             }
         }
     }
 
-    Rectangle {
-        readonly property bool sel: power.watcherMode === "download"
+    // 3. ЧЕТЫРЕ ПОНЯТНЫХ УМНЫХ СЦЕНАРИЯ (СЕТКА 2×2 — КОМПАКТНО И ЧИСТО!)
+    GridLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        radius: 11
-        color: Theme.bgElevated
-        border.width: 1
-        border.color: sel ? "#38BDF8" : Theme.borderDefault
-        Behavior on border.color { ColorAnimation { duration: 200 } }
+        columns: 2
+        rowSpacing: 10
+        columnSpacing: 10
 
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 8
-            spacing: 4
+        // СЦЕНАРИЙ 1: ТОРРЕНТ / ЗАГРУЗКА ЗАВЕРШЕНА
+        Rectangle {
+            id: cardTor
+            readonly property bool sel: power.watcherMode === "torrent"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: power.r(15)
+            color: sel ? Qt.alpha(power.cAccent, 0.11) : power.cElevated
+            border.width: sel ? 1.5 : 1
+            border.color: sel ? power.cAccent : power.cBorder
+            scale: torMa.pressed ? 0.97 : ((power.hoverFx && torMa.containsMouse && !sel) ? 1.015 : 1.0)
+            Behavior on scale { NumberAnimation { duration: power.dur(170); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
+            Behavior on border.color { ColorAnimation { duration: power.dur(150) } }
+            Behavior on color { ColorAnimation { duration: power.dur(150) } }
 
-            RowLayout {
-                Layout.fillWidth: true
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "󰇚"; font.family: power.fontMono; font.pixelSize: 16; color: cardTor.sel ? power.cAccent : power.cTextDim }
+                    Text { text: "Торрент завершён"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
+                }
+
                 Text {
-                    text: "DOWNLOADS & TORRENTS IDLE"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 8
-                    font.bold: true
-                    color: power.watcherMode === "download" ? "#38BDF8" : Theme.textPrimary
-                    Behavior on color { ColorAnimation { duration: 180 } }
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Ждёт окончания скачивания qBittorrent, Transmission, Steam или Aria2, затем выключает ПК"
+                    font.family: power.fontUi
+                    font.pixelSize: power.fs(10)
+                    color: power.cTextDim
                 }
-                Item { Layout.fillWidth: true }
+
+                Item { Layout.fillHeight: true }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text { text: "Пауза:"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
+                    PowerSegmentedTrack {
+                        power: watchView.power
+                        trackHeight: 28
+                        active: cardTor.sel
+                        currentValue: power.torrentHoldSec
+                        items: [
+                            { value: 30,  label: "30с" },
+                            { value: 60,  label: "1м" },
+                            { value: 180, label: "3м" }
+                        ]
+                        onSelected: (v) => {
+                            power.watcherMode = "torrent";
+                            power.torrentHoldSec = v;
+                            power.savePowerCfg();
+                        }
+                    }
+                }
+            }
+            MouseArea { id: torMa; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.watcherMode = "torrent" }
+        }
+
+        // СЦЕНАРИЙ 2: WI-FI / СЕТЬ ПОЛНОСТЬЮ ОСТАНОВИЛАСЬ (ИМЕННО НОЛЬ ТРАФИКА!)
+        Rectangle {
+            id: cardWifi
+            readonly property bool sel: power.watcherMode === "wifi_stop"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: power.r(15)
+            color: sel ? Qt.alpha(power.cInfo, 0.11) : power.cElevated
+            border.width: sel ? 1.5 : 1
+            border.color: sel ? power.cInfo : power.cBorder
+            scale: wifiMa.pressed ? 0.97 : ((power.hoverFx && wifiMa.containsMouse && !sel) ? 1.015 : 1.0)
+            Behavior on scale { NumberAnimation { duration: power.dur(170); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
+            Behavior on border.color { ColorAnimation { duration: power.dur(150) } }
+            Behavior on color { ColorAnimation { duration: power.dur(150) } }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "󰤮"; font.family: power.fontMono; font.pixelSize: 16; color: cardWifi.sel ? power.cInfo : power.cTextDim }
+                    Text { text: "Wi-Fi остановился"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
+                }
+
                 Text {
-                    text: power.idleHoldRequiredSec + "S HOLD"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 8
-                    color: Theme.textSecondary
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Срабатывает, только если трафик полностью встал (0 КБ/с) или Wi-Fi пропал на всё выбранное время"
+                    font.family: power.fontUi
+                    font.pixelSize: power.fs(10)
+                    color: power.cTextDim
                 }
-            }
 
-            LiquidPillTrack {
-                Layout.fillWidth: true
-                Layout.fillHeight: false
-                Layout.preferredHeight: 22
-                Layout.maximumHeight: 22
-                equalWidth: true
-                showTrackBorder: false
-                showSlotBorders: true
-                trackRadius: 7
-                padding: 0
-                spacing: 4
-                fontSize: 8
-                defaultTint: "#38BDF8"
-                currentId: String(power.rxThresholdKBs)
-                items: [
-                    { "id": "100",  "label": "100K", "tint": "#38BDF8" },
-                    { "id": "250",  "label": "250K", "tint": "#38BDF8" },
-                    { "id": "500",  "label": "500K", "tint": "#38BDF8" },
-                    { "id": "1024", "label": "1M/s", "tint": "#38BDF8" }
-                ]
-                onSelected: (itemId) => {
-                    power.watcherMode = "download";
-                    power.rxThresholdKBs = parseInt(itemId);
+                Item { Layout.fillHeight: true }
+
+                PowerSegmentedTrack {
+                    power: watchView.power
+                    trackHeight: 28
+                    active: cardWifi.sel
+                    pillColor: power.cInfo
+                    pillTextColor: "#ffffff"
+                    currentValue: power.wifiStopMinutes
+                    items: [
+                        { value: 5,  label: "5м" },
+                        { value: 10, label: "10м" },
+                        { value: 15, label: "15м" },
+                        { value: 30, label: "30м" }
+                    ]
+                    onSelected: (v) => {
+                        power.watcherMode = "wifi_stop";
+                        power.wifiStopMinutes = v;
+                        power.savePowerCfg();
+                    }
                 }
             }
+            MouseArea { id: wifiMa; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.watcherMode = "wifi_stop" }
         }
 
-        MouseArea {
-            anchors.fill: parent
-            z: -1
-            cursorShape: Qt.PointingHandCursor
-            onClicked: power.watcherMode = "download"
+        // СЦЕНАРИЙ 3: ЗАВЕРШЕНИЕ ПРОЦЕССА (ОБНОВЛЕНИЕ / РЕНДЕР)
+        Rectangle {
+            id: cardProc
+            readonly property bool sel: power.watcherMode === "process"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: power.r(15)
+            color: sel ? Qt.alpha(power.cWarning, 0.11) : power.cElevated
+            border.width: sel ? 1.5 : 1
+            border.color: sel ? power.cWarning : power.cBorder
+            scale: procMa.pressed ? 0.97 : ((power.hoverFx && procMa.containsMouse && !sel) ? 1.015 : 1.0)
+            Behavior on scale { NumberAnimation { duration: power.dur(170); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
+            Behavior on border.color { ColorAnimation { duration: power.dur(150) } }
+            Behavior on color { ColorAnimation { duration: power.dur(150) } }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "󰆍"; font.family: power.fontMono; font.pixelSize: 16; color: cardProc.sel ? power.cWarning : power.cTextDim }
+                    Text { text: "Процесс завершён"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Отслеживает обновления системы, рендер видео или копирование и выключает ПК после выхода"
+                    font.family: power.fontUi
+                    font.pixelSize: power.fs(10)
+                    color: power.cTextDim
+                }
+
+                Item { Layout.fillHeight: true }
+
+                PowerSegmentedTrack {
+                    power: watchView.power
+                    trackHeight: 28
+                    active: cardProc.sel
+                    pillColor: power.cWarning
+                    pillTextColor: "#111216"
+                    fontFamily: power.fontMono
+                    fontSize: 9
+                    currentValue: power.watchedProcessName
+                    items: [
+                        { value: "pacman", label: "pacman" },
+                        { value: "yay",    label: "yay" },
+                        { value: "ffmpeg", label: "ffmpeg" },
+                        { value: "steam",  label: "steam" },
+                        { value: "rsync",  label: "rsync" }
+                    ]
+                    onSelected: (v) => {
+                        power.watcherMode = "process";
+                        power.watchedProcessName = v;
+                    }
+                }
+            }
+            MouseArea { id: procMa; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.watcherMode = "process" }
+        }
+
+        // СЦЕНАРИЙ 4: ЗАЩИТА ПО НИЗКОМУ ЗАРЯДУ БАТАРЕИ
+        Rectangle {
+            id: cardBat
+            readonly property bool sel: power.watcherMode === "battery"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: power.r(15)
+            color: sel ? Qt.alpha(power.cSuccess, 0.11) : power.cElevated
+            border.width: sel ? 1.5 : 1
+            border.color: sel ? power.cSuccess : power.cBorder
+            scale: batMa.pressed ? 0.97 : ((power.hoverFx && batMa.containsMouse && !sel) ? 1.015 : 1.0)
+            Behavior on scale { NumberAnimation { duration: power.dur(170); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
+            Behavior on border.color { ColorAnimation { duration: power.dur(150) } }
+            Behavior on color { ColorAnimation { duration: power.dur(150) } }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: "󰁺"; font.family: power.fontMono; font.pixelSize: 16; color: cardBat.sel ? power.cSuccess : power.cTextDim }
+                    Text { text: "Низкий заряд"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Безопасно усыпит или выключит ноутбук при падении заряда батареи ниже порога"
+                    font.family: power.fontUi
+                    font.pixelSize: power.fs(10)
+                    color: power.cTextDim
+                }
+
+                Item { Layout.fillHeight: true }
+
+                PowerSegmentedTrack {
+                    power: watchView.power
+                    trackHeight: 28
+                    active: cardBat.sel
+                    pillColor: power.cSuccess
+                    pillTextColor: "#ffffff"
+                    fontFamily: power.fontMono
+                    currentValue: power.batteryThresholdPct
+                    items: [
+                        { value: 10, label: "10%" },
+                        { value: 15, label: "15%" },
+                        { value: 20, label: "20%" },
+                        { value: 30, label: "30%" }
+                    ]
+                    onSelected: (v) => {
+                        power.watcherMode = "battery";
+                        power.batteryThresholdPct = v;
+                    }
+                }
+            }
+            MouseArea { id: batMa; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.watcherMode = "battery" }
         }
     }
 
-    Rectangle {
-        readonly property bool sel: power.watcherMode === "process"
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        radius: 11
-        color: Theme.bgElevated
-        border.width: 1
-        border.color: sel ? "#FACC15" : Theme.borderDefault
-        Behavior on border.color { ColorAnimation { duration: 200 } }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 8
-            spacing: 4
-
-            Text {
-                text: "ON PROCESS EXIT"
-                font.family: Theme.fontMono
-                font.pixelSize: 8
-                font.bold: true
-                color: power.watcherMode === "process" ? "#FACC15" : Theme.textPrimary
-                Behavior on color { ColorAnimation { duration: 180 } }
-            }
-
-            LiquidPillTrack {
-                Layout.fillWidth: true
-                Layout.fillHeight: false
-                Layout.preferredHeight: 22
-                Layout.maximumHeight: 22
-                equalWidth: true
-                showTrackBorder: false
-                showSlotBorders: true
-                trackRadius: 7
-                padding: 0
-                spacing: 4
-                fontSize: 7
-                defaultTint: "#FACC15"
-                currentId: power.watchedProcessName
-                items: [
-                    { "id": "pacman", "label": "PACMAN", "tint": "#FACC15" },
-                    { "id": "yay",    "label": "YAY",    "tint": "#FACC15" },
-                    { "id": "ffmpeg", "label": "FFMPEG", "tint": "#FACC15" },
-                    { "id": "steam",  "label": "STEAM",  "tint": "#FACC15" },
-                    { "id": "rsync",  "label": "RSYNC",  "tint": "#FACC15" }
-                ]
-                onSelected: (itemId) => {
-                    power.watcherMode = "process";
-                    power.watchedProcessName = itemId;
-                }
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            z: -1
-            cursorShape: Qt.PointingHandCursor
-            onClicked: power.watcherMode = "process"
-        }
-    }
-
-    Rectangle {
-        readonly property bool sel: power.watcherMode === "battery"
-        Layout.fillWidth: true
-        Layout.fillHeight: false
-        Layout.preferredHeight: 36
-        Layout.maximumHeight: 36
-        radius: 11
-        color: Theme.bgElevated
-        border.width: 1
-        border.color: sel ? "#22C55E" : Theme.borderDefault
-        Behavior on border.color { ColorAnimation { duration: 200 } }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
-            spacing: 6
-
-            Text {
-                text: "BATTERY <="
-                font.family: Theme.fontMono
-                font.pixelSize: 8
-                font.bold: true
-                color: power.watcherMode === "battery" ? "#22C55E" : Theme.textPrimary
-                Behavior on color { ColorAnimation { duration: 180 } }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            LiquidPillTrack {
-                Layout.preferredWidth: 116
-                Layout.preferredHeight: 22
-                equalWidth: true
-                showTrackBorder: false
-                showSlotBorders: true
-                trackRadius: 7
-                padding: 0
-                spacing: 3
-                fontSize: 8
-                defaultTint: "#22C55E"
-                currentId: String(power.batteryThresholdPct)
-                items: [
-                    { "id": "10", "label": "10%", "tint": "#22C55E" },
-                    { "id": "15", "label": "15%", "tint": "#22C55E" },
-                    { "id": "20", "label": "20%", "tint": "#22C55E" }
-                ]
-                onSelected: (itemId) => {
-                    power.watcherMode = "battery";
-                    power.batteryThresholdPct = parseInt(itemId);
-                }
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            z: -1
-            cursorShape: Qt.PointingHandCursor
-            onClicked: power.watcherMode = "battery"
-        }
-    }
-
+    // 4. ГЛАВНАЯ КНОПКА ЗАПУСКА / ОСТАНОВКИ НАБЛЮДЕНИЯ
     Rectangle {
         Layout.fillWidth: true
-        Layout.fillHeight: false
-        Layout.preferredHeight: 34
-        Layout.maximumHeight: 34
-        radius: 10
-        color: power.watcherArmed ? "#F43F5E" : Theme.accentPrimary
-        scale: armMouse.pressed ? 0.96 : 1.0
-        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.25 } }
-        Behavior on color { ColorAnimation { duration: 200 } }
+        height: 42
+        radius: power.r(12)
+        color: power.watcherArmed ? power.cDanger : power.cAccent
+        scale: armMa.pressed ? 0.97 : ((power.hoverFx && armMa.containsMouse) ? 1.015 : 1.0)
+        Behavior on scale { NumberAnimation { duration: power.dur(160); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
+        Behavior on color { ColorAnimation { duration: power.dur(160) } }
 
         Text {
             anchors.centerIn: parent
-            text: power.watcherArmed ? "DISARM WATCHER" : ("ARM WATCHER → " + power.watcherTargetAction.toUpperCase())
-            font.family: Theme.fontMono
-            font.pixelSize: 9
+            text: power.watcherArmed
+                  ? "Остановить наблюдение"
+                  : ("Запустить триггер → " + power.actionLabel(power.watcherTargetAction))
+            font.family: power.fontUi
+            font.pixelSize: power.fs(12)
             font.bold: true
-            color: "#090D16"
+            color: power.watcherArmed ? "#ffffff" : power.onAccent
         }
 
         MouseArea {
-            id: armMouse
+            id: armMa
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-                power.idleHoldElapsedSec = 0;
                 power.watcherArmed = !power.watcherArmed;
-                power.flashStatus(power.watcherArmed ? "WATCHER ARMED" : "WATCHER DISARMED");
+                power.idleHoldElapsedSec = 0;
+                power.zeroTrafficElapsedSec = 0;
+                power.torrentWasBusy = false;
+                power.flashStatus(power.watcherArmed ? "Умный триггер запущен" : "Триггер отключён");
             }
         }
     }

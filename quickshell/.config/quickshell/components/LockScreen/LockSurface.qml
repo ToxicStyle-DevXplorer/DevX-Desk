@@ -29,7 +29,7 @@ WlSessionLockSurface {
     readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
 
     property string stylePreset: "system"
-    property string lockStyle: "phonk"         // phonk | vinyl | editorial | prism
+    property string lockStyle: "phonk"         // phonk | vinyl | editorial | prism | bios | fighter | synth | vault
     property string colorMode: "dark"          // dark | light | auto
     property int autoDarkFrom: 19
     property int autoDarkTo: 7
@@ -196,12 +196,16 @@ WlSessionLockSurface {
     readonly property real overshoot: mot.ov * overshootMul
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
 
-    // Выбор файла стиля LockScreen (4 независимых концепта в components/LockScreen/)
+    // Выбор файла стиля LockScreen (8 независимых концептов в components/LockScreen/)
     readonly property string activeStyleUrl: {
         switch (root.lockStyle) {
             case "vinyl":     return Qt.resolvedUrl("LockVinylDeck.qml");
             case "editorial": return Qt.resolvedUrl("LockEditorialPoster.qml");
             case "prism":     return Qt.resolvedUrl("LockPrismHud.qml");
+            case "bios":      return Qt.resolvedUrl("LockBiosMatrix.qml");
+            case "fighter":   return Qt.resolvedUrl("LockFighterHud.qml");
+            case "synth":     return Qt.resolvedUrl("LockSynthHorizon.qml");
+            case "vault":     return Qt.resolvedUrl("LockCyberVault.qml");
             default:          return Qt.resolvedUrl("LockPhonkTunnel.qml");
         }
     }
@@ -213,6 +217,7 @@ WlSessionLockSurface {
     // =====================================================================
     readonly property var bat: UPower.displayDevice
     property date now: new Date()
+    readonly property string userName: Quickshell.env("USER") || "user"
     property string hostName: "linux"
     property string kernelVer: ""
     property string uptimeStr: "0M"
@@ -390,7 +395,7 @@ WlSessionLockSurface {
     }
 
     Timer {
-        running: !root.auth.leaving && !root.reduceMotion && !root.perfMode
+        running: !root.reduceMotion && !root.perfMode
         repeat: true
         interval: 25
         onTriggered: {

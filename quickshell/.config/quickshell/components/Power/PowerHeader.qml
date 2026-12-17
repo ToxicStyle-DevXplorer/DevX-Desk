@@ -1,115 +1,129 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
 import "../../theme"
 import "../../services"
-import "../Shared"
 
 Rectangle {
+    id: hdr
     property alias powerLogoCanvas: powerLogoCanvas
     required property var power
+
     Layout.fillWidth: true
-    Layout.fillHeight: false
-    Layout.preferredHeight: 42
-    Layout.maximumHeight: 42
-    radius: 14
-    color: (power.isConfirming || power.isGraceActive) ? Qt.rgba(0.96, 0.25, 0.37, 0.14) : Theme.bgCard
+    Layout.preferredHeight: 54
+    Layout.maximumHeight: 54
+    radius: power.r(18)
+    color: (power.isConfirming || power.isGraceActive) ? Qt.alpha(power.cDanger, 0.14) : power.cCard
     border.width: 1
-    border.color: (power.isConfirming || power.isGraceActive) ? "#F43F5E" : Theme.borderDefault
+    border.color: (power.isConfirming || power.isGraceActive) ? power.cDanger : power.cBorder
+    Behavior on color { ColorAnimation { duration: power.dur(160) } }
+    Behavior on border.color { ColorAnimation { duration: power.dur(160) } }
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 10
-        anchors.rightMargin: 7
-        spacing: 10
+        anchors.leftMargin: 14
+        anchors.rightMargin: 12
+        spacing: 12
 
+        // Орбитальный логотип питания
         Item {
-            Layout.preferredWidth: 30
-            Layout.preferredHeight: 30
+            Layout.preferredWidth: 34
+            Layout.preferredHeight: 34
 
             Canvas {
                 id: powerLogoCanvas
                 anchors.fill: parent
                 antialiasing: true
+                property color accCol: power.cAccent
+                property color txtCol: power.cText
+                property color dngCol: power.cDanger
+                onAccColChanged: requestPaint()
+                onTxtColChanged: requestPaint()
+                Component.onCompleted: requestPaint()
 
                 onPaint: {
-                    let w = width;
-                    let h = height;
+                    let w = width, h = height;
                     if (w <= 4 || h <= 4) return;
                     let ctx = getContext("2d");
                     ctx.clearRect(0, 0, w, h);
 
-                    let cx = w * 0.5;
-                    let cy = h * 0.5;
+                    let cx = w * 0.5, cy = h * 0.5;
                     let isAlert = power.isConfirming || power.isGraceActive;
-                    let col = isAlert ? "#F43F5E" : Theme.accentPrimary;
+                    let col = isAlert ? dngCol : accCol;
                     let ang = power.corePulseAngle;
 
                     ctx.beginPath();
-                    ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
-                    ctx.lineWidth = 1.1;
-                    ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+                    ctx.arc(cx, cy, 13.5, 0, Math.PI * 2);
+                    ctx.lineWidth = 1.2;
+                    ctx.strokeStyle = Qt.rgba(txtCol.r, txtCol.g, txtCol.b, 0.14);
                     ctx.stroke();
 
                     ctx.beginPath();
-                    ctx.arc(cx, cy, 11.5, ang, ang + Math.PI * 1.15);
-                    ctx.lineWidth = 1.8;
+                    ctx.arc(cx, cy, 13.5, ang, ang + Math.PI * 1.15);
+                    ctx.lineWidth = 2.0;
                     ctx.lineCap = "round";
                     ctx.strokeStyle = col;
                     ctx.stroke();
 
                     ctx.beginPath();
-                    ctx.arc(cx, cy, 5.2, -Math.PI * 0.28, Math.PI * 1.28);
-                    ctx.lineWidth = 1.6;
-                    ctx.strokeStyle = isAlert ? "#F43F5E" : "rgba(255, 255, 255, 0.85)";
+                    ctx.arc(cx, cy, 6.2, -Math.PI * 0.28, Math.PI * 1.28);
+                    ctx.lineWidth = 1.8;
+                    ctx.strokeStyle = isAlert ? dngCol : txtCol;
                     ctx.stroke();
 
                     ctx.beginPath();
-                    ctx.moveTo(cx, cy - 6.8);
-                    ctx.lineTo(cx, cy - 1.5);
-                    ctx.lineWidth = 1.6;
+                    ctx.moveTo(cx, cy - 8.2);
+                    ctx.lineTo(cx, cy - 1.8);
+                    ctx.lineWidth = 1.8;
                     ctx.strokeStyle = col;
                     ctx.stroke();
                 }
             }
         }
 
-        Text {
-            text: "DevX-Power"
-            font.family: Theme.fontMono
-            font.pixelSize: 13
-            font.bold: true
-            font.letterSpacing: 0.6
-            color: Theme.textPrimary
+        Column {
+            spacing: 0
+            Text {
+                text: "DevX Power"
+                font.family: power.fontUi
+                font.pixelSize: power.fs(15)
+                font.bold: true
+                color: power.cText
+            }
+            Text {
+                text: "CONSOLE  //  " + power.compositor.toUpperCase()
+                font.family: power.fontMono
+                font.pixelSize: 9
+                font.letterSpacing: 1.0
+                color: power.cTextDim
+            }
         }
 
         Rectangle {
             Layout.preferredWidth: hostBadge.implicitWidth + 18
-            Layout.preferredHeight: 22
-            radius: 7
-            color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.12)
+            Layout.preferredHeight: 24
+            radius: power.r(8)
+            color: Qt.alpha(power.cAccent, 0.12)
             border.width: 1
-            border.color: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 0.4)
+            border.color: Qt.alpha(power.cAccent, 0.36)
 
             Text {
                 id: hostBadge
                 anchors.centerIn: parent
                 text: power.userHostLabel
-                font.family: Theme.fontMono
-                font.pixelSize: 9
+                font.family: power.fontMono
+                font.pixelSize: 10
                 font.bold: true
-                color: Theme.accentPrimary
+                color: power.cAccent
             }
         }
 
         Rectangle {
             Layout.preferredWidth: 1
-            Layout.preferredHeight: 14
-            color: Theme.borderDefault
+            Layout.preferredHeight: 18
+            color: power.cBorder
         }
 
+        // Живой статус-тикер
         Text {
             Layout.fillWidth: true
             elide: Text.ElideRight
@@ -119,30 +133,33 @@ Rectangle {
                      ? ("CONFIRM " + power.selectedAction.title + "? (" + (power.confirmRemainingMs / 1000).toFixed(1) + "S)")
                      : (power.statusFlashText !== ""
                         ? power.statusFlashText
-                        : (power.clockTimeStr + " · " + power.clockDateStr + " · " + power.uptimeLabel)))
-            font.family: Theme.fontMono
-            font.pixelSize: 9
-            font.bold: power.isGraceActive || power.isConfirming || power.statusFlashText !== ""
+                        : (power.keepAwake
+                           ? ("CAFFEINE ACTIVE" + (power.keepAwakeUntil > 0 ? " · UNTIL " + power.fmtClock(power.keepAwakeUntil) : ""))
+                           : (power.clockTimeStr + "  ·  " + power.clockDateStr + "  ·  " + power.uptimeLabel))))
+            font.family: power.fontMono
+            font.pixelSize: power.fs(11)
+            font.bold: power.isGraceActive || power.isConfirming || power.statusFlashText !== "" || power.keepAwake
             color: (power.isConfirming || power.isGraceActive)
-                   ? "#F43F5E"
-                   : (power.statusFlashText !== "" ? Theme.accentPrimary : Theme.textSecondary)
+                   ? power.cDanger
+                   : ((power.statusFlashText !== "" || power.keepAwake) ? power.cAccent : power.cTextDim)
         }
 
+        // Кнопка мгновенной отмены при отсчёте
         Rectangle {
             visible: power.isGraceActive || power.isConfirming
-            Layout.preferredHeight: 26
-            Layout.preferredWidth: escTxt.implicitWidth + 16
-            radius: 13
-            color: "#F43F5E"
+            Layout.preferredHeight: 30
+            Layout.preferredWidth: escTxt.implicitWidth + 20
+            radius: power.r(14)
+            color: power.cDanger
 
             Text {
                 id: escTxt
                 anchors.centerIn: parent
                 text: "CANCEL [ESC]"
-                font.family: Theme.fontMono
-                font.pixelSize: 8
+                font.family: power.fontMono
+                font.pixelSize: 10
                 font.bold: true
-                color: "#090D16"
+                color: "#ffffff"
             }
 
             MouseArea {
@@ -152,20 +169,24 @@ Rectangle {
             }
         }
 
+        // Кнопка Peek (прозрачный просмотр рабочего стола)
         Rectangle {
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 28
-            radius: 14
-            color: peekMouse.containsMouse ? Theme.bgElevated : "transparent"
+            Layout.preferredWidth: 34
+            Layout.preferredHeight: 34
+            radius: power.r(12)
+            color: peekMouse.containsMouse ? power.cElevated : "transparent"
             border.width: 1
-            border.color: peekMouse.containsMouse ? Theme.borderActive : Theme.borderDefault
+            border.color: peekMouse.containsMouse ? power.cBorderActive : power.cBorder
+            scale: peekMouse.pressed ? 0.90 : ((power.hoverFx && peekMouse.containsMouse) ? 1.06 : 1.0)
+            Behavior on scale { NumberAnimation { duration: power.dur(150); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
+            Behavior on color { ColorAnimation { duration: power.dur(130) } }
 
             Text {
                 anchors.centerIn: parent
                 text: "󰈈"
-                font.family: Theme.fontMono
-                font.pixelSize: 12
-                color: peekMouse.containsMouse ? Theme.accentPrimary : Theme.textSecondary
+                font.family: power.fontMono
+                font.pixelSize: 14
+                color: peekMouse.containsMouse ? power.cAccent : power.cTextDim
             }
 
             MouseArea {
@@ -179,20 +200,25 @@ Rectangle {
             }
         }
 
+        // Кнопка закрытия
         Rectangle {
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 28
-            radius: 14
-            color: closeBtnMouse.containsMouse ? Theme.bgElevated : "transparent"
+            Layout.preferredWidth: 34
+            Layout.preferredHeight: 34
+            radius: power.r(12)
+            color: closeBtnMouse.containsMouse ? Qt.alpha(power.cDanger, 0.16) : "transparent"
             border.width: 1
-            border.color: closeBtnMouse.containsMouse ? Theme.borderActive : Theme.borderDefault
+            border.color: closeBtnMouse.containsMouse ? power.cDanger : power.cBorder
+            scale: closeBtnMouse.pressed ? 0.90 : ((power.hoverFx && closeBtnMouse.containsMouse) ? 1.06 : 1.0)
+            Behavior on scale { NumberAnimation { duration: power.dur(150); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
+            Behavior on color { ColorAnimation { duration: power.dur(130) } }
 
             Text {
                 anchors.centerIn: parent
                 text: "✕"
-                font.family: Theme.fontMono
-                font.pixelSize: 11
-                color: closeBtnMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                font.family: power.fontMono
+                font.pixelSize: 12
+                font.bold: true
+                color: closeBtnMouse.containsMouse ? power.cDanger : power.cTextDim
             }
 
             MouseArea {
@@ -205,22 +231,23 @@ Rectangle {
         }
     }
 
+    // Полоса обратного отсчёта по нижней кромке шапки
     Rectangle {
         visible: power.isConfirming || power.isGraceActive
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
-        height: 2
-        radius: 1
-        color: "transparent"
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        height: 3
+        radius: 1.5
+        color: Qt.alpha(power.cDanger, 0.2)
 
         Rectangle {
             width: parent.width * (power.isGraceActive ? power.graceProgress : power.confirmProgress)
             height: parent.height
-            radius: 1
-            color: "#F43F5E"
+            radius: 1.5
+            color: power.cDanger
         }
     }
 }

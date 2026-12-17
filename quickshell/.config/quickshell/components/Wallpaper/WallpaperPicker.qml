@@ -269,6 +269,12 @@ PanelWindow {
     property int targetWorkspace: 0
     property var wsWallpaperMap: ({})
     property string defaultGlobalWallpaper: ""
+    property string lastSelectedWall: ""
+    property string currentSystemWall: ""
+    property bool pendingRestoreLastWall: true
+    property bool isRestoringWallIndex: false
+    property bool userNavigatedSinceOpen: false
+    property bool wsCacheLoaded: false
 
     readonly property string analyzerScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/wall_analyzer.py"
     readonly property var activeItem: (currentIndex >= 0 && currentIndex < wallpapers.length) ? wallpapers[currentIndex] : null
@@ -411,6 +417,7 @@ PanelWindow {
     }
 
     function rebuildFilteredList() {
+        let prevPath = (!pendingRestoreLastWall && activeItem && activeItem.path) ? activeItem.path : "";
         let q = searchQuery.trim().toLowerCase();
         let hasCluster = selectedClusterHex !== "";
         let targetLab = hasCluster ? hexToLab(selectedClusterHex) : null;
@@ -436,9 +443,76 @@ PanelWindow {
             return true;
         });
 
+        if (pendingRestoreLastWall) {
+            restoreLastWallpaperIndex();
+        } else if (prevPath !== "") {
+            let foundIdx = -1;
+            for (let k = 0; k < wallpapers.length; k++) {
+                if (wallpapers[k] && wallpapers[k].path === prevPath) {
+                    foundIdx = k;
+                    break;
+                }
+            }
+            if (foundIdx >= 0 && foundIdx !== currentIndex) {
+                isRestoringWallIndex = true;
+                currentIndex = foundIdx;
+                isRestoringWallIndex = false;
+            }
+        }
+
         if (currentIndex >= wallpapers.length) currentIndex = Math.max(0, wallpapers.length - 1);
         syncHeroPreview();
         if (typeof wallpaperGridPaneInst !== "undefined" && wallpaperGridPaneInst && wallpaperGridPaneInst.grid) wallpaperGridPaneInst.grid.positionViewAtIndex(currentIndex, GridView.Contain);
+    }
+
+    function preferredRememberedWall() {
+        if (lastSelectedWall !== "") return lastSelectedWall;
+        let wsKey = (Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id) ? String(Hyprland.focusedWorkspace.id) : "";
+        if (wsKey !== "" && wsWallpaperMap[wsKey]) return wsWallpaperMap[wsKey];
+        if (defaultGlobalWallpaper !== "") return defaultGlobalWallpaper;
+        return currentSystemWall;
+    }
+
+    function restoreLastWallpaperIndex() {
+        if (!pendingRestoreLastWall || userNavigatedSinceOpen || wallpapers.length === 0) return;
+        let target = preferredRememberedWall();
+        if (!target) return;
+        let idx = -1;
+        for (let i = 0; i < wallpapers.length; i++) {
+            if (wallpapers[i] && wallpapers[i].path === target) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0) {
+            pendingRestoreLastWall = false;
+            if (currentIndex !== idx) {
+                isRestoringWallIndex = true;
+                currentIndex = idx;
+                isRestoringWallIndex = false;
+            }
+            syncHeroPreview();
+        }
+    }
+
+    function cyclePalette(delta) {
+        let pal = activePalette || [];
+        if (pal.length === 0) return;
+        if (selectedAccentHex === "") {
+            applySystemPalette(String(delta > 0 ? pal[0] : pal[pal.length - 1]));
+            return;
+        }
+        let idx = pal.indexOf(selectedAccentHex);
+        if (idx === -1) {
+            applySystemPalette(String(pal[0]));
+            return;
+        }
+        let next = idx + delta;
+        if (next < 0 || next >= pal.length) {
+            applySystemPalette("");
+        } else {
+            applySystemPalette(String(pal[next]));
+        }
     }
 
     onSelectedClusterHexChanged: {
@@ -452,6 +526,14 @@ PanelWindow {
     onCurrentIndexChanged: {
         confirmDelete = false;
         deleteTargetPath = "";
+        if (!isRestoringWallIndex) {
+            userNavigatedSinceOpen = true;
+            pendingRestoreLastWall = false;
+            if (activeItem && activeItem.path) {
+                lastSelectedWall = activeItem.path;
+                if (wsCacheLoaded) saveLastWallTimer.restart();
+            }
+        }
         if (activeItem && selectedAccentHex !== "") {
             let pal = activeItem.palette || [];
             if (pal.indexOf(selectedAccentHex) === -1) {
@@ -465,6 +547,7 @@ PanelWindow {
         uiCfgFile.reload();
         nowMs = Date.now();
         indexCacheView.reload();
+        currentWallView.reload();
         wsCacheView.reload();
     }
 
@@ -475,11 +558,19 @@ PanelWindow {
             deleteTargetPath = "";
             selectedAccentHex = "";
             userOverrodeScheme = false;
+            userNavigatedSinceOpen = false;
+            pendingRestoreLastWall = true;
             if (allWallpapers.length === 0) indexCacheView.reload();
+            currentWallView.reload();
             loadWsBindings();
+            restoreLastWallpaperIndex();
             startScan();
             keyScope.forceActiveFocus();
         } else {
+            if (saveLastWallTimer.running) {
+                saveLastWallTimer.stop();
+                saveWsBindings();
+            }
             hoveredIndex = -1;
             peekMode = false;
             confirmDelete = false;
@@ -691,8 +782,30 @@ PanelWindow {
     }
 
     function saveWsBindings() {
-        let payload = JSON.stringify({ defaultWall: defaultGlobalWallpaper, workspaces: wsWallpaperMap, favorites: favoritePaths });
+        let payload = JSON.stringify({
+            defaultWall: defaultGlobalWallpaper,
+            workspaces: wsWallpaperMap,
+            favorites: favoritePaths,
+            lastSelectedWall: lastSelectedWall
+        });
         Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.cache\" && TMP=\"$HOME/.cache/devx-wall-ws.json.tmp.$$\" && printf '%s' \"$1\" > \"$TMP\" && mv -f \"$TMP\" \"$HOME/.cache/devx-wall-ws.json\"", "sh", payload]);
+    }
+
+    Timer {
+        id: saveLastWallTimer
+        interval: 160
+        repeat: false
+        onTriggered: if (wallWindow.wsCacheLoaded) wallWindow.saveWsBindings()
+    }
+
+    FileView {
+        id: currentWallView
+        path: Quickshell.env("HOME") + "/.cache/devx-current-wall"
+        blockLoading: false
+        onLoaded: {
+            wallWindow.currentSystemWall = text().trim();
+            wallWindow.restoreLastWallpaperIndex();
+        }
     }
 
     FileView {
@@ -700,12 +813,17 @@ PanelWindow {
         path: Quickshell.env("HOME") + "/.cache/devx-wall-ws.json"
         blockLoading: false
         onLoaded: {
+            wallWindow.wsCacheLoaded = true;
             try {
                 let parsed = JSON.parse(text().trim() || "{}");
                 wallWindow.defaultGlobalWallpaper = parsed.defaultWall || "";
                 wallWindow.wsWallpaperMap = parsed.workspaces || {};
                 wallWindow.favoritePaths = parsed.favorites || {};
+                if (typeof parsed.lastSelectedWall === "string" && parsed.lastSelectedWall !== "" && !wallWindow.userNavigatedSinceOpen) {
+                    wallWindow.lastSelectedWall = parsed.lastSelectedWall;
+                }
                 wallWindow.rebuildFilteredList();
+                wallWindow.restoreLastWallpaperIndex();
             } catch (e) {
                 wallWindow.wsWallpaperMap = {};
                 wallWindow.favoritePaths = {};
@@ -761,6 +879,8 @@ PanelWindow {
         let path = (typeof itemOrPath === "string") ? itemOrPath : (itemOrPath ? itemOrPath.path : "");
         if (!path) return;
         let nPos = normPos || "0.50,0.50";
+        lastSelectedWall = path;
+        saveLastWallTimer.stop();
 
         if (targetWorkspace > 0) {
             let nextMap = Object.assign({}, wsWallpaperMap);
@@ -874,10 +994,10 @@ PanelWindow {
 
             Keys.onEscapePressed: wallWindow.closeSearchOrPicker()
             Keys.onReturnPressed: cdDeckInst.triggerDiscDrop("0.50,0.50")
-            Keys.onLeftPressed: (event) => velocityCarouselInst.stepBy((event.modifiers & Qt.ShiftModifier) ? -5 : -1)
-            Keys.onRightPressed: (event) => velocityCarouselInst.stepBy((event.modifiers & Qt.ShiftModifier) ? 5 : 1)
-            Keys.onUpPressed: if (wallWindow.wallpapers.length > 0) wallWindow.currentIndex = (wallWindow.currentIndex - 1 + wallWindow.wallpapers.length) % wallWindow.wallpapers.length
-            Keys.onDownPressed: if (wallWindow.wallpapers.length > 0) wallWindow.currentIndex = (wallWindow.currentIndex + 1) % wallWindow.wallpapers.length
+            Keys.onLeftPressed: (event) => cdDeckInst.stepWallpaper((event.modifiers & Qt.ShiftModifier) ? -5 : -1)
+            Keys.onRightPressed: (event) => cdDeckInst.stepWallpaper((event.modifiers & Qt.ShiftModifier) ? 5 : 1)
+            Keys.onUpPressed: cdDeckInst.stepWallpaper(-1)
+            Keys.onDownPressed: cdDeckInst.stepWallpaper(1)
 
             Keys.onPressed: (event) => {
                 if (wallpaperHeaderInst.searchInput.activeFocus) return;
@@ -890,22 +1010,22 @@ PanelWindow {
                     wallpaperHeaderInst.searchInput.forceActiveFocus();
                     event.accepted = true;
                 } else if (event.key === Qt.Key_H) {
-                    velocityCarouselInst.stepBy((event.modifiers & Qt.ShiftModifier) ? -5 : -1);
+                    cdDeckInst.stepWallpaper((event.modifiers & Qt.ShiftModifier) ? -5 : -1);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_L) {
-                    velocityCarouselInst.stepBy((event.modifiers & Qt.ShiftModifier) ? 5 : 1);
+                    cdDeckInst.stepWallpaper((event.modifiers & Qt.ShiftModifier) ? 5 : 1);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_K) {
-                    velocityCarouselInst.cyclePalette(-1);
+                    wallWindow.cyclePalette(-1);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_J) {
-                    velocityCarouselInst.cyclePalette(1);
+                    wallWindow.cyclePalette(1);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_PageUp) {
-                    velocityCarouselInst.stepBy(-5);
+                    cdDeckInst.stepWallpaper(-5);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_PageDown) {
-                    velocityCarouselInst.stepBy(5);
+                    cdDeckInst.stepWallpaper(5);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_R) {
                     wallWindow.applyRandomWallpaper();
