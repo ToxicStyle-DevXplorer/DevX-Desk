@@ -8081,6 +8081,8 @@ PanelWindow {
 
                                 id: shotPage
 
+                                ui: root
+
                                 width: shotFlick.width - 28
 
                             }

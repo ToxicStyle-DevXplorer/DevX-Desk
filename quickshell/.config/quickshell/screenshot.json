@@ -2,7 +2,7 @@
   "defaultMode": "region",
   "followSystemStyle": true,
   "followSystemMotion": true,
-  "backdropDim": 0.48,
+  "backdropDim": 0.28,
   "showCrosshair": true,
   "showLoupe": true,
   "showDimensionBadge": true,

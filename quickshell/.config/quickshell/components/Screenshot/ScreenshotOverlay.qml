@@ -58,15 +58,17 @@ Item {
 
     readonly property color presetAccentColor: {
         switch (uiStylePreset) {
-        case "oneui":    return "#3B82F6";
-        case "ios":      return "#007AFF";
-        case "nothing":  return "#D71921";
-        case "material": return "#6750A4";
-        case "fluent":   return "#0078D4";
-        case "macos":    return "#0A84FF";
-        case "gnome":    return "#3584E4";
-        case "kde":      return "#3DAEE9";
-        case "lite":     return "#22C55E";
+        case "oneui":    return "#3e91ff";
+        case "material": return "#6750a4";
+        case "coloros":  return "#1cb36b";
+        case "hyperos":  return "#3482ff";
+        case "ios":      return "#0a84ff";
+        case "nothing":  return "#d71921";
+        case "fluent":   return "#4cc2ff";
+        case "macos":    return "#0a84ff";
+        case "gnome":    return "#3584e4";
+        case "kde":      return "#3daee9";
+        case "lite":     return "#22c55e";
         default:         return Theme.accentPrimary;
         }
     }
@@ -74,7 +76,9 @@ Item {
     readonly property color accent: {
         if (!followSystemStyle) return Theme.accentPrimary;
         if (uiAccentMode === "custom") return uiCustomAccent;
-        if (uiAccentMode === "style") return presetAccentColor;
+        if (uiAccentMode === "preset" || uiAccentMode === "style") {
+            return uiStylePreset === "system" ? Theme.accentPrimary : presetAccentColor;
+        }
         return Theme.accentPrimary;
     }
 
@@ -83,29 +87,31 @@ Item {
         if (uiSolidSurfaces) return 1.0;
         if (uiOpacityOverride >= 0) {
             return uiOpacityOverride > 1.0
-                ? Math.max(0.35, Math.min(1.0, 1.0 - uiOpacityOverride / 100.0))
-                : Math.max(0.35, Math.min(1.0, uiOpacityOverride));
+                ? Math.max(0.12, Math.min(1.0, 1.0 - uiOpacityOverride / 100.0))
+                : Math.max(0.12, Math.min(1.0, uiOpacityOverride));
         }
-        if (uiStylePreset === "ios" || uiStylePreset === "macos") return 0.86;
-        if (uiStylePreset === "fluent") return 0.91;
+        if (uiStylePreset === "ios") return 0.78;
+        if (uiStylePreset === "macos") return 0.85;
+        if (uiStylePreset === "fluent") return 0.93;
         return 0.96;
     }
 
     readonly property color baseCardTint: {
-        let base = isLight ? Qt.rgba(1.0, 1.0, 1.0, 1.0) : Qt.rgba(0.08, 0.09, 0.12, 1.0);
+        let base = isLight ? Qt.rgba(0.985, 0.982, 0.976, 1.0) : Qt.rgba(0.08, 0.09, 0.12, 1.0);
         if (followSystemStyle && uiDynamicColor) {
-            return Qt.tint(base, Qt.rgba(accent.r, accent.g, accent.b, isLight ? 0.05 : 0.08));
+            const h = Math.max(0, accent.hslHue);
+            return isLight ? Qt.hsla(h, 0.34, 0.92, 1.0) : Qt.hsla(h, 0.22, 0.145, 1.0);
         }
         return base;
     }
 
     readonly property color bgCard: Qt.rgba(baseCardTint.r, baseCardTint.g, baseCardTint.b, surfaceAlpha)
     readonly property color bgSubtle: {
-        let sub = isLight ? Qt.rgba(0.945, 0.953, 0.968, 0.94) : Qt.rgba(0.12, 0.14, 0.19, 0.85);
         if (followSystemStyle && uiDynamicColor) {
-            return Qt.tint(sub, Qt.rgba(accent.r, accent.g, accent.b, isLight ? 0.07 : 0.10));
+            const h = Math.max(0, accent.hslHue);
+            return isLight ? Qt.hsla(h, 0.38, 0.965, 0.94) : Qt.hsla(h, 0.20, 0.085, 0.88);
         }
-        return sub;
+        return isLight ? Qt.rgba(0.945, 0.953, 0.968, 0.94) : Qt.rgba(0.12, 0.14, 0.19, 0.85);
     }
     readonly property color borderCard: isLight ? Qt.rgba(0.06, 0.08, 0.12, 0.12) : Qt.rgba(1.0, 1.0, 1.0, 0.12)
     readonly property color accentSoft: Qt.rgba(accent.r, accent.g, accent.b, isLight ? 0.22 : 0.18)
@@ -115,25 +121,28 @@ Item {
     readonly property bool accentIsLight: (0.299 * accent.r + 0.587 * accent.g + 0.114 * accent.b) > 0.58
     readonly property color onAccentColor: accentIsLight ? "#111318" : "#FFFFFF"
 
-    readonly property int baseCardRadius: {
+    readonly property real presetRadiusMul: {
         switch (uiStylePreset) {
-        case "oneui":    return 22;
-        case "ios":      return 24;
-        case "material": return 24;
-        case "nothing":  return 18;
-        case "fluent":   return 12;
-        case "kde":      return 12;
-        case "lite":     return 10;
-        default:         return 18;
+        case "system":   return 0.48;
+        case "oneui":    return 1.0;
+        case "material": return 1.2;
+        case "coloros":  return 1.1;
+        case "hyperos":  return 1.05;
+        case "ios":      return 1.1;
+        case "nothing":  return 0.7;
+        case "fluent":   return 0.32;
+        case "macos":    return 0.55;
+        case "gnome":    return 0.55;
+        case "kde":      return 0.25;
+        case "lite":     return 0.35;
+        default:         return 1.0;
         }
     }
 
     readonly property int cardRadius: {
         if (!followSystemStyle) return 18;
-        if (uiRadiusOverride === 0) return 0;
-        if (uiRadiusOverride > 4) return Math.round(uiRadiusOverride);
-        if (uiRadiusOverride > 0) return Math.round(baseCardRadius * uiRadiusOverride);
-        return baseCardRadius;
+        let rm = uiRadiusOverride >= 0 ? uiRadiusOverride : presetRadiusMul;
+        return Math.max(0, Math.round(24 * rm));
     }
     readonly property int pillRadius: Math.max(4, Math.round(cardRadius * 0.65))
     readonly property string fontSansName: "Sans"
