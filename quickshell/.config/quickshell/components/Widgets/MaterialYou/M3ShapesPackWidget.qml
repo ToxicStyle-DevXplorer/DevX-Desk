@@ -13,7 +13,7 @@ Item {
     implicitWidth: 180
     implicitHeight: 180
 
-    readonly property bool darkTheme: styleMode === "dark" ? true : (styleMode === "light" ? false : ((Theme.bgBase.r * 0.299 + Theme.bgBase.g * 0.587 + Theme.bgBase.b * 0.114) < 0.5))
+    readonly property bool darkTheme: styleMode === "dark" ? true : (styleMode === "light" ? false : ((Theme.uiBg.r * 0.299 + Theme.uiBg.g * 0.587 + Theme.uiBg.b * 0.114) < 0.5))
     readonly property color _bgBase: darkTheme ? "#1c1c1e" : "#f2f2f5"
     readonly property color bgCard: surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgBase.r, _bgBase.g, _bgBase.b, Math.max(0, Math.min(1, surfaceOpacity)))
     readonly property color haloCol: darkTheme ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08)

@@ -231,17 +231,17 @@ Scope {
             Component { id: analogComp; AnalogClockWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
             Component { id: dualComp; DualClockWidget { sizeMode: modelData.size || "4x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
             Component { id: dualAnaComp; DualAnalogWidget { styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
-            Component { id: batPackComp; BatteryPackWidget { variant: modelData.size || "bat_prog"; styleMode: modelData.styleMode || "auto"; devices: scope.devices; sysStats: scope.sysStats } }
-            Component { id: clockPackComp; ClockPackWidget { variant: modelData.style || modelData.size || "analog_day"; styleMode: modelData.styleMode || "auto"; devices: scope.devices } }
-            Component { id: digitalPackComp; DigitalClockPackWidget { sizeMode: modelData.size || "2x2"; variant: modelData.style || "digital_red"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: 1.0 } }
-            Component { id: stPackComp; ScreenTimePackWidget { variant: modelData.size || "st_bar"; styleMode: modelData.styleMode || "auto"; screenData: scope.screenData } }
-    Component { id: gamesPackComp; GamesPackWidget { variant: modelData.size || "ttt_ai"; styleMode: modelData.styleMode || "auto" } }
-    Component { id: musicPackComp; MusicPackWidget { variant: modelData.size || "music_player"; styleMode: modelData.styleMode || "auto" } }
-            Component { id: weatherPackComp; WeatherPackWidget { variant: modelData.size || "w_location"; styleMode: modelData.styleMode || "auto" } }
-            Component { id: calcPackComp; CalculatorPackWidget { variant: modelData.size || "calc_1"; styleMode: modelData.styleMode || "auto" } }
-            Component { id: telPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; sysStats: scope.sysStats } }
-            Component { id: githubPackComp; GitHubPackWidget { variant: modelData.size || "gh_overview"; styleMode: modelData.styleMode || "auto" } }
-            Component { id: skillsPackComp; SkillsPackWidget { variant: modelData.size || "sk_cpp"; styleMode: modelData.styleMode || "auto" } }
+            Component { id: batPackComp; BatteryPackWidget { variant: modelData.size || "bat_prog"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; devices: scope.devices; sysStats: scope.sysStats } }
+            Component { id: clockPackComp; ClockPackWidget { variant: modelData.style || modelData.size || "analog_day"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; devices: scope.devices } }
+            Component { id: digitalPackComp; DigitalClockPackWidget { sizeMode: modelData.size || "2x2"; variant: modelData.style || "digital_red"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: stPackComp; ScreenTimePackWidget { variant: modelData.size || "st_bar"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; screenData: scope.screenData } }
+            Component { id: gamesPackComp; GamesPackWidget { variant: modelData.size || "ttt_ai"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: musicPackComp; MusicPackWidget { variant: modelData.size || "music_player"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: weatherPackComp; WeatherPackWidget { variant: modelData.size || "w_location"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: calcPackComp; CalculatorPackWidget { variant: modelData.size || "calc_1"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: telPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; sysStats: scope.sysStats } }
+            Component { id: githubPackComp; GitHubPackWidget { variant: modelData.size || "gh_overview"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+            Component { id: skillsPackComp; SkillsPackWidget { variant: modelData.size || "sk_cpp"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
             Component { id: m3BatPackComp; M3BatteryPackWidget { variant: modelData.size || "m3_bat_progress"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
             Component { id: m3MusicPackComp; M3MusicPackWidget { variant: modelData.size || "m3_music_compact"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
             Component { id: m3StPackComp; M3ScreenTimePackWidget { variant: modelData.size || "m3_st_bar"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; screenData: scope.screenData } }
@@ -274,13 +274,13 @@ Scope {
         Rectangle {
             anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter; anchors.topMargin: 24
             height: 44; width: topBarRow.implicitWidth + 28; radius: 22
-            color: Qt.alpha(Theme.bgBase, 0.92); border.width: 1; border.color: Qt.alpha(Theme.textPrimary, 0.12)
+            color: Qt.alpha(Theme.uiBg, 0.92); border.width: 1; border.color: Qt.alpha(Theme.uiText, 0.12)
             RowLayout {
                 id: topBarRow; anchors.centerIn: parent; spacing: 14
-                Text { text: "Drag widgets 1:1 · Click × to remove"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 13; font.weight: Font.Medium }
+                Text { text: "Drag widgets 1:1 · Click × to remove"; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 13; font.weight: Font.Medium }
                 Rectangle {
-                    height: 30; width: doneTxt.implicitWidth + 24; radius: 15; color: Theme.accentPrimary
-                    Text { id: doneTxt; anchors.centerIn: parent; text: "Pin All"; color: Theme.bgBase; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                    height: 30; width: doneTxt.implicitWidth + 24; radius: 15; color: Theme.uiAccent
+                    Text { id: doneTxt; anchors.centerIn: parent; text: "Pin All"; color: Theme.uiOnAccent; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                     MouseArea { anchors.fill: parent; onClicked: { scope.editMode = false; scope.persistWidgets() } }
                 }
             }
@@ -345,17 +345,17 @@ Scope {
                 Component { id: eAnalogComp; AnalogClockWidget { sizeMode: modelData.size || "2x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
                 Component { id: eDualComp; DualClockWidget { sizeMode: modelData.size || "4x2"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
                 Component { id: eDualAnaComp; DualAnalogWidget { styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
-                Component { id: eBatPackComp; BatteryPackWidget { variant: modelData.size || "bat_prog"; styleMode: modelData.styleMode || "auto"; devices: scope.devices; sysStats: scope.sysStats } }
-                Component { id: eClockPackComp; ClockPackWidget { variant: modelData.style || modelData.size || "analog_day"; styleMode: modelData.styleMode || "auto"; devices: scope.devices } }
-                Component { id: eDigitalPackComp; DigitalClockPackWidget { sizeMode: modelData.size || "2x2"; variant: modelData.style || "digital_red"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: 1.0 } }
-                Component { id: eStPackComp; ScreenTimePackWidget { variant: modelData.size || "st_bar"; styleMode: modelData.styleMode || "auto"; screenData: scope.screenData } }
-                Component { id: eGamesPackComp; GamesPackWidget { variant: modelData.size || "ttt_ai"; styleMode: modelData.styleMode || "auto" } }
-                Component { id: eMusicPackComp; MusicPackWidget { variant: modelData.size || "music_player"; styleMode: modelData.styleMode || "auto" } }
-                Component { id: eWeatherPackComp; WeatherPackWidget { variant: modelData.size || "w_location"; styleMode: modelData.styleMode || "auto" } }
-                Component { id: eCalcPackComp; CalculatorPackWidget { variant: modelData.size || "calc_1"; styleMode: modelData.styleMode || "auto" } }
-                Component { id: eTelPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; sysStats: scope.sysStats } }
-                Component { id: eGithubPackComp; GitHubPackWidget { variant: modelData.size || "gh_overview"; styleMode: modelData.styleMode || "auto" } }
-                Component { id: eSkillsPackComp; SkillsPackWidget { variant: modelData.size || "sk_cpp"; styleMode: modelData.styleMode || "auto" } }
+                Component { id: eBatPackComp; BatteryPackWidget { variant: modelData.size || "bat_prog"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; devices: scope.devices; sysStats: scope.sysStats } }
+                Component { id: eClockPackComp; ClockPackWidget { variant: modelData.style || modelData.size || "analog_day"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; devices: scope.devices } }
+                Component { id: eDigitalPackComp; DigitalClockPackWidget { sizeMode: modelData.size || "2x2"; variant: modelData.style || "digital_red"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eStPackComp; ScreenTimePackWidget { variant: modelData.size || "st_bar"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; screenData: scope.screenData } }
+                Component { id: eGamesPackComp; GamesPackWidget { variant: modelData.size || "ttt_ai"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eMusicPackComp; MusicPackWidget { variant: modelData.size || "music_player"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eWeatherPackComp; WeatherPackWidget { variant: modelData.size || "w_location"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eCalcPackComp; CalculatorPackWidget { variant: modelData.size || "calc_1"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eTelPackComp; TelemetryPackWidget { variant: modelData.size || "tel_mem_1x1"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92; sysStats: scope.sysStats } }
+                Component { id: eGithubPackComp; GitHubPackWidget { variant: modelData.size || "gh_overview"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
+                Component { id: eSkillsPackComp; SkillsPackWidget { variant: modelData.size || "sk_cpp"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.92 } }
                 Component { id: eCalPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders } }
                 Component { id: eM3BatPackComp; M3BatteryPackWidget { variant: modelData.size || "m3_bat_progress"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
                 Component { id: eM3MusicPackComp; M3MusicPackWidget { variant: modelData.size || "m3_music_compact"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
@@ -467,28 +467,28 @@ Scope {
 
         Rectangle {
             anchors.centerIn: parent; width: 400; height: 230; radius: 28
-            color: Qt.alpha(Theme.bgBase, 0.96); border.width: 1; border.color: Qt.alpha(Theme.textPrimary, 0.1)
+            color: Qt.alpha(Theme.uiBg, 0.96); border.width: 1; border.color: Qt.alpha(Theme.uiText, 0.1)
             MouseArea { anchors.fill: parent }
 
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 20; spacing: 12
-                Text { text: "Новое событие / напоминание"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 16; font.bold: true }
+                Text { text: "Новое событие / напоминание"; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 16; font.bold: true }
 
                 Rectangle {
-                    Layout.fillWidth: true; height: 42; radius: 16; color: Qt.alpha(Theme.bgElevated, 0.8)
+                    Layout.fillWidth: true; height: 42; radius: 16; color: Qt.alpha(Theme.uiElevated, 0.8)
                     TextInput {
                         id: remTitleIn; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
-                        verticalAlignment: TextInput.AlignVCenter; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 13; clip: true
-                        Text { visible: remTitleIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Название (например: Встреча)..."; color: Theme.textSecondary; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
+                        verticalAlignment: TextInput.AlignVCenter; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 13; clip: true
+                        Text { visible: remTitleIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Название (например: Встреча)..."; color: Theme.uiTextDim; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
                     }
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; height: 42; radius: 16; color: Qt.alpha(Theme.bgElevated, 0.8)
+                    Layout.fillWidth: true; height: 42; radius: 16; color: Qt.alpha(Theme.uiElevated, 0.8)
                     TextInput {
                         id: remTimeIn; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
-                        verticalAlignment: TextInput.AlignVCenter; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 13; clip: true
-                        Text { visible: remTimeIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Время (например: Сегодня, 18:00)..."; color: Theme.textSecondary; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
+                        verticalAlignment: TextInput.AlignVCenter; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 13; clip: true
+                        Text { visible: remTimeIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Время (например: Сегодня, 18:00)..."; color: Theme.uiTextDim; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
                     }
                 }
 
@@ -496,8 +496,8 @@ Scope {
                     Layout.fillWidth: true; spacing: 10
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        height: 36; width: 90; radius: 18; color: Qt.alpha(Theme.bgElevated, 0.8)
-                        Text { anchors.centerIn: parent; text: "Отмена"; color: Theme.textSecondary; font.family: "sans-serif"; font.pixelSize: 12 }
+                        height: 36; width: 90; radius: 18; color: Qt.alpha(Theme.uiElevated, 0.8)
+                        Text { anchors.centerIn: parent; text: "Отмена"; color: Theme.uiTextDim; font.family: "sans-serif"; font.pixelSize: 12 }
                         MouseArea { anchors.fill: parent; onClicked: scope.addModalOpen = false }
                     }
                     Rectangle {
@@ -531,7 +531,7 @@ Scope {
 
         Rectangle {
             anchors.centerIn: parent; width: 560; height: 460; radius: 28
-            color: Qt.alpha(Theme.bgBase, 0.95); border.width: 1; border.color: Qt.alpha(Theme.textPrimary, 0.1)
+            color: Qt.alpha(Theme.uiBg, 0.95); border.width: 1; border.color: Qt.alpha(Theme.uiText, 0.1)
             MouseArea { anchors.fill: parent }
 
             ColumnLayout {
@@ -540,18 +540,18 @@ Scope {
                     Layout.fillWidth: true
                     ColumnLayout {
                         spacing: 2
-                        Text { text: "Choose Photo"; color: Theme.textPrimary; font.family: "sans-serif"; font.pixelSize: 18; font.bold: true }
-                        Text { text: "~/Downloads & ~/Pictures"; color: Theme.textSecondary; font.family: "sans-serif"; font.pixelSize: 11 }
+                        Text { text: "Choose Photo"; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 18; font.bold: true }
+                        Text { text: "~/Downloads & ~/Pictures"; color: Theme.uiTextDim; font.family: "sans-serif"; font.pixelSize: 11 }
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        height: 32; width: 72; radius: 16; color: Qt.alpha(Theme.bgElevated, 0.8)
-                        Text { anchors.centerIn: parent; text: "Clear"; color: Theme.textSecondary; font.family: "sans-serif"; font.pixelSize: 12 }
+                        height: 32; width: 72; radius: 16; color: Qt.alpha(Theme.uiElevated, 0.8)
+                        Text { anchors.centerIn: parent; text: "Clear"; color: Theme.uiTextDim; font.family: "sans-serif"; font.pixelSize: 12 }
                         MouseArea { anchors.fill: parent; onClicked: { scope.updateWidgetImage(scope.pickerTargetId, ""); scope.pickerOpen = false } }
                     }
                     Rectangle {
-                        width: 34; height: 34; radius: 17; color: Qt.alpha(Theme.bgElevated, 0.8)
-                        Text { anchors.centerIn: parent; text: "×"; color: Theme.textPrimary; font.pixelSize: 16 }
+                        width: 34; height: 34; radius: 17; color: Qt.alpha(Theme.uiElevated, 0.8)
+                        Text { anchors.centerIn: parent; text: "×"; color: Theme.uiText; font.pixelSize: 16 }
                         MouseArea { anchors.fill: parent; onClicked: scope.pickerOpen = false }
                     }
                 }
@@ -564,7 +564,7 @@ Scope {
                         required property var modelData
                         width: 124; height: 124
                         Rectangle {
-                            anchors.fill: parent; anchors.margins: 4; radius: 18; color: Qt.alpha(Theme.bgElevated, 0.6); clip: true
+                            anchors.fill: parent; anchors.margins: 4; radius: 18; color: Qt.alpha(Theme.uiElevated, 0.6); clip: true
                             Image { anchors.fill: parent; source: "file://" + modelData.path; fillMode: Image.PreserveAspectCrop; asynchronous: true }
                             Rectangle {
                                 anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 24; color: Qt.rgba(0, 0, 0, 0.55)

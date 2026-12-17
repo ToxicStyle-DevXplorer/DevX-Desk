@@ -69,8 +69,18 @@ PanelWindow {
             border: 1,
             title: 24,
             dyn: false,
-            dark: null,
-            light: null
+            dark: {
+                bg: "#0f1014",
+                surface: "#17181e",
+                text: "#f2f2f5",
+                dim: "#8e8e9a"
+            },
+            light: {
+                bg: "#f6f4ef",
+                surface: "#fcfbf9",
+                text: "#18181b",
+                dim: "#686873"
+            }
         },
         {
             id: "oneui",
@@ -527,22 +537,39 @@ PanelWindow {
                 dim: Qt.hsla(h, 0.12, 0.38, 1)
             };
         }
-        if (sty.id === "system" || !sty.dark)
+        if (sty.id === "system" && isDark)
             return {
                 bg: sysBgBase,
                 surface: sysBgCard,
                 text: sysText,
                 dim: sysSubtext
             };
-        return isDark ? sty.dark : sty.light;
+        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }) : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" });
+    }
+
+    function bgLuminance(c) {
+        const col = Qt.lighter(c, 1.0);
+        return 0.299 * col.r + 0.587 * col.g + 0.114 * col.b;
+    }
+
+    function adaptiveText(bgColor) {
+        // Чем темнее фон — тем светлее текст, и наоборот (плавная инверсная кривая яркости)
+        const rawL = bgLuminance(bgColor);
+        const effL = rawL * panelAlpha + (isDark ? 0.06 : 0.22) * (1.0 - panelAlpha);
+        if (effL < 0.50) {
+            const outL = Math.max(0.88, Math.min(0.99, 0.99 - effL * 0.18));
+            return Qt.hsla(0.10, 0.05, outL, 1.0);
+        }
+        const outL = Math.max(0.06, Math.min(0.20, 0.29 - effL * 0.23));
+        return Qt.hsla(0.68, 0.12, outL, 1.0);
     }
 
     readonly property color cBgBase: pal.bg
     readonly property color cBgCard: pal.surface
     readonly property color cAccent: accent
-    readonly property color cText: pal.text
-    readonly property color cSubtext: pal.dim
-    readonly property color cBorder: glass(pal.text, 0.14)
+    readonly property color cText: fg
+    readonly property color cSubtext: Qt.alpha(fg, 0.68)
+    readonly property color cBorder: glass(fg, 0.14)
     readonly property color onAccent: onColor(accent)
     readonly property color cDanger: "#f38ba8"
 
@@ -777,9 +804,11 @@ PanelWindow {
     readonly property var modeNames: ["DENPA MIX", "YT // STREET", "ANIME // SHIBUYA", "MANGA // JUMP", "MANHWA // SEOUL"]
     readonly property int modeIndex: Math.max(0, modes.indexOf(mediaUniverse))
     readonly property bool motion: !perfMode && !reduceMotion && durMul > 0
-    readonly property bool night: isDark || modeIndex === 2 || modeIndex === 4
-    readonly property color fg: night ? "#faf8f3" : "#17151d"
-    readonly property color bg: [cBgBase, isDark ? "#111215" : "#EFECE6", "#0D0B14", isDark ? "#121215" : "#F5EFE0", "#090B10"][modeIndex]
+    readonly property var layerColors: [cBgBase, isDark ? "#111215" : "#EFECE6", isDark ? "#0D0B14" : "#F8EEF2", isDark ? "#121215" : "#F5EFE0", isDark ? "#090B10" : "#EDF2F8"]
+    readonly property color bg: layerColors[modeIndex]
+    readonly property real bgLum: bgLuminance(bg) * panelAlpha + (isDark ? 0.06 : 0.22) * (1.0 - panelAlpha)
+    readonly property bool night: bgLum < 0.50
+    readonly property color fg: adaptiveText(bg)
     readonly property color pop: [cAccent, "#EA4335", "#FF4D6D", "#E60012", "#3B82F6"][modeIndex]
     readonly property var paints: ["#EA4335", "#4285F4", "#FBBC05", "#34A853"]
     readonly property bool isReader: ["manga", "manhwa"].includes(selectedVideo?.universe || "")
@@ -1504,7 +1533,7 @@ PanelWindow {
                     id: layerBg
                     required property int index
                     anchors.fill: parent
-                    color: [root.cBgBase, root.isDark ? "#111215" : "#EFECE6", "#0d0b14", root.isDark ? "#121215" : "#f5efe0", "#090b10"][index]
+                    color: Qt.alpha(root.layerColors[index], root.panelAlpha)
                     opacity: index === root.modeIndex ? 1 : 0
                     visible: opacity > 0
                     Behavior on opacity {

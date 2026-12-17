@@ -274,7 +274,8 @@ Item {
                     spacing: 18
 
                     Rectangle {
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: 336
+                        Layout.minimumWidth: 260
                         Layout.preferredHeight: 156
                         radius: page.tileRadius
                         color: "#161B26"

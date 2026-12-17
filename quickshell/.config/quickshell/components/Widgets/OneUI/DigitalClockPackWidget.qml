@@ -28,10 +28,10 @@ Item {
         return isBright(c) ? "#111318" : "#ffffff"
     }
 
-    readonly property color sysCard: Qt.rgba(Theme.bgElevated.r, Theme.bgElevated.g, Theme.bgElevated.b, 1.0)
-    readonly property color sysText: Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 1.0)
-    readonly property color sysSub: Qt.rgba(Theme.textSecondary.r, Theme.textSecondary.g, Theme.textSecondary.b, 1.0)
-    readonly property color sysAcc: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 1.0)
+    readonly property color sysCard: Qt.rgba(Theme.uiCard.r, Theme.uiCard.g, Theme.uiCard.b, 1.0)
+    readonly property color sysText: Qt.rgba(Theme.uiText.r, Theme.uiText.g, Theme.uiText.b, 1.0)
+    readonly property color sysSub: Qt.rgba(Theme.uiTextDim.r, Theme.uiTextDim.g, Theme.uiTextDim.b, 1.0)
+    readonly property color sysAcc: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 1.0)
 
     readonly property bool useDark: styleMode === "dark" || (styleMode === "auto" && !isBright(sysCard))
     readonly property color _bgCardRaw: styleMode === "auto" ? sysCard : (useDark ? "#1c1f26" : "#f7f8fa")

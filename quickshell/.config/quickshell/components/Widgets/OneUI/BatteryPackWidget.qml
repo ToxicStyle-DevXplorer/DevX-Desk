@@ -16,14 +16,14 @@ Item {
     readonly property int pct: d1.percentage !== undefined ? d1.percentage : 75
     readonly property bool chg: !!d1.charging
 
-    readonly property color _cardBgRaw: styleMode === "dark" ? "#1c1e24" : (styleMode === "light" ? "#fafafb" : Qt.rgba(Theme.bgElevated.r, Theme.bgElevated.g, Theme.bgElevated.b, 1.0))
+    readonly property color _cardBgRaw: styleMode === "dark" ? "#1c1e24" : (styleMode === "light" ? "#fafafb" : Qt.rgba(Theme.uiCard.r, Theme.uiCard.g, Theme.uiCard.b, 1.0))
     readonly property color cardBg: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_cardBgRaw.r, _cardBgRaw.g, _cardBgRaw.b, root.surfaceOpacity)
-    readonly property color fgMain: styleMode === "dark" ? "#f9fafb" : (styleMode === "light" ? "#111318" : Theme.textPrimary)
-    readonly property color fgSub: styleMode === "dark" ? "#9ca3af" : (styleMode === "light" ? "#6b7280" : Theme.textSecondary)
+    readonly property color fgMain: styleMode === "dark" ? "#f9fafb" : (styleMode === "light" ? "#111318" : Theme.uiText)
+    readonly property color fgSub: styleMode === "dark" ? "#9ca3af" : (styleMode === "light" ? "#6b7280" : Theme.uiTextDim)
     readonly property color trackBg: styleMode === "light" ? "#e5e7eb" : Qt.rgba(fgMain.r, fgMain.g, fgMain.b, 0.14)
-    readonly property color greenAcc: styleMode === "auto" ? Theme.accentPrimary : "#10b981"
-    readonly property color cyanAcc: styleMode === "auto" ? Qt.darker(Theme.accentPrimary, 1.15) : "#06b6d4"
-    readonly property color blueAcc: styleMode === "auto" ? Qt.lighter(Theme.accentPrimary, 1.18) : "#3b82f6"
+    readonly property color greenAcc: styleMode === "auto" ? Theme.uiAccent : "#10b981"
+    readonly property color cyanAcc: styleMode === "auto" ? Qt.darker(Theme.uiAccent, 1.15) : "#06b6d4"
+    readonly property color blueAcc: styleMode === "auto" ? Qt.lighter(Theme.uiAccent, 1.18) : "#3b82f6"
 
     function onAcc(c) {
         return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) > 0.55 ? "#111318" : "#ffffff"

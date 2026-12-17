@@ -16,21 +16,22 @@ Rectangle {
         return lum > 0.55 ? "#111318" : "#ffffff"
     }
 
-    readonly property bool useLight: styleMode === "light"
-    readonly property color fgPrimary: useLight ? "#111318" : Theme.textPrimary
-    readonly property color fgSecondary: useLight ? "#6b7280" : Theme.textSecondary
+    readonly property bool useLight: styleMode === "light" || (styleMode === "auto" && !Theme.uiIsDark)
+    readonly property color fgPrimary: useLight ? "#111318" : Theme.uiText
+    readonly property color fgSecondary: useLight ? "#6b7280" : Theme.uiTextDim
     readonly property color sunColor: "#e11d48"
 
     implicitWidth: sizeMode === "4x2" ? 370 : 178
     implicitHeight: sizeMode === "2x1" ? 84 : 178
     radius: sizeMode === "2x1" ? 42 : 32
     color: {
+        if (surfaceOpacity <= 0.01) return "transparent"
         if (styleMode === "light") return Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity)
         if (styleMode === "dark")  return Qt.rgba(0.11, 0.12, 0.14, surfaceOpacity)
-        return Qt.alpha(Theme.bgElevated, surfaceOpacity)
+        return Qt.alpha(Theme.uiCard, surfaceOpacity)
     }
-    border.width: 1
-    border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.textPrimary, 0.09)
+    border.width: surfaceOpacity <= 0.01 ? 0 : 1
+    border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.uiText, 0.09)
 
     readonly property date nowDate: new Date()
     readonly property var monthsShort: ["ЯНВ.", "ФЕВ.", "МАРТ", "АПР.", "МАЙ", "ИЮНЬ", "ИЮЛЬ", "АВГ.", "СЕНТ.", "ОКТ.", "НОЯБ.", "ДЕК."]
@@ -56,7 +57,7 @@ Rectangle {
         anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 16; spacing: 12
         Rectangle {
             width: 56; height: 56; radius: 28
-            color: card.useLight ? "#e5e7eb" : Qt.alpha(Theme.textPrimary, 0.12)
+            color: card.useLight ? "#e5e7eb" : Qt.alpha(Theme.uiText, 0.12)
             Text { anchors.centerIn: parent; text: card.nowDate.getDate(); color: card.fgPrimary; font.family: "sans-serif"; font.pixelSize: 22; font.bold: true }
         }
         ColumnLayout {
@@ -97,8 +98,8 @@ Rectangle {
                 delegate: Item {
                     required property var modelData
                     Layout.fillWidth: true; Layout.preferredHeight: 19
-                    Rectangle { visible: modelData.isToday; anchors.centerIn: parent; width: 17; height: 17; radius: 5; color: card.useLight ? "#111318" : Theme.accentPrimary }
-                    Text { anchors.centerIn: parent; text: modelData.day; color: modelData.isToday ? (card.useLight ? "#ffffff" : Theme.bgBase) : (modelData.isSun ? card.sunColor : card.fgPrimary); font.family: "sans-serif"; font.pixelSize: 9; font.bold: modelData.isToday }
+                    Rectangle { visible: modelData.isToday; anchors.centerIn: parent; width: 17; height: 17; radius: 5; color: card.useLight ? "#111318" : Theme.uiAccent }
+                    Text { anchors.centerIn: parent; text: modelData.day; color: modelData.isToday ? (card.useLight ? "#ffffff" : Theme.uiBg) : (modelData.isSun ? card.sunColor : card.fgPrimary); font.family: "sans-serif"; font.pixelSize: 9; font.bold: modelData.isToday }
                 }
             }
         }
@@ -110,8 +111,8 @@ Rectangle {
                 Text { text: card.nowDate.getDate() + " " + card.monthsShort[card.nowDate.getMonth()]; color: card.fgPrimary; font.family: "sans-serif"; font.pixelSize: 15; font.bold: true }
                 Item { Layout.fillWidth: true }
                 Rectangle {
-                    width: 28; height: 28; radius: 14; color: card.styleMode === "auto" ? Theme.accentPrimary : "#4f86f7"
-                    Text { anchors.centerIn: parent; text: "+"; color: card.styleMode === "auto" ? card.onAccent(Theme.accentPrimary) : "#ffffff"; font.pixelSize: 18; font.bold: true }
+                    width: 28; height: 28; radius: 14; color: card.styleMode === "auto" ? Theme.uiAccent : "#4f86f7"
+                    Text { anchors.centerIn: parent; text: "+"; color: card.styleMode === "auto" ? card.onAccent(Theme.uiAccent) : "#ffffff"; font.pixelSize: 18; font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.addRequested() }
                 }
             }
@@ -128,7 +129,7 @@ Rectangle {
                     delegate: RowLayout {
                         required property var modelData
                         width: parent.width; spacing: 6
-                        Rectangle { width: 4; height: 12; radius: 2; color: card.styleMode === "auto" ? Theme.accentPrimary : "#4f86f7" }
+                        Rectangle { width: 4; height: 12; radius: 2; color: card.styleMode === "auto" ? Theme.uiAccent : "#4f86f7" }
                         Text { Layout.fillWidth: true; elide: Text.ElideRight; text: modelData.title; color: card.fgPrimary; font.family: "sans-serif"; font.pixelSize: 11; font.strikeout: !!modelData.done }
                         Text { text: modelData.time || ""; color: card.fgSecondary; font.family: "sans-serif"; font.pixelSize: 10 }
                     }

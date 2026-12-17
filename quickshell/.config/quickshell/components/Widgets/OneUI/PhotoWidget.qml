@@ -20,10 +20,11 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: root.wRadius
-        color: root.styleMode === "light" ? Qt.rgba(0.96, 0.96, 0.98, root.surfaceOpacity)
-             : (root.styleMode === "dark" ? Qt.rgba(0.11, 0.12, 0.14, root.surfaceOpacity) : Qt.alpha(Theme.bgElevated, root.surfaceOpacity))
-        border.width: 1
-        border.color: Qt.alpha(Theme.textPrimary, 0.09)
+        color: root.surfaceOpacity <= 0.01 ? "transparent"
+             : (root.styleMode === "light" ? Qt.rgba(0.96, 0.96, 0.98, root.surfaceOpacity)
+             : (root.styleMode === "dark" ? Qt.rgba(0.11, 0.12, 0.14, root.surfaceOpacity) : Qt.alpha(Theme.uiCard, root.surfaceOpacity)))
+        border.width: root.surfaceOpacity <= 0.01 ? 0 : 1
+        border.color: Qt.alpha(Theme.uiText, 0.09)
 
         Canvas {
             id: photoCanvas
@@ -71,7 +72,7 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "\uf03e"
-                color: Theme.accentPrimary
+                color: Theme.uiAccent
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: root.sizeMode === "2x1" ? 20 : 28
             }
@@ -79,7 +80,7 @@ Item {
                 visible: !root.previewMode
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Tap to choose photo"
-                color: Theme.textSecondary
+                color: Theme.uiTextDim
                 font.family: "sans-serif"
                 font.pixelSize: 11
             }

@@ -16,13 +16,20 @@ WlSessionLockSurface {
     property int batteryPercent: bat ? Math.round(bat.percentage * 100) : 100
 
     signal powerActionRequested(string action)
+    signal cavaFrame()
+    signal tunnelFrame()
+
+    function focusInput() {
+        stage.forceActiveFocus();
+    }
 
     // =====================================================================
     // ===  СТИЛЬ-ДВИЖОК (синхронизируется с ~/.config/quickshell/devx-ui.json)
     // =====================================================================
     readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
 
-    property string stylePreset: "oneui"
+    property string stylePreset: "system"
+    property string lockStyle: "phonk"         // phonk | vinyl | editorial | prism
     property string colorMode: "dark"          // dark | light | auto
     property int autoDarkFrom: 19
     property int autoDarkTo: 7
@@ -47,7 +54,9 @@ WlSessionLockSurface {
 
     readonly property var stylePresets: [
         { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",
-          icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, dyn: false, dark: null, light: null },
+          icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, dyn: false,
+          dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
+          light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
         { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",
           icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, dyn: false,
           dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
@@ -125,7 +134,7 @@ WlSessionLockSurface {
     function dur(ms) { return Math.round(ms * durMul); }
     function glass(c, alpha) { return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card))); }
 
-    readonly property var sty: findById(stylePresets, stylePreset, 1)
+    readonly property var sty: findById(stylePresets, stylePreset, 0)
     readonly property var mot: findById(animProfiles, reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
     readonly property int nowHour: now.getHours()
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
@@ -136,7 +145,9 @@ WlSessionLockSurface {
         const c = baseAccent;
         const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
         if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1);
-        if (sty.id === "system" && accentMode !== "custom") return c;
+        if (sty.id === "system" && accentMode !== "custom") {
+            return (!isDark && l > 0.68) ? Qt.hsla(h, Math.min(0.85, s + 0.08), 0.50, 1) : c;
+        }
         if (!isDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1);
         if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1);
         return c;
@@ -148,8 +159,9 @@ WlSessionLockSurface {
                 ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
                 : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
         }
-        if (sty.id === "system" || !sty.dark) return { bg: Theme.bgBase, surface: Theme.bgElevated, text: Theme.textPrimary, dim: Theme.textSecondary };
-        return isDark ? sty.dark : sty.light;
+        if (sty.id === "system" && isDark) return { bg: Theme.bgBase, surface: Theme.bgElevated, text: Theme.textPrimary, dim: Theme.textSecondary };
+        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" })
+                      : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" });
     }
 
     readonly property color cBg: pal.bg
@@ -161,7 +173,7 @@ WlSessionLockSurface {
     readonly property color cWarning: "#f59e0b"
     readonly property color cSuccess: "#22c55e"
 
-    // Инвертируемые цвета для Drop Negative Flash (№6: accent <-> cText)
+    // Инвертируемые цвета для Drop Negative Flash (Phonk Tunnel)
     readonly property color stripFillColor: root.flash || root.auth.fail
                                             ? root.cDanger
                                             : (root.dropNegative ? root.cText : root.accent)
@@ -184,6 +196,16 @@ WlSessionLockSurface {
     readonly property real overshoot: mot.ov * overshootMul
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
 
+    // Выбор файла стиля LockScreen (4 независимых концепта в components/LockScreen/)
+    readonly property string activeStyleUrl: {
+        switch (root.lockStyle) {
+            case "vinyl":     return Qt.resolvedUrl("LockVinylDeck.qml");
+            case "editorial": return Qt.resolvedUrl("LockEditorialPoster.qml");
+            case "prism":     return Qt.resolvedUrl("LockPrismHud.qml");
+            default:          return Qt.resolvedUrl("LockPhonkTunnel.qml");
+        }
+    }
+
     color: cBg
 
     // =====================================================================
@@ -199,6 +221,9 @@ WlSessionLockSurface {
     property bool mediaPlaying: false
     property string mediaArtist: ""
     property string mediaTitle: ""
+    property string mediaArt: ""
+    property int mediaPosMs: 0
+    property int mediaDurMs: 0
     property string lyricPrev: ""
     property string lyricCurr: ""
     property string lyricNext: ""
@@ -206,7 +231,7 @@ WlSessionLockSurface {
     function applyCfg(d) {
         if (!d) return;
         const keys = [
-            "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
+            "stylePreset", "lockStyle", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
             "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle",
             "fontOverride", "solidSurfaces", "animProfile", "animSpeed", "overshootMul", "reduceMotion",
             "animHover", "perfMode"
@@ -274,6 +299,9 @@ WlSessionLockSurface {
                     root.mediaPlaying = !!obj.playing;
                     root.mediaArtist = obj.artist || "";
                     root.mediaTitle = obj.title || "";
+                    root.mediaArt = obj.art || "";
+                    root.mediaPosMs = obj.pos_ms || 0;
+                    root.mediaDurMs = obj.dur_ms || 0;
                     root.lyricPrev = obj.prev || "";
                     root.lyricCurr = obj.curr || "";
                     root.lyricNext = obj.next || "";
@@ -300,7 +328,6 @@ WlSessionLockSurface {
     property real idlePhase: 0
     property real tunnelPhase: 0
 
-    // Физика Phonk Beat (№4, №5, №6)
     property real tiltX: 0
     property real tiltY: 0
     property real beatPump: 0
@@ -346,7 +373,6 @@ WlSessionLockSurface {
         }
     }
 
-    // 60 мс RGB Split хроматическая аберрация на часах (№5)
     SequentialAnimation {
         id: rgbSplitAnim
         running: false
@@ -355,7 +381,6 @@ WlSessionLockSurface {
         PropertyAction { target: root; property: "rgbSplitActive"; value: false }
     }
 
-    // 65 мс инверсия плашки и контура часов на сильном бите (№6)
     SequentialAnimation {
         id: dropNegativeAnim
         running: false
@@ -364,7 +389,6 @@ WlSessionLockSurface {
         PropertyAction { target: root; property: "dropNegative"; value: false }
     }
 
-    // Непрерывный поток перспективного туннеля на фоне (№2)
     Timer {
         running: !root.auth.leaving && !root.reduceMotion && !root.perfMode
         repeat: true
@@ -373,7 +397,7 @@ WlSessionLockSurface {
             let speed = 0.008 + 0.028 * root.bassEnergy + 0.025 * root.beatPump + (root.auth.leaving ? 0.14 : 0);
             root.tunnelPhase = (root.tunnelPhase + speed) % 1.0;
             root.idlePhase = (root.idlePhase + 0.045) % (Math.PI * 2);
-            tunnelCanvas.requestPaint();
+            root.tunnelFrame();
         }
     }
 
@@ -407,7 +431,6 @@ WlSessionLockSurface {
                 root.cavaHasAudio = maxVal > 0.015;
                 let newBass = bassSum / 6.0;
 
-                // Детектор сильного бита (bassEnergy > 0.72, кулдаун 350 мс)
                 if (newBass > 0.72 && root.bassEnergy <= 0.72 && !root.reduceMotion && !root.perfMode && !root.auth.leaving) {
                     let nowMs = Date.now();
                     if ((nowMs - root.lastDropMs) > 350) {
@@ -422,14 +445,13 @@ WlSessionLockSurface {
                 }
 
                 root.bassEnergy = newBass;
-                subBassWaveCanvas.requestPaint();
-                perimeterEqCanvas.requestPaint();
+                root.cavaFrame();
             }
         }
     }
 
     // =====================================================================
-    // ===  АНИМАЦИИ ВВОДА, ГЛИТЧ-ОШИБКИ И «ПРОВАЛА В ТУННЕЛЬ»  ============
+    // ===  АНИМАЦИИ ВВОДА, ГЛИТЧ-ОШИБКИ И РАСКРЫТИЯ  ======================
     // =====================================================================
     property real reveal: 0
     property real uiAlpha: 0
@@ -440,7 +462,6 @@ WlSessionLockSurface {
         if (root.reduceMotion || root.durMul === 0) return;
         keyPulse = 1.0;
         pulseDecay.restart();
-        // Лёгкий толчок 3D-наклону всего постера при каждом символе (№13)
         let dir = (root.auth.buffer.length % 2 === 0) ? 1 : -1;
         triggerBeatPhysics(0.45, dir);
     }
@@ -477,7 +498,6 @@ WlSessionLockSurface {
         }
     }
 
-    // №14. Глитч-сбой при неверном пароле (auth.fail)
     ParallelAnimation {
         id: deniedGlitchAnim
         PropertyAction { target: root; property: "rgbSplitActive"; value: true }
@@ -561,7 +581,7 @@ WlSessionLockSurface {
     }
 
     // =====================================================================
-    // ===  ОСНОВНОЙ ХОЛСТ 1920×1080  ======================================
+    // ===  АДАПТИВНЫЙ ХОЛСТ 1920×1080 + ДИНАМИЧЕСКАЯ ЗАГРУЗКА СТИЛЯ        ===
     // =====================================================================
     FocusScope {
         id: stage
@@ -614,7 +634,7 @@ WlSessionLockSurface {
             }
         }
 
-        // Обои + тонировка в стиль devx-ui.json
+        // Обои + адаптивная тонировка под Light/Dark и стиль devx-ui.json
         Image {
             id: wallBgImage
             anchors.fill: parent
@@ -638,931 +658,18 @@ WlSessionLockSurface {
             onClicked: stage.forceActiveFocus()
         }
 
-        // =================================================================
-        // ===  СЛОЙ 1: БЕСКОНЕЧНЫЙ ПУЛЬСИРУЮЩИЙ ТУННЕЛЬ (№2) + СЕТКА (№3) ==
-        // =================================================================
-        Item {
-            id: backdropLayer
+        // Динамически загружаемый стиль LockScreen (отдельный QML-файл на каждый концепт)
+        Loader {
+            id: styleLoader
             anchors.fill: parent
-            // При входе (auth.leaving) туннель ускоряется навстречу камере (№14)
-            scale: root.auth.leaving ? 1.45 : 1.0
-            opacity: root.auth.leaving ? 0.0 : root.uiAlpha
-            transformOrigin: Item.Center
-            Behavior on scale { NumberAnimation { duration: Math.max(1, root.dur(420)); easing.type: Easing.InExpo } }
-            Behavior on opacity { NumberAnimation { duration: Math.max(1, root.dur(360)); easing.type: Easing.InQuad } }
-
-            // №2. Бесконечный пульсирующий перспективный туннель (Pulsing Perspective Tunnel)
-            Canvas {
-                id: tunnelCanvas
-                anchors.fill: parent
-                visible: !root.perfMode
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-
-                onPaint: {
-                    var ctx = getContext("2d");
-                    ctx.clearRect(0, 0, width, height);
-                    var cx = width / 2;
-                    var cy = height / 2;
-                    var rings = 10;
-                    var baseCol = root.flash ? root.cDanger : root.accent;
-
-                    for (var i = 0; i < rings; i++) {
-                        // Непрерывный зум от центра к краям экрана
-                        var u = (i + root.tunnelPhase) / rings;
-                        var scaleFactor = Math.pow(u, 1.85);
-                        var rw = width * 1.18 * scaleFactor;
-                        var rh = height * 1.18 * scaleFactor;
-                        if (rw < 12 || rh < 12) continue;
-
-                        // Плавное появление в центре и затухание у краёв экрана
-                        var fadeIn = Math.min(1.0, u * 4.5);
-                        var fadeOut = 1.0 - Math.pow(u, 2.6);
-                        var alpha = fadeIn * fadeOut * (0.14 + 0.28 * root.bassEnergy + 0.12 * root.beatPump);
-
-                        ctx.strokeStyle = Qt.rgba(baseCol.r, baseCol.g, baseCol.b, Math.max(0, Math.min(0.65, alpha)));
-                        ctx.lineWidth = 1.0 + 2.4 * scaleFactor * (0.6 + root.bassEnergy);
-                        ctx.strokeRect(cx - rw / 2, cy - rh / 2, rw, rh);
-                    }
-                }
+            function loadActiveStyle() {
+                setSource(root.activeStyleUrl, { "lock": root });
             }
-
-            // №3. Инженерная разметка монтажного постера (Editorial Safe-Zone Grid)
-            Canvas {
-                id: safeZoneGridCanvas
-                anchors.fill: parent
-                opacity: root.isDark ? 0.11 : 0.14
-                Component.onCompleted: requestPaint()
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-
-                onPaint: {
-                    var ctx = getContext("2d");
-                    ctx.clearRect(0, 0, width, height);
-                    var col = root.cText;
-                    ctx.strokeStyle = col;
-                    ctx.fillStyle = col;
-                    ctx.lineWidth = 1.0;
-
-                    var m = 36;
-                    var cx = width / 2;
-                    var cy = height / 2;
-
-                    // Рамка отступов по периметру
-                    ctx.strokeRect(m, m, width - m * 2, height - m * 2);
-
-                    // Центральное перекрестие позади часов
-                    ctx.beginPath();
-                    ctx.moveTo(cx, m);
-                    ctx.lineTo(cx, height - m);
-                    ctx.moveTo(m, cy);
-                    ctx.lineTo(width - m, cy);
-                    ctx.stroke();
-
-                    // Деления линейки по бокам (шаг 20 px, крупные каждые 100 px)
-                    for (var y = m + 20; y < height - m; y += 20) {
-                        var isMajor = ((y - m) % 100 === 0);
-                        var tickLen = isMajor ? 14 : 6;
-                        ctx.beginPath();
-                        ctx.moveTo(m, y);
-                        ctx.lineTo(m + tickLen, y);
-                        ctx.moveTo(width - m, y);
-                        ctx.lineTo(width - m - tickLen, y);
-                        ctx.stroke();
-                    }
-
-                    // Угловые визирные уголки (crop marks)
-                    var cm = 24;
-                    var ins = 64;
-                    ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    // Top-Left
-                    ctx.moveTo(ins, ins + cm); ctx.lineTo(ins, ins); ctx.lineTo(ins + cm, ins);
-                    // Top-Right
-                    ctx.moveTo(width - ins - cm, ins); ctx.lineTo(width - ins, ins); ctx.lineTo(width - ins, ins + cm);
-                    // Bottom-Left
-                    ctx.moveTo(ins, height - ins - cm); ctx.lineTo(ins, height - ins); ctx.lineTo(ins + cm, height - ins);
-                    // Bottom-Right
-                    ctx.moveTo(width - ins - cm, height - ins); ctx.lineTo(width - ins, height - ins); ctx.lineTo(width - ins, height - ins - cm);
-                    ctx.stroke();
-                }
-            }
-
-            // №11. Симметричная звуковая волна позади контурных цифр (Sub-Bass Wave Backdrop)
-            Canvas {
-                id: subBassWaveCanvas
-                width: 1120
-                height: 560
-                anchors.centerIn: parent
-                anchors.verticalCenterOffset: -20
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-
-                onPaint: {
-                    var ctx = getContext("2d");
-                    ctx.clearRect(0, 0, width, height);
-                    var n = root.cavaCount;
-                    var cy = height / 2;
-                    var stepX = width / (n - 1);
-                    var waveCol = root.flash ? root.cDanger : root.accent;
-
-                    var grad = ctx.createLinearGradient(0, cy - 240, 0, cy + 240);
-                    grad.addColorStop(0.0, Qt.rgba(waveCol.r, waveCol.g, waveCol.b, 0.04));
-                    grad.addColorStop(0.5, Qt.rgba(waveCol.r, waveCol.g, waveCol.b, root.cavaHasAudio ? 0.34 : 0.10));
-                    grad.addColorStop(1.0, Qt.rgba(waveCol.r, waveCol.g, waveCol.b, 0.04));
-
-                    // Верхний контур симметричной волны
-                    ctx.beginPath();
-                    ctx.moveTo(0, cy);
-                    for (var i = 0; i < n; i++) {
-                        var distC = Math.abs(i - (n / 2 - 0.5));
-                        var fIdx = Math.min(n - 1, Math.floor(distC * 1.8));
-                        var v = root.cavaHasAudio ? (root.cavaBars[fIdx] || 0) : (0.06 + 0.04 * Math.sin(root.idlePhase + i * 0.25));
-                        var env = 1.0 - Math.pow(distC / (n / 2), 1.6);
-                        var amp = (14 + v * 230) * (0.25 + 0.75 * env);
-                        var x = i * stepX;
-                        ctx.lineTo(x, cy - amp);
-                    }
-                    // Нижний зеркальный контур волны
-                    for (var j = n - 1; j >= 0; j--) {
-                        var distC2 = Math.abs(j - (n / 2 - 0.5));
-                        var fIdx2 = Math.min(n - 1, Math.floor(distC2 * 1.8));
-                        var v2 = root.cavaHasAudio ? (root.cavaBars[fIdx2] || 0) : (0.06 + 0.04 * Math.sin(root.idlePhase + j * 0.25));
-                        var env2 = 1.0 - Math.pow(distC2 / (n / 2), 1.6);
-                        var amp2 = (14 + v2 * 230) * (0.25 + 0.75 * env2);
-                        var x2 = j * stepX;
-                        ctx.lineTo(x2, cy + amp2);
-                    }
-                    ctx.closePath();
-                    ctx.fillStyle = grad;
-                    ctx.fill();
-
-                    ctx.strokeStyle = Qt.rgba(waveCol.r, waveCol.g, waveCol.b, 0.55);
-                    ctx.lineWidth = 1.8;
-                    ctx.stroke();
-                }
-            }
-        }
-
-        // =================================================================
-        // ===  СЛОЙ 2: ЦЕНТРАЛЬНЫЙ 3D-ПОСТЕР (ЧАСЫ + ЦЕНЗУРНАЯ ЛЕНТА)    ===
-        // =================================================================
-        Item {
-            id: poster3DStage
-            width: 1920
-            height: 1080
-            // №5 Camera Pump на басу + №14 Провал в туннель при auth.leaving
-            scale: root.auth.leaving
-                   ? 1.42
-                   : ((0.92 + 0.08 * root.reveal) * (1.0 + 0.055 * root.beatPump))
-            opacity: root.auth.leaving ? 0.0 : root.reveal
-            transformOrigin: Item.Center
-
-            Behavior on scale {
-                enabled: root.auth.leaving
-                NumberAnimation { duration: Math.max(1, root.dur(380)); easing.type: Easing.InExpo }
-            }
-            Behavior on opacity {
-                enabled: root.auth.leaving
-                NumberAnimation { duration: Math.max(1, root.dur(320)); easing.type: Easing.InQuad }
-            }
-
-            // №4. Настоящий 3D-наклон постера в такт басу и нажатиям клавиш
-            transform: [
-                Rotation {
-                    origin.x: 960
-                    origin.y: 540
-                    axis { x: 1; y: 0; z: 0 }
-                    angle: root.tiltX
-                },
-                Rotation {
-                    origin.x: 960
-                    origin.y: 540
-                    axis { x: 0; y: 1; z: 0 }
-                    angle: root.tiltY
-                }
-            ]
-
-            // -------------------------------------------------------------
-            // №1. МОНОЛИТНЫЕ ВЕРТИКАЛЬНЫЕ ЧАСЫ НА ~70% ВЫСОТЫ ЭКРАНА
-            // -------------------------------------------------------------
-            Item {
-                id: stackedClock
-                width: 900
-                height: 750
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 120
-
-                readonly property string hhStr: Qt.formatTime(root.now, "hh")
-                readonly property string mmStr: Qt.formatTime(root.now, "mm")
-                readonly property int digitPx: root.fs(355)
-                readonly property real rgbSplitX: root.rgbSplitActive ? 10 : 0
-
-                // Хроматический двойник: КРАСНЫЙ КАНАЛ (№5 Beat Pump & RGB Split)
-                Column {
-                    anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: -stackedClock.rgbSplitX - root.glitchSplitX * 0.45
-                    spacing: -Math.round(stackedClock.digitPx * 0.22)
-                    visible: root.rgbSplitActive && !root.perfMode
-                    opacity: 0.62
-
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: stackedClock.hhStr
-                        color: "#ff1744"
-                        font.family: root.fontUi
-                        font.pixelSize: stackedClock.digitPx
-                        font.weight: Font.Black
-                        lineHeight: 0.78
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: stackedClock.mmStr
-                        color: "#ff1744"
-                        font.family: root.fontUi
-                        font.pixelSize: stackedClock.digitPx
-                        font.weight: Font.Black
-                        lineHeight: 0.78
-                    }
-                }
-
-                // Хроматический двойник: ЦИАНОВЫЙ КАНАЛ (№5 Beat Pump & RGB Split)
-                Column {
-                    anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: stackedClock.rgbSplitX + root.glitchSplitX * 0.45
-                    spacing: -Math.round(stackedClock.digitPx * 0.22)
-                    visible: root.rgbSplitActive && !root.perfMode
-                    opacity: 0.62
-
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: stackedClock.hhStr
-                        color: "#00e5ff"
-                        font.family: root.fontUi
-                        font.pixelSize: stackedClock.digitPx
-                        font.weight: Font.Black
-                        lineHeight: 0.78
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: stackedClock.mmStr
-                        color: "#00e5ff"
-                        font.family: root.fontUi
-                        font.pixelSize: stackedClock.digitPx
-                        font.weight: Font.Black
-                        lineHeight: 0.78
-                    }
-                }
-
-                // НИЖНИЙ СЛОЙ ЦИФР: Сплошная заливка accent со жёстким смещением 10×10 px
-                Column {
-                    anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: 10 - root.glitchSplitX
-                    anchors.verticalCenterOffset: 10
-                    spacing: -Math.round(stackedClock.digitPx * 0.22)
-
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: stackedClock.hhStr
-                        color: root.flash || root.auth.fail ? root.cDanger : (root.dropNegative ? root.cText : root.accent)
-                        font.family: root.fontUi
-                        font.pixelSize: stackedClock.digitPx
-                        font.weight: Font.Black
-                        lineHeight: 0.78
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: stackedClock.mmStr
-                        color: root.flash || root.auth.fail ? root.cDanger : (root.dropNegative ? root.cText : root.accent)
-                        font.family: root.fontUi
-                        font.pixelSize: stackedClock.digitPx
-                        font.weight: Font.Black
-                        lineHeight: 0.78
-                    }
-                }
-
-                // ВЕРХНИЙ СЛОЙ ЦИФР: Чёткий контур + полупрозрачная заливка (сквозь них видна волна CAVA)
-                Item {
-                    anchors.fill: parent
-                    x: root.glitchSplitX
-
-                    // Усиление толщины контура (2 px) для гигантского постерного кегля
-                    Repeater {
-                        model: [
-                            { dx: -2, dy: 0 },
-                            { dx:  2, dy: 0 },
-                            { dx:  0, dy: -2 },
-                            { dx:  0, dy: 2 }
-                        ]
-                        delegate: Column {
-                            required property var modelData
-                            anchors.centerIn: parent
-                            anchors.horizontalCenterOffset: modelData.dx
-                            anchors.verticalCenterOffset: modelData.dy
-                            spacing: -Math.round(stackedClock.digitPx * 0.22)
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: stackedClock.hhStr
-                                color: root.clockOutlineColor
-                                font.family: root.fontUi
-                                font.pixelSize: stackedClock.digitPx
-                                font.weight: Font.Black
-                                lineHeight: 0.78
-                            }
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: stackedClock.mmStr
-                                color: root.clockOutlineColor
-                                font.family: root.fontUi
-                                font.pixelSize: stackedClock.digitPx
-                                font.weight: Font.Black
-                                lineHeight: 0.78
-                            }
-                        }
-                    }
-
-                    // TikTok Edit RGB Chromatic Split за гигантскими манга-часами
-                    Column {
-                        visible: !root.perfMode
-                        anchors.centerIn: parent
-                        anchors.horizontalCenterOffset: -4 - (censorStrip.slamScale - 1.0) * 24 - (root.flash ? 8 : 0)
-                        spacing: -Math.round(stackedClock.digitPx * 0.22)
-                        opacity: 0.34 + Math.min(0.45, Math.abs(censorStrip.slamScale - 1.0) * 1.4) + (root.flash ? 0.45 : 0.0)
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: stackedClock.hhStr; color: "#ff2a6d"; font.family: root.fontUi; font.pixelSize: stackedClock.digitPx; font.weight: Font.Black; lineHeight: 0.78 }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: stackedClock.mmStr; color: "#ff2a6d"; font.family: root.fontUi; font.pixelSize: stackedClock.digitPx; font.weight: Font.Black; lineHeight: 0.78 }
-                    }
-                    Column {
-                        visible: !root.perfMode
-                        anchors.centerIn: parent
-                        anchors.horizontalCenterOffset: 4 + (censorStrip.slamScale - 1.0) * 24 + (root.flash ? 8 : 0)
-                        spacing: -Math.round(stackedClock.digitPx * 0.22)
-                        opacity: 0.34 + Math.min(0.45, Math.abs(censorStrip.slamScale - 1.0) * 1.4) + (root.flash ? 0.45 : 0.0)
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: stackedClock.hhStr; color: "#05d9e8"; font.family: root.fontUi; font.pixelSize: stackedClock.digitPx; font.weight: Font.Black; lineHeight: 0.78 }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: stackedClock.mmStr; color: "#05d9e8"; font.family: root.fontUi; font.pixelSize: stackedClock.digitPx; font.weight: Font.Black; lineHeight: 0.78 }
-                    }
-
-                    // Внутренняя сердцевина цифр (просвечивает звуковую волну позади)
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: -Math.round(stackedClock.digitPx * 0.22)
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: stackedClock.hhStr
-                            color: Qt.alpha(root.cBg, root.solid ? 0.85 : 0.24)
-                            style: Text.Outline
-                            styleColor: root.clockOutlineColor
-                            font.family: root.fontUi
-                            font.pixelSize: stackedClock.digitPx
-                            font.weight: Font.Black
-                            lineHeight: 0.78
-                        }
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: stackedClock.mmStr
-                            color: Qt.alpha(root.cBg, root.solid ? 0.85 : 0.24)
-                            style: Text.Outline
-                            styleColor: root.clockOutlineColor
-                            font.family: root.fontUi
-                            font.pixelSize: stackedClock.digitPx
-                            font.weight: Font.Black
-                            lineHeight: 0.78
-                        }
-                    }
-                }
-            }
-
-            // -------------------------------------------------------------
-            // №7, №8, №9. КОНТРАСТНАЯ «ЦЕНЗУРНАЯ» ЛЕНТА ПОВЕРХ СТЫКА ЧАСОВ
-            //             + УДАРНЫЙ ВЛЁТ ЛИРИКИ + БЕГУЩИЕ ТИКЕРЫ КОНТЕКСТА
-            // -------------------------------------------------------------
-            Item {
-                id: lyricPosterBand
-                width: parent.width
-                height: 146
-                anchors.verticalCenter: stackedClock.verticalCenter
-                anchors.verticalCenterOffset: 4
-
-                // Верхняя техническая бегущая строка (lyricPrev Ticker №9)
-                Rectangle {
-                    id: topTickerStrip
-                    width: parent.width
-                    height: 26
-                    anchors.bottom: censorStrip.top
-                    color: Qt.alpha(root.cBg, 0.88)
-                    border.width: 1
-                    border.color: Qt.alpha(root.cText, 0.22)
-                    clip: true
-                    visible: root.mediaActive
-
-                    readonly property string tickerLine: {
-                        let p = root.lyricPrev !== "" ? root.lyricPrev.toUpperCase() : "STANDBY";
-                        let trk = (root.mediaArtist !== "" ? root.mediaArtist + " — " : "") + root.mediaTitle;
-                        let chunk = "PREV // " + p + "   >>>   TRACK // " + trk.toUpperCase() + "   ///   ";
-                        return chunk + chunk + chunk;
-                    }
-
-                    Text {
-                        id: topTickerText
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: topTickerStrip.tickerLine
-                        color: root.cTextDim
-                        font.family: root.fontMono
-                        font.pixelSize: root.fs(11)
-                        font.bold: true
-                        font.letterSpacing: 1.5
-
-                        NumberAnimation on x {
-                            from: 0
-                            to: -640
-                            duration: 9500
-                            loops: Animation.Infinite
-                            running: topTickerStrip.visible && !root.reduceMotion
-                        }
-                    }
-                }
-
-                // Главная «цензурная» лента во всю ширину постера (Brutalist Lyric Strip №7 + Edit RGB лучи)
-                Rectangle {
-                    id: censorStrip
-                    width: parent.width
-                    height: 78
-                    anchors.centerIn: parent
-                    color: root.stripFillColor
-                    clip: true
-
-                    Rectangle {
-                        visible: !root.perfMode
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        height: 2
-                        z: 10
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: "#ff2a6d" }
-                            GradientStop { position: 0.5; color: root.accent }
-                            GradientStop { position: 1.0; color: "#05d9e8" }
-                        }
-                    }
-                    Rectangle {
-                        visible: !root.perfMode
-                        anchors.bottom: parent.bottom
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        height: 2
-                        z: 10
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: "#05d9e8" }
-                            GradientStop { position: 0.5; color: "#ffffff" }
-                            GradientStop { position: 1.0; color: "#ff2a6d" }
-                        }
-                    }
-
-                    // Кинетический текст реплики с чередующимся микро-наклоном -1.8° / +1.8° (№8)
-                    property real slamScale: 1.0
-                    property real slamTilt: -1.8
-                    property int lineParity: 1
-
-                    readonly property string bannerHeadline: {
-                        if (root.flash || root.auth.fail) return "ACCESS DENIED // INVALID PASSCODE";
-                        if (root.mediaActive) {
-                            if (root.lyricCurr !== "") return root.lyricCurr.toUpperCase();
-                            if (root.mediaTitle !== "") return root.mediaTitle.toUpperCase();
-                        }
-                        return Qt.locale("en_US").toString(root.now, "dddd · d MMMM yyyy").toUpperCase() + " // DEVX OS";
-                    }
-
-                    ParallelAnimation {
-                        id: lyricSlamAnim
-                        NumberAnimation {
-                            target: censorStrip
-                            property: "slamScale"
-                            from: root.reduceMotion ? 1.0 : 1.32
-                            to: 1.0
-                            duration: Math.max(1, root.dur(240))
-                            easing.type: Easing.OutBack
-                            easing.overshoot: 1.7
-                        }
-                    }
-
-                    Connections {
-                        target: root
-                        function onLyricCurrChanged() {
-                            censorStrip.lineParity = -censorStrip.lineParity;
-                            censorStrip.slamTilt = censorStrip.lineParity * 1.8;
-                            lyricSlamAnim.restart();
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        width: 1760
-                        horizontalAlignment: Text.AlignHCenter
-                        text: censorStrip.bannerHeadline
-                        color: root.stripTextColor
-                        font.family: root.fontUi
-                        font.pixelSize: root.fs(34)
-                        font.weight: Font.Black
-                        font.letterSpacing: 2.0
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-                        scale: censorStrip.slamScale
-                        rotation: censorStrip.slamTilt
-                    }
-                }
-
-                // Нижняя техническая бегущая строка (lyricNext Ticker №9)
-                Rectangle {
-                    id: bottomTickerStrip
-                    width: 1920
-                    height: 26
-                    anchors.top: censorStrip.bottom
-                    color: Qt.alpha(root.cBg, 0.88)
-                    border.width: 1
-                    border.color: Qt.alpha(root.cText, 0.22)
-                    clip: true
-                    visible: root.mediaActive
-
-                    readonly property string tickerLine: {
-                        let nxt = root.lyricNext !== "" ? root.lyricNext.toUpperCase() : "END OF SEQUENCE";
-                        let st = root.mediaPlaying ? "PLAYING" : "PAUSED";
-                        let chunk = "NEXT // " + nxt + "   >>>   STATE // " + st + "   ///   ";
-                        return chunk + chunk + chunk;
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: bottomTickerStrip.tickerLine
-                        color: root.accent
-                        font.family: root.fontMono
-                        font.pixelSize: root.fs(11)
-                        font.bold: true
-                        font.letterSpacing: 1.5
-
-                        NumberAnimation on x {
-                            from: -640
-                            to: 0
-                            duration: 9500
-                            loops: Animation.Infinite
-                            running: bottomTickerStrip.visible && !root.reduceMotion
-                        }
-                    }
-                }
-            }
-        }
-
-        // =================================================================
-        // ===  СЛОЙ 4: 360° ПЕРИМЕТР-ЭКВАЛАЙЗЕР ПО ВСЕМ 4 ГРАНЯМ (№10)     ===
-        // =================================================================
-        Canvas {
-            id: perimeterEqCanvas
-            anchors.fill: parent
-            opacity: root.auth.leaving ? 0.0 : root.uiAlpha
-            Behavior on opacity { NumberAnimation { duration: Math.max(1, root.dur(280)) } }
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-
-            onPaint: {
-                var ctx = getContext("2d");
-                ctx.clearRect(0, 0, width, height);
-
-                // 48 полос распределены по 12 на каждую грань (верх, низ, лево, право)
-                // Басовые частоты (индексы 0..5) привязаны к УГЛАМ, высокие (6..11) — к ЦЕНТРАМ сторон
-                var perSide = 12;
-                var barCol = root.flash || root.auth.fail ? root.cDanger : (root.dropNegative ? root.cText : root.accent);
-
-                function cornerFreqValue(localIdx) {
-                    // localIdx: 0..11 -> расстояние от ближайшего угла (0..5)
-                    var distFromCorner = Math.min(localIdx, perSide - 1 - localIdx);
-                    var freqIdx = Math.min(root.cavaCount - 1, distFromCorner * 4);
-                    if (root.cavaHasAudio) {
-                        return Math.max(0.05, root.cavaBars[freqIdx] || 0);
-                    }
-                    return (root.reduceMotion || root.perfMode)
-                           ? 0.06
-                           : (0.05 + 0.04 * Math.sin(root.idlePhase + distFromCorner * 0.55));
-                }
-
-                // 1. ВЕРХНЯЯ И НИЖНЯЯ ГРАНИ (по 12 полос)
-                var hStep = width / perSide;
-                var hBarW = Math.min(18, hStep * 0.22);
-                for (var i = 0; i < perSide; i++) {
-                    var val = cornerFreqValue(i);
-                    var len = 10 + val * 115;
-                    var xCenter = (i + 0.5) * hStep;
-
-                    ctx.fillStyle = Qt.rgba(barCol.r, barCol.g, barCol.b, root.cavaHasAudio ? 0.85 : 0.30);
-                    // Сверху вниз
-                    ctx.fillRect(xCenter - hBarW / 2, 0, hBarW, len);
-                    // Снизу вверх
-                    ctx.fillRect(xCenter - hBarW / 2, height - len, hBarW, len);
-                }
-
-                // 2. ЛЕВАЯ И ПРАВАЯ ГРАНИ (по 12 полос)
-                var vStep = height / perSide;
-                var vBarH = Math.min(18, vStep * 0.26);
-                for (var j = 0; j < perSide; j++) {
-                    var valV = cornerFreqValue(j);
-                    var lenV = 10 + valV * 135;
-                    var yCenter = (j + 0.5) * vStep;
-
-                    ctx.fillStyle = Qt.rgba(barCol.r, barCol.g, barCol.b, root.cavaHasAudio ? 0.85 : 0.30);
-                    // Слева направо
-                    ctx.fillRect(0, yCenter - vBarH / 2, lenV, vBarH);
-                    // Справа налево
-                    ctx.fillRect(width - lenV, yCenter - vBarH / 2, lenV, vBarH);
-                }
-            }
-        }
-
-        // =================================================================
-        // ===  СЛОЙ 5: УГЛОВЫЕ ТЕХНИЧЕСКИЕ ШТАМПЫ (№12) + ПРИЦЕЛ ПАРОЛЯ (№13)
-        // =================================================================
-        Item {
-            id: hudOverlay
-            anchors.fill: parent
-            opacity: root.auth.leaving ? 0.0 : root.uiAlpha
-            Behavior on opacity { NumberAnimation { duration: Math.max(1, root.dur(260)) } }
-
-            // Единая рамка видоискателей TikTok Edit × Manga по краям экрана блокировки
-            Item {
-                visible: !root.perfMode
-                anchors.fill: parent
-                anchors.margins: 24
-                z: 0
-                Rectangle { x: 0; y: 0; width: 22; height: 2; color: "#ffffff"; opacity: 0.65 }
-                Rectangle { x: 0; y: 0; width: 2; height: 22; color: root.accent; opacity: 0.85 }
-                Rectangle { anchors.right: parent.right; y: 0; width: 22; height: 2; color: "#05d9e8"; opacity: 0.85 }
-                Rectangle { anchors.right: parent.right; y: 0; width: 2; height: 22; color: "#ffffff"; opacity: 0.65 }
-                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 22; height: 2; color: "#ff2a6d"; opacity: 0.85 }
-                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 2; height: 22; color: "#ffffff"; opacity: 0.65 }
-                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 22; height: 2; color: root.accent; opacity: 0.85 }
-                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 2; height: 22; color: "#ffffff"; opacity: 0.65 }
-            }
-
-            // ВЕРХНИЙ ЛЕВЫЙ УГОЛ: USR // user@host + аптайм
-            Column {
-                x: 48
-                y: 44
-                spacing: 4
-
-                Text {
-                    text: "USR // " + (Quickshell.env("USER") || "user") + "@" + root.hostName
-                    color: root.cText
-                    font.family: root.fontMono
-                    font.pixelSize: root.fs(13)
-                    font.bold: true
-                }
-                Text {
-                    text: "UP  // " + root.uptimeStr.toUpperCase() + "   ·   " + root.sty.name.toUpperCase()
-                    color: root.cTextDim
-                    font.family: root.fontMono
-                    font.pixelSize: root.fs(11)
-                    font.bold: true
-                }
-            }
-
-            // ВЕРХНИЙ ПРАВЫЙ УГОЛ: KEY // EN + тревожный маркер CAPS
-            Column {
-                anchors.right: parent.right
-                anchors.rightMargin: 48
-                y: 44
-                spacing: 4
-
-                Text {
-                    anchors.right: parent.right
-                    text: "KEY // " + root.layout.toUpperCase()
-                    color: root.cText
-                    font.family: root.fontMono
-                    font.pixelSize: root.fs(13)
-                    font.bold: true
-                }
-
-                Text {
-                    anchors.right: parent.right
-                    text: root.capsLockOn ? "[!] CAPS LOCK ACTIVE" : "CAPS // OFF"
-                    color: root.capsLockOn ? root.cWarning : root.cTextDim
-                    font.family: root.fontMono
-                    font.pixelSize: root.fs(11)
-                    font.bold: true
-                }
-            }
-
-            // НИЖНИЙ ЛЕВЫЙ УГОЛ: SYS // PWR (переключатель меню питания)
-            Column {
-                x: 48
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 44
-                spacing: 6
-
-                Row {
-                    spacing: 12
-                    visible: root.pm >= 0
-
-                    Repeater {
-                        model: root.powerActions
-                        delegate: Text {
-                            required property var modelData
-                            required property int index
-                            readonly property bool sel: root.pm === index || pMa.containsMouse
-
-                            text: (sel ? "[" : " ") + modelData.t + (sel ? "]" : " ")
-                            color: sel ? modelData.color : root.cTextDim
-                            font.family: root.fontMono
-                            font.pixelSize: root.fs(12)
-                            font.bold: true
-
-                            MouseArea {
-                                id: pMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.powerActionRequested(modelData.act)
-                            }
-                        }
-                    }
-                }
-
-                Text {
-                    text: root.pm >= 0 ? "SYS // [← →] SELECT · [ENTER] EXEC · [↓] CLOSE" : "SYS // [↑] POWER CONTROLS"
-                    color: root.pm >= 0 ? root.accent : root.cTextDim
-                    font.family: root.fontMono
-                    font.pixelSize: root.fs(11)
-                    font.bold: true
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.pm = root.pm >= 0 ? -1 : 0;
-                            root.triggerKeyPulse();
-                        }
-                    }
-                }
-            }
-
-            // НИЖНИЙ ПРАВЫЙ УГОЛ: PWR // 84% с мини-шкалой заряда
-            Column {
-                anchors.right: parent.right
-                anchors.rightMargin: 48
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 44
-                spacing: 6
-                visible: root.hasBattery
-
-                Text {
-                    anchors.right: parent.right
-                    text: "PWR // " + root.batteryPercent + "%"
-                    color: root.batteryPercent <= 20 ? root.cDanger : root.cText
-                    font.family: root.fontMono
-                    font.pixelSize: root.fs(13)
-                    font.bold: true
-                }
-
-                Rectangle {
-                    anchors.right: parent.right
-                    width: 110
-                    height: 5
-                    color: Qt.alpha(root.cText, 0.16)
-
-                    Rectangle {
-                        width: parent.width * Math.max(0, Math.min(1, root.batteryPercent / 100.0))
-                        height: parent.height
-                        color: root.batteryPercent <= 20 ? root.cDanger : root.accent
-                    }
-                }
-            }
-
-            // -------------------------------------------------------------
-            // №13. ОПТИЧЕСКИЙ ПРИЦЕЛ ВВОДА ПАРОЛЯ (Tactical Reticle Input)
-            // -------------------------------------------------------------
-            Column {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 42
-                spacing: 10
-
-                Item {
-                    id: tacticalReticle
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    // Динамическое расширение засечек при вводе символов и keyPulse
-                    readonly property real spread: Math.min(180, root.auth.buffer.length * 9) + root.keyPulse * 18
-                    width: 340 + spread
-                    height: 46
-
-                    readonly property color reticleColor: root.flash || root.auth.fail
-                                                          ? root.cDanger
-                                                          : (root.auth.busy || root.auth.buffer.length > 0
-                                                             ? root.accent
-                                                             : root.cText)
-
-                    // Левая угловая скобка [ и боковая засечка
-                    Canvas {
-                        anchors.fill: parent
-                        property color col: tacticalReticle.reticleColor
-                        onColChanged: requestPaint()
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            ctx.strokeStyle = col;
-                            ctx.lineWidth = 2.5;
-
-                            var bW = 14;
-                            var padX = 24;
-                            var topY = 4;
-                            var botY = height - 4;
-                            var midY = height / 2;
-
-                            // Левая скобка [
-                            ctx.beginPath();
-                            ctx.moveTo(padX + bW, topY);
-                            ctx.lineTo(padX, topY);
-                            ctx.lineTo(padX, botY);
-                            ctx.lineTo(padX + bW, botY);
-                            // Левая боковая засечка -
-                            ctx.moveTo(0, midY);
-                            ctx.lineTo(padX - 6, midY);
-                            ctx.stroke();
-
-                            // Правая скобка ]
-                            var rX = width - padX;
-                            ctx.beginPath();
-                            ctx.moveTo(rX - bW, topY);
-                            ctx.lineTo(rX, topY);
-                            ctx.lineTo(rX, botY);
-                            ctx.lineTo(rX - bW, botY);
-                            // Правая боковая засечка -
-                            ctx.moveTo(width, midY);
-                            ctx.lineTo(rX + 6, midY);
-                            ctx.stroke();
-                        }
-                    }
-
-                    // Сегменты-точки введённого пароля внутри прицела
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 8
-                        visible: root.auth.buffer.length > 0
-
-                        Repeater {
-                            model: Math.min(root.auth.buffer.length, 24)
-                            delegate: Rectangle {
-                                required property int index
-                                readonly property bool isHead: index === Math.min(root.auth.buffer.length, 24) - 1
-                                width: isHead ? 9 + 3 * root.keyPulse : 7
-                                height: isHead ? 9 + 3 * root.keyPulse : 7
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: root.flash || root.auth.fail
-                                       ? root.cDanger
-                                       : (isHead ? root.cText : root.accent)
-                            }
-                        }
-                    }
-
-                    // Подсказка в центре при пустом буфере
-                    Text {
-                        anchors.centerIn: parent
-                        visible: root.auth.buffer.length === 0
-                        text: root.auth.busy ? "AUTHENTICATING..." : "ENTER PASSCODE"
-                        color: root.cTextDim
-                        font.family: root.fontMono
-                        font.pixelSize: root.fs(12)
-                        font.bold: true
-                        font.letterSpacing: 2.0
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: root.auth.buffer.length > 0 && !root.auth.busy
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: root.auth.submit()
-                    }
-                }
-
-                // Статусная строка под прицелом
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    font.family: root.fontMono
-                    font.pixelSize: root.fs(11)
-                    font.bold: true
-                    color: root.flash || root.auth.fail
-                           ? root.cDanger
-                           : (root.auth.leaving || root.auth.busy ? root.accent : root.cTextDim)
-                    text: root.auth.leaving
-                          ? "UNLOCKED // ENTERING SESSION"
-                          : root.auth.busy
-                            ? "VERIFYING CREDENTIALS..."
-                            : root.auth.fail
-                              ? ("ERR // " + (root.auth.errorMsg || "INVALID PASSCODE").toUpperCase())
-                              : root.auth.buffer.length > 0
-                                ? ("LEN // " + root.auth.buffer.length + "   ·   [ENTER] UNLOCK   ·   [ESC] CLEAR")
-                                : "TYPE TO UNLOCK"
+            Component.onCompleted: loadActiveStyle()
+            Connections {
+                target: root
+                function onActiveStyleUrlChanged() {
+                    styleLoader.loadActiveStyle();
                 }
             }
         }

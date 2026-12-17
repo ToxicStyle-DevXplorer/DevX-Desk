@@ -154,6 +154,8 @@ PanelWindow {
 
     property string stylePreset: "oneui"
 
+    property string lockStyle: "phonk"         // phonk | vinyl | editorial | prism
+
     property string colorMode: "dark"          // dark | light | auto (по времени суток)
 
     property int autoDarkFrom: 19
@@ -300,7 +302,7 @@ PanelWindow {
 
     readonly property var cfgKeys: [
 
-        "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
+        "stylePreset", "lockStyle", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
 
         "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle", "switchStyle",
 
@@ -558,7 +560,7 @@ PanelWindow {
 
     readonly property string switchKind: switchStyle !== "preset" ? switchStyle : sty.sw
 
-    readonly property color cardColor: isManga ? cSurface : glass(cSurface, 0.55)
+    readonly property color cardColor: solid ? cSurface : Qt.alpha(cSurface, isManga ? Math.max(0.12, Math.min(0.96, panelAlpha * 0.88)) : Math.max(0.10, Math.min(0.90, 0.55 * sty.card * panelAlpha)))
 
     readonly property int cardBorderW: sty.border
 
@@ -1191,7 +1193,15 @@ PanelWindow {
 
         open = !open
 
-        if (open) { reloadState(); if (currentTab === 3 || !lazyPages) reloadWidgetsState(); nowMs = Date.now(); keyScope.forceActiveFocus() }
+        if (open) {
+            nowMs = Date.now()
+            keyScope.forceActiveFocus()
+            Qt.callLater(() => {
+                if (!root.open) return
+                reloadState()
+                if (currentTab === 3 || !lazyPages) reloadWidgetsState()
+            })
+        }
 
         else { cancelCapture(); powerMenuOpen = false; if (pendingAction !== "") cancelPending() }
 
@@ -2831,13 +2841,13 @@ PanelWindow {
 
                 y: (container.shown || !root.animWindow) ? 0 : root.mot.openY
 
-                Behavior on y { NumberAnimation { duration: root.dur(380); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                Behavior on y { NumberAnimation { duration: root.dur(195); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
 
             }
 
-            Behavior on opacity { NumberAnimation { duration: root.animWindow ? root.dur(220) : 0; easing.type: root.easeStd } }
+            Behavior on opacity { NumberAnimation { duration: root.animWindow ? root.dur(125) : 0; easing.type: root.easeStd } }
 
-            Behavior on scale { NumberAnimation { duration: root.animWindow ? root.dur(340) : 0; easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+            Behavior on scale { NumberAnimation { duration: root.animWindow ? root.dur(185) : 0; easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
 
             Behavior on color { ColorAnimation { duration: root.dur(300) } }
 
@@ -2885,7 +2895,7 @@ PanelWindow {
 
                         radius: root.isManga ? root.r(20) : root.r(26)
 
-                        color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.55)
+                        color: root.cardColor
 
                         border.width: root.isManga ? 1 : root.cardBorderW
 
@@ -3083,7 +3093,7 @@ PanelWindow {
 
                                                               : ((root.selKind === "indicator" || root.selKind === "outline") ? root.glass(root.cText, 0.07) : root.glass(root.accent, 0.16))))
 
-                                                        : (navM.containsMouse ? (navDel.mangaPanel ? root.glass(root.cText, 0.05) : root.glass(root.cText, 0.05)) : (navDel.mangaPanel ? root.cBg : "transparent"))
+                                                        : (navM.containsMouse ? (navDel.mangaPanel ? root.glass(root.cText, 0.05) : root.glass(root.cText, 0.05)) : (navDel.mangaPanel ? Qt.alpha(root.cBg, root.solid ? 1.0 : Math.max(0.12, root.panelAlpha * 0.72)) : "transparent"))
 
                                                     border.width: navDel.mangaPanel ? 1 : ((navDel.isSel && root.selKind === "outline") ? 1.5 : 0)
 
@@ -3311,7 +3321,7 @@ PanelWindow {
 
                                 radius: root.r(20)
 
-                                color: root.isManga ? root.cBg : root.glass(root.cBg, 0.55)
+                                color: Qt.alpha(root.cBg, root.solid ? 1.0 : Math.max(0.12, root.panelAlpha * 0.72))
 
                                 border.width: root.isManga ? 1 : 0
 
@@ -3637,7 +3647,7 @@ PanelWindow {
 
                                         readonly property bool isSel: index === root.selectedMonitorIndex
 
-                                        color: isSel ? root.glass(root.accent, 0.13) : (root.isManga ? root.cSurface : root.glass(root.cSurface, 0.55))
+                                        color: isSel ? root.glass(root.accent, 0.13) : (root.cardColor)
 
                                         border.width: isSel ? (root.isManga ? 1 : 1.5) : (root.isManga ? 1 : 0)
 
@@ -3665,7 +3675,7 @@ PanelWindow {
 
                                 Layout.fillWidth: true; height: 92; radius: root.r(20)
 
-                                color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.55)
+                                color: root.cardColor
 
                                 border.width: root.isManga ? 1 : 0; border.color: root.inkBorder
 
@@ -3711,7 +3721,7 @@ PanelWindow {
 
                                 Layout.fillWidth: true; Layout.fillHeight: true; radius: root.r(20)
 
-                                color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.55)
+                                color: root.cardColor
 
                                 border.width: root.isManga ? 1 : 0; border.color: root.inkBorder; clip: true
 
@@ -3759,7 +3769,7 @@ PanelWindow {
 
                                 Layout.fillWidth: true; height: 92; radius: root.r(20)
 
-                                color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.55)
+                                color: root.cardColor
 
                                 border.width: root.isManga ? 1 : 0; border.color: root.inkBorder
 
@@ -3805,7 +3815,7 @@ PanelWindow {
 
                                 Layout.fillWidth: true; Layout.fillHeight: true; radius: root.r(20)
 
-                                color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.55)
+                                color: root.cardColor
 
                                 border.width: root.isManga ? 1 : 0; border.color: root.inkBorder; clip: true
 
@@ -3881,7 +3891,7 @@ PanelWindow {
 
                                 Layout.fillWidth: true; Layout.fillHeight: true; radius: root.r(20)
 
-                                color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.55)
+                                color: root.cardColor
 
                                 border.width: root.isManga ? 1 : 0; border.color: root.inkBorder; clip: true
 
@@ -3967,7 +3977,7 @@ PanelWindow {
 
                                     radius: root.r(20)
 
-                                    color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.55)
+                                    color: root.cardColor
 
                                     border.width: root.isManga ? 1 : 0; border.color: root.inkBorder
 
@@ -4013,7 +4023,7 @@ PanelWindow {
 
                                             radius: root.r(20)
 
-                                            color: packM.containsMouse ? root.glass(root.accent, 0.12) : (root.isManga ? root.cSurface : root.glass(root.cSurface, 0.58))
+                                            color: packM.containsMouse ? root.glass(root.accent, 0.12) : (root.cardColor)
 
                                             border.width: 1
 
@@ -4139,7 +4149,7 @@ PanelWindow {
 
                                     radius: root.r(18)
 
-                                    color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.58)
+                                    color: root.cardColor
 
                                     border.width: 1
 
@@ -4303,19 +4313,19 @@ PanelWindow {
 
                                 Flickable {
 
-                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.rightMargin: -12
 
-                                    contentHeight: galCol.implicitHeight + 6; clip: true
+                                    contentHeight: galCol.implicitHeight + 12; clip: true
 
                                     boundsBehavior: Flickable.StopAtBounds
 
-                                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                                    ScrollBar.vertical: SScrollBar { ui: root }
 
 
 
                                     ColumnLayout {
 
-                                        id: galCol; width: parent.width - 8; spacing: 12
+                                        id: galCol; width: parent.width - 28; spacing: 12
 
 
 
@@ -4387,7 +4397,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("batpack", modelData.v)
 
-                                                        BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: modelData.sc }
+                                                        BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; devices: root.widgetDevices; scale: modelData.sc }
 
                                                     }
 
@@ -4437,7 +4447,7 @@ PanelWindow {
 
                                                     onClicked: root.addWidgetToDesktop("batpack", modelData.v)
 
-                                                    BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: 0.82 }
+                                                    BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; devices: root.widgetDevices; scale: 0.82 }
 
                                                 }
 
@@ -4549,7 +4559,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("stpack", modelData.v)
 
-                                                        ScreenTimePackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; scale: modelData.sc }
+                                                        ScreenTimePackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
 
                                                     }
 
@@ -4617,7 +4627,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("gamespack", modelData.v)
 
-                                                        GamesPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; scale: modelData.sc }
+                                                        GamesPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
 
                                                     }
 
@@ -4661,7 +4671,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("musicpack", modelData.v)
 
-                                                        MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.78 }
+                                                        MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
 
                                                     }
 
@@ -4691,7 +4701,7 @@ PanelWindow {
 
                                                     onClicked: root.addWidgetToDesktop("musicpack", modelData.v)
 
-                                                    MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
+                                                    MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
 
                                                 }
 
@@ -4755,7 +4765,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("weatherpack", modelData.v)
 
-                                                        WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
+                                                        WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -4785,7 +4795,7 @@ PanelWindow {
 
                                                     onClicked: root.addWidgetToDesktop("weatherpack", modelData.v)
 
-                                                    WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
+                                                    WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
 
                                                 }
 
@@ -4807,7 +4817,7 @@ PanelWindow {
 
                                                 onClicked: root.addWidgetToDesktop("calcpack", "calc_1")
 
-                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_1"; styleMode: root.wStyle; previewMode: true; scale: 0.68 }
+                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.68 }
 
                                             }
 
@@ -4817,7 +4827,7 @@ PanelWindow {
 
                                                 onClicked: root.addWidgetToDesktop("calcpack", "calc_2")
 
-                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_2"; styleMode: root.wStyle; previewMode: true; scale: 0.82 }
+                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
 
                                             }
 
@@ -4879,7 +4889,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("telpack", modelData.v)
 
-                                                        TelemetryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: modelData.sc }
+                                                        TelemetryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -4975,7 +4985,7 @@ PanelWindow {
 
                                                     onClicked: root.addWidgetToDesktop("githubpack", modelData.v)
 
-                                                    GitHubPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: root.ghUserInput === ""; usernameOverride: root.ghUserInput; scale: 0.82 }
+                                                    GitHubPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: root.ghUserInput === ""; usernameOverride: root.ghUserInput; scale: 0.82 }
 
                                                 }
 
@@ -5031,7 +5041,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("skillspack", modelData.v)
 
-                                                        SkillsPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; previewMode: true; scale: 0.9 }
+                                                        SkillsPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.9 }
 
                                                     }
 
@@ -5357,7 +5367,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("clockpack", modelData.v)
 
-                                                        ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: modelData.sc }
+                                                        ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; devices: root.widgetDevices; scale: modelData.sc }
 
                                                     }
 
@@ -5383,7 +5393,7 @@ PanelWindow {
 
                                                     onClicked: root.addWidgetToDesktop("clockpack", modelData.v)
 
-                                                    ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; devices: root.widgetDevices; scale: 0.82 }
+                                                    ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; devices: root.widgetDevices; scale: 0.82 }
 
                                                 }
 
@@ -5455,7 +5465,7 @@ PanelWindow {
 
                                                         onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st)
 
-                                                        DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: 1.0; scale: 0.82 }
+                                                        DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
 
                                                     }
 
@@ -5507,7 +5517,7 @@ PanelWindow {
 
                                                     onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st)
 
-                                                    DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: 1.0; scale: 0.80 }
+                                                    DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.80 }
 
                                                 }
 
@@ -5577,7 +5587,7 @@ PanelWindow {
 
                                     radius: root.r(18)
 
-                                    color: root.isManga ? root.cSurface : root.glass(root.cSurface, 0.58)
+                                    color: root.cardColor
 
                                     border.width: 1
 
@@ -5721,19 +5731,19 @@ PanelWindow {
 
                                 Flickable {
 
-                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.rightMargin: -12
 
-                                    contentHeight: m3Col.implicitHeight + 6; clip: true
+                                    contentHeight: m3Col.implicitHeight + 12; clip: true
 
                                     boundsBehavior: Flickable.StopAtBounds
 
-                                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                                    ScrollBar.vertical: SScrollBar { ui: root }
 
 
 
                                     ColumnLayout {
 
-                                        id: m3Col; width: parent.width - 8; spacing: 14
+                                        id: m3Col; width: parent.width - 28; spacing: 14
 
 
 
@@ -6251,15 +6261,17 @@ PanelWindow {
 
                             anchors.fill: parent
 
+                            anchors.rightMargin: -12
+
                             opacity: root.tabReveal
 
-                            contentHeight: appCol.implicitHeight + 8
+                            contentHeight: appCol.implicitHeight + 16
 
                             clip: true
 
                             boundsBehavior: Flickable.StopAtBounds
 
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.vertical: SScrollBar { ui: root }
 
 
 
@@ -6267,7 +6279,7 @@ PanelWindow {
 
                                 id: appCol
 
-                                width: appFlick.width - 10
+                                width: appFlick.width - 28
 
                                 spacing: 12
 
@@ -6891,6 +6903,348 @@ PanelWindow {
 
 
 
+                                // --- Стили экрана блокировки (4 концепта с Cava и Lyrics) ---
+
+                                SCard {
+
+                                    ui: root
+
+                                    title: "Lock Screen"
+
+                                    subtitle: "4 independent lock screen concepts with live Cava visualizer & synced Lyrics"
+
+                                    icon: "\uf023"
+
+                                    stamp: "[ FRAME // LOCKSCREEN ]"
+
+
+
+                                    GridLayout {
+
+                                        Layout.fillWidth: true
+
+                                        columns: 2
+
+                                        columnSpacing: 10
+
+                                        rowSpacing: 10
+
+
+
+                                        Repeater {
+
+                                            model: [
+
+                                                { id: "phonk",     name: "Phonk Tunnel",     sub: "3D Beat Tilt · Tunnel · Cava + Lyrics", file: "LockPhonkTunnel.qml",     badge: "01" },
+
+                                                { id: "vinyl",     name: "Vinyl Lyric Deck", sub: "Spinning Platter · Radial Cava · Studio Lyrics", file: "LockVinylDeck.qml", badge: "02" },
+
+                                                { id: "editorial", name: "Editorial Poster", sub: "Manga Cover · Mirrored Cava · Dialogue Lyrics", file: "LockEditorialPoster.qml", badge: "03" },
+
+                                                { id: "prism",     name: "Prism HUD",        sub: "Dual-Ring Radar · Telemetry Wings · Console", file: "LockPrismHud.qml", badge: "04" }
+
+                                            ]
+
+
+
+                                            delegate: Rectangle {
+
+                                                id: lsTile
+
+                                                required property var modelData
+
+                                                readonly property bool isSel: root.lockStyle === modelData.id
+
+                                                Layout.fillWidth: true
+
+                                                Layout.preferredHeight: 122
+
+                                                radius: root.r(18)
+
+                                                color: isSel ? root.glass(root.accent, 0.14) : root.glass(root.cBg, 0.62)
+
+                                                border.width: isSel ? 2 : 1
+
+                                                border.color: isSel ? root.accent : (lsM.containsMouse ? root.glass(root.cText, 0.24) : root.glass(root.cText, 0.10))
+
+                                                scale: lsM.pressed ? 0.97 : (root.hoverFx && lsM.containsMouse ? 1.015 : 1.0)
+
+                                                Behavior on scale { NumberAnimation { duration: root.dur(140); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+
+                                                Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+
+
+
+                                                RowLayout {
+
+                                                    anchors.fill: parent
+
+                                                    anchors.margins: 12
+
+                                                    spacing: 12
+
+
+
+                                                    // Мини-превью концепта LockScreen
+
+                                                    Rectangle {
+
+                                                        Layout.preferredWidth: 104
+
+                                                        Layout.fillHeight: true
+
+                                                        radius: root.r(12)
+
+                                                        color: root.isDark ? "#0d0e14" : "#efeae2"
+
+                                                        border.width: 1
+
+                                                        border.color: isSel ? root.accent : root.glass(root.cText, 0.16)
+
+                                                        clip: true
+
+
+
+                                                        // Превью 1: Phonk Tunnel
+
+                                                        Item {
+
+                                                            anchors.fill: parent
+
+                                                            visible: lsTile.modelData.id === "phonk"
+
+                                                            Rectangle { anchors.centerIn: parent; width: 78; height: 54; color: "transparent"; border.width: 1; border.color: Qt.alpha(root.accent, 0.35) }
+
+                                                            Rectangle { anchors.centerIn: parent; width: 52; height: 34; color: "transparent"; border.width: 1; border.color: Qt.alpha(root.accent, 0.65) }
+
+                                                            Text { anchors.centerIn: parent; text: "12:45"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 16; font.bold: true }
+
+                                                            Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 8; width: 52; height: 4; radius: 2; color: root.accent }
+
+                                                        }
+
+
+
+                                                        // Превью 2: Vinyl Deck
+
+                                                        Item {
+
+                                                            anchors.fill: parent
+
+                                                            visible: lsTile.modelData.id === "vinyl"
+
+                                                            Rectangle {
+
+                                                                x: 10; anchors.verticalCenter: parent.verticalCenter
+
+                                                                width: 44; height: 44; radius: 22; color: "#15161c"; border.width: 2; border.color: root.accent
+
+                                                                Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: 8; color: root.accent }
+
+                                                            }
+
+                                                            Column {
+
+                                                                x: 60; anchors.verticalCenter: parent.verticalCenter; spacing: 5
+
+                                                                Rectangle { width: 32; height: 8; radius: 3; color: root.cText }
+
+                                                                Rectangle { width: 28; height: 4; radius: 2; color: root.accent }
+
+                                                                Rectangle { width: 22; height: 4; radius: 2; color: root.cTextDim }
+
+                                                            }
+
+                                                        }
+
+
+
+                                                        // Превью 3: Editorial Poster
+
+                                                        Item {
+
+                                                            anchors.fill: parent
+
+                                                            visible: lsTile.modelData.id === "editorial"
+
+                                                            Rectangle { x: 8; y: 8; width: 38; height: 6; color: root.accent }
+
+                                                            Text { x: 8; y: 18; text: "09:30"; color: root.cText; font.pixelSize: 18; font.weight: Font.Black }
+
+                                                            Row {
+
+                                                                anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 12; spacing: 3
+
+                                                                Repeater {
+
+                                                                    model: [10, 18, 24, 14, 22, 16, 12, 20, 11]
+
+                                                                    Rectangle { required property int modelData; width: 6; height: modelData; anchors.verticalCenter: parent.verticalCenter; color: modelData >= 20 ? root.accent : root.cText }
+
+                                                                }
+
+                                                            }
+
+                                                        }
+
+
+
+                                                        // Превью 4: Prism HUD
+
+                                                        Item {
+
+                                                            anchors.fill: parent
+
+                                                            visible: lsTile.modelData.id === "prism"
+
+                                                            Rectangle { x: 6; y: 14; width: 16; height: 48; radius: 4; color: Qt.alpha(root.cText, 0.12); border.width: 1; border.color: Qt.alpha(root.accent, 0.5) }
+
+                                                            Rectangle { anchors.right: parent.right; anchors.rightMargin: 6; y: 14; width: 16; height: 48; radius: 4; color: Qt.alpha(root.cText, 0.12); border.width: 1; border.color: Qt.alpha(root.accent, 0.5) }
+
+                                                            Rectangle {
+
+                                                                anchors.centerIn: parent; anchors.verticalCenterOffset: -4
+
+                                                                width: 42; height: 42; radius: 21; color: Qt.alpha(root.accent, 0.14); border.width: 2; border.color: root.accent
+
+                                                                Text { anchors.centerIn: parent; text: "HUD"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
+
+                                                            }
+
+                                                            Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 8; width: 58; height: 6; radius: 3; color: Qt.alpha(root.accent, 0.5) }
+
+                                                        }
+
+                                                    }
+
+
+
+                                                    // Описание стиля
+
+                                                    ColumnLayout {
+
+                                                        Layout.fillWidth: true
+
+                                                        Layout.fillHeight: true
+
+                                                        spacing: 3
+
+                                                        RowLayout {
+
+                                                            Layout.fillWidth: true
+
+                                                            Text { text: lsTile.modelData.name; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(13); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+
+                                                            Rectangle {
+
+                                                                height: 18; width: lsBdg.implicitWidth + 10; radius: 6
+
+                                                                color: isSel ? root.accent : root.glass(root.cText, 0.10)
+
+                                                                Text { id: lsBdg; anchors.centerIn: parent; text: lsTile.modelData.badge; color: isSel ? root.onAccent : root.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
+
+                                                            }
+
+                                                        }
+
+                                                        Text {
+
+                                                            Layout.fillWidth: true
+
+                                                            text: lsTile.modelData.sub
+
+                                                            color: root.cTextDim
+
+                                                            font.family: root.fontUi
+
+                                                            font.pixelSize: root.fs(11)
+
+                                                            wrapMode: Text.WordWrap
+
+                                                            maximumLineCount: 2
+
+                                                            elide: Text.ElideRight
+
+                                                        }
+
+                                                        Item { Layout.fillHeight: true }
+
+                                                        Text {
+
+                                                            Layout.fillWidth: true
+
+                                                            text: lsTile.modelData.file
+
+                                                            color: isSel ? root.accent : Qt.alpha(root.cTextDim, 0.72)
+
+                                                            font.family: "JetBrainsMono Nerd Font"
+
+                                                            font.pixelSize: 10
+
+                                                            elide: Text.ElideRight
+
+                                                        }
+
+                                                    }
+
+                                                }
+
+
+
+                                                MouseArea {
+
+                                                    id: lsM
+
+                                                    anchors.fill: parent
+
+                                                    hoverEnabled: true
+
+                                                    cursorShape: Qt.PointingHandCursor
+
+                                                    onClicked: {
+
+                                                        root.lockStyle = lsTile.modelData.id;
+
+                                                        root.notify("Lock Screen: " + lsTile.modelData.name);
+
+                                                    }
+
+                                                }
+
+                                            }
+
+                                        }
+
+                                    }
+
+
+
+                                    SRow {
+
+                                        ui: root
+
+                                        title: "Test active lock screen"
+
+                                        subtitle: "Launches DevX LockScreen with the selected style immediately"
+
+                                        SButton {
+
+                                            ui: root
+
+                                            primary: false
+
+                                            text: "Preview Lock"
+
+                                            onClicked: Quickshell.execDetached(["quickshell", "-p", Quickshell.shellPath("lock.qml")])
+
+                                        }
+
+                                    }
+
+                                }
+
+
+
                                 // --- Цвет ---
 
                                 SCard {
@@ -7141,7 +7495,7 @@ PanelWindow {
 
                                     }
 
-                                    SSlider { ui: root; enabled: !root.solid; opacity: enabled ? 1.0 : 0.4; from: 0.5; to: 1.0; stepSize: 0.01; value: root.panelAlpha; onMoved: (v) => root.opacityOverride = v }
+                                    SSlider { ui: root; enabled: !root.solid; opacity: enabled ? 1.0 : 0.4; from: 0.12; to: 1.0; stepSize: 0.01; value: root.panelAlpha; onMoved: (v) => root.opacityOverride = v }
 
 
 
@@ -7297,15 +7651,17 @@ PanelWindow {
 
                             anchors.fill: parent
 
+                            anchors.rightMargin: -12
+
                             opacity: root.tabReveal
 
-                            contentHeight: motCol.implicitHeight + 8
+                            contentHeight: motCol.implicitHeight + 16
 
                             clip: true
 
                             boundsBehavior: Flickable.StopAtBounds
 
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.vertical: SScrollBar { ui: root }
 
 
 
@@ -7313,7 +7669,7 @@ PanelWindow {
 
                                 id: motCol
 
-                                width: motFlick.width - 10
+                                width: motFlick.width - 28
 
                                 spacing: 12
 
@@ -7701,13 +8057,33 @@ PanelWindow {
 
                         // ВКЛАДКА 6: SCREENSHOT
 
-                        ScreenshotTab {
+                        Flickable {
 
-                            anchors.fill: parent
+                            id: shotFlick
 
                             visible: root.currentTab === 6
 
+                            anchors.fill: parent
+
+                            anchors.rightMargin: -12
+
                             opacity: root.tabReveal
+
+                            contentHeight: shotPage.implicitHeight + 16
+
+                            clip: true
+
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            ScrollBar.vertical: SScrollBar { ui: root }
+
+                            ScreenshotTab {
+
+                                id: shotPage
+
+                                width: shotFlick.width - 28
+
+                            }
 
                         }
 
@@ -7727,15 +8103,17 @@ PanelWindow {
 
                             anchors.fill: parent
 
+                            anchors.rightMargin: -12
+
                             opacity: root.tabReveal
 
-                            contentHeight: pwrCol.implicitHeight + 8
+                            contentHeight: pwrCol.implicitHeight + 16
 
                             clip: true
 
                             boundsBehavior: Flickable.StopAtBounds
 
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.vertical: SScrollBar { ui: root }
 
 
 
@@ -7743,7 +8121,7 @@ PanelWindow {
 
                                 id: pwrCol
 
-                                width: pwrFlick.width - 10
+                                width: pwrFlick.width - 28
 
                                 spacing: 12
 

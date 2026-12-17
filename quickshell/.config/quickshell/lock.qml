@@ -82,6 +82,11 @@ ShellRoot {
         LockSurface {
             auth: gate
             layout: shell.layout
+            onPowerActionRequested: (act) => {
+                if (act === "suspend") Quickshell.execDetached(["systemctl", "suspend"]);
+                else if (act === "reboot") Quickshell.execDetached(["systemctl", "reboot"]);
+                else if (act === "poweroff") Quickshell.execDetached(["systemctl", "poweroff"]);
+            }
         }
     }
 }

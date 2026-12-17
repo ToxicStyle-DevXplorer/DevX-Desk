@@ -21,17 +21,17 @@ Item {
     height: implicitHeight
 
     function isBright(c) { return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) > 0.55 }
-    readonly property color sysCard: Qt.rgba(Theme.bgElevated.r, Theme.bgElevated.g, Theme.bgElevated.b, 1.0)
-    readonly property color sysText: Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 1.0)
+    readonly property color sysCard: Qt.rgba(Theme.uiCard.r, Theme.uiCard.g, Theme.uiCard.b, 1.0)
+    readonly property color sysText: Qt.rgba(Theme.uiText.r, Theme.uiText.g, Theme.uiText.b, 1.0)
     readonly property bool useDark: styleMode === "dark" || (styleMode === "auto" && !isBright(sysCard))
     readonly property color _bgCardRaw: styleMode === "auto" ? sysCard : (useDark ? "#1c1f26" : "#f7f8fa")
     readonly property color bgCard: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgCardRaw.r, _bgCardRaw.g, _bgCardRaw.b, root.surfaceOpacity)
     readonly property color fgPrimary: styleMode === "auto" ? sysText : (useDark ? "#f4f6fa" : "#15171c")
-    readonly property color sysAcc: Qt.rgba(Theme.accentPrimary.r, Theme.accentPrimary.g, Theme.accentPrimary.b, 1.0)
-    readonly property color accMain: styleMode === "auto" ? sysAcc : root.accMain
-    readonly property color accSoft: styleMode === "auto" ? Qt.lighter(sysAcc, 1.32) : root.accSoft
-    readonly property color accDeep: styleMode === "auto" ? Qt.darker(sysAcc, 1.25) : root.accDeep
-    readonly property color accPale: styleMode === "auto" ? Qt.lighter(sysAcc, 1.55) : root.accPale
+    readonly property color sysAcc: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 1.0)
+    readonly property color accMain: styleMode === "auto" ? sysAcc : "#3b82f6"
+    readonly property color accSoft: styleMode === "auto" ? Qt.lighter(sysAcc, 1.32) : "#60a5fa"
+    readonly property color accDeep: styleMode === "auto" ? Qt.darker(sysAcc, 1.25) : "#2563eb"
+    readonly property color accPale: styleMode === "auto" ? Qt.lighter(sysAcc, 1.55) : "#93c5fd"
     readonly property color fgMuted: Qt.rgba(fgPrimary.r, fgPrimary.g, fgPrimary.b, 0.58)
     readonly property color trackColor: styleMode === "auto" ? Qt.rgba(fgPrimary.r, fgPrimary.g, fgPrimary.b, 0.12) : (useDark ? "#2d323e" : "#e2e5ea")
 
@@ -186,7 +186,7 @@ Item {
                 height: 26; radius: 13
                 width: root.tapCount === 0 ? 0 : Math.max(26, parent.width * Math.min(1.0, root.tapCount / 300.0))
                 Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0.0; color: root.accSoft } GradientStop { position: 1.0; color: root.accDeep } }
+                gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0.0; color: root.accSoft } GradientStop { position: 1.0; color: Qt.alpha(root.accDeep, root.surfaceOpacity) } }
             }
         }
         MouseArea { anchors.fill: parent; z: -1; onClicked: root.incrementTap() }
@@ -204,7 +204,7 @@ Item {
                 height: 22; radius: 11
                 width: root.tapCount === 0 ? 0 : Math.max(22, parent.width * Math.min(1.0, root.tapCount / 300.0))
                 Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0.0; color: root.accSoft } GradientStop { position: 1.0; color: root.accDeep } }
+                gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0.0; color: root.accSoft } GradientStop { position: 1.0; color: Qt.alpha(root.accDeep, root.surfaceOpacity) } }
             }
         }
         MouseArea { anchors.fill: parent; onClicked: root.incrementTap() }
@@ -228,9 +228,9 @@ Item {
                 height: parent.height * Math.min(1.0, root.tapCount / 300.0)
                 Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: root.accDeep }
-                    GradientStop { position: 0.55; color: root.accSoft }
-                    GradientStop { position: 1.0; color: root.accPale }
+                    GradientStop { position: 0.0; color: Qt.alpha(root.accDeep, root.surfaceOpacity) }
+                    GradientStop { position: 0.55; color: Qt.alpha(root.accSoft, root.surfaceOpacity) }
+                    GradientStop { position: 1.0; color: Qt.alpha(root.accPale, root.surfaceOpacity) }
                 }
             }
         }
@@ -274,9 +274,9 @@ Item {
                 Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: root.accPale }
-                    GradientStop { position: 0.45; color: root.accSoft }
-                    GradientStop { position: 1.0; color: root.accDeep }
+                    GradientStop { position: 0.0; color: Qt.alpha(root.accPale, root.surfaceOpacity) }
+                    GradientStop { position: 0.45; color: Qt.alpha(root.accSoft, root.surfaceOpacity) }
+                    GradientStop { position: 1.0; color: Qt.alpha(root.accDeep, root.surfaceOpacity) }
                 }
             }
         }

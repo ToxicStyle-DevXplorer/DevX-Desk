@@ -17,20 +17,21 @@ Rectangle {
         return lum > 0.55 ? "#111318" : "#ffffff"
     }
 
-    readonly property bool useLight: styleMode === "light"
-    readonly property color fgPrimary: useLight ? "#111318" : Theme.textPrimary
-    readonly property color fgSecondary: useLight ? "#6b7280" : Theme.textSecondary
+    readonly property bool useLight: styleMode === "light" || (styleMode === "auto" && !Theme.uiIsDark)
+    readonly property color fgPrimary: useLight ? "#111318" : Theme.uiText
+    readonly property color fgSecondary: useLight ? "#6b7280" : Theme.uiTextDim
 
     implicitWidth: sizeMode === "4x2" ? 370 : 178
     implicitHeight: sizeMode === "2x1" ? 84 : 178
     radius: sizeMode === "2x1" ? 42 : 32
     color: {
+        if (surfaceOpacity <= 0.01) return "transparent"
         if (styleMode === "light") return Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity)
         if (styleMode === "dark")  return Qt.rgba(0.11, 0.12, 0.14, surfaceOpacity)
-        return Qt.alpha(Theme.bgElevated, surfaceOpacity)
+        return Qt.alpha(Theme.uiCard, surfaceOpacity)
     }
-    border.width: 1
-    border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.textPrimary, 0.09)
+    border.width: surfaceOpacity <= 0.01 ? 0 : 1
+    border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.uiText, 0.09)
 
     ColumnLayout {
         anchors.fill: parent
@@ -47,8 +48,8 @@ Rectangle {
             }
             Item { Layout.fillWidth: true }
             Rectangle {
-                width: 26; height: 26; radius: 13; color: card.styleMode === "auto" ? Theme.accentPrimary : "#4f86f7"
-                Text { anchors.centerIn: parent; text: "+"; color: card.styleMode === "auto" ? card.onAccent(Theme.accentPrimary) : "#ffffff"; font.pixelSize: 17; font.bold: true }
+                width: 26; height: 26; radius: 13; color: card.styleMode === "auto" ? Theme.uiAccent : "#4f86f7"
+                Text { anchors.centerIn: parent; text: "+"; color: card.styleMode === "auto" ? card.onAccent(Theme.uiAccent) : "#ffffff"; font.pixelSize: 17; font.bold: true }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.addRequested() }
             }
         }
@@ -56,7 +57,7 @@ Rectangle {
         Rectangle {
             visible: card.sizeMode !== "2x1"
             Layout.fillWidth: true; height: 1
-            color: card.useLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.alpha(Theme.textPrimary, 0.1)
+            color: card.useLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.alpha(Theme.uiText, 0.1)
         }
 
         Column {
@@ -74,7 +75,7 @@ Rectangle {
                         height: width; radius: width / 2
                         color: modelData.done ? "#4f86f7" : "transparent"
                         border.width: 1.5
-                        border.color: modelData.done ? (card.styleMode === "auto" ? Theme.accentPrimary : "#4f86f7") : card.fgSecondary
+                        border.color: modelData.done ? (card.styleMode === "auto" ? Theme.uiAccent : "#4f86f7") : card.fgSecondary
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor

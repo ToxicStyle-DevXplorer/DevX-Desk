@@ -24,14 +24,14 @@ Item {
     readonly property color _cardBgRaw: {
         if (styleMode === "dark") return Qt.rgba(0.11, 0.12, 0.14, surfaceOpacity)
         if (styleMode === "light") return Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity)
-        return Qt.alpha(Theme.bgElevated, surfaceOpacity)
+        return Qt.alpha(Theme.uiCard, surfaceOpacity)
     }
     readonly property color cardBg: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_cardBgRaw.r, _cardBgRaw.g, _cardBgRaw.b, root.surfaceOpacity)
-    readonly property color fgMain: styleMode === "dark" ? "#f9fafb" : (styleMode === "light" ? "#111318" : Theme.textPrimary)
-    readonly property color fgSub: styleMode === "dark" ? "#9ca3af" : (styleMode === "light" ? "#6b7280" : Theme.textSecondary)
-    readonly property color blueAcc: styleMode === "auto" ? Theme.accentPrimary : "#3b82f6"
-    readonly property color redAcc: styleMode === "auto" ? Qt.lighter(Theme.accentPrimary, 1.18) : "#f43f5e"
-    readonly property color cyanAcc: styleMode === "auto" ? Qt.darker(Theme.accentPrimary, 1.15) : "#06b6d4"
+    readonly property color fgMain: styleMode === "dark" ? "#f9fafb" : (styleMode === "light" ? "#111318" : Theme.uiText)
+    readonly property color fgSub: styleMode === "dark" ? "#9ca3af" : (styleMode === "light" ? "#6b7280" : Theme.uiTextDim)
+    readonly property color blueAcc: styleMode === "auto" ? Theme.uiAccent : "#3b82f6"
+    readonly property color redAcc: styleMode === "auto" ? Qt.lighter(Theme.uiAccent, 1.18) : "#f43f5e"
+    readonly property color cyanAcc: styleMode === "auto" ? Qt.darker(Theme.uiAccent, 1.15) : "#06b6d4"
 
     readonly property bool is1x1: variant === "cal_mini"
     readonly property bool is2x1: variant === "day_oval" || variant === "date_oval" || variant === "date_oval_2"

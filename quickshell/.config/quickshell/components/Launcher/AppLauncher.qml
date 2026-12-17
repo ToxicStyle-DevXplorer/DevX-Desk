@@ -54,7 +54,7 @@ ShellRoot {
     ]
 
     readonly property var stylePresets: [
-        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: null, light: null },
+        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }, light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
         { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, title: 26, dyn: false, dark: { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" }, light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
         { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      anim: "m3",      border: 0, title: 26, dyn: true,  dark: { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" }, light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
         { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      anim: "coloros", border: 0, title: 26, dyn: false, dark: { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" }, light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
@@ -114,19 +114,19 @@ ShellRoot {
                 ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
                 : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
         }
-        if (sty.id === "system" || !sty.dark) {
+        if (sty.id === "system" && isDark) {
             return { bg: sysBgBase, surface: sysBgElevated, text: sysText, dim: sysSubtext };
         }
-        return isDark ? sty.dark : sty.light;
+        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }) : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" });
     }
 
     readonly property color cBgBase: pal.bg
-    readonly property color cBgCard: (sty.id === "system" && !dynamicColor) ? sysBgCard : pal.surface
+    readonly property color cBgCard: (sty.id === "system" && isDark && !dynamicColor) ? sysBgCard : pal.surface
     readonly property color cBgElevated: pal.surface
-    readonly property color cSecondary: (sty.id === "system" && !dynamicColor) ? sysSecondary : cAccent
+    readonly property color cSecondary: (sty.id === "system" && isDark && !dynamicColor) ? sysSecondary : cAccent
     readonly property color cText: pal.text
     readonly property color cSubtext: pal.dim
-    readonly property color cBorder: (sty.id === "system" && !dynamicColor) ? sysBorder : Qt.alpha(pal.text, 0.16)
+    readonly property color cBorder: (sty.id === "system" && isDark && !dynamicColor) ? sysBorder : Qt.alpha(pal.text, 0.16)
     readonly property color onAccent: onColor(cAccent)
 
     readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
@@ -148,8 +148,8 @@ ShellRoot {
     // Предохранитель тяжёлых эффектов SHIBUYA CUT-IN // KINETIC DECK
     readonly property bool fxHeavy: !perfMode && !reduceMotion && durMul > 0
 
-    readonly property real glassCardAlpha: solid ? 0.96 : Math.max(0.76, Math.min(0.95, 0.86 * (panelAlpha / 0.92)))
-    readonly property real glassSelAlpha: solid ? 0.98 : Math.max(0.88, Math.min(0.98, 0.95 * (panelAlpha / 0.92)))
+    readonly property real glassCardAlpha: solid ? 0.96 : Math.max(0.18, Math.min(0.95, 0.88 * (panelAlpha / 0.92)))
+    readonly property real glassSelAlpha: solid ? 0.98 : Math.max(0.32, Math.min(0.98, 0.95 * (panelAlpha / 0.92)))
 
     // =====================================================================
     // ===  SHIBUYA CUT-IN // KINETIC DECK — РЕАКТИВНЫЕ КАНАЛЫ АНИМАЦИЙ   ===
@@ -688,8 +688,8 @@ ShellRoot {
             left: true
             right: true
         }
-        // Глубокий контрастный фон окна (84% / 96% в solid)
-        color: Qt.alpha(root.cBgBase, root.solid ? 0.96 : 0.84)
+        // Фон окна на весь экран с поддержкой прозрачности из Settings
+        color: Qt.alpha(root.cBgBase, root.solid ? 0.96 : Math.max(0.18, Math.min(0.95, root.panelAlpha * 0.92)))
 
         MouseArea {
             anchors.fill: parent
@@ -698,12 +698,12 @@ ShellRoot {
 
         FocusScope {
             id: mainScope
-            readonly property real designW: 1180
-            readonly property real designH: 760
-            readonly property real fitScale: Math.max(0.42, Math.min((parent.width - 24) / designW, (parent.height - 24) / designH, 1.0))
+            readonly property real minW: 960
+            readonly property real minH: 600
+            readonly property real fitScale: Math.max(0.45, Math.min(parent.width / minW, parent.height / minH, 1.0))
             anchors.centerIn: parent
-            width: designW
-            height: designH
+            width: Math.round(parent.width / fitScale)
+            height: Math.round(parent.height / fitScale)
             scale: fitScale
             transformOrigin: Item.Center
             focus: true
@@ -717,12 +717,14 @@ ShellRoot {
             Rectangle {
                 id: topBar
                 anchors.top: parent.top
-                anchors.topMargin: Math.round(30 * root.densK)
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width - 48, Math.round(1060 * root.winScale))
-                height: 54
+                anchors.topMargin: Math.round(22 * root.densK)
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 28
+                anchors.rightMargin: 28
+                height: 56
                 radius: root.r(20)
-                color: Qt.alpha(root.cBgCard, 0.94)
+                color: Qt.alpha(root.cBgCard, root.glassCardAlpha)
                 border.width: 1
                 border.color: Qt.alpha(root.cBorder, 0.9)
                 z: 200
@@ -1133,9 +1135,11 @@ ShellRoot {
                 anchors.top: topBar.bottom
                 anchors.topMargin: 16
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 28
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width - 48, Math.round(1060 * root.winScale))
+                anchors.bottomMargin: 22
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 28
+                anchors.rightMargin: 28
                 spacing: 18
                 z: 20
 
@@ -1321,10 +1325,10 @@ ShellRoot {
                 // =========================================================
                 Rectangle {
                     id: heroCutInCard
-                    Layout.preferredWidth: Math.round(350 * root.winScale)
+                    Layout.preferredWidth: Math.max(320, Math.min(480, Math.round(mainStage.width * 0.34)))
                     Layout.fillHeight: true
                     radius: root.r(26)
-                    color: Qt.alpha(root.cBgCard, 0.94)
+                    color: Qt.alpha(root.cBgCard, root.glassCardAlpha)
                     border.width: 1.5
                     border.color: Qt.alpha(root.cAccent, 0.45)
                     clip: true

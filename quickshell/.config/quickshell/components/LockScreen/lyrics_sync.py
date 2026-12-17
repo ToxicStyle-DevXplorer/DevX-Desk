@@ -18,7 +18,7 @@ def run_cmd(args):
         return ""
 
 def get_active_player():
-    raw = run_cmd(["playerctl", "-a", "metadata", "--format", "{{status}}|||{{playerName}}|||{{artist}}|||{{title}}|||{{xesam:url}}"])
+    raw = run_cmd(["playerctl", "-a", "metadata", "--format", "{{status}}|||{{playerName}}|||{{artist}}|||{{title}}|||{{xesam:url}}|||{{mpris:artUrl}}|||{{mpris:length}}"])
     if not raw:
         return None
     lines = [l for l in raw.splitlines() if "|||" in l]
@@ -42,6 +42,12 @@ def get_active_player():
     artist = chosen[2].strip()
     title = chosen[3].strip()
     url = chosen[4].strip() if len(chosen) > 4 else ""
+    art = chosen[5].strip() if len(chosen) > 5 else ""
+    len_raw = chosen[6].strip() if len(chosen) > 6 else ""
+    try:
+        dur_ms = int(int(len_raw) / 1000) if len_raw else 0
+    except Exception:
+        dur_ms = 0
 
     clean_title = re.sub(r'\s*[\(\[](?:Official\s*(?:Music\s*)?Video|Audio|Lyrics?|HD|4K|MV|Visualizer)[\)\]]', '', title, flags=re.IGNORECASE).strip()
 
@@ -57,7 +63,9 @@ def get_active_player():
         "title": clean_title or title,
         "raw_title": title,
         "url": url,
+        "art": art,
         "pos_ms": pos_ms,
+        "dur_ms": dur_ms,
     }
 
 def parse_lrc(lrc_text):
@@ -208,6 +216,9 @@ def main():
         "playing": info["playing"],
         "artist": info["artist"],
         "title": info["title"],
+        "art": info.get("art", ""),
+        "pos_ms": info.get("pos_ms", 0),
+        "dur_ms": info.get("dur_ms", 0),
         "prev": prev_line,
         "curr": curr_line,
         "next": next_line,

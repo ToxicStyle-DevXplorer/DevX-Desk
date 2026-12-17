@@ -9,21 +9,22 @@ Rectangle {
     property string styleMode: "auto"
     property real surfaceOpacity: 0.92
 
-    readonly property bool useLight: styleMode === "light"
-    readonly property color fgPrimary: useLight ? "#111318" : Theme.textPrimary
-    readonly property color fgSecondary: useLight ? "#6b7280" : Theme.textSecondary
+    readonly property bool useLight: styleMode === "light" || (styleMode === "auto" && !Theme.uiIsDark)
+    readonly property color fgPrimary: useLight ? "#111318" : Theme.uiText
+    readonly property color fgSecondary: useLight ? "#6b7280" : Theme.uiTextDim
     readonly property color sunColor: "#e11d48"
 
     implicitWidth: sizeMode === "4x2" ? 370 : 178
     implicitHeight: 178
     radius: 32
     color: {
+        if (surfaceOpacity <= 0.01) return "transparent"
         if (styleMode === "light") return Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity)
         if (styleMode === "dark")  return Qt.rgba(0.11, 0.12, 0.14, surfaceOpacity)
-        return Qt.alpha(Theme.bgElevated, surfaceOpacity)
+        return Qt.alpha(Theme.uiCard, surfaceOpacity)
     }
-    border.width: 1
-    border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.textPrimary, 0.09)
+    border.width: surfaceOpacity <= 0.01 ? 0 : 1
+    border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.uiText, 0.09)
 
     readonly property var monthNames: ["ЯНВ.", "ФЕВ.", "МАРТ", "АПР.", "МАЙ", "ИЮНЬ", "ИЮЛЬ", "АВГ.", "СЕНТ.", "ОКТ.", "НОЯБ.", "ДЕК."]
     readonly property var weekDays: ["П", "В", "С", "Ч", "П", "С", "В"]
@@ -101,12 +102,12 @@ Rectangle {
                             visible: modelData.isToday
                             anchors.centerIn: parent
                             width: 17; height: 17; radius: 5
-                            color: card.useLight ? "#111318" : Theme.accentPrimary
+                            color: card.useLight ? "#111318" : Theme.uiAccent
                         }
                         Text {
                             anchors.centerIn: parent
                             text: modelData.day
-                            color: modelData.isToday ? (card.useLight ? "#ffffff" : Theme.bgBase) : (modelData.isSun ? card.sunColor : card.fgPrimary)
+                            color: modelData.isToday ? (card.useLight ? "#ffffff" : Theme.uiBg) : (modelData.isSun ? card.sunColor : card.fgPrimary)
                             font.family: "sans-serif"
                             font.pixelSize: 9
                             font.bold: modelData.isToday

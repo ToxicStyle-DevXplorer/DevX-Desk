@@ -59,47 +59,18 @@ ShellRoot {
         }
     }
 
+    // Предзагруженный Settings (в закрытом состоянии visible=false, 0% CPU),
+    // чтобы открывался по Super+S моментально за 1 кадр без фриза на компиляции 8900 строк QML
+    Settings { id: settingsWin }
+
     IpcHandler {
         target: "settings"
-        function _ensure(): var {
-            if (!settingsLoader.active) {
-                settingsUnloadTimer.stop();
-                settingsLoader.active = true;
-            }
-            return settingsLoader.item;
-        }
-        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
-        function power(): void { let it = _ensure(); if (it) it.openPowerMenu(); }
-        function powerAction(action: string): void { let it = _ensure(); if (it) it.requestPower(action); }
-        function setStyle(id: string): void { let it = _ensure(); if (it) it.applyPreset(id); }
-        function tab(name: string): void { let it = _ensure(); if (it) it.openTab(name); }
-        function perf(on: bool): void { let it = _ensure(); if (it) it.perfMode = on; }
-    }
-
-    Loader {
-        id: settingsLoader
-        active: false
-        sourceComponent: Settings {}
-        readonly property bool hasBackgroundJob: item !== null && (item.schedTarget > 0 || item.keepAwake || item.pendingAction !== "")
-        onHasBackgroundJobChanged: {
-            if (!hasBackgroundJob && (!item || !item.open)) settingsUnloadTimer.restart();
-        }
-        Connections {
-            target: settingsLoader.item
-            ignoreUnknownSignals: true
-            function onOpenChanged() {
-                if (settingsLoader.item && settingsLoader.item.open) {
-                    settingsUnloadTimer.stop();
-                } else if (!settingsLoader.hasBackgroundJob) {
-                    settingsUnloadTimer.restart();
-                }
-            }
-        }
-        Timer {
-            id: settingsUnloadTimer
-            interval: 550
-            onTriggered: if ((!settingsLoader.item || !settingsLoader.item.open) && !settingsLoader.hasBackgroundJob) settingsLoader.active = false
-        }
+        function toggle(): void { settingsWin.toggle(); }
+        function power(): void { settingsWin.openPowerMenu(); }
+        function powerAction(action: string): void { settingsWin.requestPower(action); }
+        function setStyle(id: string): void { settingsWin.applyPreset(id); }
+        function tab(name: string): void { settingsWin.openTab(name); }
+        function perf(on: bool): void { settingsWin.perfMode = on; }
     }
 
     IpcHandler {

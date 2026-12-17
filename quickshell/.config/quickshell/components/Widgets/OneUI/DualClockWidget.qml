@@ -45,9 +45,9 @@ Item {
         return wd[d.getDay()] + ", " + d.getDate() + " " + mo[d.getMonth()]
     }
 
-    readonly property color leftBg: styleMode === "auto" ? Qt.alpha(Theme.bgElevated, surfaceOpacity) : (styleMode === "dark" ? Qt.rgba(0.12, 0.13, 0.16, surfaceOpacity) : Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity))
-    readonly property color leftFg: styleMode === "auto" ? Theme.textPrimary : (styleMode === "dark" ? "#f9fafb" : "#111318")
-    readonly property color rightBg: styleMode === "auto" ? Qt.alpha(Theme.accentPrimary, surfaceOpacity) : Qt.rgba(0.41, 0.35, 0.78, surfaceOpacity)
+    readonly property color leftBg: styleMode === "auto" ? Qt.alpha(Theme.uiCard, surfaceOpacity) : (styleMode === "dark" ? Qt.rgba(0.12, 0.13, 0.16, surfaceOpacity) : Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity))
+    readonly property color leftFg: styleMode === "auto" ? Theme.uiText : (styleMode === "dark" ? "#f9fafb" : "#111318")
+    readonly property color rightBg: styleMode === "auto" ? Qt.alpha(Theme.uiAccent, surfaceOpacity) : Qt.rgba(0.41, 0.35, 0.78, surfaceOpacity)
     readonly property color rightFg: onAccent(rightBg)
 
     Canvas {

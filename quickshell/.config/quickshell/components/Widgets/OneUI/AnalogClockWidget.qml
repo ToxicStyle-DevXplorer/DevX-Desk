@@ -10,12 +10,12 @@ Item {
     property real surfaceOpacity: 1.0
     property date nowDate: new Date()
 
-    readonly property bool useLight: styleMode === "light"
+    readonly property bool useLight: styleMode === "light" || (styleMode === "auto" && !Theme.uiIsDark)
     readonly property color _bgColRaw: styleMode === "light" ? "#fafafb"
-                                 : (styleMode === "dark" ? "#1c1e24" : Qt.rgba(Theme.bgElevated.r, Theme.bgElevated.g, Theme.bgElevated.b, 1.0))
+                                 : (styleMode === "dark" ? "#1c1e24" : Qt.rgba(Theme.uiCard.r, Theme.uiCard.g, Theme.uiCard.b, 1.0))
     readonly property color bgCol: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgColRaw.r, _bgColRaw.g, _bgColRaw.b, root.surfaceOpacity)
-    readonly property color fgPrimary: useLight ? "#111318" : (styleMode === "dark" ? "#f9fafb" : Theme.textPrimary)
-    readonly property color tickCol: useLight ? "#9ca3af" : Theme.textSecondary
+    readonly property color fgPrimary: useLight ? "#111318" : (styleMode === "dark" ? "#f9fafb" : Theme.uiText)
+    readonly property color tickCol: useLight ? "#9ca3af" : Theme.uiTextDim
 
     implicitWidth: 178
     implicitHeight: sizeMode === "2x1" ? 84 : 178
@@ -30,7 +30,7 @@ Item {
         radius: root.sizeMode === "2x1" ? 42 : width / 2
         color: root.bgCol
         border.width: 1
-        border.color: root.useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.textPrimary, 0.09)
+        border.color: root.useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.uiText, 0.09)
 
         // 2X1: Мини-циферблат слева + дата и время справа
         RowLayout {

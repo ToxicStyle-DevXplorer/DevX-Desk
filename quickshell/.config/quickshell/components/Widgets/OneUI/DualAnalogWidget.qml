@@ -40,17 +40,24 @@ Item {
     Canvas {
         anchors.fill: parent
         antialiasing: true
+        property real op: card.surfaceOpacity
+        property color c1: card.styleMode === "auto" ? Qt.alpha(Theme.uiCard, op) : (card.styleMode === "dark" ? Qt.rgba(0.12, 0.13, 0.16, op) : Qt.rgba(0.98, 0.98, 0.99, op))
+        property color c2: card.styleMode === "auto" ? Qt.alpha(Theme.uiAccent, op) : Qt.rgba(0.41, 0.35, 0.78, op)
+        onOpChanged: requestPaint()
+        onC1Changed: requestPaint()
+        onC2Changed: requestPaint()
         onWidthChanged: requestPaint()
         onPaint: {
             var ctx = getContext("2d")
             ctx.reset()
+            if (op <= 0.01) return
             ctx.save()
             ctx.beginPath()
             ctx.roundedRect(0, 0, width, height, 32, 32)
             ctx.clip()
-            ctx.fillStyle = card.styleMode === "auto" ? Qt.alpha(Theme.bgElevated, card.surfaceOpacity) : Qt.rgba(0.98, 0.98, 0.99, card.surfaceOpacity)
+            ctx.fillStyle = c1
             ctx.fillRect(0, 0, width / 2, height)
-            ctx.fillStyle = card.styleMode === "auto" ? Qt.alpha(Theme.accentPrimary, card.surfaceOpacity) : Qt.rgba(0.41, 0.35, 0.78, card.surfaceOpacity)
+            ctx.fillStyle = c2
             ctx.fillRect(width / 2, 0, width / 2, height)
             ctx.restore()
         }
@@ -113,8 +120,8 @@ Item {
             ColumnLayout {
                 anchors.centerIn: parent; spacing: 4
                 MiniDial { id: dial2; Layout.alignment: Qt.AlignHCenter; width: 102; height: 102; darkDial: true; d: card.timeInOffset(card.offset2) }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.city2; color: card.styleMode === "auto" ? card.onAccent(Theme.accentPrimary) : "#ffffff"; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.diffText(card.offset2); color: card.styleMode === "auto" ? Qt.alpha(card.onAccent(Theme.accentPrimary), 0.78) : Qt.rgba(1, 1, 1, 0.8); font.family: "sans-serif"; font.pixelSize: 10 }
+                Text { Layout.alignment: Qt.AlignHCenter; text: card.city2; color: card.styleMode === "auto" ? card.onAccent(Theme.uiAccent) : "#ffffff"; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
+                Text { Layout.alignment: Qt.AlignHCenter; text: card.diffText(card.offset2); color: card.styleMode === "auto" ? Qt.alpha(card.onAccent(Theme.uiAccent), 0.78) : Qt.rgba(1, 1, 1, 0.8); font.family: "sans-serif"; font.pixelSize: 10 }
             }
         }
     }

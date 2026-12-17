@@ -213,10 +213,13 @@ QtObject {
     readonly property color uiWarningSolid: uiIsDark ? "#F59E0B" : "#D97706"
     readonly property color uiInfo: uiIsDark ? "#38BDF8" : "#0284C7"
 
+    // --- Стили LockScreen (синхронизируется с Settings devx-ui.json) ---
+    property string uiLockStyle: "editorial"
+
     // --- Геометрия, шрифты, анимации и производительность ---
     readonly property real uiRMul: uiRadiusOverride >= 0 ? uiRadiusOverride : _uiSty.r
     readonly property bool uiSolid: uiSolidSurfaces || uiPerfMode
-    readonly property real uiAlpha: uiSolid ? 1.0 : Math.max(0.76, Math.min(1.0, uiOpacityOverride >= 0 ? uiOpacityOverride : _uiSty.op))
+    readonly property real uiAlpha: uiSolid ? 1.0 : Math.max(0.12, Math.min(1.0, uiOpacityOverride >= 0 ? uiOpacityOverride : _uiSty.op))
     readonly property string uiFontDisplay: uiFontOverride !== "" ? uiFontOverride : (uiStyleId === "system" ? root.fontDisplay : _uiSty.font)
     readonly property string uiFontMono: root.fontMono
 
@@ -317,6 +320,7 @@ QtObject {
                 if (typeof cfg.reduceMotion === "boolean") root.uiReduceMotion = cfg.reduceMotion;
                 if (typeof cfg.animHover === "boolean") root.uiAnimHover = cfg.animHover;
                 if (typeof cfg.perfMode === "boolean") root.uiPerfMode = cfg.perfMode;
+                if (typeof cfg.lockStyle === "string" && cfg.lockStyle.length > 0) root.uiLockStyle = cfg.lockStyle;
             } catch (e) {
                 console.error("[Theme] Ошибка чтения devx-ui.json:", e);
             }

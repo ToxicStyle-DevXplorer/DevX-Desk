@@ -18,16 +18,16 @@ Rectangle {
     readonly property int padH: Math.round(cellSize * 0.26)
     readonly property int padV: Math.round(cellSize * 0.23)
 
-    readonly property bool useLight: styleMode === "light"
+    readonly property bool useLight: styleMode === "light" || (styleMode === "auto" && !Theme.uiIsDark)
     readonly property color _cardBgRaw: {
         if (styleMode === "light") return Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity)
         if (styleMode === "dark")  return Qt.rgba(0.11, 0.12, 0.14, surfaceOpacity)
-        return Qt.alpha(Theme.bgElevated, surfaceOpacity)
+        return Qt.alpha(Theme.uiCard, surfaceOpacity)
     }
     readonly property color cardBg: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_cardBgRaw.r, _cardBgRaw.g, _cardBgRaw.b, root.surfaceOpacity)
-    readonly property color fgPrimary: useLight ? "#111318" : Theme.textPrimary
-    readonly property color fgIcon: useLight ? "#5f6368" : Theme.textSecondary
-    readonly property color trackColor: useLight ? "#e4e6eb" : Qt.alpha(Theme.textPrimary, 0.14)
+    readonly property color fgPrimary: useLight ? "#111318" : Theme.uiText
+    readonly property color fgIcon: useLight ? "#5f6368" : Theme.uiTextDim
+    readonly property color trackColor: useLight ? "#e4e6eb" : Qt.alpha(Theme.uiText, 0.14)
     readonly property color greenAccent: "#1ed760"
     readonly property color lowAccent: "#ef4444"
 
@@ -37,7 +37,7 @@ Rectangle {
     radius: rows === 1 ? height / 2 : Math.round(cellSize * 0.38)
     color: cardBg
     border.width: 1
-    border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.textPrimary, 0.09)
+    border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.uiText, 0.09)
 
     Behavior on implicitWidth { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     Behavior on implicitHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
