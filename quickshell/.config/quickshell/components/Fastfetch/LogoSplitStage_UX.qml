@@ -12,7 +12,6 @@ import "../Shared"
 
                     RowLayout {
     required property var host
-    readonly property var root: host
     property alias stageStaticImg: stageStaticImg
     property alias stageAnimImg: stageAnimImg
     property alias logoGrid: logoGrid
@@ -24,30 +23,30 @@ import "../Shared"
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: root.r(20)
-                            color: root.glass(root.cSurface, 0.44)
+                            radius: host.r(20)
+                            color: host.glass(host.cSurface, 0.44)
                             border.width: 1
-                            border.color: root.glass(root.cText, 0.08)
+                            border.color: host.glass(host.cText, 0.08)
                             clip: true
 
                             Column {
                                 anchors.centerIn: parent
-                                visible: root.filteredLogos.length === 0
+                                visible: host.filteredLogos.length === 0
                                 spacing: 10
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: "\uf115"
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 34
-                                    color: root.cTextDim
+                                    color: host.cTextDim
                                     opacity: 0.55
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: root.searchQuery !== "" ? "No matching logos" : "No logos in fastfetch/logos"
-                                    font.family: root.fontUi
-                                    font.pixelSize: root.fs(13)
-                                    color: root.cTextDim
+                                    text: host.searchQuery !== "" ? "No matching logos" : "No logos in fastfetch/logos"
+                                    font.family: host.fontUi
+                                    font.pixelSize: host.fs(13)
+                                    color: host.cTextDim
                                 }
                             }
 
@@ -59,8 +58,8 @@ import "../Shared"
                                 readonly property int cols: Math.max(2, Math.floor(width / 156))
                                 cellWidth: Math.floor(width / cols)
                                 cellHeight: 168
-                                model: root.filteredLogos
-                                currentIndex: root.selectedIdx
+                                model: host.filteredLogos
+                                currentIndex: host.selectedIdx
 
                                 onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
 
@@ -70,26 +69,26 @@ import "../Shared"
                                     id: gridSpringHighlight
                                     width: logoGrid.cellWidth
                                     height: logoGrid.cellHeight
-                                    visible: root.clipPreviewItem === null && root.selectedIdx >= 0 && logoGrid.currentItem !== null
+                                    visible: host.clipPreviewItem === null && host.selectedIdx >= 0 && logoGrid.currentItem !== null
                                     x: logoGrid.currentItem ? logoGrid.currentItem.x : 0
                                     y: logoGrid.currentItem ? logoGrid.currentItem.y : 0
 
                                     Behavior on x {
-                                        enabled: !root.perfMode && root.durMul > 0
+                                        enabled: !host.perfMode && host.durMul > 0
                                         SpringAnimation { spring: 5.4; damping: 0.34; mass: 0.52 }
                                     }
                                     Behavior on y {
-                                        enabled: !root.perfMode && root.durMul > 0
+                                        enabled: !host.perfMode && host.durMul > 0
                                         SpringAnimation { spring: 5.4; damping: 0.34; mass: 0.52 }
                                     }
 
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: 5
-                                        radius: root.r(18)
-                                        color: root.glass(root.accent, 0.16)
+                                        radius: host.r(18)
+                                        color: host.glass(host.accent, 0.16)
                                         border.width: 1.5
-                                        border.color: root.accent
+                                        border.color: host.accent
                                     }
                                 }
 
@@ -98,7 +97,7 @@ import "../Shared"
                                     policy: ScrollBar.AsNeeded
                                     contentItem: Rectangle {
                                         radius: 2
-                                        color: root.glass(root.accent, 0.45)
+                                        color: host.glass(host.accent, 0.45)
                                     }
                                 }
 
@@ -106,7 +105,7 @@ import "../Shared"
                                     id: cardSlot
                                     required property var modelData
                                     required property int index
-                                    readonly property bool isSel: root.clipPreviewItem === null && index === root.selectedIdx
+                                    readonly property bool isSel: host.clipPreviewItem === null && index === host.selectedIdx
                                     readonly property string fileUrl: "file://" + modelData.path.replace(/#/g, "%23")
 
                                     width: logoGrid.cellWidth
@@ -115,13 +114,13 @@ import "../Shared"
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: 5
-                                        radius: root.r(18)
-                                        color: isSel ? "transparent" : (cardMa.containsMouse ? root.glass(root.cText, 0.06) : root.glass(root.cSurface, 0.55))
+                                        radius: host.r(18)
+                                        color: isSel ? "transparent" : (cardMa.containsMouse ? host.glass(host.cText, 0.06) : host.glass(host.cSurface, 0.55))
                                         border.width: isSel ? 0 : 1
-                                        border.color: root.glass(root.cText, 0.06)
-                                        scale: cardMa.pressed ? 0.95 : ((root.hoverFx && isSel) ? 1.02 : 1.0)
-                                        Behavior on color { ColorAnimation { duration: root.dur(130) } }
-                                        Behavior on scale { NumberAnimation { duration: root.dur(150); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                                        border.color: host.glass(host.cText, 0.06)
+                                        scale: cardMa.pressed ? 0.95 : ((host.hoverFx && isSel) ? 1.02 : 1.0)
+                                        Behavior on color { ColorAnimation { duration: host.dur(130) } }
+                                        Behavior on scale { NumberAnimation { duration: host.dur(150); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
 
                                         ColumnLayout {
                                             anchors.fill: parent
@@ -131,8 +130,8 @@ import "../Shared"
                                             Rectangle {
                                                 Layout.fillWidth: true
                                                 Layout.fillHeight: true
-                                                radius: root.r(12)
-                                                color: root.glass(root.cBg, 0.62)
+                                                radius: host.r(12)
+                                                color: host.glass(host.cBg, 0.62)
                                                 clip: true
 
                                                 Image {
@@ -163,17 +162,17 @@ import "../Shared"
                                                     anchors.margins: 6
                                                     width: typeLbl.implicitWidth + 10
                                                     height: 18
-                                                    radius: root.r(8)
-                                                    color: cardSlot.modelData.isAnim ? root.accent : root.glass(root.cBg, 0.82)
+                                                    radius: host.r(8)
+                                                    color: cardSlot.modelData.isAnim ? host.accent : host.glass(host.cBg, 0.82)
 
                                                     Text {
                                                         id: typeLbl
                                                         anchors.centerIn: parent
                                                         text: cardSlot.modelData.isAnim ? "GIF" : "IMG"
                                                         font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: root.fs(8)
+                                                        font.pixelSize: host.fs(8)
                                                         font.bold: true
-                                                        color: cardSlot.modelData.isAnim ? root.onAccent : root.cText
+                                                        color: cardSlot.modelData.isAnim ? host.onAccent : host.cText
                                                     }
                                                 }
 
@@ -185,14 +184,14 @@ import "../Shared"
                                                     anchors.margins: 6
                                                     width: 18
                                                     height: 18
-                                                    radius: root.r(6)
-                                                    color: root.glass(root.cBg, 0.72)
+                                                    radius: host.r(6)
+                                                    color: host.glass(host.cBg, 0.72)
                                                     Text {
                                                         anchors.centerIn: parent
                                                         text: (index + 1)
                                                         font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: root.fs(8)
-                                                        color: root.cTextDim
+                                                        font.pixelSize: host.fs(8)
+                                                        color: host.cTextDim
                                                     }
                                                 }
                                             }
@@ -201,10 +200,10 @@ import "../Shared"
                                                 Layout.fillWidth: true
                                                 horizontalAlignment: Text.AlignHCenter
                                                 text: cardSlot.modelData.name
-                                                font.family: root.fontUi
-                                                font.pixelSize: root.fs(11)
+                                                font.family: host.fontUi
+                                                font.pixelSize: host.fs(11)
                                                 font.bold: isSel
-                                                color: isSel ? root.accent : root.cText
+                                                color: isSel ? host.accent : host.cText
                                                 elide: Text.ElideRight
                                             }
                                         }
@@ -214,8 +213,8 @@ import "../Shared"
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onEntered: root.selectedIdx = index
-                                            onClicked: root.applyLogo(cardSlot.modelData)
+                                            onEntered: host.selectedIdx = index
+                                            onClicked: host.applyLogo(cardSlot.modelData)
                                         }
                                     }
                                 }
@@ -227,17 +226,17 @@ import "../Shared"
                             id: terminalStage
                             Layout.preferredWidth: 415
                             Layout.fillHeight: true
-                            radius: root.r(20)
-                            color: root.termBgMode === "dark" ? "#0b0d12"
-                                 : (root.termBgMode === "light" ? "#f4f5f8" : Qt.alpha(root.sysBgBase, 0.94))
+                            radius: host.r(20)
+                            color: host.termBgMode === "dark" ? "#0b0d12"
+                                 : (host.termBgMode === "light" ? "#f4f5f8" : Qt.alpha(host.sysBgBase, 0.94))
                             border.width: 1
-                            border.color: root.glass(root.accent, 0.32)
+                            border.color: host.glass(host.accent, 0.32)
                             clip: true
 
-                            readonly property color tText: root.termBgMode === "light" ? "#16181d" : root.sysText
-                            readonly property color tDim: root.termBgMode === "light" ? "#5c6270" : root.sysSubtext
+                            readonly property color tText: host.termBgMode === "light" ? "#16181d" : host.sysText
+                            readonly property color tDim: host.termBgMode === "light" ? "#5c6270" : host.sysSubtext
 
-                            Behavior on color { ColorAnimation { duration: root.dur(180) } }
+                            Behavior on color { ColorAnimation { duration: host.dur(180) } }
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -261,7 +260,7 @@ import "../Shared"
                                         horizontalAlignment: Text.AlignHCenter
                                         text: "kitty — fastfetch"
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(10)
+                                        font.pixelSize: host.fs(10)
                                         color: terminalStage.tDim
                                         elide: Text.ElideRight
                                     }
@@ -270,22 +269,22 @@ import "../Shared"
                                     Rectangle {
                                         Layout.preferredWidth: modeBadgeTxt.implicitWidth + 14
                                         Layout.preferredHeight: 22
-                                        radius: root.r(11)
-                                        scale: root.modeBadgePulse
-                                        color: root.willSwitchMode ? root.glass(root.cGold, 0.22) : root.glass(root.accent, 0.18)
+                                        radius: host.r(11)
+                                        scale: host.modeBadgePulse
+                                        color: host.willSwitchMode ? host.glass(host.cGold, 0.22) : host.glass(host.accent, 0.18)
                                         border.width: 1
-                                        border.color: root.willSwitchMode ? root.cGold : root.glass(root.accent, 0.45)
+                                        border.color: host.willSwitchMode ? host.cGold : host.glass(host.accent, 0.45)
 
                                         Text {
                                             id: modeBadgeTxt
                                             anchors.centerIn: parent
-                                            text: root.willSwitchMode
-                                                  ? (root.currentMode + " → " + root.activeTargetMode)
-                                                  : ("MODE: " + root.activeTargetMode.toUpperCase())
+                                            text: host.willSwitchMode
+                                                  ? (host.currentMode + " → " + host.activeTargetMode)
+                                                  : ("MODE: " + host.activeTargetMode.toUpperCase())
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(9)
+                                            font.pixelSize: host.fs(9)
                                             font.bold: true
-                                            color: root.willSwitchMode ? root.cGold : root.accent
+                                            color: host.willSwitchMode ? host.cGold : host.accent
                                         }
                                     }
                                 }
@@ -303,24 +302,24 @@ import "../Shared"
                                         ]
                                         delegate: Rectangle {
                                             required property var modelData
-                                            readonly property bool active: root.termBgMode === modelData.id
+                                            readonly property bool active: host.termBgMode === modelData.id
                                             Layout.preferredWidth: bgOptTxt.implicitWidth + 14
                                             Layout.preferredHeight: 22
-                                            radius: root.r(8)
-                                            color: active ? root.accent : root.glass(terminalStage.tText, 0.08)
+                                            radius: host.r(8)
+                                            color: active ? host.accent : host.glass(terminalStage.tText, 0.08)
                                             Text {
                                                 id: bgOptTxt
                                                 anchors.centerIn: parent
                                                 text: modelData.label
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(9)
+                                                font.pixelSize: host.fs(9)
                                                 font.bold: active
-                                                color: active ? root.onAccent : terminalStage.tDim
+                                                color: active ? host.onAccent : terminalStage.tDim
                                             }
                                             MouseArea {
                                                 anchors.fill: parent
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.termBgMode = modelData.id
+                                                onClicked: host.termBgMode = modelData.id
                                             }
                                         }
                                     }
@@ -331,21 +330,21 @@ import "../Shared"
                                     Rectangle {
                                         Layout.preferredWidth: fitLbl.implicitWidth + 14
                                         Layout.preferredHeight: 22
-                                        radius: root.r(8)
-                                        color: root.glass(terminalStage.tText, 0.08)
+                                        radius: host.r(8)
+                                        color: host.glass(terminalStage.tText, 0.08)
                                         Text {
                                             id: fitLbl
                                             anchors.centerIn: parent
-                                            text: root.logoFitMode.toUpperCase()
+                                            text: host.logoFitMode.toUpperCase()
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(9)
+                                            font.pixelSize: host.fs(9)
                                             font.bold: true
-                                            color: root.accent
+                                            color: host.accent
                                         }
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.logoFitMode = root.logoFitMode === "fit" ? "crop" : (root.logoFitMode === "crop" ? "pixel" : "fit")
+                                            onClicked: host.logoFitMode = host.logoFitMode === "fit" ? "crop" : (host.logoFitMode === "crop" ? "pixel" : "fit")
                                         }
                                     }
 
@@ -353,19 +352,19 @@ import "../Shared"
                                     Rectangle {
                                         Layout.preferredWidth: 24
                                         Layout.preferredHeight: 22
-                                        radius: root.r(8)
-                                        color: root.showCheckerboard ? root.glass(root.accent, 0.22) : root.glass(terminalStage.tText, 0.08)
+                                        radius: host.r(8)
+                                        color: host.showCheckerboard ? host.glass(host.accent, 0.22) : host.glass(terminalStage.tText, 0.08)
                                         Text {
                                             anchors.centerIn: parent
                                             text: "\uf00a"
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(9)
-                                            color: root.showCheckerboard ? root.accent : terminalStage.tDim
+                                            font.pixelSize: host.fs(9)
+                                            color: host.showCheckerboard ? host.accent : terminalStage.tDim
                                         }
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.showCheckerboard = !root.showCheckerboard
+                                            onClicked: host.showCheckerboard = !host.showCheckerboard
                                         }
                                     }
                                 }
@@ -374,8 +373,8 @@ import "../Shared"
                                 Rectangle {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    radius: root.r(14)
-                                    color: root.termBgMode === "light" ? Qt.rgba(0, 0, 0, 0.04) : Qt.rgba(1, 1, 1, 0.03)
+                                    radius: host.r(14)
+                                    color: host.termBgMode === "light" ? Qt.rgba(0, 0, 0, 0.04) : Qt.rgba(1, 1, 1, 0.03)
                                     border.width: 1
                                     border.color: Qt.alpha(terminalStage.tText, 0.08)
                                     clip: true
@@ -390,14 +389,14 @@ import "../Shared"
                                             id: logoStageBox
                                             Layout.preferredWidth: 156
                                             Layout.fillHeight: true
-                                            radius: root.r(12)
+                                            radius: host.r(12)
                                             color: "transparent"
                                             clip: true
 
                                             // Шахматная сетка альфа-канала
                                             Canvas {
                                                 anchors.fill: parent
-                                                visible: root.showCheckerboard && !root.perfMode
+                                                visible: host.showCheckerboard && !host.perfMode
                                                 opacity: 0.09
                                                 onPaint: {
                                                     const ctx = getContext("2d")
@@ -412,7 +411,7 @@ import "../Shared"
                                                     }
                                                 }
                                                 Connections {
-                                                    target: root
+                                                    target: host
                                                     function onTermBgModeChanged() { parent.requestPaint() }
                                                 }
                                             }
@@ -420,31 +419,31 @@ import "../Shared"
                                             Item {
                                                 anchors.fill: parent
                                                 anchors.margins: 6
-                                                scale: root.fxHeavy ? root.stageScale : 1.0
-                                                transform: Translate { x: root.fxHeavy ? root.stageSlideX : 0 }
+                                                scale: host.fxHeavy ? host.stageScale : 1.0
+                                                transform: Translate { x: host.fxHeavy ? host.stageSlideX : 0 }
 
-                                                readonly property string activeUrl: root.activeItem
-                                                    ? ("file://" + root.activeItem.path.replace(/#/g, "%23"))
+                                                readonly property string activeUrl: host.activeItem
+                                                    ? ("file://" + host.activeItem.path.replace(/#/g, "%23"))
                                                     : ""
 
                                                 Image {
                                                     id: stageStaticImg
                                                     anchors.fill: parent
-                                                    visible: root.activeItem !== null && !root.activeItem.isAnim
-                                                    source: (root.activeItem && !root.activeItem.isAnim) ? parent.activeUrl : ""
-                                                    fillMode: root.logoFitMode === "crop" ? Image.PreserveAspectCrop : Image.PreserveAspectFit
-                                                    smooth: root.logoFitMode !== "pixel"
+                                                    visible: host.activeItem !== null && !host.activeItem.isAnim
+                                                    source: (host.activeItem && !host.activeItem.isAnim) ? parent.activeUrl : ""
+                                                    fillMode: host.logoFitMode === "crop" ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                                                    smooth: host.logoFitMode !== "pixel"
                                                     asynchronous: true
                                                 }
 
                                                 AnimatedImage {
                                                     id: stageAnimImg
                                                     anchors.fill: parent
-                                                    visible: root.activeItem !== null && root.activeItem.isAnim
-                                                    source: (root.activeItem && root.activeItem.isAnim) ? parent.activeUrl : ""
-                                                    fillMode: root.logoFitMode === "crop" ? Image.PreserveAspectCrop : Image.PreserveAspectFit
-                                                    smooth: root.logoFitMode !== "pixel"
-                                                    playing: root.activeItem !== null && root.activeItem.isAnim
+                                                    visible: host.activeItem !== null && host.activeItem.isAnim
+                                                    source: (host.activeItem && host.activeItem.isAnim) ? parent.activeUrl : ""
+                                                    fillMode: host.logoFitMode === "crop" ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                                                    smooth: host.logoFitMode !== "pixel"
+                                                    playing: host.activeItem !== null && host.activeItem.isAnim
                                                     asynchronous: true
                                                 }
                                             }
@@ -458,11 +457,11 @@ import "../Shared"
 
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: root.sysUserHost
+                                                text: host.sysUserHost
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(11)
+                                                font.pixelSize: host.fs(11)
                                                 font.bold: true
-                                                color: root.accent
+                                                color: host.accent
                                                 elide: Text.ElideRight
                                             }
 
@@ -474,13 +473,13 @@ import "../Shared"
 
                                             Repeater {
                                                 model: [
-                                                    { k: "OS",     v: root.sysOs },
-                                                    { k: "Kernel", v: root.sysKernel },
-                                                    { k: "WM",     v: root.sysWm },
-                                                    { k: "Shell",  v: root.sysShell },
-                                                    { k: "CPU",    v: root.sysCpu },
-                                                    { k: "Logo",   v: root.activeItem ? root.activeItem.name : "—" },
-                                                    { k: "Dims",   v: root.activeDimsText }
+                                                    { k: "OS",     v: host.sysOs },
+                                                    { k: "Kernel", v: host.sysKernel },
+                                                    { k: "WM",     v: host.sysWm },
+                                                    { k: "Shell",  v: host.sysShell },
+                                                    { k: "CPU",    v: host.sysCpu },
+                                                    { k: "Logo",   v: host.activeItem ? host.activeItem.name : "—" },
+                                                    { k: "Dims",   v: host.activeDimsText }
                                                 ]
 
                                                 delegate: RowLayout {
@@ -492,15 +491,15 @@ import "../Shared"
                                                         Layout.preferredWidth: 46
                                                         text: modelData.k + ":"
                                                         font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: root.fs(9)
+                                                        font.pixelSize: host.fs(9)
                                                         font.bold: true
-                                                        color: root.accent
+                                                        color: host.accent
                                                     }
                                                     Text {
                                                         Layout.fillWidth: true
                                                         text: modelData.v
                                                         font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: root.fs(9)
+                                                        font.pixelSize: host.fs(9)
                                                         color: terminalStage.tText
                                                         elide: Text.ElideRight
                                                     }
@@ -514,28 +513,28 @@ import "../Shared"
                                                 spacing: 5
                                                 Repeater {
                                                     model: [
-                                                        root.accent,
-                                                        root.sysAccent2,
-                                                        root.sysAccent3,
-                                                        root.sysAccent4,
-                                                        root.sysAccent5,
+                                                        host.accent,
+                                                        host.sysAccent2,
+                                                        host.sysAccent3,
+                                                        host.sysAccent4,
+                                                        host.sysAccent5,
                                                         terminalStage.tText
                                                     ]
                                                     delegate: Rectangle {
                                                         required property color modelData
                                                         width: 22
                                                         height: 14
-                                                        radius: root.r(4)
+                                                        radius: host.r(4)
                                                         color: modelData
                                                         scale: swatchMa.pressed ? 0.88 : (swatchMa.containsMouse ? 1.12 : 1.0)
-                                                        Behavior on scale { NumberAnimation { duration: root.dur(110) } }
+                                                        Behavior on scale { NumberAnimation { duration: host.dur(110) } }
 
                                                         MouseArea {
                                                             id: swatchMa
                                                             anchors.fill: parent
                                                             hoverEnabled: true
                                                             cursorShape: Qt.PointingHandCursor
-                                                            onClicked: root.copyHexColor(modelData.toString().toUpperCase())
+                                                            onClicked: host.copyHexColor(modelData.toString().toUpperCase())
                                                         }
                                                     }
                                                 }
@@ -545,11 +544,11 @@ import "../Shared"
 
                                     // Лазерная линия сканирования при применении логотипа (applyLogo)
                                     Rectangle {
-                                        visible: root.fxHeavy && root.applyScanY >= 0.0 && root.applyScanY <= 1.0
+                                        visible: host.fxHeavy && host.applyScanY >= 0.0 && host.applyScanY <= 1.0
                                         width: parent.width
                                         height: 3
-                                        y: root.applyScanY * parent.height
-                                        color: root.accent
+                                        y: host.applyScanY * parent.height
+                                        color: host.accent
 
                                         Rectangle {
                                             anchors.left: parent.left
@@ -558,7 +557,7 @@ import "../Shared"
                                             height: 28
                                             gradient: Gradient {
                                                 GradientStop { position: 0.0; color: "transparent" }
-                                                GradientStop { position: 1.0; color: Qt.alpha(root.accent, 0.35) }
+                                                GradientStop { position: 1.0; color: Qt.alpha(host.accent, 0.35) }
                                             }
                                         }
                                     }
@@ -582,13 +581,13 @@ import "../Shared"
                                             required property var modelData
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: 28
-                                            radius: root.r(9)
-                                            color: cpBtnMa.containsMouse ? root.glass(root.accent, 0.20) : root.glass(terminalStage.tText, 0.07)
+                                            radius: host.r(9)
+                                            color: cpBtnMa.containsMouse ? host.glass(host.accent, 0.20) : host.glass(terminalStage.tText, 0.07)
                                             border.width: 1
-                                            border.color: cpBtnMa.containsMouse ? root.accent : Qt.alpha(terminalStage.tText, 0.10)
+                                            border.color: cpBtnMa.containsMouse ? host.accent : Qt.alpha(terminalStage.tText, 0.10)
                                             scale: cpBtnMa.pressed ? 0.94 : 1.0
-                                            Behavior on color { ColorAnimation { duration: root.dur(120) } }
-                                            Behavior on scale { NumberAnimation { duration: root.dur(110) } }
+                                            Behavior on color { ColorAnimation { duration: host.dur(120) } }
+                                            Behavior on scale { NumberAnimation { duration: host.dur(110) } }
 
                                             Text {
                                                 anchors.centerIn: parent
@@ -596,10 +595,10 @@ import "../Shared"
                                                 horizontalAlignment: Text.AlignHCenter
                                                 elide: Text.ElideRight
                                                 text: modelData.label
-                                                font.family: root.fontUi
-                                                font.pixelSize: root.fs(10)
+                                                font.family: host.fontUi
+                                                font.pixelSize: host.fs(10)
                                                 font.weight: Font.Medium
-                                                color: cpBtnMa.containsMouse ? root.accent : terminalStage.tText
+                                                color: cpBtnMa.containsMouse ? host.accent : terminalStage.tText
                                             }
 
                                             MouseArea {
@@ -608,10 +607,10 @@ import "../Shared"
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    if (modelData.act === "img") root.copyImageBinary()
-                                                    else if (modelData.act === "path") root.copyPath(false)
-                                                    else if (modelData.act === "uri") root.copyFileUri()
-                                                    else if (modelData.act === "cli") root.copyFastfetchCmd()
+                                                    if (modelData.act === "img") host.copyImageBinary()
+                                                    else if (modelData.act === "path") host.copyPath(false)
+                                                    else if (modelData.act === "uri") host.copyFileUri()
+                                                    else if (modelData.act === "cli") host.copyFastfetchCmd()
                                                 }
                                             }
                                         }
@@ -622,11 +621,11 @@ import "../Shared"
                                 Rectangle {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 38
-                                    radius: root.r(14)
-                                    color: applyBtnMa.containsMouse ? Qt.lighter(root.accent, 1.08) : root.accent
+                                    radius: host.r(14)
+                                    color: applyBtnMa.containsMouse ? Qt.lighter(host.accent, 1.08) : host.accent
                                     scale: applyBtnMa.pressed ? 0.96 : 1.0
-                                    Behavior on color { ColorAnimation { duration: root.dur(130) } }
-                                    Behavior on scale { NumberAnimation { duration: root.dur(110) } }
+                                    Behavior on color { ColorAnimation { duration: host.dur(130) } }
+                                    Behavior on scale { NumberAnimation { duration: host.dur(110) } }
 
                                     Row {
                                         anchors.centerIn: parent
@@ -635,16 +634,16 @@ import "../Shared"
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: "\uf00c"
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(12)
-                                            color: root.onAccent
+                                            font.pixelSize: host.fs(12)
+                                            color: host.onAccent
                                         }
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: root.clipPreviewItem !== null ? "Save & Apply Logo ↵" : "Apply Logo ↵"
-                                            font.family: root.fontUi
-                                            font.pixelSize: root.fs(12)
+                                            text: host.clipPreviewItem !== null ? "Save & Apply Logo ↵" : "Apply Logo ↵"
+                                            font.family: host.fontUi
+                                            font.pixelSize: host.fs(12)
                                             font.bold: true
-                                            color: root.onAccent
+                                            color: host.onAccent
                                         }
                                     }
 
@@ -653,7 +652,7 @@ import "../Shared"
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: if (root.activeItem) root.applyLogo(root.activeItem)
+                                        onClicked: if (host.activeItem) host.applyLogo(host.activeItem)
                                     }
                                 }
                             }

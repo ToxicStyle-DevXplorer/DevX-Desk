@@ -1190,8 +1190,8 @@ PanelWindow {
                         id: cdStage
                         mp: root
                         Layout.fillHeight: true
-                        Layout.fillWidth: !root.theaterMode
-                        Layout.preferredWidth: root.theaterMode ? 0 : Math.round(root.width * 0.46)
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: root.theaterMode ? 0 : Math.round(root.width * 0.48)
                         visible: !root.theaterMode
                         opacity: root.theaterMode ? 0.0 : 1.0
                         Behavior on opacity { NumberAnimation { duration: root.dur(220) } }

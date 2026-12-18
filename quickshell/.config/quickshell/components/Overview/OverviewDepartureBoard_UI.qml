@@ -13,17 +13,14 @@ import "../Shared"
 
                     Rectangle {
     required property var host
-    readonly property var ovWindow: host
     property var containerBoxRef: null
     property var containerRef: null
-    readonly property var containerBox: containerBoxRef
-    readonly property var container: containerRef
-                        Layout.preferredWidth: Math.round(318 * ovWindow.densK)
+                        Layout.preferredWidth: Math.round(318 * host.densK)
                         Layout.fillHeight: true
-                        radius: ovWindow.r(24)
-                        color: ovWindow.glass(ovWindow.cSurface, 0.60)
+                        radius: host.r(24)
+                        color: host.glass(host.cSurface, 0.60)
                         border.width: 1
-                        border.color: ovWindow.glass(ovWindow.cText, 0.10)
+                        border.color: host.glass(host.cText, 0.10)
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -38,9 +35,9 @@ import "../Shared"
                                 Text {
                                     Layout.fillWidth: true
                                     text: "DEPARTURES // SHIBUYA"
-                                    color: ovWindow.cText
+                                    color: host.cText
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: ovWindow.fs(12)
+                                    font.pixelSize: host.fs(12)
                                     font.bold: true
                                 }
 
@@ -48,16 +45,16 @@ import "../Shared"
                                     height: 20
                                     width: cntBadge.implicitWidth + 14
                                     radius: 10
-                                    color: Qt.alpha(ovWindow.cYamanote, 0.2)
+                                    color: Qt.alpha(host.cYamanote, 0.2)
                                     border.width: 1
-                                    border.color: ovWindow.cYamanote
+                                    border.color: host.cYamanote
                                     Text {
                                         id: cntBadge
                                         anchors.centerIn: parent
-                                        text: ovWindow.filteredClients.length
-                                        color: ovWindow.cYamanote
+                                        text: host.filteredClients.length
+                                        color: host.cYamanote
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: ovWindow.fs(10)
+                                        font.pixelSize: host.fs(10)
                                         font.bold: true
                                     }
                                 }
@@ -72,9 +69,9 @@ import "../Shared"
                                     height: 22
                                     width: allChipTxt.implicitWidth + 14
                                     radius: 11
-                                    color: ovWindow.activeLineFilter === -1 ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cBg, 0.72)
+                                    color: host.activeLineFilter === -1 ? host.cYamanote : host.glass(host.cBg, 0.72)
                                     border.width: 1
-                                    border.color: ovWindow.activeLineFilter === -1 ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cText, 0.14)
+                                    border.color: host.activeLineFilter === -1 ? host.cYamanote : host.glass(host.cText, 0.14)
                                     Text {
                                         id: allChipTxt
                                         anchors.centerIn: parent
@@ -82,25 +79,25 @@ import "../Shared"
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: 9
                                         font.bold: true
-                                        color: ovWindow.activeLineFilter === -1 ? "#101114" : ovWindow.cText
+                                        color: host.activeLineFilter === -1 ? "#101114" : host.cText
                                     }
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: ovWindow.activeLineFilter = -1
+                                        onClicked: host.activeLineFilter = -1
                                     }
                                 }
 
                                 Repeater {
-                                    model: ovWindow.activeLinePrios
+                                    model: host.activeLinePrios
                                     delegate: Rectangle {
                                         required property int modelData
-                                        readonly property var lm: ovWindow.lineMeta(modelData)
-                                        readonly property bool active: ovWindow.activeLineFilter === modelData
+                                        readonly property var lm: host.lineMeta(modelData)
+                                        readonly property bool active: host.activeLineFilter === modelData
                                         height: 22
                                         width: chipRow.implicitWidth + 12
                                         radius: 11
-                                        color: active ? lm.color : ovWindow.glass(ovWindow.cBg, 0.72)
+                                        color: active ? lm.color : host.glass(host.cBg, 0.72)
                                         border.width: 1
                                         border.color: lm.color
                                         Row {
@@ -118,13 +115,13 @@ import "../Shared"
                                                 font.family: "JetBrainsMono Nerd Font"
                                                 font.pixelSize: 9
                                                 font.bold: true
-                                                color: active ? "#101114" : ovWindow.cText
+                                                color: active ? "#101114" : host.cText
                                             }
                                         }
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: ovWindow.activeLineFilter = active ? -1 : modelData
+                                            onClicked: host.activeLineFilter = active ? -1 : modelData
                                         }
                                     }
                                 }
@@ -133,8 +130,8 @@ import "../Shared"
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                radius: ovWindow.r(20)
-                                color: ovWindow.glass(ovWindow.cBg, 0.60)
+                                radius: host.r(20)
+                                color: host.glass(host.cBg, 0.60)
                                 clip: true
 
                                 ListView {
@@ -143,14 +140,14 @@ import "../Shared"
                                     anchors.margins: 6
                                     clip: true
                                     spacing: 3
-                                    model: ovWindow.filteredClients
-                                    currentIndex: ovWindow.selectedWindowIdx
+                                    model: host.filteredClients
+                                    currentIndex: host.selectedWindowIdx
                                     boundsBehavior: Flickable.StopAtBounds
-                                    interactive: ovWindow.draggedAddress === ""
+                                    interactive: host.draggedAddress === ""
                                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                                    readonly property real rowH: Math.round(52 * ovWindow.densK)
-                                    readonly property color selLineColor: ovWindow.currentSelectedClient ? ovWindow.currentSelectedClient._accent : ovWindow.accent
+                                    readonly property real rowH: Math.round(52 * host.densK)
+                                    readonly property color selLineColor: host.currentSelectedClient ? host.currentSelectedClient._accent : host.accent
 
                                     onCurrentIndexChanged: {
                                         if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
@@ -159,10 +156,10 @@ import "../Shared"
                                     // Плавная подложка активной строки
                                     Rectangle {
                                         id: trainPill
-                                        visible: ovWindow.filteredClients.length > 0 && windowListView.currentIndex >= 0
+                                        visible: host.filteredClients.length > 0 && windowListView.currentIndex >= 0
                                         width: windowListView.width
                                         height: windowListView.rowH
-                                        radius: ovWindow.r(16)
+                                        radius: host.r(16)
                                         y: windowListView.currentIndex * (windowListView.rowH + windowListView.spacing) - windowListView.contentY
                                         color: Qt.alpha(windowListView.selLineColor, 0.18)
                                         border.width: 1
@@ -170,7 +167,7 @@ import "../Shared"
                                         z: 0
 
                                         Behavior on y {
-                                            enabled: ovWindow.visible && ovWindow.fxHeavy
+                                            enabled: host.visible && host.fxHeavy
                                             SpringAnimation { spring: 4.5; damping: 0.38 }
                                         }
 
@@ -189,19 +186,19 @@ import "../Shared"
                                         id: winRow
                                         required property var modelData
                                         required property int index
-                                        readonly property bool isSel: index === ovWindow.selectedWindowIdx
-                                        readonly property bool isSidebarDragged: ovWindow.dragOrigin === "sidebar" && ovWindow.draggedAddrClean === modelData._addrClean
-                                        readonly property color itemAccent: modelData._accent !== "" ? modelData._accent : ovWindow.accent
+                                        readonly property bool isSel: index === host.selectedWindowIdx
+                                        readonly property bool isSidebarDragged: host.dragOrigin === "sidebar" && host.draggedAddrClean === modelData._addrClean
+                                        readonly property color itemAccent: modelData._accent !== "" ? modelData._accent : host.accent
 
                                         width: windowListView.width
                                         height: windowListView.rowH
-                                        radius: ovWindow.r(16)
-                                        color: (!isSel && rowMa.containsMouse) ? ovWindow.glass(ovWindow.cText, 0.06) : "transparent"
+                                        radius: host.r(16)
+                                        color: (!isSel && rowMa.containsMouse) ? host.glass(host.cText, 0.06) : "transparent"
                                         opacity: isSidebarDragged ? 0.34 : 1.0
-                                        scale: (rowMa.pressed && !isSidebarDragged && ovWindow.hoverFx) ? 0.98 : 1.0
+                                        scale: (rowMa.pressed && !isSidebarDragged && host.hoverFx) ? 0.98 : 1.0
                                         z: 1
 
-                                        Behavior on scale { NumberAnimation { duration: ovWindow.dur(140); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+                                        Behavior on scale { NumberAnimation { duration: host.dur(140); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
 
                                         RowLayout {
                                             anchors.fill: parent
@@ -248,14 +245,14 @@ import "../Shared"
                                                     Text {
                                                         id: rowTitleTxt
                                                         text: modelData.title || modelData.class || "Window"
-                                                        font.family: ovWindow.fontUi
-                                                        font.pixelSize: ovWindow.fs(12)
+                                                        font.family: host.fontUi
+                                                        font.pixelSize: host.fs(12)
                                                         font.bold: winRow.isSel
-                                                        color: winRow.isSel ? winRow.itemAccent : ovWindow.cText
+                                                        color: winRow.isSel ? winRow.itemAccent : host.cText
                                                         x: 0
 
                                                         SequentialAnimation on x {
-                                                            running: ovWindow.visible && ovWindow.fxHeavy && (winRow.isSel || rowMa.containsMouse) && rowTitleTxt.implicitWidth > titleClip.width
+                                                            running: host.visible && host.fxHeavy && (winRow.isSel || rowMa.containsMouse) && rowTitleTxt.implicitWidth > titleClip.width
                                                             loops: Animation.Infinite
                                                             PauseAnimation { duration: 450 }
                                                             NumberAnimation {
@@ -272,8 +269,8 @@ import "../Shared"
                                                     Layout.fillWidth: true
                                                     text: (modelData.class || "app") + " · " + modelData._lineName
                                                     font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: ovWindow.fs(9)
-                                                    color: ovWindow.cTextDim
+                                                    font.pixelSize: host.fs(9)
+                                                    color: host.cTextDim
                                                     elide: Text.ElideRight
                                                 }
                                             }
@@ -282,7 +279,7 @@ import "../Shared"
                                                 height: 18
                                                 width: wsTagTxt.implicitWidth + 10
                                                 radius: 6
-                                                color: ovWindow.glass(ovWindow.cSurface, 0.9)
+                                                color: host.glass(host.cSurface, 0.9)
                                                 border.width: 1
                                                 border.color: Qt.alpha(winRow.itemAccent, 0.5)
                                                 Text {
@@ -292,7 +289,7 @@ import "../Shared"
                                                     font.family: "JetBrainsMono Nerd Font"
                                                     font.pixelSize: 8
                                                     font.bold: true
-                                                    color: ovWindow.cText
+                                                    color: host.cText
                                                 }
                                             }
 
@@ -300,14 +297,14 @@ import "../Shared"
                                                 width: 22
                                                 height: 22
                                                 radius: 11
-                                                color: closeWinMa.containsMouse ? Qt.alpha(ovWindow.cDanger, 0.22) : "transparent"
+                                                color: closeWinMa.containsMouse ? Qt.alpha(host.cDanger, 0.22) : "transparent"
 
                                                 Text {
                                                     anchors.centerIn: parent
                                                     text: "\uf00d"
                                                     font.family: "JetBrainsMono Nerd Font"
                                                     font.pixelSize: 10
-                                                    color: closeWinMa.containsMouse ? ovWindow.cDanger : ovWindow.cTextDim
+                                                    color: closeWinMa.containsMouse ? host.cDanger : host.cTextDim
                                                 }
 
                                                 MouseArea {
@@ -319,9 +316,9 @@ import "../Shared"
                                                     z: 5
                                                     onClicked: (mouse) => {
                                                         if (mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ShiftModifier)) {
-                                                            ovWindow.forceKillWindow(modelData.pid, modelData.address)
+                                                            host.forceKillWindow(modelData.pid, modelData.address)
                                                         } else {
-                                                            ovWindow.closeWindow(modelData.address)
+                                                            host.closeWindow(modelData.address)
                                                         }
                                                     }
                                                 }
@@ -341,46 +338,46 @@ import "../Shared"
                                             property real pressY: 0
                                             property bool draggingRow: false
 
-                                            onEntered: ovWindow.selectedWindowIdx = index
+                                            onEntered: host.selectedWindowIdx = index
                                             onPressed: (mouse) => {
                                                 if (mouse.button === Qt.MiddleButton) {
-                                                    ovWindow.closeWindow(modelData.address)
+                                                    host.closeWindow(modelData.address)
                                                     return
                                                 }
                                                 if (mouse.button === Qt.RightButton) {
-                                                    if (ovWindow.draggedAddress !== "") ovWindow.pinCurrentWaypoint()
+                                                    if (host.draggedAddress !== "") host.pinCurrentWaypoint()
                                                     return
                                                 }
                                                 pressX = mouse.x
                                                 pressY = mouse.y
                                                 draggingRow = false
-                                                containerBox.forceActiveFocus()
+                                                containerBoxRef.forceActiveFocus()
                                             }
                                             onPositionChanged: (mouse) => {
                                                 if (!(pressedButtons & Qt.LeftButton)) return
-                                                const cPt = rowMa.mapToItem(container, mouse.x, mouse.y)
+                                                const cPt = rowMa.mapToItem(containerRef, mouse.x, mouse.y)
                                                 if (!draggingRow) {
                                                     if (Math.hypot(mouse.x - pressX, mouse.y - pressY) > 6) {
                                                         draggingRow = true
-                                                        ovWindow.beginDrag(modelData, modelData._wsId, "sidebar", cPt.x, cPt.y)
+                                                        host.beginDrag(modelData, modelData._wsId, "sidebar", cPt.x, cPt.y)
                                                     }
                                                 } else {
-                                                    ovWindow.updateDrag(cPt.x, cPt.y, mouse.modifiers)
+                                                    host.updateDrag(cPt.x, cPt.y, mouse.modifiers)
                                                 }
                                             }
                                             onReleased: (mouse) => {
                                                 if (mouse.button === Qt.RightButton) return
                                                 if (draggingRow) {
                                                     draggingRow = false
-                                                    ovWindow.finishDrag(mouse.modifiers)
+                                                    host.finishDrag(mouse.modifiers)
                                                 } else if (mouse.button === Qt.LeftButton) {
-                                                    ovWindow.focusClient(modelData)
+                                                    host.focusClient(modelData)
                                                 }
                                             }
                                             onCanceled: {
                                                 if (draggingRow) {
                                                     draggingRow = false
-                                                    ovWindow.resetDragState()
+                                                    host.resetDragState()
                                                 }
                                             }
                                         }

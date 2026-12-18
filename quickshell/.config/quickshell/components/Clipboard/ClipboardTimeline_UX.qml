@@ -12,13 +12,12 @@ import "../Shared"
 
         Rectangle {
     required property var host
-    readonly property var root: host
     property var searchInput: null
             property alias listRef: timelineList
-            radius: root.r(20)
-            color: Qt.alpha(root.cBgCard, 0.92)
+            radius: host.r(20)
+            color: Qt.alpha(host.cBgCard, 0.92)
             border.width: 1
-            border.color: root.cBorder
+            border.color: host.cBorder
             clip: true
 
             RowLayout {
@@ -31,7 +30,7 @@ import "../Shared"
                 Rectangle {
                     Layout.preferredWidth: 96
                     Layout.fillHeight: true
-                    color: Qt.alpha(root.cBgBase, 0.72)
+                    color: Qt.alpha(host.cBgBase, 0.72)
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -41,22 +40,22 @@ import "../Shared"
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 26
-                            color: Qt.alpha(root.cBgCard, 0.95)
+                            color: Qt.alpha(host.cBgCard, 0.95)
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "24 FPS"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(9)
+                                font.pixelSize: host.fs(9)
                                 font.bold: true
-                                color: root.cSubtext
+                                color: host.cSubtext
                             }
 
                             Rectangle {
                                 anchors.bottom: parent.bottom
                                 width: parent.width
                                 height: 1
-                                color: root.cBorder
+                                color: host.cBorder
                             }
                         }
 
@@ -65,13 +64,13 @@ import "../Shared"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
 
-                            readonly property bool v1Filtered: root.activeTab === 3
+                            readonly property bool v1Filtered: host.activeTab === 3
 
                             Rectangle {
                                 anchors.fill: parent
                                 color: parent.v1Filtered
-                                       ? Qt.alpha(root.cSecondary, 0.22)
-                                       : (v1HdrM.containsMouse ? Qt.alpha(root.cText, 0.06) : "transparent")
+                                       ? Qt.alpha(host.cSecondary, 0.22)
+                                       : (v1HdrM.containsMouse ? Qt.alpha(host.cText, 0.06) : "transparent")
                             }
 
                             // Левый цветовой индикатор дорожки V1
@@ -80,7 +79,7 @@ import "../Shared"
                                 anchors.top: parent.top
                                 anchors.bottom: parent.bottom
                                 width: 4
-                                color: root.cSecondary
+                                color: host.cSecondary
                             }
 
                             Column {
@@ -91,17 +90,17 @@ import "../Shared"
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: "V1 // IMG"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(10)
+                                    font.pixelSize: host.fs(10)
                                     font.bold: true
-                                    color: parent.parent.v1Filtered ? root.cSecondary : root.cText
+                                    color: parent.parent.v1Filtered ? host.cSecondary : host.cText
                                 }
 
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: root.pad2(root.poolCounts[3]) + " CLIPS"
+                                    text: host.pad2(host.poolCounts[3]) + " CLIPS"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(8)
-                                    color: root.cSubtext
+                                    font.pixelSize: host.fs(8)
+                                    color: host.cSubtext
                                 }
                             }
 
@@ -109,7 +108,7 @@ import "../Shared"
                                 anchors.bottom: parent.bottom
                                 width: parent.width
                                 height: 1
-                                color: root.cBorder
+                                color: host.cBorder
                             }
 
                             MouseArea {
@@ -118,7 +117,7 @@ import "../Shared"
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    root.activeTab = (root.activeTab === 3) ? 0 : 3;
+                                    host.activeTab = (host.activeTab === 3) ? 0 : 3;
                                     searchInput.forceActiveFocus();
                                 }
                             }
@@ -129,13 +128,13 @@ import "../Shared"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
 
-                            readonly property bool t1Filtered: root.activeTab === 2
+                            readonly property bool t1Filtered: host.activeTab === 2
 
                             Rectangle {
                                 anchors.fill: parent
                                 color: parent.t1Filtered
-                                       ? Qt.alpha(root.cAccent, 0.22)
-                                       : (t1HdrM.containsMouse ? Qt.alpha(root.cText, 0.06) : "transparent")
+                                       ? Qt.alpha(host.cAccent, 0.22)
+                                       : (t1HdrM.containsMouse ? Qt.alpha(host.cText, 0.06) : "transparent")
                             }
 
                             // Левый цветовой индикатор дорожки T1
@@ -144,7 +143,7 @@ import "../Shared"
                                 anchors.top: parent.top
                                 anchors.bottom: parent.bottom
                                 width: 4
-                                color: root.cAccent
+                                color: host.cAccent
                             }
 
                             Column {
@@ -155,17 +154,17 @@ import "../Shared"
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: "T1 // TXT"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(10)
+                                    font.pixelSize: host.fs(10)
                                     font.bold: true
-                                    color: parent.parent.t1Filtered ? root.cAccent : root.cText
+                                    color: parent.parent.t1Filtered ? host.cAccent : host.cText
                                 }
 
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: root.pad2(root.poolCounts[2]) + " CLIPS"
+                                    text: host.pad2(host.poolCounts[2]) + " CLIPS"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(8)
-                                    color: root.cSubtext
+                                    font.pixelSize: host.fs(8)
+                                    color: host.cSubtext
                                 }
                             }
 
@@ -175,7 +174,7 @@ import "../Shared"
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    root.activeTab = (root.activeTab === 2) ? 0 : 2;
+                                    host.activeTab = (host.activeTab === 2) ? 0 : 2;
                                     searchInput.forceActiveFocus();
                                 }
                             }
@@ -187,7 +186,7 @@ import "../Shared"
                         anchors.right: parent.right
                         width: 1
                         height: parent.height
-                        color: root.cBorder
+                        color: host.cBorder
                     }
                 }
 
@@ -200,7 +199,7 @@ import "../Shared"
                     Layout.fillHeight: true
                     clip: true
 
-                    readonly property int baseClipWidth: Math.round(182 * root.clipZoom)
+                    readonly property int baseClipWidth: Math.round(182 * host.clipZoom)
                     readonly property int clipGap: 6
                     readonly property int clipPitch: baseClipWidth + clipGap
 
@@ -211,7 +210,7 @@ import "../Shared"
                         anchors.left: parent.left
                         anchors.right: parent.right
                         height: 26
-                        color: Qt.alpha(root.cBgBase, 0.88)
+                        color: Qt.alpha(host.cBgBase, 0.88)
                         z: 10
 
                         // Кадровые и секундные риски, привязанные к смещению ленты
@@ -235,7 +234,7 @@ import "../Shared"
                                         anchors.bottom: parent.bottom
                                         width: 1
                                         height: 11
-                                        color: Qt.alpha(root.cText, 0.35)
+                                        color: Qt.alpha(host.cText, 0.35)
                                     }
 
                                     // Мелкие кадровые деления
@@ -247,7 +246,7 @@ import "../Shared"
                                             anchors.bottom: parent.bottom
                                             width: 1
                                             height: 5
-                                            color: Qt.alpha(root.cText, 0.16)
+                                            color: Qt.alpha(host.cText, 0.16)
                                         }
                                     }
                                 }
@@ -259,15 +258,15 @@ import "../Shared"
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width
                             height: 1
-                            color: Qt.alpha(root.cGold, 0.25)
-                            visible: root.poolCounts[1] > 0
+                            color: Qt.alpha(host.cGold, 0.25)
+                            visible: host.poolCounts[1] > 0
                         }
 
                         Rectangle {
                             anchors.bottom: parent.bottom
                             width: parent.width
                             height: 1
-                            color: root.cBorder
+                            color: host.cBorder
                         }
                     }
 
@@ -277,7 +276,7 @@ import "../Shared"
                         anchors.right: parent.right
                         y: 26 + Math.round((parent.height - 26) / 2)
                         height: 1
-                        color: Qt.alpha(root.cBorder, 0.65)
+                        color: Qt.alpha(host.cBorder, 0.65)
                         z: 2
                     }
 
@@ -286,18 +285,18 @@ import "../Shared"
                         id: timelineList
                         anchors.fill: parent
                         orientation: ListView.Horizontal
-                        model: root.filteredItems
-                        currentIndex: root.selectedIndex
+                        model: host.filteredItems
+                        currentIndex: host.selectedIndex
                         onCurrentIndexChanged: {
-                            if (root.viewMode === "timeline" && currentIndex >= 0 && root.selectedIndex !== currentIndex) {
-                                root.selectedIndex = currentIndex;
+                            if (host.viewMode === "timeline" && currentIndex >= 0 && host.selectedIndex !== currentIndex) {
+                                host.selectedIndex = currentIndex;
                             }
                         }
 
                         preferredHighlightBegin: Math.max(0, Math.round((width - timelineTrackViewport.clipPitch) / 2))
                         preferredHighlightEnd: Math.max(0, Math.round((width + timelineTrackViewport.clipPitch) / 2))
                         highlightRangeMode: ListView.StrictlyEnforceRange
-                        highlightMoveDuration: root.dur(220)
+                        highlightMoveDuration: host.dur(220)
                         boundsBehavior: Flickable.DragAndOvershootBounds
                         z: 5
 
@@ -308,11 +307,11 @@ import "../Shared"
                                 const delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
                                             ? event.angleDelta.x : event.angleDelta.y;
                                 if (event.modifiers & Qt.ControlModifier) {
-                                    root.adjustClipZoom(delta > 0 ? 0.15 : -0.15);
+                                    host.adjustClipZoom(delta > 0 ? 0.15 : -0.15);
                                     event.accepted = true;
                                     return;
                                 }
-                                root.addVelocityImpulse(Math.min(1.0, Math.abs(delta) / 140.0));
+                                host.addVelocityImpulse(Math.min(1.0, Math.abs(delta) / 140.0));
                                 accum += delta;
                                 while (accum >= 75) {
                                     timelineList.decrementCurrentIndex();
@@ -331,27 +330,27 @@ import "../Shared"
                             required property var modelData
                             required property int index
 
-                            readonly property bool isSel: index === root.selectedIndex
+                            readonly property bool isSel: index === host.selectedIndex
                             readonly property bool isImg: modelData.type === "image"
                             readonly property bool isPinned: Boolean(modelData.pinned)
-                            readonly property bool isDeleting: root.deletingItemId === modelData.id
-                            readonly property real collapseK: isDeleting ? (1.0 - root.deleteCollapseProgress) : 1.0
+                            readonly property bool isDeleting: host.deletingItemId === modelData.id
+                            readonly property real collapseK: isDeleting ? (1.0 - host.deleteCollapseProgress) : 1.0
 
                             width: Math.round(timelineTrackViewport.clipPitch * collapseK)
                             height: timelineList.height
                             opacity: collapseK
 
                             // Velocity Time-Remap Stretch при быстрой прокрутке
-                            scale: root.fxHeavy ? (1.0 + root.velocityStretch * 0.04) : 1.0
+                            scale: host.fxHeavy ? (1.0 + host.velocityStretch * 0.04) : 1.0
 
                             // Золотой ромб ключевого кадра ◆ на линейке таймкода (сверху)
                             Item {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                y: 6 + (root.keyframeDropId === clipSlot.modelData.id ? root.keyframeDropY : 0)
+                                y: 6 + (host.keyframeDropId === clipSlot.modelData.id ? host.keyframeDropY : 0)
                                 width: 14
                                 height: 14
                                 visible: clipSlot.isPinned
-                                scale: root.keyframeDropId === clipSlot.modelData.id ? root.keyframeDropScale : 1.0
+                                scale: host.keyframeDropId === clipSlot.modelData.id ? host.keyframeDropScale : 1.0
                                 z: 20
 
                                 Rectangle {
@@ -359,7 +358,7 @@ import "../Shared"
                                     width: 9
                                     height: 9
                                     rotation: 45
-                                    color: root.cGold
+                                    color: host.cGold
                                     border.width: 1
                                     border.color: "#ffffff"
                                 }
@@ -386,8 +385,8 @@ import "../Shared"
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: 5
-                                        radius: root.r(8)
-                                        color: Qt.alpha(root.cText, 0.02)
+                                        radius: host.r(8)
+                                        color: Qt.alpha(host.cText, 0.02)
                                         visible: !clipSlot.isImg
                                     }
 
@@ -396,10 +395,10 @@ import "../Shared"
                                         anchors.fill: parent
                                         anchors.margins: 4
                                         visible: clipSlot.isImg
-                                        radius: root.r(10)
-                                        color: clipSlot.isSel ? Qt.alpha(root.cBgElevated, 0.98) : Qt.alpha(root.cBgBase, 0.88)
+                                        radius: host.r(10)
+                                        color: clipSlot.isSel ? Qt.alpha(host.cBgElevated, 0.98) : Qt.alpha(host.cBgBase, 0.88)
                                         border.width: clipSlot.isSel ? 2 : 1
-                                        border.color: clipSlot.isSel ? root.cAccent : Qt.alpha(root.cSecondary, 0.55)
+                                        border.color: clipSlot.isSel ? host.cAccent : Qt.alpha(host.cSecondary, 0.55)
                                         clip: true
 
                                         // Левый цветной торец V1
@@ -408,7 +407,7 @@ import "../Shared"
                                             anchors.top: parent.top
                                             anchors.bottom: parent.bottom
                                             width: 4
-                                            color: root.cSecondary
+                                            color: host.cSecondary
                                         }
 
                                         RowLayout {
@@ -423,8 +422,8 @@ import "../Shared"
                                             Rectangle {
                                                 Layout.preferredWidth: Math.min(68, Math.round(parent.height * 1.4))
                                                 Layout.fillHeight: true
-                                                radius: root.r(6)
-                                                color: root.cBgCard
+                                                radius: host.r(6)
+                                                color: host.cBgCard
                                                 clip: true
 
                                                 Image {
@@ -447,9 +446,9 @@ import "../Shared"
                                                           ? (clipSlot.modelData.width + "x" + clipSlot.modelData.height)
                                                           : "PNG"
                                                     font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: root.fs(10)
+                                                    font.pixelSize: host.fs(10)
                                                     font.bold: true
-                                                    color: clipSlot.isSel ? root.cText : root.cSubtext
+                                                    color: clipSlot.isSel ? host.cText : host.cSubtext
                                                     elide: Text.ElideRight
                                                 }
 
@@ -460,17 +459,17 @@ import "../Shared"
                                                     visible: hasTex || hasOcr
                                                     width: Math.round(v1OcrTag.implicitWidth + 8)
                                                     height: 15
-                                                    radius: root.r(4)
-                                                    color: Qt.alpha(root.cAccent, 0.22)
+                                                    radius: host.r(4)
+                                                    color: Qt.alpha(host.cAccent, 0.22)
 
                                                     Text {
                                                         id: v1OcrTag
                                                         anchors.centerIn: parent
                                                         text: parent.hasTex ? "TeX" : "OCR"
                                                         font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: root.fs(8)
+                                                        font.pixelSize: host.fs(8)
                                                         font.bold: true
-                                                        color: root.cAccent
+                                                        color: host.cAccent
                                                     }
                                                 }
                                             }
@@ -484,7 +483,7 @@ import "../Shared"
                                             width: 7
                                             height: 7
                                             rotation: 45
-                                            color: root.cGold
+                                            color: host.cGold
                                             visible: clipSlot.isPinned
                                         }
                                     }
@@ -501,8 +500,8 @@ import "../Shared"
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: 5
-                                        radius: root.r(8)
-                                        color: Qt.alpha(root.cText, 0.02)
+                                        radius: host.r(8)
+                                        color: Qt.alpha(host.cText, 0.02)
                                         visible: clipSlot.isImg
                                     }
 
@@ -511,10 +510,10 @@ import "../Shared"
                                         anchors.fill: parent
                                         anchors.margins: 4
                                         visible: !clipSlot.isImg
-                                        radius: root.r(10)
-                                        color: clipSlot.isSel ? Qt.alpha(root.cBgElevated, 0.98) : Qt.alpha(root.cBgBase, 0.88)
+                                        radius: host.r(10)
+                                        color: clipSlot.isSel ? Qt.alpha(host.cBgElevated, 0.98) : Qt.alpha(host.cBgBase, 0.88)
                                         border.width: clipSlot.isSel ? 2 : 1
-                                        border.color: clipSlot.isSel ? root.cAccent : root.cBorder
+                                        border.color: clipSlot.isSel ? host.cAccent : host.cBorder
                                         clip: true
 
                                         readonly property string subType: (clipSlot.modelData.subtype || "txt").toLowerCase()
@@ -522,7 +521,7 @@ import "../Shared"
                                             if (subType === "code") return "#38BDF8";
                                             if (subType === "url") return "#34D399";
                                             if (subType.indexOf("ocr") !== -1 || subType.indexOf("latex") !== -1) return "#F472B6";
-                                            return root.cAccent;
+                                            return host.cAccent;
                                         }
 
                                         // Цветной левый торец подтипа (CODE / URL / LATEX / TXT)
@@ -562,7 +561,7 @@ import "../Shared"
                                                         width: parent.width
                                                         height: Math.max(3, Math.round(3 + parent.normAmp * 16))
                                                         radius: 1
-                                                        color: clipSlot.isSel ? root.cAccent : parent.parent.parent.edgeColor
+                                                        color: clipSlot.isSel ? host.cAccent : parent.parent.parent.edgeColor
                                                     }
                                                 }
                                             }
@@ -584,7 +583,7 @@ import "../Shared"
                                                 Text {
                                                     text: parent.parent.parent.subType.toUpperCase().replace("OCR_", "")
                                                     font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: root.fs(8)
+                                                    font.pixelSize: host.fs(8)
                                                     font.bold: true
                                                     color: parent.parent.parent.edgeColor
                                                 }
@@ -594,8 +593,8 @@ import "../Shared"
                                                 Text {
                                                     text: clipSlot.modelData.timestamp || ""
                                                     font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: root.fs(8)
-                                                    color: root.cSubtext
+                                                    font.pixelSize: host.fs(8)
+                                                    color: host.cSubtext
                                                 }
                                             }
 
@@ -603,9 +602,9 @@ import "../Shared"
                                                 Layout.fillWidth: true
                                                 text: (clipSlot.modelData.content || "").replace(/\s+/g, " ")
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(10)
+                                                font.pixelSize: host.fs(10)
                                                 font.bold: clipSlot.isSel
-                                                color: clipSlot.isSel ? root.cText : root.cSubtext
+                                                color: clipSlot.isSel ? host.cText : host.cSubtext
                                                 elide: Text.ElideRight
                                             }
 
@@ -620,7 +619,7 @@ import "../Shared"
                                             width: 7
                                             height: 7
                                             rotation: 45
-                                            color: root.cGold
+                                            color: host.cGold
                                             visible: clipSlot.isPinned
                                         }
                                     }
@@ -632,7 +631,7 @@ import "../Shared"
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (clipSlot.isSel) {
-                                        root.activateCurrentItem(false);
+                                        host.activateCurrentItem(false);
                                     } else {
                                         timelineList.currentIndex = clipSlot.index;
                                         searchInput.forceActiveFocus();
@@ -657,7 +656,7 @@ import "../Shared"
                             y: 12
                             width: 10
                             height: parent.height - 12
-                            color: Qt.alpha(root.cAccent, 0.18 + Math.max(0, (root.snapPulse - 1.0) * 0.45))
+                            color: Qt.alpha(host.cAccent, 0.18 + Math.max(0, (host.snapPulse - 1.0) * 0.45))
                         }
 
                         // Прострел Razor Slice при смене фильтров
@@ -666,9 +665,9 @@ import "../Shared"
                             y: 0
                             width: 4
                             height: parent.height
-                            color: root.cCyan
-                            opacity: root.fxHeavy ? (1.0 - root.razorSliceProgress) * 0.85 : 0.0
-                            visible: root.fxHeavy && root.razorSliceProgress > 0.001 && root.razorSliceProgress < 0.999
+                            color: host.cCyan
+                            opacity: host.fxHeavy ? (1.0 - host.razorSliceProgress) * 0.85 : 0.0
+                            visible: host.fxHeavy && host.razorSliceProgress > 0.001 && host.razorSliceProgress < 0.999
                         }
 
                         // Вертикальная акцентная линия 2px
@@ -677,7 +676,7 @@ import "../Shared"
                             y: 12
                             width: 2
                             height: parent.height - 12
-                            color: root.cAccent
+                            color: host.cAccent
                         }
 
                         // Пятиугольная шапка плейхеда (▼) с пружинным щелчком snapPulse
@@ -686,11 +685,11 @@ import "../Shared"
                             y: 2
                             width: 14
                             height: 13
-                            scale: root.fxHeavy ? root.snapPulse : 1.0
+                            scale: host.fxHeavy ? host.snapPulse : 1.0
                             onPaint: {
                                 const ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
-                                const ac = root.cAccent;
+                                const ac = host.cAccent;
                                 ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, 1.0).toString();
                                 ctx.beginPath();
                                 ctx.moveTo(1, 0);
@@ -703,7 +702,7 @@ import "../Shared"
                             }
 
                             Connections {
-                                target: root
+                                target: host
                                 function onCAccentChanged() { parent.requestPaint(); }
                             }
                         }
@@ -712,13 +711,13 @@ import "../Shared"
                     // Пустое состояние таймлайна
                     Text {
                         anchors.centerIn: parent
-                        visible: root.filteredItems.length === 0
-                        text: root.allItems.length === 0
+                        visible: host.filteredItems.length === 0
+                        text: host.allItems.length === 0
                               ? "Clipboard history is empty — copy text or take a screenshot"
                               : "No clips match current filter"
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(12)
-                        color: root.cSubtext
+                        font.pixelSize: host.fs(12)
+                        color: host.cSubtext
                         z: 30
                     }
                 }

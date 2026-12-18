@@ -13,31 +13,28 @@ import "charms.js" as Charms
 
                 Rectangle {
     required property var host
-    readonly property var root: host
     property var mainScopeRef: null
     property var mainStageRef: null
-    readonly property var mainScope: mainScopeRef
-    readonly property var mainStage: mainStageRef
                     id: heroCutInCard
-                    Layout.preferredWidth: Math.max(320, Math.min(480, Math.round(mainStage.width * 0.34)))
+                    Layout.preferredWidth: Math.max(320, Math.min(480, Math.round(mainStageRef.width * 0.34)))
                     Layout.fillHeight: true
-                    radius: root.r(26)
-                    color: Qt.alpha(root.cBgCard, root.glassCardAlpha)
+                    radius: host.r(26)
+                    color: Qt.alpha(host.cBgCard, host.glassCardAlpha)
                     border.width: 1.5
-                    border.color: Qt.alpha(root.cAccent, 0.45)
+                    border.color: Qt.alpha(host.cAccent, 0.45)
                     clip: true
 
                     // Three-Point Curtain Slam (x: +44 -> 0, OutBack) + Warp Cut Exit (x: +120, opacity: 0)
-                    opacity: (mainScope.curtainOpen ? 1.0 : 0.0) * (1.0 - root.exitProgress)
+                    opacity: (mainScopeRef.curtainOpen ? 1.0 : 0.0) * (1.0 - host.exitProgress)
                     transform: Translate {
-                        x: (mainScope.curtainOpen ? 0 : 44) + Math.round(120 * root.exitProgress)
+                        x: (mainScopeRef.curtainOpen ? 0 : 44) + Math.round(120 * host.exitProgress)
                         Behavior on x {
-                            enabled: root.fxHeavy && !root.exiting
+                            enabled: host.fxHeavy && !host.exiting
                             NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
                         }
                     }
                     Behavior on opacity {
-                        enabled: root.fxHeavy && !root.exiting
+                        enabled: host.fxHeavy && !host.exiting
                         NumberAnimation { duration: 220; easing.type: Easing.OutExpo }
                     }
 
@@ -50,12 +47,12 @@ import "charms.js" as Charms
                         anchors.right: parent.right
                         anchors.rightMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.verticalCenterOffset: Math.round(-22 + root.indexRollY)
-                        text: root.activeCount > 0 ? root.pad2(root.activeIndex + 1) : "00"
+                        anchors.verticalCenterOffset: Math.round(-22 + host.indexRollY)
+                        text: host.activeCount > 0 ? host.pad2(host.activeIndex + 1) : "00"
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 144
                         font.bold: true
-                        color: root.cText
+                        color: host.cText
                         opacity: 0.065
                         z: 1
                     }
@@ -75,8 +72,8 @@ import "charms.js" as Charms
                             width: Math.round(heroCutInCard.width * 1.85)
                             height: 150
                             anchors.verticalCenter: parent.verticalCenter
-                            x: Math.round((parent.width - width) / 2 + (root.fxHeavy ? (1.0 - root.slashProgress) * -170 * root.navDir : 0))
-                            color: Qt.alpha(root.cAccent, 0.16)
+                            x: Math.round((parent.width - width) / 2 + (host.fxHeavy ? (1.0 - host.slashProgress) * -170 * host.navDir : 0))
+                            color: Qt.alpha(host.cAccent, 0.16)
 
                             // Верхняя неоновая кромка 2px
                             Rectangle {
@@ -84,7 +81,7 @@ import "charms.js" as Charms
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 height: 2
-                                color: root.cAccent
+                                color: host.cAccent
                             }
 
                             // Нижняя неоновая кромка 2px
@@ -93,7 +90,7 @@ import "charms.js" as Charms
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 height: 2
-                                color: root.cAccent
+                                color: host.cAccent
                             }
                         }
                     }
@@ -113,26 +110,26 @@ import "charms.js" as Charms
                             Rectangle {
                                 width: Math.round(heroBadgeTxt.implicitWidth + 16)
                                 height: 25
-                                radius: root.r(12)
-                                color: Qt.alpha(root.cBgBase, 0.78)
+                                radius: host.r(12)
+                                color: Qt.alpha(host.cBgBase, 0.78)
                                 border.width: 1
-                                border.color: Qt.alpha(root.cAccent, 0.5)
+                                border.color: Qt.alpha(host.cAccent, 0.5)
 
                                 Text {
                                     id: heroBadgeTxt
                                     anchors.centerIn: parent
                                     text: {
-                                        const idxStr = root.activeCount > 0 ? root.pad2(root.activeIndex + 1) : "00";
-                                        if (root.isCharmTab) {
-                                            return root.tabNames[root.activeTab].toUpperCase() + " // " + idxStr;
+                                        const idxStr = host.activeCount > 0 ? host.pad2(host.activeIndex + 1) : "00";
+                                        if (host.isCharmTab) {
+                                            return host.tabNames[host.activeTab].toUpperCase() + " // " + idxStr;
                                         }
-                                        const kind = (root.curApp && root.curApp.terminal) ? "TERMINAL" : "GUI APP";
+                                        const kind = (host.curApp && host.curApp.terminal) ? "TERMINAL" : "GUI APP";
                                         return kind + " // " + idxStr;
                                     }
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(10)
+                                    font.pixelSize: host.fs(10)
                                     font.bold: true
-                                    color: root.cAccent
+                                    color: host.cAccent
                                 }
                             }
 
@@ -153,11 +150,11 @@ import "charms.js" as Charms
 
                                         readonly property var baseWeights: [0.52, 0.96, 0.68, 1.0, 0.62, 0.84]
                                         readonly property real harmonic: {
-                                            const shift = ((index + root.beatSeed) % 6);
+                                            const shift = ((index + host.beatSeed) % 6);
                                             return baseWeights[shift];
                                         }
-                                        readonly property real barH: root.fxHeavy
-                                                                   ? Math.round(4 + root.beatEnergy * 18 * harmonic)
+                                        readonly property real barH: host.fxHeavy
+                                                                   ? Math.round(4 + host.beatEnergy * 18 * harmonic)
                                                                    : 4
 
                                         Rectangle {
@@ -165,9 +162,9 @@ import "charms.js" as Charms
                                             width: 3
                                             height: parent.barH
                                             radius: 1.5
-                                            color: (root.fxHeavy && root.beatEnergy > 0.08 && (parent.index === 1 || parent.index === 3))
-                                                   ? root.cAccent
-                                                   : Qt.alpha(root.cAccent, 0.78)
+                                            color: (host.fxHeavy && host.beatEnergy > 0.08 && (parent.index === 1 || parent.index === 3))
+                                                   ? host.cAccent
+                                                   : Qt.alpha(host.cAccent, 0.78)
                                         }
                                     }
                                 }
@@ -179,23 +176,23 @@ import "charms.js" as Charms
                         // ЦЕНТРАЛЬНАЯ ИКОНКА 108x108 (ИЛИ CHARM ПРЕВЬЮ)
                         Item {
                             Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: root.isCharmTab ? (parent.width - 16) : 108
+                            Layout.preferredWidth: host.isCharmTab ? (parent.width - 16) : 108
                             Layout.preferredHeight: 108
-                            scale: root.iconPopScale
+                            scale: host.iconPopScale
 
                             // Режим приложений: 108x108 иконка
                             Item {
                                 anchors.centerIn: parent
                                 width: 108
                                 height: 108
-                                visible: !root.isCharmTab && root.curApp !== null
+                                visible: !host.isCharmTab && host.curApp !== null
 
                                 Image {
                                     id: heroAppIcon
                                     anchors.fill: parent
                                     asynchronous: true
                                     source: {
-                                        const ic = (root.curApp && root.curApp.icon) ? root.curApp.icon : "";
+                                        const ic = (host.curApp && host.curApp.icon) ? host.curApp.icon : "";
                                         if (!ic) return "";
                                         if (ic.startsWith("/")) return "file://" + ic;
                                         return "image://icon/" + ic;
@@ -207,18 +204,18 @@ import "charms.js" as Charms
                                 Text {
                                     anchors.centerIn: parent
                                     visible: heroAppIcon.status !== Image.Ready
-                                    text: (root.curApp && root.curApp.terminal) ? "\uf120" : "\uf135"
+                                    text: (host.curApp && host.curApp.terminal) ? "\uf120" : "\uf135"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(68)
-                                    color: root.cAccent
+                                    font.pixelSize: host.fs(68)
+                                    color: host.cAccent
                                 }
                             }
 
                             // Режим чармов: крупный глиф / каомодзи
                             Text {
                                 anchors.fill: parent
-                                visible: root.isCharmTab && root.curCharm !== null
-                                text: root.curCharm ? root.curCharm[0] : ""
+                                visible: host.isCharmTab && host.curCharm !== null
+                                text: host.curCharm ? host.curCharm[0] : ""
                                 textFormat: Text.PlainText
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
@@ -226,7 +223,7 @@ import "charms.js" as Charms
                                 minimumPixelSize: 14
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 84
-                                color: root.cText
+                                color: host.cText
                             }
                         }
 
@@ -235,15 +232,15 @@ import "charms.js" as Charms
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             text: {
-                                if (root.isCharmTab) {
-                                    return root.curCharm ? root.tabNames[root.activeTab].toUpperCase() + " CHARM" : "NO SELECTION";
+                                if (host.isCharmTab) {
+                                    return host.curCharm ? host.tabNames[host.activeTab].toUpperCase() + " CHARM" : "NO SELECTION";
                                 }
-                                return root.curApp ? root.curApp.name : "NO SELECTION";
+                                return host.curApp ? host.curApp.name : "NO SELECTION";
                             }
-                            font.family: root.fontUi
-                            font.pixelSize: root.fs(18)
+                            font.family: host.fontUi
+                            font.pixelSize: host.fs(18)
                             font.bold: true
-                            color: root.cText
+                            color: host.cText
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
@@ -253,14 +250,14 @@ import "charms.js" as Charms
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             text: {
-                                if (root.isCharmTab) {
-                                    return (root.curCharm && root.curCharm[1] !== "") ? root.curCharm[1] : "Ready to copy to clipboard";
+                                if (host.isCharmTab) {
+                                    return (host.curCharm && host.curCharm[1] !== "") ? host.curCharm[1] : "Ready to copy to clipboard";
                                 }
-                                return (root.curApp && root.curApp.comment !== "") ? root.curApp.comment : "No description provided";
+                                return (host.curApp && host.curApp.comment !== "") ? host.curApp.comment : "No description provided";
                             }
-                            font.family: root.fontUi
-                            font.pixelSize: root.fs(12)
-                            color: root.cSubtext
+                            font.family: host.fontUi
+                            font.pixelSize: host.fs(12)
+                            color: host.cSubtext
                             wrapMode: Text.WordWrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
@@ -272,10 +269,10 @@ import "charms.js" as Charms
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 34
-                            radius: root.r(11)
-                            color: Qt.alpha(root.cBgBase, 0.72)
+                            radius: host.r(11)
+                            color: Qt.alpha(host.cBgBase, 0.72)
                             border.width: 1
-                            border.color: Qt.alpha(root.cBorder, 0.75)
+                            border.color: Qt.alpha(host.cBorder, 0.75)
 
                             Item {
                                 id: execMarqueeBox
@@ -287,10 +284,10 @@ import "charms.js" as Charms
                                 property real scrollX: 0.0
                                 readonly property real overflowPx: Math.max(0, execMarqueeTxt.implicitWidth - width)
                                 readonly property string fullCmd: {
-                                    if (root.isCharmTab) {
-                                        return root.curCharm ? ("$ wl-copy \"" + root.curCharm[0] + "\"") : "$ wl-copy";
+                                    if (host.isCharmTab) {
+                                        return host.curCharm ? ("$ wl-copy \"" + host.curCharm[0] + "\"") : "$ wl-copy";
                                     }
-                                    return "$ " + (root.curApp ? root.curApp.exec : "");
+                                    return "$ " + (host.curApp ? host.curApp.exec : "");
                                 }
 
                                 onFullCmdChanged: restartMq()
@@ -299,7 +296,7 @@ import "charms.js" as Charms
                                 function restartMq() {
                                     execMqAnim.stop();
                                     scrollX = 0.0;
-                                    if ((root.curApp !== null || root.curCharm !== null) && root.fxHeavy && overflowPx > 2) {
+                                    if ((host.curApp !== null || host.curCharm !== null) && host.fxHeavy && overflowPx > 2) {
                                         execMqAnim.restart();
                                     }
                                 }
@@ -332,8 +329,8 @@ import "charms.js" as Charms
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: execMarqueeBox.fullCmd
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(11)
-                                    color: root.cSubtext
+                                    font.pixelSize: host.fs(11)
+                                    color: host.cSubtext
                                 }
                             }
                         }
@@ -343,27 +340,27 @@ import "charms.js" as Charms
                             id: heroActionBtn
                             Layout.fillWidth: true
                             Layout.preferredHeight: 42
-                            radius: root.r(14)
-                            readonly property bool hasTarget: root.isCharmTab ? (root.curCharm !== null) : (root.curApp !== null)
-                            color: hasTarget ? root.cAccent : Qt.alpha(root.cBgElevated, 0.6)
+                            radius: host.r(14)
+                            readonly property bool hasTarget: host.isCharmTab ? (host.curCharm !== null) : (host.curApp !== null)
+                            color: hasTarget ? host.cAccent : Qt.alpha(host.cBgElevated, 0.6)
                             opacity: hasTarget ? 1.0 : 0.45
-                            scale: heroBtnM.pressed && hasTarget ? 0.96 : ((root.hoverFx && heroBtnM.containsMouse && hasTarget) ? 1.02 : 1.0)
+                            scale: heroBtnM.pressed && hasTarget ? 0.96 : ((host.hoverFx && heroBtnM.containsMouse && hasTarget) ? 1.02 : 1.0)
 
                             Behavior on scale {
                                 NumberAnimation {
-                                    duration: heroBtnM.pressed ? 60 : root.dur(140)
-                                    easing.type: heroBtnM.pressed ? Easing.OutQuad : root.easeEmph
-                                    easing.overshoot: root.overshoot
+                                    duration: heroBtnM.pressed ? 60 : host.dur(140)
+                                    easing.type: heroBtnM.pressed ? Easing.OutQuad : host.easeEmph
+                                    easing.overshoot: host.overshoot
                                 }
                             }
 
                             Text {
                                 anchors.centerIn: parent
-                                text: root.isCharmTab ? "\u21b5 COPY TO CLIPBOARD" : "\u21b5 LAUNCH APP"
+                                text: host.isCharmTab ? "\u21b5 COPY TO CLIPBOARD" : "\u21b5 LAUNCH APP"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(11)
+                                font.pixelSize: host.fs(11)
                                 font.bold: true
-                                color: heroActionBtn.hasTarget ? root.onAccent : root.cSubtext
+                                color: heroActionBtn.hasTarget ? host.onAccent : host.cSubtext
                             }
 
                             MouseArea {
@@ -373,10 +370,10 @@ import "charms.js" as Charms
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    if (root.isCharmTab) {
-                                        if (root.curCharm) root.copyCharm(root.curCharm);
+                                    if (host.isCharmTab) {
+                                        if (host.curCharm) host.copyCharm(host.curCharm);
                                     } else {
-                                        if (root.curApp) root.launchApp(root.curApp);
+                                        if (host.curApp) host.launchApp(host.curApp);
                                     }
                                 }
                             }

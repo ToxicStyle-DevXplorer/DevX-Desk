@@ -13,37 +13,36 @@ import "../Shared"
 Rectangle {
     id: floatingPreviewFrame
     required property var host
-    readonly property var root: host
                             anchors.fill: parent
-                            radius: root.r(18)
-                            color: root.glass(root.cSurface, 0.72)
+                            radius: host.r(18)
+                            color: host.glass(host.cSurface, 0.72)
                             border.width: 2
-                            border.color: root.cMangaBorder
+                            border.color: host.cMangaBorder
                             clip: true
 
-                            x: root.fxHeavy ? root.previewFlyX : 0
-                            scale: root.fxHeavy ? root.previewFlyScale : 1.0
-                            rotation: root.fxHeavy ? root.previewTilt : 0
-                            opacity: root.selectedItem !== null ? 1.0 : 0.0
-                            Behavior on opacity { NumberAnimation { duration: root.dur(170) } }
+                            x: host.fxHeavy ? host.previewFlyX : 0
+                            scale: host.fxHeavy ? host.previewFlyScale : 1.0
+                            rotation: host.fxHeavy ? host.previewTilt : 0
+                            opacity: host.selectedItem !== null ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: host.dur(170) } }
 
                             // Указатель-хвостик реплики манги на левой границе Preview
                             Canvas {
                                 id: speechTailCanvas
                                 x: 0
-                                y: Math.max(24, Math.min(parent.height - 44, root.speechPointerY))
+                                y: Math.max(24, Math.min(parent.height - 44, host.speechPointerY))
                                 width: 10
                                 height: 18
-                                visible: !root.gridView && root.selectedItem !== null
+                                visible: !host.gridView && host.selectedItem !== null
                                 z: 10
                                 Behavior on y {
-                                    enabled: root.fxHeavy
+                                    enabled: host.fxHeavy
                                     SpringAnimation { spring: 4.5; damping: 0.36 }
                                 }
                                 onPaint: {
                                     const ctx = getContext("2d")
                                     ctx.clearRect(0, 0, width, height)
-                                    const ac = root.accent
+                                    const ac = host.accent
                                     ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.9).toString()
                                     ctx.beginPath()
                                     ctx.moveTo(0, 9)
@@ -53,7 +52,7 @@ Rectangle {
                                     ctx.fill()
                                 }
                                 Connections {
-                                    target: root
+                                    target: host
                                     function onAccentChanged() { speechTailCanvas.requestPaint() }
                                 }
                             }
@@ -65,13 +64,13 @@ Rectangle {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: root.selectedItem ? root.selectedItem.name : ""
+                                    text: host.selectedItem ? host.selectedItem.name : ""
                                     wrapMode: Text.WrapAnywhere
                                     maximumLineCount: 2
                                     elide: Text.ElideRight
-                                    color: root.cText
-                                    font.family: root.fontUi
-                                    font.pixelSize: root.fs(14)
+                                    color: host.cText
+                                    font.family: host.fontUi
+                                    font.pixelSize: host.fs(14)
                                     font.bold: true
                                 }
 
@@ -81,8 +80,8 @@ Rectangle {
                                         Layout.fillWidth: true
                                         Layout.maximumWidth: catBadgeTxt.implicitWidth + 16
                                         Layout.preferredHeight: 22
-                                        radius: root.r(8)
-                                        color: root.glass(root.categoryColor(root.selectedItem), 0.18)
+                                        radius: host.r(8)
+                                        color: host.glass(host.categoryColor(host.selectedItem), 0.18)
                                         Text {
                                             id: catBadgeTxt
                                             anchors.fill: parent
@@ -91,10 +90,10 @@ Rectangle {
                                             horizontalAlignment: Text.AlignHCenter
                                             verticalAlignment: Text.AlignVCenter
                                             elide: Text.ElideRight
-                                            text: root.selectedItem ? (root.selectedItem.category.toUpperCase() + " · " + root.selectedItem.sizeText) : ""
-                                            color: root.categoryColor(root.selectedItem)
+                                            text: host.selectedItem ? (host.selectedItem.category.toUpperCase() + " · " + host.selectedItem.sizeText) : ""
+                                            color: host.categoryColor(host.selectedItem)
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(10)
+                                            font.pixelSize: host.fs(10)
                                             font.bold: true
                                         }
                                     }
@@ -103,11 +102,11 @@ Rectangle {
 
                                 // Превью картинки
                                 Rectangle {
-                                    visible: root.selectedItem !== null && root.selectedItem.category === "image"
+                                    visible: host.selectedItem !== null && host.selectedItem.category === "image"
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    radius: root.r(14)
-                                    color: root.glass(root.cBg, 0.55)
+                                    radius: host.r(14)
+                                    color: host.glass(host.cBg, 0.55)
                                     clip: true
 
                                     Image {
@@ -117,42 +116,42 @@ Rectangle {
                                         asynchronous: true
                                         sourceSize.width: 512
                                         sourceSize.height: 512
-                                        source: (root.selectedItem && root.selectedItem.category === "image") ? ("file://" + root.selectedItem.path) : ""
+                                        source: (host.selectedItem && host.selectedItem.category === "image") ? ("file://" + host.selectedItem.path) : ""
                                         opacity: status === Image.Ready ? 1.0 : 0.0
-                                        Behavior on opacity { NumberAnimation { duration: root.dur(200) } }
+                                        Behavior on opacity { NumberAnimation { duration: host.dur(200) } }
                                     }
                                 }
 
                                 // Превью текста / кода
                                 ScrollView {
-                                    visible: root.selectedItem !== null && (root.selectedItem.category === "code" || root.selectedItem.category === "text")
+                                    visible: host.selectedItem !== null && (host.selectedItem.category === "code" || host.selectedItem.category === "text")
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     clip: true
 
                                     TextArea {
                                         readOnly: true
-                                        text: root.previewLoading ? "Loading..." : root.previewText
-                                        color: root.cText
+                                        text: host.previewLoading ? "Loading..." : host.previewText
+                                        color: host.cText
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(11)
+                                        font.pixelSize: host.fs(11)
                                         wrapMode: Text.WrapAnywhere
                                         background: Rectangle {
-                                            color: root.glass(root.cBg, 0.55)
-                                            radius: root.r(14)
+                                            color: host.glass(host.cBg, 0.55)
+                                            radius: host.r(14)
                                         }
                                     }
                                 }
 
                                 // Карточка телеметрии для папок / медиа / архивов / PDF
                                 Rectangle {
-                                    visible: root.selectedItem !== null && root.selectedItem.category !== "image" && root.selectedItem.category !== "code" && root.selectedItem.category !== "text"
+                                    visible: host.selectedItem !== null && host.selectedItem.category !== "image" && host.selectedItem.category !== "code" && host.selectedItem.category !== "text"
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    radius: root.r(14)
-                                    color: root.glass(root.cBg, 0.52)
+                                    radius: host.r(14)
+                                    color: host.glass(host.cBg, 0.52)
                                     border.width: 1
-                                    border.color: root.glass(root.cText, 0.06)
+                                    border.color: host.glass(host.cText, 0.06)
 
                                     ColumnLayout {
                                         anchors.centerIn: parent
@@ -161,19 +160,19 @@ Rectangle {
 
                                         Text {
                                             Layout.alignment: Qt.AlignHCenter
-                                            text: root.selectedItem ? root.iconFor(root.selectedItem) : ""
+                                            text: host.selectedItem ? host.iconFor(host.selectedItem) : ""
                                             font.family: "JetBrainsMono Nerd Font"
                                             font.pixelSize: 42
-                                            color: root.categoryColor(root.selectedItem)
+                                            color: host.categoryColor(host.selectedItem)
                                         }
 
                                         Text {
                                             Layout.fillWidth: true
                                             horizontalAlignment: Text.AlignHCenter
-                                            text: root.selectedItem ? root.selectedItem.path : ""
+                                            text: host.selectedItem ? host.selectedItem.path : ""
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(10)
-                                            color: root.cTextDim
+                                            font.pixelSize: host.fs(10)
+                                            color: host.cTextDim
                                             wrapMode: Text.WrapAnywhere
                                             maximumLineCount: 3
                                             elide: Text.ElideMiddle
@@ -184,19 +183,19 @@ Rectangle {
                                             spacing: 6
 
                                             Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 26; radius: root.r(10)
-                                                color: cpPathM.containsMouse ? root.glass(root.accent, 0.22) : root.glass(root.cSurface, 0.85)
-                                                border.width: 1; border.color: root.glass(root.accent, 0.4)
-                                                Text { id: cpPathLbl; anchors.centerIn: parent; text: "Copy Path"; elide: Text.ElideRight; font.family: root.fontUi; font.pixelSize: root.fs(10); color: root.accent; font.bold: true }
-                                                MouseArea { id: cpPathM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.copyPathToSystem(false) }
+                                                Layout.fillWidth: true; Layout.preferredHeight: 26; radius: host.r(10)
+                                                color: cpPathM.containsMouse ? host.glass(host.accent, 0.22) : host.glass(host.cSurface, 0.85)
+                                                border.width: 1; border.color: host.glass(host.accent, 0.4)
+                                                Text { id: cpPathLbl; anchors.centerIn: parent; text: "Copy Path"; elide: Text.ElideRight; font.family: host.fontUi; font.pixelSize: host.fs(10); color: host.accent; font.bold: true }
+                                                MouseArea { id: cpPathM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: host.copyPathToSystem(false) }
                                             }
 
                                             Rectangle {
-                                                Layout.fillWidth: true; Layout.preferredHeight: 26; radius: root.r(10)
-                                                color: cpNameM.containsMouse ? root.glass(root.accent, 0.22) : root.glass(root.cSurface, 0.85)
-                                                border.width: 1; border.color: root.glass(root.cText, 0.1)
-                                                Text { id: cpNameLbl; anchors.centerIn: parent; text: "Copy Name"; elide: Text.ElideRight; font.family: root.fontUi; font.pixelSize: root.fs(10); color: root.cText }
-                                                MouseArea { id: cpNameM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.copyPathToSystem(true) }
+                                                Layout.fillWidth: true; Layout.preferredHeight: 26; radius: host.r(10)
+                                                color: cpNameM.containsMouse ? host.glass(host.accent, 0.22) : host.glass(host.cSurface, 0.85)
+                                                border.width: 1; border.color: host.glass(host.cText, 0.1)
+                                                Text { id: cpNameLbl; anchors.centerIn: parent; text: "Copy Name"; elide: Text.ElideRight; font.family: host.fontUi; font.pixelSize: host.fs(10); color: host.cText }
+                                                MouseArea { id: cpNameM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: host.copyPathToSystem(true) }
                                             }
                                         }
                                     }
@@ -221,18 +220,18 @@ Rectangle {
                                         delegate: Rectangle {
                                             required property var modelData
                                             Layout.fillWidth: true
-                                            height: 32; radius: root.r(11)
+                                            height: 32; radius: host.r(11)
                                             color: actMouse.containsMouse
-                                                   ? root.glass(modelData.danger ? root.cDanger : root.accent, 0.18)
-                                                   : root.glass(root.cBg, 0.55)
+                                                   ? host.glass(modelData.danger ? host.cDanger : host.accent, 0.18)
+                                                   : host.glass(host.cBg, 0.55)
                                             border.width: 1
                                             border.color: actMouse.containsMouse
-                                                          ? (modelData.danger ? root.cDanger : root.accent)
-                                                          : root.glass(root.cText, 0.08)
-                                            scale: actMouse.pressed ? 0.94 : ((root.hoverFx && actMouse.containsMouse) ? 1.03 : 1.0)
-                                            Behavior on color { ColorAnimation { duration: root.dur(130) } }
-                                            Behavior on border.color { ColorAnimation { duration: root.dur(130) } }
-                                            Behavior on scale { NumberAnimation { duration: root.dur(130); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                                                          ? (modelData.danger ? host.cDanger : host.accent)
+                                                          : host.glass(host.cText, 0.08)
+                                            scale: actMouse.pressed ? 0.94 : ((host.hoverFx && actMouse.containsMouse) ? 1.03 : 1.0)
+                                            Behavior on color { ColorAnimation { duration: host.dur(130) } }
+                                            Behavior on border.color { ColorAnimation { duration: host.dur(130) } }
+                                            Behavior on scale { NumberAnimation { duration: host.dur(130); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
 
                                             Text {
                                                 anchors.centerIn: parent
@@ -240,9 +239,9 @@ Rectangle {
                                                 horizontalAlignment: Text.AlignHCenter
                                                 elide: Text.ElideRight
                                                 text: modelData.label
-                                                color: (modelData.danger && actMouse.containsMouse) ? root.cDanger : root.cText
-                                                font.family: root.fontUi
-                                                font.pixelSize: root.fs(10)
+                                                color: (modelData.danger && actMouse.containsMouse) ? host.cDanger : host.cText
+                                                font.family: host.fontUi
+                                                font.pixelSize: host.fs(10)
                                                 font.weight: Font.Medium
                                             }
                                             MouseArea {
@@ -251,9 +250,9 @@ Rectangle {
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    if (modelData.action === "copy") root.copyOrCutTargets("copy")
-                                                    else if (modelData.action === "clone") root.duplicateSelected()
-                                                    else root.startAction(modelData.action)
+                                                    if (modelData.action === "copy") host.copyOrCutTargets("copy")
+                                                    else if (modelData.action === "clone") host.duplicateSelected()
+                                                    else host.startAction(modelData.action)
                                                 }
                                             }
                                         }

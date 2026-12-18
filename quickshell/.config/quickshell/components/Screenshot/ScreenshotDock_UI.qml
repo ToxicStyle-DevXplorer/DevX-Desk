@@ -12,21 +12,20 @@ import "../Shared"
 
     Rectangle {
     required property var host
-    readonly property var root: host
     property alias noSelFlash: noSelFlash
         id: bottomDock
-        visible: !root.actionRunning
+        visible: !host.actionRunning
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: root.dockPosition === "bottom" ? parent.bottom : undefined
-        anchors.top: root.dockPosition === "top" ? parent.top : undefined
-        anchors.bottomMargin: root.dockPosition === "bottom" ? 26 : 0
-        anchors.topMargin: root.dockPosition === "top" ? 22 : 0
+        anchors.bottom: host.dockPosition === "bottom" ? parent.bottom : undefined
+        anchors.top: host.dockPosition === "top" ? parent.top : undefined
+        anchors.bottomMargin: host.dockPosition === "bottom" ? 26 : 0
+        anchors.topMargin: host.dockPosition === "top" ? 22 : 0
         height: 54
         width: dockRow.implicitWidth + 22
-        radius: root.cardRadius
-        color: root.bgCard
+        radius: host.cardRadius
+        color: host.bgCard
         border.width: 1
-        border.color: root.borderCard
+        border.color: host.borderCard
 
         property real shakeOffset: 0
         transform: Translate { x: bottomDock.shakeOffset }
@@ -48,10 +47,10 @@ import "../Shared"
                 anchors.verticalCenter: parent.verticalCenter
                 height: 38
                 width: modesSegRow.implicitWidth + 8
-                radius: root.pillRadius
-                color: root.bgSubtle
+                radius: host.pillRadius
+                color: host.bgSubtle
                 border.width: 1
-                border.color: root.borderCard
+                border.color: host.borderCard
 
                 Row {
                     id: modesSegRow
@@ -67,12 +66,12 @@ import "../Shared"
                         ]
                         delegate: Rectangle {
                             required property var modelData
-                            readonly property bool active: root.mode === modelData.id
+                            readonly property bool active: host.mode === modelData.id
                             height: 30
                             width: modeItemRow.implicitWidth + 18
-                            radius: Math.max(8, root.pillRadius - 3)
-                            color: active ? root.accent : (modeMa.containsMouse ? root.accentSoft : "transparent")
-                            Behavior on color { ColorAnimation { duration: root.dur(130) } }
+                            radius: Math.max(8, host.pillRadius - 3)
+                            color: active ? host.accent : (modeMa.containsMouse ? host.accentSoft : "transparent")
+                            Behavior on color { ColorAnimation { duration: host.dur(130) } }
 
                             Row {
                                 id: modeItemRow
@@ -83,7 +82,7 @@ import "../Shared"
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 14
                                     height: 14
-                                    property color iconCol: active ? root.onAccentColor : root.fgMuted
+                                    property color iconCol: active ? host.onAccentColor : host.fgMuted
                                     onIconColChanged: requestPaint()
                                     onPaint: {
                                         var ctx = getContext("2d");
@@ -120,16 +119,16 @@ import "../Shared"
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: modelData.label
-                                    font { family: root.fontSansName; pixelSize: 12; bold: active }
-                                    color: active ? root.onAccentColor : root.fg
+                                    font { family: host.fontSansName; pixelSize: 12; bold: active }
+                                    color: active ? host.onAccentColor : host.fg
                                 }
 
                                 Text {
-                                    visible: root.showShortcutHints && !active
+                                    visible: host.showShortcutHints && !active
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: modelData.key
                                     font { family: Theme.fontMono; pixelSize: 9 }
-                                    color: root.fgMuted
+                                    color: host.fgMuted
                                     opacity: 0.75
                                 }
                             }
@@ -139,7 +138,7 @@ import "../Shared"
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.switchMode(modelData.id)
+                                onClicked: host.switchMode(modelData.id)
                             }
                         }
                     }
@@ -150,10 +149,10 @@ import "../Shared"
                 anchors.verticalCenter: parent.verticalCenter
                 height: 38
                 width: Math.max(116, statusRow.implicitWidth + 22)
-                radius: root.pillRadius
-                color: root.bgSubtle
+                radius: host.pillRadius
+                color: host.bgSubtle
                 border.width: 1
-                border.color: root.borderCard
+                border.color: host.borderCard
 
                 Row {
                     id: statusRow
@@ -161,26 +160,26 @@ import "../Shared"
                     spacing: 7
 
                     Rectangle {
-                        visible: root.mode === "color"
+                        visible: host.mode === "color"
                         anchors.verticalCenter: parent.verticalCenter
                         width: 13
                         height: 13
                         radius: 4
-                        color: root.pickedColor
+                        color: host.pickedColor
                         border.width: 1
-                        border.color: root.borderCard
+                        border.color: host.borderCard
                     }
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        font { family: Theme.fontMono; pixelSize: 12; bold: root.hasSelection || root.mode === "color" }
-                        color: (root.hasSelection || root.mode === "color") ? root.fg : root.fgMuted
+                        font { family: Theme.fontMono; pixelSize: 12; bold: host.hasSelection || host.mode === "color" }
+                        color: (host.hasSelection || host.mode === "color") ? host.fg : host.fgMuted
                         text: {
-                            if (root.mode === "color") return root.pickedHex;
-                            if (!root.hasSelection) return "Select area";
-                            let r = root.scaleRectToImage(root.selX, root.selY, root.selW, root.selH);
-                            if (root.mode === "window" && root.activeWinName !== "") {
-                                return root.activeWinName + " · " + r.w + "×" + r.h;
+                            if (host.mode === "color") return host.pickedHex;
+                            if (!host.hasSelection) return "Select area";
+                            let r = host.scaleRectToImage(host.selX, host.selY, host.selW, host.selH);
+                            if (host.mode === "window" && host.activeWinName !== "") {
+                                return host.activeWinName + " · " + r.w + "×" + r.h;
                             }
                             return r.w + " × " + r.h;
                         }
@@ -190,17 +189,17 @@ import "../Shared"
 
             Rectangle {
                 id: captureBtn
-                readonly property bool ready: root.hasSelection || root.mode === "color"
+                readonly property bool ready: host.hasSelection || host.mode === "color"
                 anchors.verticalCenter: parent.verticalCenter
                 height: 38
                 width: capRow.implicitWidth + 26
                 radius: 19
                 color: ready
-                       ? (capMa.containsMouse ? Qt.lighter(root.accent, 1.12) : root.accent)
-                       : root.bgSubtle
+                       ? (capMa.containsMouse ? Qt.lighter(host.accent, 1.12) : host.accent)
+                       : host.bgSubtle
                 border.width: ready ? 0 : 1
-                border.color: root.borderCard
-                Behavior on color { ColorAnimation { duration: root.dur(130) } }
+                border.color: host.borderCard
+                Behavior on color { ColorAnimation { duration: host.dur(130) } }
 
                 Row {
                     id: capRow
@@ -211,14 +210,14 @@ import "../Shared"
                         anchors.verticalCenter: parent.verticalCenter
                         text: "✓"
                         font { family: Theme.fontMono; pixelSize: 13; bold: true }
-                        color: captureBtn.ready ? root.onAccentColor : root.fgMuted
+                        color: captureBtn.ready ? host.onAccentColor : host.fgMuted
                     }
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.mode === "color" ? "Copy HEX" : "Capture"
-                        font { family: root.fontSansName; pixelSize: 12; bold: true }
-                        color: captureBtn.ready ? root.onAccentColor : root.fgMuted
+                        text: host.mode === "color" ? "Copy HEX" : "Capture"
+                        font { family: host.fontSansName; pixelSize: 12; bold: true }
+                        color: captureBtn.ready ? host.onAccentColor : host.fgMuted
                     }
                 }
 
@@ -227,18 +226,18 @@ import "../Shared"
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: captureBtn.ready ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: root.executeAction("capture")
+                    onClicked: host.executeAction("capture")
                 }
             }
 
             Rectangle {
-                visible: root.mode !== "color"
+                visible: host.mode !== "color"
                 anchors.verticalCenter: parent.verticalCenter
                 height: 38
                 width: editRow.implicitWidth + 22
                 radius: 19
-                color: editMa.containsMouse ? root.accentSoftHover : root.accentSoft
-                opacity: root.hasSelection ? 1.0 : 0.45
+                color: editMa.containsMouse ? host.accentSoftHover : host.accentSoft
+                opacity: host.hasSelection ? 1.0 : 0.45
 
                 Row {
                     id: editRow
@@ -249,13 +248,13 @@ import "../Shared"
                         anchors.verticalCenter: parent.verticalCenter
                         text: "✎"
                         font { family: Theme.fontMono; pixelSize: 12 }
-                        color: root.isLight ? root.fg : root.accent
+                        color: host.isLight ? host.fg : host.accent
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Edit"
-                        font { family: root.fontSansName; pixelSize: 12; bold: true }
-                        color: root.fg
+                        font { family: host.fontSansName; pixelSize: 12; bold: true }
+                        color: host.fg
                     }
                 }
 
@@ -263,19 +262,19 @@ import "../Shared"
                     id: editMa
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: root.hasSelection ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: root.executeAction("edit")
+                    cursorShape: host.hasSelection ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: host.executeAction("edit")
                 }
             }
 
             Rectangle {
-                visible: root.mode !== "color"
+                visible: host.mode !== "color"
                 anchors.verticalCenter: parent.verticalCenter
                 height: 38
                 width: ocrRow.implicitWidth + 22
                 radius: 19
-                color: ocrMa.containsMouse ? root.accentSoftHover : root.accentSoft
-                opacity: root.hasSelection ? 1.0 : 0.45
+                color: ocrMa.containsMouse ? host.accentSoftHover : host.accentSoft
+                opacity: host.hasSelection ? 1.0 : 0.45
 
                 Row {
                     id: ocrRow
@@ -286,13 +285,13 @@ import "../Shared"
                         anchors.verticalCenter: parent.verticalCenter
                         text: "⎘"
                         font { family: Theme.fontMono; pixelSize: 12 }
-                        color: root.isLight ? root.fg : root.accent
+                        color: host.isLight ? host.fg : host.accent
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Text"
-                        font { family: root.fontSansName; pixelSize: 12; bold: true }
-                        color: root.fg
+                        font { family: host.fontSansName; pixelSize: 12; bold: true }
+                        color: host.fg
                     }
                 }
 
@@ -300,8 +299,8 @@ import "../Shared"
                     id: ocrMa
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: root.hasSelection ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: root.executeAction("ocr")
+                    cursorShape: host.hasSelection ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: host.executeAction("ocr")
                 }
             }
 
@@ -310,15 +309,15 @@ import "../Shared"
                 height: 36
                 width: 36
                 radius: 18
-                color: closeMa.containsMouse ? Qt.rgba(0.95, 0.25, 0.35, 0.22) : root.bgSubtle
+                color: closeMa.containsMouse ? Qt.rgba(0.95, 0.25, 0.35, 0.22) : host.bgSubtle
                 border.width: 1
-                border.color: closeMa.containsMouse ? "#F43F5E" : root.borderCard
+                border.color: closeMa.containsMouse ? "#F43F5E" : host.borderCard
 
                 Text {
                     anchors.centerIn: parent
                     text: "×"
-                    font { family: root.fontSansName; pixelSize: 16; bold: true }
-                    color: closeMa.containsMouse ? "#F43F5E" : root.fg
+                    font { family: host.fontSansName; pixelSize: 16; bold: true }
+                    color: closeMa.containsMouse ? "#F43F5E" : host.fg
                 }
 
                 MouseArea {
@@ -326,7 +325,7 @@ import "../Shared"
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.executeAction("cleanup")
+                    onClicked: host.executeAction("cleanup")
                 }
             }
         }

@@ -13,21 +13,20 @@ import "../Shared"
         ListView {
             id: fileList
     required property var host
-    readonly property var root: host
             spacing: 3
             cacheBuffer: 280
-            model: root.filteredItems
-            currentIndex: root.selectedIndex
+            model: host.filteredItems
+            currentIndex: host.selectedIndex
             clip: true
 
             onCurrentIndexChanged: {
                 if (currentIndex >= 0) {
                     positionViewAtIndex(currentIndex, ListView.Contain)
-                    if (currentItem) root.speechPointerY = Math.max(24, currentItem.y - contentY + 12)
+                    if (currentItem) host.speechPointerY = Math.max(24, currentItem.y - contentY + 12)
                 }
             }
             onContentYChanged: {
-                if (currentItem) root.speechPointerY = Math.max(24, currentItem.y - contentY + 12)
+                if (currentItem) host.speechPointerY = Math.max(24, currentItem.y - contentY + 12)
             }
 
             highlightFollowsCurrentItem: false
@@ -37,24 +36,24 @@ import "../Shared"
                 y: 0
                 width: fileList.width
                 height: fileList.height
-                visible: root.selectedIndex >= 0
+                visible: host.selectedIndex >= 0
                 readonly property real targetY: fileList.currentItem ? fileList.currentItem.y : 0
-                readonly property real rowH: Math.round(38 * root.densK)
+                readonly property real rowH: Math.round(38 * host.densK)
 
                 // Клон-шлейф #3 (дальний малиновый контур, высокий damping)
                 Rectangle {
                     width: parent.width
                     height: listHighlightHost.rowH
                     y: listHighlightHost.targetY
-                    radius: root.r(12)
+                    radius: host.r(12)
                     color: "transparent"
                     border.width: 1.5
-                    border.color: root.cCrimson
+                    border.color: host.cCrimson
                     scale: 0.975
-                    visible: root.fxHeavy && opacity > 0.02
+                    visible: host.fxHeavy && opacity > 0.02
                     opacity: Math.min(0.42, Math.abs(y - listHighlightHost.targetY) / 44.0)
                     Behavior on y {
-                        enabled: root.fxHeavy
+                        enabled: host.fxHeavy
                         SpringAnimation { spring: 3.1; damping: 0.54; mass: 0.88 }
                     }
                 }
@@ -64,15 +63,15 @@ import "../Shared"
                     width: parent.width
                     height: listHighlightHost.rowH
                     y: listHighlightHost.targetY
-                    radius: root.r(12)
+                    radius: host.r(12)
                     color: "transparent"
                     border.width: 1.5
-                    border.color: root.cCyan
+                    border.color: host.cCyan
                     scale: 0.988
-                    visible: root.fxHeavy && opacity > 0.02
+                    visible: host.fxHeavy && opacity > 0.02
                     opacity: Math.min(0.55, Math.abs(y - listHighlightHost.targetY) / 34.0)
                     Behavior on y {
-                        enabled: root.fxHeavy
+                        enabled: host.fxHeavy
                         SpringAnimation { spring: 4.0; damping: 0.44; mass: 0.72 }
                     }
                 }
@@ -82,14 +81,14 @@ import "../Shared"
                     width: parent.width
                     height: listHighlightHost.rowH
                     y: listHighlightHost.targetY
-                    radius: root.r(12)
-                    color: root.glass(root.accent, 0.10)
+                    radius: host.r(12)
+                    color: host.glass(host.accent, 0.10)
                     border.width: 2
-                    border.color: root.accent
-                    visible: root.fxHeavy && opacity > 0.02
+                    border.color: host.accent
+                    visible: host.fxHeavy && opacity > 0.02
                     opacity: Math.min(0.72, Math.abs(y - listHighlightHost.targetY) / 24.0)
                     Behavior on y {
-                        enabled: root.fxHeavy
+                        enabled: host.fxHeavy
                         SpringAnimation { spring: 4.9; damping: 0.36; mass: 0.60 }
                     }
                 }
@@ -99,12 +98,12 @@ import "../Shared"
                     width: parent.width
                     height: listHighlightHost.rowH
                     y: listHighlightHost.targetY
-                    radius: root.r(12)
-                    color: root.selKind === "fill" ? root.accent : root.glass(root.accent, 0.16)
-                    border.width: root.selKind === "outline" ? 1 : 0
-                    border.color: root.accent
+                    radius: host.r(12)
+                    color: host.selKind === "fill" ? host.accent : host.glass(host.accent, 0.16)
+                    border.width: host.selKind === "outline" ? 1 : 0
+                    border.color: host.accent
                     Behavior on y {
-                        enabled: !root.perfMode && root.durMul > 0
+                        enabled: !host.perfMode && host.durMul > 0
                         SpringAnimation { spring: 5.8; damping: 0.31; mass: 0.50 }
                     }
                 }
@@ -115,7 +114,7 @@ import "../Shared"
                 policy: ScrollBar.AsNeeded
                 contentItem: Rectangle {
                     radius: 2
-                    color: root.glass(root.accent, 0.45)
+                    color: host.glass(host.accent, 0.45)
                 }
             }
 
@@ -124,17 +123,17 @@ import "../Shared"
                 required property var modelData
                 required property int index
                 width: fileList.width
-                height: Math.round(38 * root.densK)
-                readonly property bool isSel: index === root.selectedIndex
-                readonly property bool isMarked: root.isPathMarked(modelData.path)
-                readonly property bool isCut: root.isPathInCutBuffer(modelData.path)
-                readonly property color selTxt: (isSel && root.selKind === "fill") ? root.onAccent : (isSel ? root.accent : root.cText)
-                readonly property color selDim: (isSel && root.selKind === "fill") ? root.onAccent : root.cTextDim
+                height: Math.round(38 * host.densK)
+                readonly property bool isSel: index === host.selectedIndex
+                readonly property bool isMarked: host.isPathMarked(modelData.path)
+                readonly property bool isCut: host.isPathInCutBuffer(modelData.path)
+                readonly property color selTxt: (isSel && host.selKind === "fill") ? host.onAccent : (isSel ? host.accent : host.cText)
+                readonly property color selDim: (isSel && host.selKind === "fill") ? host.onAccent : host.cTextDim
 
                 property real hiddenStrobeOp: 1.0
-                readonly property int strobeToken: modelData.hidden ? root.hiddenStrobeSeq : 0
+                readonly property int strobeToken: modelData.hidden ? host.hiddenStrobeSeq : 0
                 onStrobeTokenChanged: {
-                    if (strobeToken > 0 && root.fxHeavy) hiddenStrobeAnim.restart()
+                    if (strobeToken > 0 && host.fxHeavy) hiddenStrobeAnim.restart()
                 }
                 NumberAnimation { id: hiddenStrobeAnim; target: rowDelegate; property: "hiddenStrobeOp"; from: 0.45; to: 1.0; duration: 140; easing.type: Easing.OutQuad }
 
@@ -142,13 +141,13 @@ import "../Shared"
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: root.r(12)
+                    radius: host.r(12)
                     color: isMarked
-                           ? root.glass(root.accent, 0.12)
-                           : ((!isSel && rowMouse.containsMouse) ? root.glass(root.cText, 0.06) : "transparent")
+                           ? host.glass(host.accent, 0.12)
+                           : ((!isSel && rowMouse.containsMouse) ? host.glass(host.cText, 0.06) : "transparent")
                     border.width: isMarked && !isSel ? 1 : 0
-                    border.color: root.glass(root.accent, 0.45)
-                    Behavior on color { ColorAnimation { duration: root.dur(120) } }
+                    border.color: host.glass(host.accent, 0.45)
+                    Behavior on color { ColorAnimation { duration: host.dur(120) } }
                 }
 
                 Rectangle {
@@ -158,7 +157,7 @@ import "../Shared"
                     width: 3
                     height: 18
                     radius: 1.5
-                    color: (isSel && root.selKind === "fill") ? root.onAccent : root.categoryColor(modelData)
+                    color: (isSel && host.selKind === "fill") ? host.onAccent : host.categoryColor(modelData)
                     opacity: isSel ? 1.0 : 0.75
                 }
 
@@ -171,16 +170,16 @@ import "../Shared"
                     Text {
                         visible: isMarked
                         text: "◆"
-                        color: (isSel && root.selKind === "fill") ? root.onAccent : root.accent
+                        color: (isSel && host.selKind === "fill") ? host.onAccent : host.accent
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(10)
+                        font.pixelSize: host.fs(10)
                     }
 
                     Text {
-                        text: root.iconFor(modelData)
-                        color: isSel ? selTxt : root.categoryColor(modelData)
+                        text: host.iconFor(modelData)
+                        color: isSel ? selTxt : host.categoryColor(modelData)
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(15)
+                        font.pixelSize: host.fs(15)
                     }
 
                     Text {
@@ -188,8 +187,8 @@ import "../Shared"
                         text: modelData.name + (modelData.isSymlink ? " →" : "")
                         elide: Text.ElideRight
                         color: selTxt
-                        font.family: root.fontUi
-                        font.pixelSize: root.fs(13)
+                        font.family: host.fontUi
+                        font.pixelSize: host.fs(13)
                         font.weight: isSel ? Font.DemiBold : Font.Normal
                         opacity: modelData.hidden ? 0.72 : 1.0
                     }
@@ -198,7 +197,7 @@ import "../Shared"
                         text: modelData.sizeText
                         color: selDim
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: root.fs(11)
+                        font.pixelSize: host.fs(11)
                         opacity: isSel ? 0.9 : 0.75
                     }
                 }
@@ -210,12 +209,12 @@ import "../Shared"
                     cursorShape: Qt.PointingHandCursor
                     onClicked: (mouse) => {
                         if (mouse.modifiers & Qt.ControlModifier) {
-                            root.toggleMarkItem(modelData)
+                            host.toggleMarkItem(modelData)
                         }
-                        root.selectedIndex = index
-                        root.schedulePreview()
+                        host.selectedIndex = index
+                        host.schedulePreview()
                     }
-                    onDoubleClicked: root.activateItem(modelData)
+                    onDoubleClicked: host.activateItem(modelData)
                 }
             }
         }

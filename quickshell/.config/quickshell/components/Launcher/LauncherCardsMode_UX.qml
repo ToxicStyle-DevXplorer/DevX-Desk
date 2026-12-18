@@ -14,18 +14,17 @@ import "charms.js" as Charms
         GridView {
             id: appGrid
     required property var host
-    readonly property var root: host
             clip: true
             cacheBuffer: 240
             cellWidth: Math.max(1, Math.floor(width / 3))
-            cellHeight: Math.round(118 * root.densK)
-            model: root.filteredApps
+            cellHeight: Math.round(118 * host.densK)
+            model: host.filteredApps
             boundsBehavior: Flickable.StopAtBounds
 
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: function(event) {
-                    root.triggerBeatPulse();
+                    host.triggerBeatPulse();
                     event.accepted = false;
                 }
             }
@@ -34,9 +33,9 @@ import "charms.js" as Charms
                 id: appCardCell
                 required property var modelData
                 required property int index
-                readonly property bool isSel: index === root.appSel
-                readonly property real cascadeVal: root.fxHeavy
-                                                 ? Math.max(0.0, Math.min(1.0, (root.modeCascadeProgress * 1.35) - Math.min(index, 12) * 0.03))
+                readonly property bool isSel: index === host.appSel
+                readonly property real cascadeVal: host.fxHeavy
+                                                 ? Math.max(0.0, Math.min(1.0, (host.modeCascadeProgress * 1.35) - Math.min(index, 12) * 0.03))
                                                  : 1.0
 
                 width: appGrid.cellWidth
@@ -48,23 +47,23 @@ import "charms.js" as Charms
                     id: tacticalTile
                     anchors.fill: parent
                     anchors.margins: 5
-                    radius: root.r(20)
+                    radius: host.r(20)
                     color: appCardCell.isSel
-                           ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                           : Qt.alpha(root.cBgCard, root.glassCardAlpha)
+                           ? Qt.alpha(host.cBgElevated, host.glassSelAlpha)
+                           : Qt.alpha(host.cBgCard, host.glassCardAlpha)
                     border.width: appCardCell.isSel ? 2 : 1
-                    border.color: appCardCell.isSel ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
+                    border.color: appCardCell.isSel ? host.cAccent : Qt.alpha(host.cBorder, 0.85)
                     clip: true
 
-                    scale: (cardCellM.pressed ? 0.95 : (appCardCell.isSel ? 1.025 : ((root.hoverFx && cardCellM.containsMouse) ? 1.015 : 1.0))) * (0.93 + 0.07 * appCardCell.cascadeVal)
+                    scale: (cardCellM.pressed ? 0.95 : (appCardCell.isSel ? 1.025 : ((host.hoverFx && cardCellM.containsMouse) ? 1.015 : 1.0))) * (0.93 + 0.07 * appCardCell.cascadeVal)
 
-                    Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                    Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+                    Behavior on color { ColorAnimation { duration: host.dur(140) } }
+                    Behavior on border.color { ColorAnimation { duration: host.dur(140) } }
                     Behavior on scale {
                         NumberAnimation {
-                            duration: cardCellM.pressed ? 60 : root.dur(160)
-                            easing.type: cardCellM.pressed ? Easing.OutQuad : root.easeEmph
-                            easing.overshoot: root.overshoot
+                            duration: cardCellM.pressed ? 60 : host.dur(160)
+                            easing.type: cardCellM.pressed ? Easing.OutQuad : host.easeEmph
+                            easing.overshoot: host.overshoot
                         }
                     }
 
@@ -83,7 +82,7 @@ import "charms.js" as Charms
                             x: 10
                             y: -22
                             rotation: 45
-                            color: root.cAccent
+                            color: host.cAccent
                         }
                     }
 
@@ -96,7 +95,7 @@ import "charms.js" as Charms
                             Layout.alignment: Qt.AlignHCenter
                             Layout.preferredWidth: 46
                             Layout.preferredHeight: 46
-                            scale: (root.fxHeavy && appCardCell.isSel) ? 1.06 : 1.0
+                            scale: (host.fxHeavy && appCardCell.isSel) ? 1.06 : 1.0
                             Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
 
                             Image {
@@ -118,8 +117,8 @@ import "charms.js" as Charms
                                 visible: gridIcon.status !== Image.Ready
                                 text: appCardCell.modelData.terminal ? "\uf120" : "\uf135"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(28)
-                                color: appCardCell.isSel ? root.cAccent : root.cSecondary
+                                font.pixelSize: host.fs(28)
+                                color: appCardCell.isSel ? host.cAccent : host.cSecondary
                             }
                         }
 
@@ -127,10 +126,10 @@ import "charms.js" as Charms
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             text: appCardCell.modelData.name
-                            font.family: root.fontUi
-                            font.pixelSize: root.fs(11)
+                            font.family: host.fontUi
+                            font.pixelSize: host.fs(11)
                             font.bold: appCardCell.isSel
-                            color: appCardCell.isSel ? root.cText : root.cSubtext
+                            color: appCardCell.isSel ? host.cText : host.cSubtext
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
@@ -142,10 +141,10 @@ import "charms.js" as Charms
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: root.appSel = index
+                        onEntered: host.appSel = index
                         onClicked: {
-                            if (appCardCell.isSel) root.launchApp(appCardCell.modelData);
-                            else root.appSel = index;
+                            if (appCardCell.isSel) host.launchApp(appCardCell.modelData);
+                            else host.appSel = index;
                             searchInput.forceActiveFocus();
                         }
                     }

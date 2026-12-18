@@ -13,19 +13,18 @@ import "../Shared"
     Rectangle {
         id: topHeaderCard
     required property var host
-    readonly property var root: host
-        visible: !root.actionRunning
+        visible: !host.actionRunning
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: root.dockPosition === "top" ? undefined : parent.top
-        anchors.bottom: root.dockPosition === "top" ? parent.bottom : undefined
-        anchors.topMargin: root.dockPosition === "top" ? 0 : 20
-        anchors.bottomMargin: root.dockPosition === "top" ? 20 : 0
+        anchors.top: host.dockPosition === "top" ? undefined : parent.top
+        anchors.bottom: host.dockPosition === "top" ? parent.bottom : undefined
+        anchors.topMargin: host.dockPosition === "top" ? 0 : 20
+        anchors.bottomMargin: host.dockPosition === "top" ? 20 : 0
         height: 44
         width: topHeaderRow.implicitWidth + 20
-        radius: root.cardRadius
-        color: root.bgCard
+        radius: host.cardRadius
+        color: host.bgCard
         border.width: 1
-        border.color: root.borderCard
+        border.color: host.borderCard
 
         Row {
             id: topHeaderRow
@@ -37,13 +36,13 @@ import "../Shared"
                 width: 28
                 height: 28
                 radius: 8
-                color: root.accentSoft
+                color: host.accentSoft
 
                 Canvas {
                     anchors.centerIn: parent
                     width: 15
                     height: 15
-                    property color c: root.accent
+                    property color c: host.accent
                     onCChanged: requestPaint()
                     onPaint: {
                         var ctx = getContext("2d");
@@ -69,13 +68,13 @@ import "../Shared"
 
                 Text {
                     text: "Screenshot"
-                    font { family: root.fontSansName; pixelSize: 12; bold: true }
-                    color: root.fg
+                    font { family: host.fontSansName; pixelSize: 12; bold: true }
+                    color: host.fg
                 }
                 Text {
-                    text: root.imgWidth + "×" + root.imgHeight + " · " + (root.saveToFile ? "Save" : "Clipboard only")
-                    font { family: root.fontSansName; pixelSize: 10 }
-                    color: root.fgMuted
+                    text: host.imgWidth + "×" + host.imgHeight + " · " + (host.saveToFile ? "Save" : "Clipboard only")
+                    font { family: host.fontSansName; pixelSize: 10 }
+                    color: host.fgMuted
                 }
             }
 
@@ -83,7 +82,7 @@ import "../Shared"
                 anchors.verticalCenter: parent.verticalCenter
                 width: 1
                 height: 20
-                color: root.borderCard
+                color: host.borderCard
             }
 
             Rectangle {
@@ -91,9 +90,9 @@ import "../Shared"
                 height: 28
                 width: prefsBtnRow.implicitWidth + 16
                 radius: 9
-                color: root.quickPrefsOpen ? root.accentSoftHover : (prefsMa.containsMouse ? root.accentSoft : "transparent")
-                border.width: root.quickPrefsOpen ? 1 : 0
-                border.color: root.accent
+                color: host.quickPrefsOpen ? host.accentSoftHover : (prefsMa.containsMouse ? host.accentSoft : "transparent")
+                border.width: host.quickPrefsOpen ? 1 : 0
+                border.color: host.accent
 
                 Row {
                     id: prefsBtnRow
@@ -103,13 +102,13 @@ import "../Shared"
                         anchors.verticalCenter: parent.verticalCenter
                         text: "⚙"
                         font { family: Theme.fontMono; pixelSize: 12 }
-                        color: root.accent
+                        color: host.accent
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Options"
-                        font { family: root.fontSansName; pixelSize: 11; bold: true }
-                        color: root.fg
+                        font { family: host.fontSansName; pixelSize: 11; bold: true }
+                        color: host.fg
                     }
                 }
 
@@ -118,7 +117,7 @@ import "../Shared"
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.quickPrefsOpen = !root.quickPrefsOpen
+                    onClicked: host.quickPrefsOpen = !host.quickPrefsOpen
                 }
             }
         }

@@ -12,38 +12,37 @@ import "../Shared"
 
     Item {
     required property var host
-    readonly property var root: host
         id: selectionBox
-        visible: !root.actionRunning && root.hasSelection && root.selW > 1 && root.selH > 1
-        x: root.selX
-        y: root.selY
-        width: root.selW
-        height: root.selH
+        visible: !host.actionRunning && host.hasSelection && host.selW > 1 && host.selH > 1
+        x: host.selX
+        y: host.selY
+        width: host.selW
+        height: host.selH
 
-        Behavior on x { enabled: root.mode === "window" && !root.windowLocked && root.dur(70) > 0; NumberAnimation { duration: root.dur(75); easing.type: Easing.OutCubic } }
-        Behavior on y { enabled: root.mode === "window" && !root.windowLocked && root.dur(70) > 0; NumberAnimation { duration: root.dur(75); easing.type: Easing.OutCubic } }
-        Behavior on width { enabled: root.mode === "window" && !root.windowLocked && root.dur(70) > 0; NumberAnimation { duration: root.dur(75); easing.type: Easing.OutCubic } }
-        Behavior on height { enabled: root.mode === "window" && !root.windowLocked && root.dur(70) > 0; NumberAnimation { duration: root.dur(75); easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: host.mode === "window" && !host.windowLocked && host.dur(70) > 0; NumberAnimation { duration: host.dur(75); easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: host.mode === "window" && !host.windowLocked && host.dur(70) > 0; NumberAnimation { duration: host.dur(75); easing.type: Easing.OutCubic } }
+        Behavior on width { enabled: host.mode === "window" && !host.windowLocked && host.dur(70) > 0; NumberAnimation { duration: host.dur(75); easing.type: Easing.OutCubic } }
+        Behavior on height { enabled: host.mode === "window" && !host.windowLocked && host.dur(70) > 0; NumberAnimation { duration: host.dur(75); easing.type: Easing.OutCubic } }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
             color: "transparent"
-            radius: root.mode === "window" ? root.pillRadius + 2 : 3
+            radius: host.mode === "window" ? host.pillRadius + 2 : 3
             border.width: 3
-            border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.30)
+            border.color: Qt.rgba(host.accent.r, host.accent.g, host.accent.b, 0.30)
         }
 
         Rectangle {
             anchors.fill: parent
             color: "transparent"
-            radius: root.mode === "window" ? root.pillRadius : 0
+            radius: host.mode === "window" ? host.pillRadius : 0
             border.width: 2
-            border.color: root.accent
+            border.color: host.accent
         }
 
         Repeater {
-            model: (root.mode === "region" && root.selW > 16 && root.selH > 16) ? [
+            model: (host.mode === "region" && host.selW > 16 && host.selH > 16) ? [
                 { rx: 0,   ry: 0   },
                 { rx: 0.5, ry: 0   },
                 { rx: 1,   ry: 0   },
@@ -62,22 +61,22 @@ import "../Shared"
                 y: selectionBox.height * modelData.ry - height / 2
                 color: "#FFFFFF"
                 border.width: 2
-                border.color: root.accent
+                border.color: host.accent
             }
         }
 
         Rectangle {
             id: dimBadge
-            readonly property var imgRect: root.scaleRectToImage(root.selX, root.selY, root.selW, root.selH)
+            readonly property var imgRect: host.scaleRectToImage(host.selX, host.selY, host.selW, host.selH)
             height: 28
             width: dimRow.implicitWidth + 18
-            radius: Math.min(10, root.pillRadius)
-            color: root.bgCard
+            radius: Math.min(10, host.pillRadius)
+            color: host.bgCard
             border.width: 1
-            border.color: root.borderCard
-            x: Math.max(4, Math.min(root.width - width - 4 - selectionBox.x, 0))
+            border.color: host.borderCard
+            x: Math.max(4, Math.min(host.width - width - 4 - selectionBox.x, 0))
             y: selectionBox.y > 38 ? -34 : 10
-            visible: root.showDimensionBadge && root.mode !== "screen"
+            visible: host.showDimensionBadge && host.mode !== "screen"
 
             Row {
                 id: dimRow
@@ -89,14 +88,14 @@ import "../Shared"
                     width: 7
                     height: 7
                     radius: 3.5
-                    color: root.accent
+                    color: host.accent
                 }
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     font { family: Theme.fontMono; pixelSize: 11; bold: true }
-                    color: root.fg
-                    text: (root.mode === "window" && root.activeWinName !== "" ? (root.activeWinName + " · ") : "")
+                    color: host.fg
+                    text: (host.mode === "window" && host.activeWinName !== "" ? (host.activeWinName + " · ") : "")
                           + dimBadge.imgRect.w + " × " + dimBadge.imgRect.h
                 }
             }

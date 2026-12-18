@@ -11,13 +11,12 @@ import "../../services"
                         Flickable {
                             id: appFlick
     required property var host
-    readonly property var root: host
                             anchors.fill: parent
                             anchors.rightMargin: -12
                             contentHeight: appCol.implicitHeight + 16
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: SScrollBar { ui: root }
+                            ScrollBar.vertical: SScrollBar { ui: host }
 
                             ColumnLayout {
 
@@ -33,11 +32,11 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "Preview"
 
-                                    subtitle: root.sty.name + " · " + root.mot.name + " motion · " + (root.isDark ? "Dark" : "Light")
+                                    subtitle: host.sty.name + " · " + host.mot.name + " motion · " + (host.isDark ? "Dark" : "Light")
 
                                     icon: "\uf06e"
 
@@ -105,13 +104,13 @@ import "../../services"
 
                                             height: prevCol.implicitHeight + 12
 
-                                            radius: root.r(18)
+                                            radius: host.r(18)
 
-                                            color: root.glass(root.cBg, 0.55)
+                                            color: host.glass(host.cBg, 0.55)
 
                                             border.width: 1
 
-                                            border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.08)
+                                            border.color: host.isManga ? host.inkBorder : host.glass(host.cText, 0.08)
 
 
 
@@ -139,9 +138,9 @@ import "../../services"
 
                                                             ico: "\uf1eb",
 
-                                                            bg: prevBox.prevWifi ? root.accent : root.glass(root.cText, 0.12),
+                                                            bg: prevBox.prevWifi ? host.accent : host.glass(host.cText, 0.12),
 
-                                                            fg: prevBox.prevWifi ? root.onAccent : root.cTextDim
+                                                            fg: prevBox.prevWifi ? host.onAccent : host.cTextDim
 
                                                         },
 
@@ -153,9 +152,9 @@ import "../../services"
 
                                                             ico: "\uf293",
 
-                                                            bg: prevBox.prevBt ? "#8b5cf6" : root.glass(root.cText, 0.12),
+                                                            bg: prevBox.prevBt ? "#8b5cf6" : host.glass(host.cText, 0.12),
 
-                                                            fg: prevBox.prevBt ? "#ffffff" : root.cTextDim
+                                                            fg: prevBox.prevBt ? "#ffffff" : host.cTextDim
 
                                                         },
 
@@ -183,19 +182,19 @@ import "../../services"
 
                                                         Layout.preferredHeight: 42
 
-                                                        radius: root.r(14)
+                                                        radius: host.r(14)
 
-                                                        color: prevBox.prevSel === index ? (root.selKind === "manga" ? Qt.alpha(root.accent, 0.13) : root.glass(root.accent, 0.16)) : "transparent"
+                                                        color: prevBox.prevSel === index ? (host.selKind === "manga" ? Qt.alpha(host.accent, 0.13) : host.glass(host.accent, 0.16)) : "transparent"
 
-                                                        border.width: (prevBox.prevSel === index && (root.selKind === "outline" || root.selKind === "manga")) ? 1 : 0
+                                                        border.width: (prevBox.prevSel === index && (host.selKind === "outline" || host.selKind === "manga")) ? 1 : 0
 
-                                                        border.color: root.selKind === "manga" ? Qt.alpha(root.accent, 0.45) : root.accent
+                                                        border.color: host.selKind === "manga" ? Qt.alpha(host.accent, 0.45) : host.accent
 
 
 
                                                         Rectangle {
 
-                                                            visible: prevBox.prevSel === index && root.selKind === "manga"
+                                                            visible: prevBox.prevSel === index && host.selKind === "manga"
 
                                                             width: 3; radius: 1.5
 
@@ -205,7 +204,7 @@ import "../../services"
 
                                                             anchors.verticalCenter: parent.verticalCenter
 
-                                                            color: root.accent
+                                                            color: host.accent
 
                                                         }
 
@@ -215,7 +214,7 @@ import "../../services"
 
                                                             anchors.fill: parent
 
-                                                            anchors.leftMargin: root.selKind === "manga" ? 11 : 8
+                                                            anchors.leftMargin: host.selKind === "manga" ? 11 : 8
 
                                                             anchors.rightMargin: 8
 
@@ -229,11 +228,11 @@ import "../../services"
 
                                                                 Layout.preferredHeight: 28
 
-                                                                radius: root.iconKind === "circle" ? 14 : (root.iconKind === "squircle" ? 8 : (root.iconKind === "square" ? 4 : (root.iconKind === "manga" ? 7 : 0)))
+                                                                radius: host.iconKind === "circle" ? 14 : (host.iconKind === "squircle" ? 8 : (host.iconKind === "square" ? 4 : (host.iconKind === "manga" ? 7 : 0)))
 
-                                                                color: root.iconKind === "plain" ? "transparent" : (root.iconKind === "manga" ? Qt.alpha(modelData.bg, 0.16) : modelData.bg)
+                                                                color: host.iconKind === "plain" ? "transparent" : (host.iconKind === "manga" ? Qt.alpha(modelData.bg, 0.16) : modelData.bg)
 
-                                                                border.width: root.iconKind === "manga" ? 1 : 0
+                                                                border.width: host.iconKind === "manga" ? 1 : 0
 
                                                                 border.color: Qt.alpha(modelData.bg, 0.4)
 
@@ -243,7 +242,7 @@ import "../../services"
 
                                                                     text: modelData.ico
 
-                                                                    color: root.iconKind === "plain" ? (prevBox.prevSel === index ? root.accent : root.cTextDim) : (root.iconKind === "manga" ? modelData.bg : modelData.fg)
+                                                                    color: host.iconKind === "plain" ? (prevBox.prevSel === index ? host.accent : host.cTextDim) : (host.iconKind === "manga" ? modelData.bg : modelData.fg)
 
                                                                     font.family: "JetBrainsMono Nerd Font"
 
@@ -265,11 +264,11 @@ import "../../services"
 
                                                                     text: modelData.title
 
-                                                                    color: root.cText
+                                                                    color: host.cText
 
-                                                                    font.family: root.fontUi
+                                                                    font.family: host.fontUi
 
-                                                                    font.pixelSize: root.fs(13)
+                                                                    font.pixelSize: host.fs(13)
 
                                                                     font.weight: Font.DemiBold
 
@@ -279,11 +278,11 @@ import "../../services"
 
                                                                     text: modelData.sub
 
-                                                                    color: root.cTextDim
+                                                                    color: host.cTextDim
 
-                                                                    font.family: root.fontUi
+                                                                    font.family: host.fontUi
 
-                                                                    font.pixelSize: root.fs(11)
+                                                                    font.pixelSize: host.fs(11)
 
                                                                 }
 
@@ -337,7 +336,7 @@ import "../../services"
 
                                                     SettingsKit_UI.SText {
 
-                                                        ui: root
+                                                        ui: host
 
                                                         anchors.verticalCenter: parent.verticalCenter
 
@@ -351,7 +350,7 @@ import "../../services"
 
                                                     SettingsKit_UI.SToggle {
 
-                                                        ui: root
+                                                        ui: host
 
                                                         checked: prevBox.prevWifi
 
@@ -367,7 +366,7 @@ import "../../services"
 
                                                     SettingsKit_UI.SText {
 
-                                                        ui: root
+                                                        ui: host
 
                                                         anchors.verticalCenter: parent.verticalCenter
 
@@ -381,7 +380,7 @@ import "../../services"
 
                                                     SettingsKit_UI.SToggle {
 
-                                                        ui: root
+                                                        ui: host
 
                                                         checked: prevBox.prevBt
 
@@ -403,7 +402,7 @@ import "../../services"
 
                                                 SettingsKit_UI.SSlider {
 
-                                                    ui: root
+                                                    ui: host
 
                                                     Layout.fillWidth: true
 
@@ -421,7 +420,7 @@ import "../../services"
 
                                                 SettingsKit_UI.SText {
 
-                                                    ui: root
+                                                    ui: host
 
                                                     text: prevBox.prevBat + "%"
 
@@ -445,7 +444,7 @@ import "../../services"
 
                                                 SettingsKit_UI.SButton {
 
-                                                    ui: root
+                                                    ui: host
 
                                                     text: "Primary"
 
@@ -457,7 +456,7 @@ import "../../services"
 
                                                 SettingsKit_UI.SButton {
 
-                                                    ui: root
+                                                    ui: host
 
                                                     text: "Tonal"
 
@@ -481,7 +480,7 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "System style"
 
@@ -509,7 +508,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: root.stylePresets
+                                            model: host.stylePresets
 
                                             delegate: Rectangle {
 
@@ -517,9 +516,9 @@ import "../../services"
 
                                                 required property var modelData
 
-                                                readonly property bool isSel: root.stylePreset === modelData.id
+                                                readonly property bool isSel: host.stylePreset === modelData.id
 
-                                                readonly property var tp: modelData.dark ? (root.isDark ? modelData.dark : modelData.light)
+                                                readonly property var tp: modelData.dark ? (host.isDark ? modelData.dark : modelData.light)
 
                                                                           : { bg: Theme.bgBase, surface: Theme.bgElevated, text: Theme.textPrimary, dim: Theme.textSecondary }
 
@@ -535,11 +534,11 @@ import "../../services"
 
                                                 border.width: isSel ? 2 : 1
 
-                                                border.color: isSel ? root.accent : (modelData.id === "system" ? Qt.alpha(tp.text, 0.2) : root.glass(root.cText, 0.12))
+                                                border.color: isSel ? host.accent : (modelData.id === "system" ? Qt.alpha(tp.text, 0.2) : host.glass(host.cText, 0.12))
 
-                                                scale: stM.pressed ? 0.96 : ((stM.containsMouse && root.hoverFx) ? 1.02 : 1.0)
+                                                scale: stM.pressed ? 0.96 : ((stM.containsMouse && host.hoverFx) ? 1.02 : 1.0)
 
-                                                Behavior on scale { NumberAnimation { duration: root.dur(220); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                                                Behavior on scale { NumberAnimation { duration: host.dur(220); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
 
 
 
@@ -629,13 +628,13 @@ import "../../services"
 
                                                     anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 10
 
-                                                    width: 22; height: 22; radius: 11; color: root.accent
+                                                    width: 22; height: 22; radius: 11; color: host.accent
 
-                                                    Text { anchors.centerIn: parent; text: ""; color: root.onAccent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
+                                                    Text { anchors.centerIn: parent; text: ""; color: host.onAccent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
 
                                                 }
 
-                                                MouseArea { id: stM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.applyPreset(stTile.modelData.id) }
+                                                MouseArea { id: stM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: host.applyPreset(stTile.modelData.id) }
 
                                             }
 
@@ -651,7 +650,7 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "Lock Screen"
 
@@ -705,25 +704,25 @@ import "../../services"
 
                                                 required property var modelData
 
-                                                readonly property bool isSel: root.lockStyle === modelData.id
+                                                readonly property bool isSel: host.lockStyle === modelData.id
 
                                                 Layout.fillWidth: true
 
                                                 Layout.preferredHeight: 122
 
-                                                radius: root.r(18)
+                                                radius: host.r(18)
 
-                                                color: isSel ? root.glass(root.accent, 0.14) : root.glass(root.cBg, 0.62)
+                                                color: isSel ? host.glass(host.accent, 0.14) : host.glass(host.cBg, 0.62)
 
                                                 border.width: isSel ? 2 : 1
 
-                                                border.color: isSel ? root.accent : (lsM.containsMouse ? root.glass(root.cText, 0.24) : root.glass(root.cText, 0.10))
+                                                border.color: isSel ? host.accent : (lsM.containsMouse ? host.glass(host.cText, 0.24) : host.glass(host.cText, 0.10))
 
-                                                scale: lsM.pressed ? 0.97 : (root.hoverFx && lsM.containsMouse ? 1.015 : 1.0)
+                                                scale: lsM.pressed ? 0.97 : (host.hoverFx && lsM.containsMouse ? 1.015 : 1.0)
 
-                                                Behavior on scale { NumberAnimation { duration: root.dur(140); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                                                Behavior on scale { NumberAnimation { duration: host.dur(140); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
 
-                                                Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+                                                Behavior on border.color { ColorAnimation { duration: host.dur(140) } }
 
 
 
@@ -745,13 +744,13 @@ import "../../services"
 
                                                         Layout.fillHeight: true
 
-                                                        radius: root.r(12)
+                                                        radius: host.r(12)
 
-                                                        color: root.isDark ? "#0d0e14" : "#efeae2"
+                                                        color: host.isDark ? "#0d0e14" : "#efeae2"
 
                                                         border.width: 1
 
-                                                        border.color: isSel ? root.accent : root.glass(root.cText, 0.16)
+                                                        border.color: isSel ? host.accent : host.glass(host.cText, 0.16)
 
                                                         clip: true
 
@@ -765,13 +764,13 @@ import "../../services"
 
                                                             visible: lsTile.modelData.id === "phonk"
 
-                                                            Rectangle { anchors.centerIn: parent; width: 78; height: 54; color: "transparent"; border.width: 1; border.color: Qt.alpha(root.accent, 0.35) }
+                                                            Rectangle { anchors.centerIn: parent; width: 78; height: 54; color: "transparent"; border.width: 1; border.color: Qt.alpha(host.accent, 0.35) }
 
-                                                            Rectangle { anchors.centerIn: parent; width: 52; height: 34; color: "transparent"; border.width: 1; border.color: Qt.alpha(root.accent, 0.65) }
+                                                            Rectangle { anchors.centerIn: parent; width: 52; height: 34; color: "transparent"; border.width: 1; border.color: Qt.alpha(host.accent, 0.65) }
 
-                                                            Text { anchors.centerIn: parent; text: "12:45"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 16; font.bold: true }
+                                                            Text { anchors.centerIn: parent; text: "12:45"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 16; font.bold: true }
 
-                                                            Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 8; width: 52; height: 4; radius: 2; color: root.accent }
+                                                            Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 8; width: 52; height: 4; radius: 2; color: host.accent }
 
                                                         }
 
@@ -789,9 +788,9 @@ import "../../services"
 
                                                                 x: 10; anchors.verticalCenter: parent.verticalCenter
 
-                                                                width: 44; height: 44; radius: 22; color: "#15161c"; border.width: 2; border.color: root.accent
+                                                                width: 44; height: 44; radius: 22; color: "#15161c"; border.width: 2; border.color: host.accent
 
-                                                                Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: 8; color: root.accent }
+                                                                Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: 8; color: host.accent }
 
                                                             }
 
@@ -799,11 +798,11 @@ import "../../services"
 
                                                                 x: 60; anchors.verticalCenter: parent.verticalCenter; spacing: 5
 
-                                                                Rectangle { width: 32; height: 8; radius: 3; color: root.cText }
+                                                                Rectangle { width: 32; height: 8; radius: 3; color: host.cText }
 
-                                                                Rectangle { width: 28; height: 4; radius: 2; color: root.accent }
+                                                                Rectangle { width: 28; height: 4; radius: 2; color: host.accent }
 
-                                                                Rectangle { width: 22; height: 4; radius: 2; color: root.cTextDim }
+                                                                Rectangle { width: 22; height: 4; radius: 2; color: host.cTextDim }
 
                                                             }
 
@@ -819,9 +818,9 @@ import "../../services"
 
                                                             visible: lsTile.modelData.id === "editorial"
 
-                                                            Rectangle { x: 8; y: 8; width: 38; height: 6; color: root.accent }
+                                                            Rectangle { x: 8; y: 8; width: 38; height: 6; color: host.accent }
 
-                                                            Text { x: 8; y: 18; text: "09:30"; color: root.cText; font.pixelSize: 18; font.weight: Font.Black }
+                                                            Text { x: 8; y: 18; text: "09:30"; color: host.cText; font.pixelSize: 18; font.weight: Font.Black }
 
                                                             Row {
 
@@ -831,7 +830,7 @@ import "../../services"
 
                                                                     model: [10, 18, 24, 14, 22, 16, 12, 20, 11]
 
-                                                                    Rectangle { required property int modelData; width: 6; height: modelData; anchors.verticalCenter: parent.verticalCenter; color: modelData >= 20 ? root.accent : root.cText }
+                                                                    Rectangle { required property int modelData; width: 6; height: modelData; anchors.verticalCenter: parent.verticalCenter; color: modelData >= 20 ? host.accent : host.cText }
 
                                                                 }
 
@@ -849,21 +848,21 @@ import "../../services"
 
                                                             visible: lsTile.modelData.id === "prism"
 
-                                                            Rectangle { x: 6; y: 14; width: 16; height: 48; radius: 4; color: Qt.alpha(root.cText, 0.12); border.width: 1; border.color: Qt.alpha(root.accent, 0.5) }
+                                                            Rectangle { x: 6; y: 14; width: 16; height: 48; radius: 4; color: Qt.alpha(host.cText, 0.12); border.width: 1; border.color: Qt.alpha(host.accent, 0.5) }
 
-                                                            Rectangle { anchors.right: parent.right; anchors.rightMargin: 6; y: 14; width: 16; height: 48; radius: 4; color: Qt.alpha(root.cText, 0.12); border.width: 1; border.color: Qt.alpha(root.accent, 0.5) }
+                                                            Rectangle { anchors.right: parent.right; anchors.rightMargin: 6; y: 14; width: 16; height: 48; radius: 4; color: Qt.alpha(host.cText, 0.12); border.width: 1; border.color: Qt.alpha(host.accent, 0.5) }
 
                                                             Rectangle {
 
                                                                 anchors.centerIn: parent; anchors.verticalCenterOffset: -4
 
-                                                                width: 42; height: 42; radius: 21; color: Qt.alpha(root.accent, 0.14); border.width: 2; border.color: root.accent
+                                                                width: 42; height: 42; radius: 21; color: Qt.alpha(host.accent, 0.14); border.width: 2; border.color: host.accent
 
-                                                                Text { anchors.centerIn: parent; text: "HUD"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
+                                                                Text { anchors.centerIn: parent; text: "HUD"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
 
                                                             }
 
-                                                            Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 8; width: 58; height: 6; radius: 3; color: Qt.alpha(root.accent, 0.5) }
+                                                            Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 8; width: 58; height: 6; radius: 3; color: Qt.alpha(host.accent, 0.5) }
 
                                                         }
 
@@ -871,17 +870,17 @@ import "../../services"
                                                         Item {
                                                             anchors.fill: parent
                                                             visible: lsTile.modelData.id === "bios"
-                                                            Rectangle { x: 6; y: 6; width: 92; height: 12; color: "transparent"; border.width: 1; border.color: Qt.alpha(root.accent, 0.65) }
-                                                            Rectangle { x: 6; y: 22; width: 42; height: 42; color: "transparent"; border.width: 1; border.color: Qt.alpha(root.cText, 0.28)
-                                                                Text { anchors.centerIn: parent; text: "12:00"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                                            Rectangle { x: 6; y: 6; width: 92; height: 12; color: "transparent"; border.width: 1; border.color: Qt.alpha(host.accent, 0.65) }
+                                                            Rectangle { x: 6; y: 22; width: 42; height: 42; color: "transparent"; border.width: 1; border.color: Qt.alpha(host.cText, 0.28)
+                                                                Text { anchors.centerIn: parent; text: "12:00"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
                                                             }
-                                                            Rectangle { x: 52; y: 22; width: 46; height: 42; color: "transparent"; border.width: 1; border.color: Qt.alpha(root.cText, 0.28)
+                                                            Rectangle { x: 52; y: 22; width: 46; height: 42; color: "transparent"; border.width: 1; border.color: Qt.alpha(host.cText, 0.28)
                                                                 Row { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 5; spacing: 2
-                                                                    Repeater { model: [8, 16, 22, 12, 18, 10]; Rectangle { required property int modelData; width: 4; height: modelData; anchors.bottom: parent.bottom; color: modelData >= 18 ? root.accent : Qt.alpha(root.cText, 0.6) } }
+                                                                    Repeater { model: [8, 16, 22, 12, 18, 10]; Rectangle { required property int modelData; width: 4; height: modelData; anchors.bottom: parent.bottom; color: modelData >= 18 ? host.accent : Qt.alpha(host.cText, 0.6) } }
                                                                 }
                                                             }
-                                                            Rectangle { x: 6; anchors.bottom: parent.bottom; anchors.bottomMargin: 7; width: 92; height: 14; color: Qt.alpha(root.accent, 0.16); border.width: 1; border.color: root.accent
-                                                                Text { anchors.centerIn: parent; text: "$ auth ██_"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true }
+                                                            Rectangle { x: 6; anchors.bottom: parent.bottom; anchors.bottomMargin: 7; width: 92; height: 14; color: Qt.alpha(host.accent, 0.16); border.width: 1; border.color: host.accent
+                                                                Text { anchors.centerIn: parent; text: "$ auth ██_"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true }
                                                             }
                                                         }
 
@@ -889,12 +888,12 @@ import "../../services"
                                                         Item {
                                                             anchors.fill: parent
                                                             visible: lsTile.modelData.id === "fighter"
-                                                            Rectangle { x: 10; y: 14; width: 2; height: 56; color: Qt.alpha(root.accent, 0.75) }
-                                                            Rectangle { anchors.right: parent.right; anchors.rightMargin: 10; y: 14; width: 2; height: 56; color: Qt.alpha(root.accent, 0.75) }
-                                                            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 22; width: 52; height: 1; color: Qt.alpha(root.cText, 0.35) }
-                                                            Text { anchors.centerIn: parent; anchors.verticalCenterOffset: -6; text: "09:42"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; font.bold: true }
-                                                            Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 12; width: 46; height: 16; color: "transparent"; border.width: 1; border.color: root.accent
-                                                                Text { anchors.centerIn: parent; text: "LOCK"; color: root.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true }
+                                                            Rectangle { x: 10; y: 14; width: 2; height: 56; color: Qt.alpha(host.accent, 0.75) }
+                                                            Rectangle { anchors.right: parent.right; anchors.rightMargin: 10; y: 14; width: 2; height: 56; color: Qt.alpha(host.accent, 0.75) }
+                                                            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 22; width: 52; height: 1; color: Qt.alpha(host.cText, 0.35) }
+                                                            Text { anchors.centerIn: parent; anchors.verticalCenterOffset: -6; text: "09:42"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; font.bold: true }
+                                                            Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 12; width: 46; height: 16; color: "transparent"; border.width: 1; border.color: host.accent
+                                                                Text { anchors.centerIn: parent; text: "LOCK"; color: host.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true }
                                                             }
                                                         }
 
@@ -902,22 +901,22 @@ import "../../services"
                                                         Item {
                                                             anchors.fill: parent
                                                             visible: lsTile.modelData.id === "synth"
-                                                            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 14; width: 40; height: 40; radius: 20; color: Qt.alpha(root.accent, 0.85) }
-                                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; y: 48; height: 50; color: root.isDark ? "#0d0e14" : "#efeae2" }
-                                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; y: 48; height: 2; color: root.accent }
-                                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; y: 60; height: 1; color: Qt.alpha(root.accent, 0.55) }
-                                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; y: 74; height: 1; color: Qt.alpha(root.accent, 0.75) }
-                                                            Text { anchors.horizontalCenter: parent.horizontalCenter; y: 20; text: "22:15"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true }
+                                                            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 14; width: 40; height: 40; radius: 20; color: Qt.alpha(host.accent, 0.85) }
+                                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; y: 48; height: 50; color: host.isDark ? "#0d0e14" : "#efeae2" }
+                                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; y: 48; height: 2; color: host.accent }
+                                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; y: 60; height: 1; color: Qt.alpha(host.accent, 0.55) }
+                                                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; y: 74; height: 1; color: Qt.alpha(host.accent, 0.75) }
+                                                            Text { anchors.horizontalCenter: parent.horizontalCenter; y: 20; text: "22:15"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true }
                                                         }
 
                                                         // Превью 8: Biometric Cyber Vault
                                                         Item {
                                                             anchors.fill: parent
                                                             visible: lsTile.modelData.id === "vault"
-                                                            Rectangle { anchors.centerIn: parent; width: 64; height: 64; radius: 32; color: "transparent"; border.width: 1.5; border.color: Qt.alpha(root.cText, 0.35) }
-                                                            Rectangle { anchors.centerIn: parent; width: 50; height: 50; radius: 25; color: "transparent"; border.width: 4; border.color: Qt.alpha(root.accent, 0.82) }
-                                                            Rectangle { anchors.centerIn: parent; width: 32; height: 32; radius: 16; color: Qt.alpha(root.cSurface, 0.92); border.width: 1; border.color: root.accent
-                                                                Text { anchors.centerIn: parent; text: "15°"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
+                                                            Rectangle { anchors.centerIn: parent; width: 64; height: 64; radius: 32; color: "transparent"; border.width: 1.5; border.color: Qt.alpha(host.cText, 0.35) }
+                                                            Rectangle { anchors.centerIn: parent; width: 50; height: 50; radius: 25; color: "transparent"; border.width: 4; border.color: Qt.alpha(host.accent, 0.82) }
+                                                            Rectangle { anchors.centerIn: parent; width: 32; height: 32; radius: 16; color: Qt.alpha(host.cSurface, 0.92); border.width: 1; border.color: host.accent
+                                                                Text { anchors.centerIn: parent; text: "15°"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
                                                             }
                                                         }
 
@@ -939,15 +938,15 @@ import "../../services"
 
                                                             Layout.fillWidth: true
 
-                                                            Text { text: lsTile.modelData.name; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(13); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                                            Text { text: lsTile.modelData.name; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(13); font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
 
                                                             Rectangle {
 
                                                                 height: 18; width: lsBdg.implicitWidth + 10; radius: 6
 
-                                                                color: isSel ? root.accent : root.glass(root.cText, 0.10)
+                                                                color: isSel ? host.accent : host.glass(host.cText, 0.10)
 
-                                                                Text { id: lsBdg; anchors.centerIn: parent; text: lsTile.modelData.badge; color: isSel ? root.onAccent : root.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
+                                                                Text { id: lsBdg; anchors.centerIn: parent; text: lsTile.modelData.badge; color: isSel ? host.onAccent : host.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
 
                                                             }
 
@@ -959,11 +958,11 @@ import "../../services"
 
                                                             text: lsTile.modelData.sub
 
-                                                            color: root.cTextDim
+                                                            color: host.cTextDim
 
-                                                            font.family: root.fontUi
+                                                            font.family: host.fontUi
 
-                                                            font.pixelSize: root.fs(11)
+                                                            font.pixelSize: host.fs(11)
 
                                                             wrapMode: Text.WordWrap
 
@@ -981,7 +980,7 @@ import "../../services"
 
                                                             text: lsTile.modelData.file
 
-                                                            color: isSel ? root.accent : Qt.alpha(root.cTextDim, 0.72)
+                                                            color: isSel ? host.accent : Qt.alpha(host.cTextDim, 0.72)
 
                                                             font.family: "JetBrainsMono Nerd Font"
 
@@ -1009,9 +1008,9 @@ import "../../services"
 
                                                     onClicked: {
 
-                                                        root.lockStyle = lsTile.modelData.id;
+                                                        host.lockStyle = lsTile.modelData.id;
 
-                                                        root.notify("Lock Screen: " + lsTile.modelData.name);
+                                                        host.notify("Lock Screen: " + lsTile.modelData.name);
 
                                                     }
 
@@ -1027,7 +1026,7 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Test active lock screen"
 
@@ -1035,7 +1034,7 @@ import "../../services"
 
                                         SettingsKit_UI.SButton {
 
-                                            ui: root
+                                            ui: host
 
                                             primary: false
 
@@ -1055,7 +1054,7 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "Color"
 
@@ -1069,19 +1068,19 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Theme mode"
 
-                                        subtitle: (root.sty.id === "system" && !root.dynamicColor) ? "Soft Editorial Manga (" + (root.isDark ? "Dark" : "Light") + ")"
+                                        subtitle: (host.sty.id === "system" && !host.dynamicColor) ? "Soft Editorial Manga (" + (host.isDark ? "Dark" : "Light") + ")"
 
-                                                  : (root.colorMode === "auto" ? ("Dark from " + root.pad2(root.autoDarkFrom) + ":00 to " + root.pad2(root.autoDarkTo) + ":00") : "")
+                                                  : (host.colorMode === "auto" ? ("Dark from " + host.pad2(host.autoDarkFrom) + ":00 to " + host.pad2(host.autoDarkTo) + ":00") : "")
 
                                         Repeater {
 
                                             model: [ { id: "light", t: "Light", i: "" }, { id: "dark", t: "Dark", i: "" }, { id: "auto", t: "Auto", i: "" } ]
 
-                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: root; text: modelData.t; icon: modelData.i; selected: root.colorMode === modelData.id; onClicked: root.colorMode = modelData.id }
+                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; icon: modelData.i; selected: host.colorMode === modelData.id; onClicked: host.colorMode = modelData.id }
 
                                         }
 
@@ -1089,25 +1088,25 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        visible: root.colorMode === "auto"
+                                        visible: host.colorMode === "auto"
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Dark hours"
 
                                         subtitle: "Switches by itself with the time of day"
 
-                                        SettingsKit_UI.SStepper { ui: root; value: root.autoDarkFrom; from: 0; to: 23; suffix: ":00"; onEdited: (v) => root.autoDarkFrom = v }
+                                        SettingsKit_UI.SStepper { ui: host; value: host.autoDarkFrom; from: 0; to: 23; suffix: ":00"; onEdited: (v) => host.autoDarkFrom = v }
 
-                                        SettingsKit_UI.SText { ui: root; text: "→"; dim: true }
+                                        SettingsKit_UI.SText { ui: host; text: "→"; dim: true }
 
-                                        SettingsKit_UI.SStepper { ui: root; value: root.autoDarkTo; from: 0; to: 23; suffix: ":00"; onEdited: (v) => root.autoDarkTo = v }
+                                        SettingsKit_UI.SStepper { ui: host; value: host.autoDarkTo; from: 0; to: 23; suffix: ":00"; onEdited: (v) => host.autoDarkTo = v }
 
                                     }
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Accent source"
 
@@ -1115,7 +1114,7 @@ import "../../services"
 
                                             model: [ { id: "preset", t: "Style" }, { id: "system", t: "Theme" }, { id: "custom", t: "Custom" } ]
 
-                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: root; text: modelData.t; selected: root.accentMode === modelData.id; onClicked: root.accentMode = modelData.id }
+                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.accentMode === modelData.id; onClicked: host.accentMode = modelData.id }
 
                                         }
 
@@ -1129,7 +1128,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: root.accentSwatches
+                                            model: host.accentSwatches
 
                                             delegate: Rectangle {
 
@@ -1137,25 +1136,25 @@ import "../../services"
 
                                                 required property string modelData
 
-                                                readonly property bool isSel: root.accentMode === "custom" && Qt.colorEqual(root.customAccent, modelData)
+                                                readonly property bool isSel: host.accentMode === "custom" && Qt.colorEqual(host.customAccent, modelData)
 
                                                 width: 34; height: 34
 
-                                                radius: (root.iconKind === "square" || root.iconKind === "manga") ? 8 : 17
+                                                radius: (host.iconKind === "square" || host.iconKind === "manga") ? 8 : 17
 
                                                 color: modelData
 
-                                                border.width: isSel ? 2.5 : (root.isManga ? 1 : 0)
+                                                border.width: isSel ? 2.5 : (host.isManga ? 1 : 0)
 
-                                                border.color: isSel ? root.cText : root.inkBorder
+                                                border.color: isSel ? host.cText : host.inkBorder
 
-                                                scale: (swM.containsMouse && root.hoverFx) ? 1.12 : 1.0
+                                                scale: (swM.containsMouse && host.hoverFx) ? 1.12 : 1.0
 
-                                                Behavior on scale { NumberAnimation { duration: root.dur(180); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                                                Behavior on scale { NumberAnimation { duration: host.dur(180); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
 
-                                                Text { visible: swTile.isSel; anchors.centerIn: parent; text: ""; color: root.onColor(swTile.modelData); font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
+                                                Text { visible: swTile.isSel; anchors.centerIn: parent; text: ""; color: host.onColor(swTile.modelData); font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
 
-                                                MouseArea { id: swM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.customAccent = swTile.modelData; root.accentMode = "custom" } }
+                                                MouseArea { id: swM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { host.customAccent = swTile.modelData; host.accentMode = "custom" } }
 
                                             }
 
@@ -1165,13 +1164,13 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Custom hue"
 
-                                        subtitle: "Drag across the rainbow · " + root.customAccent.toString()
+                                        subtitle: "Drag across the rainbow · " + host.customAccent.toString()
 
-                                        Rectangle { width: 24; height: 24; radius: 12; color: root.customAccent; border.width: 2; border.color: root.glass(root.cText, 0.3) }
+                                        Rectangle { width: 24; height: 24; radius: 12; color: host.customAccent; border.width: 2; border.color: host.glass(host.cText, 0.3) }
 
                                     }
 
@@ -1183,9 +1182,9 @@ import "../../services"
 
                                         height: 22
 
-                                        radius: root.r(11)
+                                        radius: host.r(11)
 
-                                        border.width: root.isManga ? 1 : 0; border.color: root.inkBorder
+                                        border.width: host.isManga ? 1 : 0; border.color: host.inkBorder
 
                                         gradient: Gradient {
 
@@ -1213,7 +1212,7 @@ import "../../services"
 
                                             anchors.verticalCenter: parent.verticalCenter
 
-                                            x: Math.max(0, root.customAccent.hslHue) * (hueBar.width - width)
+                                            x: Math.max(0, host.customAccent.hslHue) * (hueBar.width - width)
 
                                             color: "#ffffff"; border.width: 1.5; border.color: "#18181b"
 
@@ -1227,9 +1226,9 @@ import "../../services"
 
                                                 const h = Math.max(0, Math.min(0.999, mx / width))
 
-                                                root.customAccent = Qt.hsla(h, 0.78, 0.58, 1)
+                                                host.customAccent = Qt.hsla(h, 0.78, 0.58, 1)
 
-                                                root.accentMode = "custom"
+                                                host.accentMode = "custom"
 
                                             }
 
@@ -1243,13 +1242,13 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Dynamic color (Material You)"
 
                                         subtitle: "Tint backgrounds and cards with the accent hue"
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.dynamicColor; onToggled: (v) => root.dynamicColor = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.dynamicColor; onToggled: (v) => host.dynamicColor = v }
 
                                     }
 
@@ -1261,7 +1260,7 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "Fine-tuning"
 
@@ -1275,45 +1274,45 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Corner roundness"
 
-                                        subtitle: root.radiusOverride < 0 ? ("From style · " + root.sty.r.toFixed(2) + "x") : (root.radiusOverride.toFixed(2) + "x")
+                                        subtitle: host.radiusOverride < 0 ? ("From style · " + host.sty.r.toFixed(2) + "x") : (host.radiusOverride.toFixed(2) + "x")
 
-                                        SettingsKit_UI.SButton { ui: root; visible: root.radiusOverride >= 0; primary: false; text: "Reset"; onClicked: root.radiusOverride = -1 }
+                                        SettingsKit_UI.SButton { ui: host; visible: host.radiusOverride >= 0; primary: false; text: "Reset"; onClicked: host.radiusOverride = -1 }
 
                                     }
 
-                                    SettingsKit_UI.SSlider { ui: root; from: 0; to: 2; stepSize: 0.05; value: root.rMul; onMoved: (v) => root.radiusOverride = v }
+                                    SettingsKit_UI.SSlider { ui: host; from: 0; to: 2; stepSize: 0.05; value: host.rMul; onMoved: (v) => host.radiusOverride = v }
 
 
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Window transparency"
 
-                                        subtitle: root.solid ? "Off — solid surfaces / performance mode" : (Math.round((1 - root.panelAlpha) * 100) + "% see-through")
+                                        subtitle: host.solid ? "Off — solid surfaces / performance mode" : (Math.round((1 - host.panelAlpha) * 100) + "% see-through")
 
-                                        SettingsKit_UI.SButton { ui: root; visible: root.opacityOverride >= 0; primary: false; text: "Reset"; onClicked: root.opacityOverride = -1 }
+                                        SettingsKit_UI.SButton { ui: host; visible: host.opacityOverride >= 0; primary: false; text: "Reset"; onClicked: host.opacityOverride = -1 }
 
                                     }
 
-                                    SettingsKit_UI.SSlider { ui: root; enabled: !root.solid; opacity: enabled ? 1.0 : 0.4; from: 0.12; to: 1.0; stepSize: 0.01; value: root.panelAlpha; onMoved: (v) => root.opacityOverride = v }
+                                    SettingsKit_UI.SSlider { ui: host; enabled: !host.solid; opacity: enabled ? 1.0 : 0.4; from: 0.12; to: 1.0; stepSize: 0.01; value: host.panelAlpha; onMoved: (v) => host.opacityOverride = v }
 
 
 
-                                    SettingsKit_UI.SRow { ui: root; title: "Text size"; subtitle: Math.round(root.fontScale * 100) + "%" }
+                                    SettingsKit_UI.SRow { ui: host; title: "Text size"; subtitle: Math.round(host.fontScale * 100) + "%" }
 
-                                    SettingsKit_UI.SSlider { ui: root; from: 0.8; to: 1.35; stepSize: 0.05; value: root.fontScale; onMoved: (v) => root.fontScale = v }
+                                    SettingsKit_UI.SSlider { ui: host; from: 0.8; to: 1.35; stepSize: 0.05; value: host.fontScale; onMoved: (v) => host.fontScale = v }
 
 
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Density"
 
@@ -1321,7 +1320,7 @@ import "../../services"
 
                                             model: [ { id: "compact", t: "Compact" }, { id: "normal", t: "Normal" }, { id: "comfy", t: "Comfy" } ]
 
-                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: root; text: modelData.t; selected: root.density === modelData.id; onClicked: root.density = modelData.id }
+                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.density === modelData.id; onClicked: host.density = modelData.id }
 
                                         }
 
@@ -1329,7 +1328,7 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Window size"
 
@@ -1337,7 +1336,7 @@ import "../../services"
 
                                             model: [ { v: 0.85, t: "S" }, { v: 1.0, t: "M" }, { v: 1.15, t: "L" }, { v: 1.3, t: "XL" } ]
 
-                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: root; text: modelData.t; selected: Math.abs(root.winScale - modelData.v) < 0.01; onClicked: root.winScale = modelData.v }
+                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: Math.abs(host.winScale - modelData.v) < 0.01; onClicked: host.winScale = modelData.v }
 
                                         }
 
@@ -1345,7 +1344,7 @@ import "../../services"
 
 
 
-                                    SettingsKit_UI.SText { ui: root; text: "Icon shape"; size: 13; font.weight: Font.Medium }
+                                    SettingsKit_UI.SText { ui: host; text: "Icon shape"; size: 13; font.weight: Font.Medium }
 
                                     Flow {
 
@@ -1355,13 +1354,13 @@ import "../../services"
 
                                             model: [ { id: "preset", t: "Auto" }, { id: "circle", t: "Circle" }, { id: "squircle", t: "Squircle" }, { id: "square", t: "Square" }, { id: "plain", t: "Plain" }, { id: "manga", t: "Manga Pop" } ]
 
-                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: root; text: modelData.t; selected: root.iconStyle === modelData.id; onClicked: root.iconStyle = modelData.id }
+                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.iconStyle === modelData.id; onClicked: host.iconStyle = modelData.id }
 
                                         }
 
                                     }
 
-                                    SettingsKit_UI.SText { ui: root; text: "Selection style"; size: 13; font.weight: Font.Medium }
+                                    SettingsKit_UI.SText { ui: host; text: "Selection style"; size: 13; font.weight: Font.Medium }
 
                                     Flow {
 
@@ -1371,13 +1370,13 @@ import "../../services"
 
                                             model: [ { id: "preset", t: "Auto" }, { id: "tint", t: "Tint (One UI)" }, { id: "fill", t: "Pill (M3 / iOS)" }, { id: "indicator", t: "Bar (Fluent)" }, { id: "outline", t: "Outline (Nothing)" }, { id: "manga", t: "Manga Pop" } ]
 
-                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: root; text: modelData.t; selected: root.selStyle === modelData.id; onClicked: root.selStyle = modelData.id }
+                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.selStyle === modelData.id; onClicked: host.selStyle = modelData.id }
 
                                         }
 
                                     }
 
-                                    SettingsKit_UI.SText { ui: root; text: "Switches & sliders"; size: 13; font.weight: Font.Medium }
+                                    SettingsKit_UI.SText { ui: host; text: "Switches & sliders"; size: 13; font.weight: Font.Medium }
 
                                     Flow {
 
@@ -1387,13 +1386,13 @@ import "../../services"
 
                                             model: [ { id: "preset", t: "Auto" }, { id: "m3", t: "Material 3" }, { id: "oneui", t: "One UI" }, { id: "ios", t: "iOS" }, { id: "fluent", t: "Fluent" }, { id: "manga", t: "Manga Pop" } ]
 
-                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: root; text: modelData.t; selected: root.switchStyle === modelData.id; onClicked: root.switchStyle = modelData.id }
+                                            delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.switchStyle === modelData.id; onClicked: host.switchStyle = modelData.id }
 
                                         }
 
                                     }
 
-                                    SettingsKit_UI.SText { ui: root; text: "Font · now: " + root.fontUi; size: 13; font.weight: Font.Medium }
+                                    SettingsKit_UI.SText { ui: host; text: "Font · now: " + host.fontUi; size: 13; font.weight: Font.Medium }
 
                                     Flow {
 
@@ -1403,25 +1402,25 @@ import "../../services"
 
                                             model: ["", "Inter", "Roboto", "Google Sans", "SF Pro Display", "Noto Sans", "Ubuntu", "Cantarell", "JetBrains Mono"]
 
-                                            delegate: SettingsKit_UI.SChip { required property string modelData; ui: root; text: modelData === "" ? "From style" : modelData; selected: root.fontOverride === modelData; onClicked: root.fontOverride = modelData }
+                                            delegate: SettingsKit_UI.SChip { required property string modelData; ui: host; text: modelData === "" ? "From style" : modelData; selected: host.fontOverride === modelData; onClicked: host.fontOverride = modelData }
 
                                         }
 
                                     }
 
-                                    SettingsKit_UI.SField { ui: root; placeholder: "Any installed font family, then Enter"; onAccepted: (v) => { if (v.trim() !== "") root.fontOverride = v.trim() } }
+                                    SettingsKit_UI.SField { ui: host; placeholder: "Any installed font family, then Enter"; onAccepted: (v) => { if (v.trim() !== "") host.fontOverride = v.trim() } }
 
 
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Solid surfaces"
 
                                         subtitle: "No transparency — less work for the compositor"
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.solidSurfaces; onToggled: (v) => root.solidSurfaces = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.solidSurfaces; onToggled: (v) => host.solidSurfaces = v }
 
                                     }
 
@@ -1431,7 +1430,7 @@ import "../../services"
 
                                         Item { Layout.fillWidth: true }
 
-                                        SettingsKit_UI.SButton { ui: root; primary: false; icon: ""; text: "Reset fine-tuning"; onClicked: root.resetMicro() }
+                                        SettingsKit_UI.SButton { ui: host; primary: false; icon: ""; text: "Reset fine-tuning"; onClicked: host.resetMicro() }
 
                                     }
 

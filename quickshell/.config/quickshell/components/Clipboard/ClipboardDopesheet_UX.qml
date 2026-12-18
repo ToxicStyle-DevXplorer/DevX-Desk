@@ -12,13 +12,12 @@ import "../Shared"
 
         Rectangle {
     required property var host
-    readonly property var root: host
     property var searchInput: null
             property alias listRef: dopeList
-            radius: root.r(20)
-            color: Qt.alpha(root.cBgCard, 0.92)
+            radius: host.r(20)
+            color: Qt.alpha(host.cBgCard, 0.92)
             border.width: 1
-            border.color: root.cBorder
+            border.color: host.cBorder
             clip: true
 
             ListView {
@@ -28,22 +27,22 @@ import "../Shared"
                 clip: true
                 spacing: 5
                 cacheBuffer: 240
-                model: root.filteredItems
+                model: host.filteredItems
                 boundsBehavior: Flickable.StopAtBounds
 
                 delegate: Rectangle {
                     id: dRow
                     required property var modelData
                     required property int index
-                    readonly property bool isSel: index === root.selectedIndex
+                    readonly property bool isSel: index === host.selectedIndex
                     readonly property bool isImg: modelData.type === "image"
 
                     width: dopeList.width
                     height: 44
-                    radius: root.r(11)
-                    color: isSel ? Qt.alpha(root.cBgElevated, 0.96) : (dRowM.containsMouse ? Qt.alpha(root.cText, 0.06) : Qt.alpha(root.cBgBase, 0.72))
+                    radius: host.r(11)
+                    color: isSel ? Qt.alpha(host.cBgElevated, 0.96) : (dRowM.containsMouse ? Qt.alpha(host.cText, 0.06) : Qt.alpha(host.cBgBase, 0.72))
                     border.width: isSel ? 1.5 : 1
-                    border.color: isSel ? root.cAccent : root.cBorder
+                    border.color: isSel ? host.cAccent : host.cBorder
 
                     RowLayout {
                         anchors.fill: parent
@@ -53,25 +52,25 @@ import "../Shared"
 
                         Text {
                             Layout.preferredWidth: 26
-                            text: root.pad2(dRow.index + 1)
+                            text: host.pad2(dRow.index + 1)
                             font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: root.fs(10)
+                            font.pixelSize: host.fs(10)
                             font.bold: dRow.isSel
-                            color: dRow.isSel ? root.cAccent : root.cSubtext
+                            color: dRow.isSel ? host.cAccent : host.cSubtext
                         }
 
                         Rectangle {
                             width: 34
                             height: 20
-                            radius: root.r(6)
-                            color: dRow.isImg ? Qt.alpha(root.cSecondary, 0.18) : Qt.alpha(root.cAccent, 0.18)
+                            radius: host.r(6)
+                            color: dRow.isImg ? Qt.alpha(host.cSecondary, 0.18) : Qt.alpha(host.cAccent, 0.18)
                             Text {
                                 anchors.centerIn: parent
                                 text: dRow.isImg ? "V1" : "T1"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(9)
+                                font.pixelSize: host.fs(9)
                                 font.bold: true
-                                color: dRow.isImg ? root.cSecondary : root.cAccent
+                                color: dRow.isImg ? host.cSecondary : host.cAccent
                             }
                         }
 
@@ -81,9 +80,9 @@ import "../Shared"
                                   ? ("Screenshot PNG " + (dRow.modelData.width > 0 ? (dRow.modelData.width + "x" + dRow.modelData.height) : ""))
                                   : (dRow.modelData.content || "").replace(/\s+/g, " ")
                             font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: root.fs(11)
+                            font.pixelSize: host.fs(11)
                             font.bold: dRow.isSel
-                            color: dRow.isSel ? root.cText : root.cSubtext
+                            color: dRow.isSel ? host.cText : host.cSubtext
                             elide: Text.ElideRight
                         }
 
@@ -91,15 +90,15 @@ import "../Shared"
                             visible: Boolean(dRow.modelData.pinned)
                             text: "◆"
                             font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: root.fs(11)
-                            color: root.cGold
+                            font.pixelSize: host.fs(11)
+                            color: host.cGold
                         }
 
                         Text {
                             text: dRow.modelData.timestamp || ""
                             font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: root.fs(10)
-                            color: root.cSubtext
+                            font.pixelSize: host.fs(10)
+                            color: host.cSubtext
                         }
                     }
 
@@ -108,10 +107,10 @@ import "../Shared"
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: root.selectedIndex = dRow.index
+                        onEntered: host.selectedIndex = dRow.index
                         onClicked: {
-                            if (dRow.isSel) root.activateCurrentItem(false);
-                            else root.selectedIndex = dRow.index;
+                            if (dRow.isSel) host.activateCurrentItem(false);
+                            else host.selectedIndex = dRow.index;
                             searchInput.forceActiveFocus();
                         }
                     }

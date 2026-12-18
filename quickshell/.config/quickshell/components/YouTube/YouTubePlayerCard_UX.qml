@@ -14,19 +14,17 @@ import "../Shared"
                             ColumnLayout {
                                 id: playerCtrlCard
     required property var host
-    readonly property var root: host
     property var inlinePlayerRef: null
-    readonly property var inlinePlayer: inlinePlayerRef
     property alias inlineVideoOut: inlineVideoOut
                                 width: parent.width
                                 spacing: 9
-                                readonly property bool external: !root.inlineHasMedia && root.mpvState.running
-                                readonly property real durationMs: external ? root.mpvState.dur * 1000 : inlinePlayer.duration
-                                readonly property real elapsed: external ? root.mpvState.pos * 1000 : inlinePlayer.position
-                                readonly property real speed: external ? root.mpvState.speed : inlinePlayer.playbackRate
+                                readonly property bool external: !host.inlineHasMedia && host.mpvState.running
+                                readonly property real durationMs: external ? host.mpvState.dur * 1000 : inlinePlayerRef.duration
+                                readonly property real elapsed: external ? host.mpvState.pos * 1000 : inlinePlayerRef.position
+                                readonly property real speed: external ? host.mpvState.speed : inlinePlayerRef.playbackRate
                                 DenpaTxt {
-                    rootRef: root
-                                    text: root.isAnime ? "SHIBUYA   //   ON AIR" : "PREVIEW   /   16:9"
+                    rootRef: host
+                                    text: host.isAnime ? "SHIBUYA   //   ON AIR" : "PREVIEW   /   16:9"
                                     font.bold: true
                                     font.letterSpacing: 1.4
                                     font.pixelSize: 11
@@ -39,149 +37,149 @@ import "../Shared"
                                     clip: true
                                     Image {
                                         anchors.fill: parent
-                                        visible: !root.inlineHasMedia
-                                        source: root.selectedVideo?.thumbnail || ""
+                                        visible: !host.inlineHasMedia
+                                        source: host.selectedVideo?.thumbnail || ""
                                         asynchronous: true
                                         fillMode: Image.PreserveAspectFit
                                     }
                                     VideoOutput {
                                         id: inlineVideoOut
                                         anchors.fill: parent
-                                        visible: root.inlineHasMedia
+                                        visible: host.inlineHasMedia
                                         fillMode: VideoOutput.PreserveAspectFit
                                     }
                                     DenpaTxt {
-                    rootRef: root
+                    rootRef: host
                                         anchors.centerIn: parent
-                                        text: root.isResolvingStream ? "Resolving…" : root.selectedVideo ? "" : "DENPA"
+                                        text: host.isResolvingStream ? "Resolving…" : host.selectedVideo ? "" : "DENPA"
                                         color: "white"
                                         font.bold: true
                                     }
                                     TapHandler {
-                                        onTapped: root.togglePlayback()
+                                        onTapped: host.togglePlayback()
                                     }
                                 }
                                 DenpaTxt {
-                    rootRef: root
+                    rootRef: host
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: root.selectedVideo?.title || "Select a card"
+                                    text: host.selectedVideo?.title || "Select a card"
                                     font.bold: true
-                                    font.pixelSize: root.fs(16)
+                                    font.pixelSize: host.fs(16)
                                     wrapMode: Text.Wrap
                                     maximumLineCount: 2
                                 }
                                 DenpaTxt {
-                    rootRef: root
+                    rootRef: host
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: root.selectedVideo?.channel || ""
+                                    text: host.selectedVideo?.channel || ""
                                     opacity: 0.65
                                 }
                                 ComboBox {
-                                    visible: root.isAnime && count > 0
+                                    visible: host.isAnime && count > 0
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    model: root.episodes.map(e => e.title)
-                                    currentIndex: root.episodeIndex
+                                    model: host.episodes.map(e => e.title)
+                                    currentIndex: host.episodeIndex
                                     onActivated: i => {
-                                        root.episodeIndex = i;
-                                        inlinePlayer.stop();
-                                        root.streamToken++;
-                                        root.isResolvingStream = false;
+                                        host.episodeIndex = i;
+                                        inlinePlayerRef.stop();
+                                        host.streamToken++;
+                                        host.isResolvingStream = false;
                                     }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                         Layout.fillWidth: true
                                         label: "WATCH HERE"
-                                        paint: root.isAnime ? "#ff4d6d" : "#34a853"
+                                        paint: host.isAnime ? "#ff4d6d" : "#34a853"
                                         strong: true
-                                        onClicked: root.playInline(root.selectedVideo)
+                                        onClicked: host.playInline(host.selectedVideo)
                                     }
                                     DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                         label: "MPV"
-                                        onClicked: root.playExternalMpv(root.selectedVideo, "normal")
+                                        onClicked: host.playExternalMpv(host.selectedVideo, "normal")
                                     }
                                     DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                         label: "PiP"
-                                        onClicked: root.playExternalMpv(root.selectedVideo, "pip")
+                                        onClicked: host.playExternalMpv(host.selectedVideo, "pip")
                                     }
                                 }
                                 RowLayout {
-                                    visible: root.isAnime
+                                    visible: host.isAnime
                                     Layout.fillWidth: true
                                     DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                         label: "SKIP OP +85s"
                                         Layout.fillWidth: true
-                                        enabled: root.inlineHasMedia || root.mpvState.running
-                                        onClicked: root.seek(85)
+                                        enabled: host.inlineHasMedia || host.mpvState.running
+                                        onClicked: host.seek(85)
                                     }
                                     DenpaChip {
-                    rootRef: root
-                                        label: root.dubbed ? "DUB" : "SUB"
+                    rootRef: host
+                                        label: host.dubbed ? "DUB" : "SUB"
                                         onClicked: {
-                                            root.dubbed = !root.dubbed;
-                                            if (root.inlineHasMedia) {
-                                                const ep = root.episodes[root.episodeIndex];
+                                            host.dubbed = !host.dubbed;
+                                            if (host.inlineHasMedia) {
+                                                const ep = host.episodes[host.episodeIndex];
                                                 if (ep && (ep.dub || ep.sub))
-                                                    root.playInline(root.selectedVideo);
+                                                    host.playInline(host.selectedVideo);
                                                 else {
-                                                    if (inlinePlayer.audioTracks.length > 1)
-                                                        inlinePlayer.activeAudioTrack = root.dubbed ? 1 : 0;
-                                                    else if (root.dubbed)
-                                                        root.errorText = "No secondary audio track";
-                                                    if (inlinePlayer.subtitleTracks.length)
-                                                        inlinePlayer.activeSubtitleTrack = root.dubbed ? -1 : 0;
+                                                    if (inlinePlayerRef.audioTracks.length > 1)
+                                                        inlinePlayerRef.activeAudioTrack = host.dubbed ? 1 : 0;
+                                                    else if (host.dubbed)
+                                                        host.errorText = "No secondary audio track";
+                                                    if (inlinePlayerRef.subtitleTracks.length)
+                                                        inlinePlayerRef.activeSubtitleTrack = host.dubbed ? -1 : 0;
                                                 }
-                                            } else if (root.mpvState.running)
-                                                root.playExternalMpv(root.selectedVideo, "normal");
+                                            } else if (host.mpvState.running)
+                                                host.playExternalMpv(host.selectedVideo, "normal");
                                         }
                                     }
                                     DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                         label: "Anime4K"
-                                        onClicked: root.playExternalMpv(root.selectedVideo, "anime4k")
+                                        onClicked: host.playExternalMpv(host.selectedVideo, "anime4k")
                                     }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                         label: "Audio"
-                                        onClicked: root.playExternalMpv(root.selectedVideo, "audio")
+                                        onClicked: host.playExternalMpv(host.selectedVideo, "audio")
                                     }
                                     DenpaChip {
-                    rootRef: root
-                                        label: root.isDownloading ? "…" : "MP4"
-                                        enabled: !root.isDownloading && !root.selectedVideo?.isLocal
-                                        onClicked: root.downloadVideo(root.selectedVideo)
+                    rootRef: host
+                                        label: host.isDownloading ? "…" : "MP4"
+                                        enabled: !host.isDownloading && !host.selectedVideo?.isLocal
+                                        onClicked: host.downloadVideo(host.selectedVideo)
                                     }
                                     DenpaChip {
-                    rootRef: root
-                                        label: root.qualityPreset
-                                        onClicked: root.qualityPreset = root.qualityPreset === "1080p" ? "720p" : root.qualityPreset === "720p" ? "best" : "1080p"
+                    rootRef: host
+                                        label: host.qualityPreset
+                                        onClicked: host.qualityPreset = host.qualityPreset === "1080p" ? "720p" : host.qualityPreset === "720p" ? "best" : "1080p"
                                     }
                                     DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                         label: "Web"
                                         Layout.fillWidth: true
-                                        onClicked: root.openInBrowser(root.selectedVideo)
+                                        onClicked: host.openInBrowser(host.selectedVideo)
                                     }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    visible: root.inlineHasMedia || root.mpvState.running
+                                    visible: host.inlineHasMedia || host.mpvState.running
                                     DenpaTxt {
-                    rootRef: root
+                    rootRef: host
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        text: (playerCtrlCard.external ? "MPV   " : "QML   ") + root.fmtMs(playerCtrlCard.elapsed) + " / " + root.fmtMs(playerCtrlCard.durationMs) + "  •  " + (playerCtrlCard.external ? root.mpvState.title : root.inlineTitle)
+                                        text: (playerCtrlCard.external ? "MPV   " : "QML   ") + host.fmtMs(playerCtrlCard.elapsed) + " / " + host.fmtMs(playerCtrlCard.durationMs) + "  •  " + (playerCtrlCard.external ? host.mpvState.title : host.inlineTitle)
                                         font.pixelSize: 11
                                     }
                                     Rectangle {
@@ -189,12 +187,12 @@ import "../Shared"
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 12
                                         radius: 5
-                                        color: Qt.alpha(root.fg, 0.12)
+                                        color: Qt.alpha(host.fg, 0.12)
                                         Rectangle {
                                             height: parent.height
                                             radius: 4
                                             width: playerCtrlCard.durationMs ? parent.width * Math.min(1, playerCtrlCard.elapsed / playerCtrlCard.durationMs) : 0
-                                            color: root.isAnime ? "#ffb703" : "#ea4335"
+                                            color: host.isAnime ? "#ffb703" : "#ea4335"
                                             Rectangle {
                                                 width: parent.width
                                                 height: 2
@@ -214,46 +212,46 @@ import "../Shared"
                                             onClicked: m => {
                                                 const t = m.x / width * playerCtrlCard.durationMs;
                                                 if (playerCtrlCard.external)
-                                                    root.sendMpv("seek-abs", t / 1000);
+                                                    host.sendMpv("seek-abs", t / 1000);
                                                 else
-                                                    inlinePlayer.position = t;
+                                                    inlinePlayerRef.position = t;
                                             }
                                         }
                                     }
                                     RowLayout {
                                         DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                             label: "−10"
-                                            onClicked: root.seek(-10)
+                                            onClicked: host.seek(-10)
                                         }
                                         DenpaChip {
-                    rootRef: root
-                                            label: (playerCtrlCard.external ? root.mpvState.paused : inlinePlayer.playbackState !== MediaPlayer.PlayingState) ? "▶" : "Ⅱ"
-                                            onClicked: root.togglePlayback()
+                    rootRef: host
+                                            label: (playerCtrlCard.external ? host.mpvState.paused : inlinePlayerRef.playbackState !== MediaPlayer.PlayingState) ? "▶" : "Ⅱ"
+                                            onClicked: host.togglePlayback()
                                         }
                                         DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                             label: "+10"
-                                            onClicked: root.seek(10)
+                                            onClicked: host.seek(10)
                                         }
                                         DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                             label: playerCtrlCard.speed.toFixed(1) + "×"
                                             onClicked: {
                                                 const v = playerCtrlCard.speed >= 2 ? 1 : playerCtrlCard.speed + 0.5;
                                                 if (playerCtrlCard.external)
-                                                    root.sendMpv("speed", v);
+                                                    host.sendMpv("speed", v);
                                                 else
-                                                    inlinePlayer.playbackRate = v;
+                                                    inlinePlayerRef.playbackRate = v;
                                             }
                                         }
                                         DenpaChip {
-                    rootRef: root
+                    rootRef: host
                                             label: "Stop"
                                             onClicked: {
-                                                inlinePlayer.stop();
-                                                if (root.mpvState.running)
-                                                    root.sendMpv("quit", "");
+                                                inlinePlayerRef.stop();
+                                                if (host.mpvState.running)
+                                                    host.sendMpv("quit", "");
                                             }
                                         }
                                     }

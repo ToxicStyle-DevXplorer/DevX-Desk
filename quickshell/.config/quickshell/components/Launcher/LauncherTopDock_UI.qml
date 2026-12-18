@@ -14,34 +14,32 @@ import "charms.js" as Charms
             Rectangle {
                 id: topBar
     required property var host
-    readonly property var root: host
     property var mainScopeRef: null
-    readonly property var mainScope: mainScopeRef
     property alias searchInput: searchInput
                 anchors.top: parent.top
-                anchors.topMargin: Math.round(22 * root.densK)
+                anchors.topMargin: Math.round(22 * host.densK)
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.leftMargin: 28
                 anchors.rightMargin: 28
                 height: 56
-                radius: root.r(20)
-                color: Qt.alpha(root.cBgCard, root.glassCardAlpha)
+                radius: host.r(20)
+                color: Qt.alpha(host.cBgCard, host.glassCardAlpha)
                 border.width: 1
-                border.color: Qt.alpha(root.cBorder, 0.9)
+                border.color: Qt.alpha(host.cBorder, 0.9)
                 z: 200
 
                 // Three-Point Curtain Slam (y: -36 -> 0) + Warp Cut Exit (y: -30)
-                opacity: (mainScope.curtainOpen ? 1.0 : 0.0) * (1.0 - root.exitProgress)
+                opacity: (mainScopeRef.curtainOpen ? 1.0 : 0.0) * (1.0 - host.exitProgress)
                 transform: Translate {
-                    y: (mainScope.curtainOpen ? 0 : -36) - Math.round(30 * root.exitProgress)
+                    y: (mainScopeRef.curtainOpen ? 0 : -36) - Math.round(30 * host.exitProgress)
                     Behavior on y {
-                        enabled: root.fxHeavy && !root.exiting
+                        enabled: host.fxHeavy && !host.exiting
                         NumberAnimation { duration: 260; easing.type: Easing.OutExpo }
                     }
                 }
                 Behavior on opacity {
-                    enabled: root.fxHeavy && !root.exiting
+                    enabled: host.fxHeavy && !host.exiting
                     NumberAnimation { duration: 220; easing.type: Easing.OutExpo }
                 }
 
@@ -68,21 +66,21 @@ import "charms.js" as Charms
 
                             Rectangle {
                                 id: leftSlidingPill
-                                readonly property Item targetItem: leftTabRepeater.count > 0 ? leftTabRepeater.itemAt(Math.min(1, Math.max(0, root.activeTab))) : null
-                                visible: !root.isCharmTab && targetItem !== null
+                                readonly property Item targetItem: leftTabRepeater.count > 0 ? leftTabRepeater.itemAt(Math.min(1, Math.max(0, host.activeTab))) : null
+                                visible: !host.isCharmTab && targetItem !== null
                                 x: targetItem ? Math.round(targetItem.x) : 0
                                 y: 0
                                 width: targetItem ? Math.round(targetItem.width) : 0
                                 height: 32
-                                radius: root.r(14)
-                                color: root.cAccent
+                                radius: host.r(14)
+                                color: host.cAccent
 
                                 Behavior on x {
-                                    enabled: root.fxHeavy && !root.isCharmTab
+                                    enabled: host.fxHeavy && !host.isCharmTab
                                     SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
                                 }
                                 Behavior on width {
-                                    enabled: root.fxHeavy && !root.isCharmTab
+                                    enabled: host.fxHeavy && !host.isCharmTab
                                     SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
                                 }
                             }
@@ -92,43 +90,43 @@ import "charms.js" as Charms
                                 spacing: 4
                                 Repeater {
                                     id: leftTabRepeater
-                                    model: root.leftTabs
+                                    model: host.leftTabs
                                     Item {
                                         required property int modelData
                                         readonly property int tabIdx: modelData
-                                        readonly property bool active: root.activeTab === tabIdx
+                                        readonly property bool active: host.activeTab === tabIdx
                                         width: Math.round(leftChipLbl.implicitWidth + 18)
                                         height: 32
-                                        scale: leftChipM.pressed ? 0.94 : ((root.hoverFx && leftChipM.containsMouse && !active) ? 1.03 : 1.0)
+                                        scale: leftChipM.pressed ? 0.94 : ((host.hoverFx && leftChipM.containsMouse && !active) ? 1.03 : 1.0)
                                         Behavior on scale {
                                             NumberAnimation {
-                                                duration: leftChipM.pressed ? 60 : root.dur(140)
-                                                easing.type: leftChipM.pressed ? Easing.OutQuad : root.easeEmph
-                                                easing.overshoot: root.overshoot
+                                                duration: leftChipM.pressed ? 60 : host.dur(140)
+                                                easing.type: leftChipM.pressed ? Easing.OutQuad : host.easeEmph
+                                                easing.overshoot: host.overshoot
                                             }
                                         }
 
                                         Rectangle {
                                             anchors.fill: parent
-                                            radius: root.r(14)
+                                            radius: host.r(14)
                                             color: parent.active
-                                                   ? (root.fxHeavy ? "transparent" : root.cAccent)
-                                                   : (leftChipM.containsMouse ? root.glass(root.cText, 0.08) : "transparent")
+                                                   ? (host.fxHeavy ? "transparent" : host.cAccent)
+                                                   : (leftChipM.containsMouse ? host.glass(host.cText, 0.08) : "transparent")
                                             border.width: parent.active ? 0 : 1
-                                            border.color: parent.active ? "transparent" : (leftChipM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.55))
-                                            Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                                            Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+                                            border.color: parent.active ? "transparent" : (leftChipM.containsMouse ? host.cAccent : Qt.alpha(host.cBorder, 0.55))
+                                            Behavior on color { ColorAnimation { duration: host.dur(140) } }
+                                            Behavior on border.color { ColorAnimation { duration: host.dur(140) } }
                                         }
 
                                         Text {
                                             id: leftChipLbl
                                             anchors.centerIn: parent
-                                            text: root.tabNames[parent.tabIdx].toUpperCase()
+                                            text: host.tabNames[parent.tabIdx].toUpperCase()
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(10)
+                                            font.pixelSize: host.fs(10)
                                             font.bold: true
-                                            color: parent.active ? root.onAccent : (leftChipM.containsMouse ? root.cText : root.cSubtext)
-                                            Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                            color: parent.active ? host.onAccent : (leftChipM.containsMouse ? host.cText : host.cSubtext)
+                                            Behavior on color { ColorAnimation { duration: host.dur(140) } }
                                         }
 
                                         MouseArea {
@@ -137,7 +135,7 @@ import "charms.js" as Charms
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                root.selectTab(parent.tabIdx);
+                                                host.selectTab(parent.tabIdx);
                                                 searchInput.forceActiveFocus();
                                             }
                                         }
@@ -151,19 +149,19 @@ import "charms.js" as Charms
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.round(countBadgeTxt.implicitWidth + 14)
                             height: 26
-                            radius: root.r(10)
-                            color: Qt.alpha(root.cBgBase, 0.72)
+                            radius: host.r(10)
+                            color: Qt.alpha(host.cBgBase, 0.72)
                             border.width: 1
-                            border.color: Qt.alpha(root.cAccent, 0.45)
+                            border.color: Qt.alpha(host.cAccent, 0.45)
 
                             Text {
                                 id: countBadgeTxt
                                 anchors.centerIn: parent
-                                text: "[" + root.pad3(root.activeCount) + "]"
+                                text: "[" + host.pad3(host.activeCount) + "]"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(10)
+                                font.pixelSize: host.fs(10)
                                 font.bold: true
-                                color: root.cAccent
+                                color: host.cAccent
                             }
                         }
                     }
@@ -175,10 +173,10 @@ import "charms.js" as Charms
                         id: searchWell
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
-                        radius: root.r(13)
-                        color: Qt.alpha(root.cBgBase, 0.72)
+                        radius: host.r(13)
+                        color: Qt.alpha(host.cBgBase, 0.72)
                         border.width: 1
-                        border.color: searchInput.activeFocus ? Qt.alpha(root.cAccent, 0.65) : Qt.alpha(root.cBorder, 0.7)
+                        border.color: searchInput.activeFocus ? Qt.alpha(host.cAccent, 0.65) : Qt.alpha(host.cBorder, 0.7)
                         clip: true
 
                         RowLayout {
@@ -188,93 +186,93 @@ import "charms.js" as Charms
                             spacing: 8
 
                             Text {
-                                text: root.isCharmTab ? "\uf005" : "\uf002"
+                                text: host.isCharmTab ? "\uf005" : "\uf002"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(14)
-                                color: root.cAccent
+                                font.pixelSize: host.fs(14)
+                                color: host.cAccent
                             }
 
                             TextInput {
                                 id: searchInput
                                 Layout.fillWidth: true
                                 focus: true
-                                text: root.searchQuery
+                                text: host.searchQuery
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(14)
-                                color: root.cText
+                                font.pixelSize: host.fs(14)
+                                color: host.cText
                                 clip: true
-                                onTextChanged: root.searchQuery = text
+                                onTextChanged: host.searchQuery = text
 
                                 Text {
                                     anchors.fill: parent
                                     verticalAlignment: Text.AlignVCenter
-                                    text: root.isCharmTab ? "Search charms (ru/en)..." : "Search applications..."
+                                    text: host.isCharmTab ? "Search charms (ru/en)..." : "Search applications..."
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(14)
-                                    color: root.cSubtext
+                                    font.pixelSize: host.fs(14)
+                                    color: host.cSubtext
                                     visible: searchInput.text === ""
                                 }
 
                                 Keys.onPressed: {
                                     if (event.key === Qt.Key_Escape) {
-                                        root.triggerHotkeyFlash("esc close");
-                                        if (root.searchQuery !== "") {
-                                            root.searchQuery = "";
-                                            root.triggerKeyPulse(true);
+                                        host.triggerHotkeyFlash("esc close");
+                                        if (host.searchQuery !== "") {
+                                            host.searchQuery = "";
+                                            host.triggerKeyPulse(true);
                                         } else {
                                             Qt.quit();
                                         }
                                         event.accepted = true;
                                     } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_V) {
-                                        root.triggerHotkeyFlash("alt+v view");
-                                        if (!root.isCharmTab) root.cycleAppViewMode();
+                                        host.triggerHotkeyFlash("alt+v view");
+                                        if (!host.isCharmTab) host.cycleAppViewMode();
                                         event.accepted = true;
                                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                        root.triggerHotkeyFlash(root.isCharmTab ? "↵ copy" : "↵ launch");
-                                        if (root.isCharmTab) {
-                                            if (root.curCharm) root.copyCharm(root.curCharm);
+                                        host.triggerHotkeyFlash(host.isCharmTab ? "↵ copy" : "↵ launch");
+                                        if (host.isCharmTab) {
+                                            if (host.curCharm) host.copyCharm(host.curCharm);
                                         } else {
-                                            if (root.curApp) root.launchApp(root.curApp);
+                                            if (host.curApp) host.launchApp(host.curApp);
                                         }
                                         event.accepted = true;
                                     } else if (event.key === Qt.Key_Tab) {
-                                        root.triggerHotkeyFlash("tab section");
-                                        root.selectTab((root.activeTab + 1) % root.tabNames.length);
+                                        host.triggerHotkeyFlash("tab section");
+                                        host.selectTab((host.activeTab + 1) % host.tabNames.length);
                                         event.accepted = true;
                                     } else if (event.key === Qt.Key_Backtab) {
-                                        root.triggerHotkeyFlash("tab section");
-                                        root.selectTab((root.activeTab + root.tabNames.length - 1) % root.tabNames.length);
+                                        host.triggerHotkeyFlash("tab section");
+                                        host.selectTab((host.activeTab + host.tabNames.length - 1) % host.tabNames.length);
                                         event.accepted = true;
                                     } else if (event.key === Qt.Key_Up) {
-                                        root.triggerHotkeyFlash(root.isCharmTab ? "←↑↓→ select" : "↑↓ select");
-                                        if (root.isCharmTab) root.moveCharmSelection(-root.charmCols);
-                                        else if (root.appViewMode === "cards") root.moveAppSelection(-3);
-                                        else root.moveAppSelection(-1);
+                                        host.triggerHotkeyFlash(host.isCharmTab ? "←↑↓→ select" : "↑↓ select");
+                                        if (host.isCharmTab) host.moveCharmSelection(-host.charmCols);
+                                        else if (host.appViewMode === "cards") host.moveAppSelection(-3);
+                                        else host.moveAppSelection(-1);
                                         event.accepted = true;
                                     } else if (event.key === Qt.Key_Down) {
-                                        root.triggerHotkeyFlash(root.isCharmTab ? "←↑↓→ select" : "↑↓ select");
-                                        if (root.isCharmTab) root.moveCharmSelection(root.charmCols);
-                                        else if (root.appViewMode === "cards") root.moveAppSelection(3);
-                                        else root.moveAppSelection(1);
+                                        host.triggerHotkeyFlash(host.isCharmTab ? "←↑↓→ select" : "↑↓ select");
+                                        if (host.isCharmTab) host.moveCharmSelection(host.charmCols);
+                                        else if (host.appViewMode === "cards") host.moveAppSelection(3);
+                                        else host.moveAppSelection(1);
                                         event.accepted = true;
                                     } else if (event.key === Qt.Key_Left) {
-                                        if (root.isCharmTab) {
-                                            root.triggerHotkeyFlash("←↑↓→ select");
-                                            root.moveCharmSelection(-1);
+                                        if (host.isCharmTab) {
+                                            host.triggerHotkeyFlash("←↑↓→ select");
+                                            host.moveCharmSelection(-1);
                                             event.accepted = true;
-                                        } else if (root.appViewMode === "cards" || root.appViewMode === "flow") {
-                                            root.triggerHotkeyFlash("↑↓ select");
-                                            root.moveAppSelection(-1);
+                                        } else if (host.appViewMode === "cards" || host.appViewMode === "flow") {
+                                            host.triggerHotkeyFlash("↑↓ select");
+                                            host.moveAppSelection(-1);
                                             event.accepted = true;
                                         }
                                     } else if (event.key === Qt.Key_Right) {
-                                        if (root.isCharmTab) {
-                                            root.triggerHotkeyFlash("←↑↓→ select");
-                                            root.moveCharmSelection(1);
+                                        if (host.isCharmTab) {
+                                            host.triggerHotkeyFlash("←↑↓→ select");
+                                            host.moveCharmSelection(1);
                                             event.accepted = true;
-                                        } else if (root.appViewMode === "cards" || root.appViewMode === "flow") {
-                                            root.triggerHotkeyFlash("↑↓ select");
-                                            root.moveAppSelection(1);
+                                        } else if (host.appViewMode === "cards" || host.appViewMode === "flow") {
+                                            host.triggerHotkeyFlash("↑↓ select");
+                                            host.moveAppSelection(1);
                                             event.accepted = true;
                                         }
                                     }
@@ -283,11 +281,11 @@ import "charms.js" as Charms
 
                             // Кнопка очистки поиска \uf00d
                             Rectangle {
-                                visible: root.searchQuery !== ""
+                                visible: host.searchQuery !== ""
                                 width: 22
                                 height: 22
-                                radius: root.r(8)
-                                color: clearSearchM.containsMouse ? Qt.alpha(root.cAccent, 0.22) : Qt.alpha(root.cText, 0.08)
+                                radius: host.r(8)
+                                color: clearSearchM.containsMouse ? Qt.alpha(host.cAccent, 0.22) : Qt.alpha(host.cText, 0.08)
                                 scale: clearSearchM.pressed ? 0.90 : 1.0
                                 Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -295,8 +293,8 @@ import "charms.js" as Charms
                                     anchors.centerIn: parent
                                     text: "\uf00d"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(11)
-                                    color: clearSearchM.containsMouse ? root.cAccent : root.cSubtext
+                                    font.pixelSize: host.fs(11)
+                                    color: clearSearchM.containsMouse ? host.cAccent : host.cSubtext
                                 }
 
                                 MouseArea {
@@ -305,8 +303,8 @@ import "charms.js" as Charms
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        root.searchQuery = "";
-                                        root.triggerKeyPulse(true);
+                                        host.searchQuery = "";
+                                        host.triggerKeyPulse(true);
                                         searchInput.forceActiveFocus();
                                     }
                                 }
@@ -324,16 +322,16 @@ import "charms.js" as Charms
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 height: 2
                                 width: Math.round(searchInput.activeFocus ? parent.width : parent.width * 0.22)
-                                color: root.cAccent
-                                Behavior on width { NumberAnimation { duration: root.dur(220); easing.type: Easing.OutExpo } }
+                                color: host.cAccent
+                                Behavior on width { NumberAnimation { duration: host.dur(220); easing.type: Easing.OutExpo } }
                             }
 
                             Rectangle {
-                                visible: root.fxHeavy && root.keyPulseProgress > 0.001 && root.keyPulseProgress < 0.999
+                                visible: host.fxHeavy && host.keyPulseProgress > 0.001 && host.keyPulseProgress < 0.999
                                 height: 2
                                 width: Math.round(parent.width * 0.28)
-                                x: Math.round(-width + (parent.width + width) * root.keyPulseProgress)
-                                color: root.isDark ? "#ffffff" : root.cAccent
+                                x: Math.round(-width + (parent.width + width) * host.keyPulseProgress)
+                                color: host.isDark ? "#ffffff" : host.cAccent
                                 opacity: 0.85
                             }
                         }
@@ -349,21 +347,21 @@ import "charms.js" as Charms
 
                         Rectangle {
                             id: rightSlidingPill
-                            readonly property Item targetItem: rightTabRepeater.count > 0 ? rightTabRepeater.itemAt(Math.min(2, Math.max(0, root.activeTab - 2))) : null
-                            visible: root.isCharmTab && targetItem !== null
+                            readonly property Item targetItem: rightTabRepeater.count > 0 ? rightTabRepeater.itemAt(Math.min(2, Math.max(0, host.activeTab - 2))) : null
+                            visible: host.isCharmTab && targetItem !== null
                             x: targetItem ? Math.round(targetItem.x) : 0
                             y: 0
                             width: targetItem ? Math.round(targetItem.width) : 0
                             height: 32
-                            radius: root.r(14)
-                            color: root.cAccent
+                            radius: host.r(14)
+                            color: host.cAccent
 
                             Behavior on x {
-                                enabled: root.fxHeavy && root.isCharmTab
+                                enabled: host.fxHeavy && host.isCharmTab
                                 SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
                             }
                             Behavior on width {
-                                enabled: root.fxHeavy && root.isCharmTab
+                                enabled: host.fxHeavy && host.isCharmTab
                                 SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
                             }
                         }
@@ -373,43 +371,43 @@ import "charms.js" as Charms
                             spacing: 4
                             Repeater {
                                 id: rightTabRepeater
-                                model: root.rightTabs
+                                model: host.rightTabs
                                 Item {
                                     required property int modelData
                                     readonly property int tabIdx: modelData
-                                    readonly property bool active: root.activeTab === tabIdx
+                                    readonly property bool active: host.activeTab === tabIdx
                                     width: Math.round(rightChipLbl.implicitWidth + 16)
                                     height: 32
-                                    scale: rightChipM.pressed ? 0.94 : ((root.hoverFx && rightChipM.containsMouse && !active) ? 1.03 : 1.0)
+                                    scale: rightChipM.pressed ? 0.94 : ((host.hoverFx && rightChipM.containsMouse && !active) ? 1.03 : 1.0)
                                     Behavior on scale {
                                         NumberAnimation {
-                                            duration: rightChipM.pressed ? 60 : root.dur(140)
-                                            easing.type: rightChipM.pressed ? Easing.OutQuad : root.easeEmph
-                                            easing.overshoot: root.overshoot
+                                            duration: rightChipM.pressed ? 60 : host.dur(140)
+                                            easing.type: rightChipM.pressed ? Easing.OutQuad : host.easeEmph
+                                            easing.overshoot: host.overshoot
                                         }
                                     }
 
                                     Rectangle {
                                         anchors.fill: parent
-                                        radius: root.r(14)
+                                        radius: host.r(14)
                                         color: parent.active
-                                               ? (root.fxHeavy ? "transparent" : root.cAccent)
-                                               : (rightChipM.containsMouse ? root.glass(root.cText, 0.08) : "transparent")
+                                               ? (host.fxHeavy ? "transparent" : host.cAccent)
+                                               : (rightChipM.containsMouse ? host.glass(host.cText, 0.08) : "transparent")
                                         border.width: parent.active ? 0 : 1
-                                        border.color: parent.active ? "transparent" : (rightChipM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.55))
-                                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                                        Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+                                        border.color: parent.active ? "transparent" : (rightChipM.containsMouse ? host.cAccent : Qt.alpha(host.cBorder, 0.55))
+                                        Behavior on color { ColorAnimation { duration: host.dur(140) } }
+                                        Behavior on border.color { ColorAnimation { duration: host.dur(140) } }
                                     }
 
                                     Text {
                                         id: rightChipLbl
                                         anchors.centerIn: parent
-                                        text: root.tabNames[parent.tabIdx].toUpperCase()
+                                        text: host.tabNames[parent.tabIdx].toUpperCase()
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(10)
+                                        font.pixelSize: host.fs(10)
                                         font.bold: true
-                                        color: parent.active ? root.onAccent : (rightChipM.containsMouse ? root.cText : root.cSubtext)
-                                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                        color: parent.active ? host.onAccent : (rightChipM.containsMouse ? host.cText : host.cSubtext)
+                                        Behavior on color { ColorAnimation { duration: host.dur(140) } }
                                     }
 
                                     MouseArea {
@@ -418,7 +416,7 @@ import "charms.js" as Charms
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            root.selectTab(parent.tabIdx);
+                                            host.selectTab(parent.tabIdx);
                                             searchInput.forceActiveFocus();
                                         }
                                     }

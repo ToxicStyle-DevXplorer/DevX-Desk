@@ -271,7 +271,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            readonly property int unitSize: Math.max(220, Math.min(Math.floor(height * 0.84), Math.floor(width * 0.56)))
+            readonly property int unitSize: Math.max(220, Math.min(370, Math.floor(height * 0.72), Math.floor(width * 0.56)))
             readonly property int discSize: Math.floor((unitSize * 0.92) / 2) * 2
             readonly property real totalSpan: unitSize + discSize * 0.44
             readonly property real groupLeft: Math.round((width - totalSpan) * 0.5)
@@ -304,6 +304,8 @@ Item {
                     width: cdDiscUnit.width
                     height: cdDiscUnit.height
                     visible: false
+                    layer.enabled: true
+                    layer.smooth: true
 
                     Item {
                         anchors.fill: parent
@@ -465,24 +467,48 @@ Item {
                     }
                 }
 
-                // Outgoing artwork crossfade
-                Image {
+                // Rounded album cover stack (identical rounded Jewel Case silhouette for FLAC & AAC)
+                Item {
+                    id: caseArtSrc
                     anchors.fill: parent
-                    visible: deck.switchProgress < 1.0 && deck.outgoingArtSource !== ""
-                    source: deck.outgoingArtSource
-                    fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true; smooth: true
-                    sourceSize: Qt.size(720, 720)
-                    opacity: 1.0 - deck.switchProgress
-                }
+                    visible: false
+                    layer.enabled: true
+                    layer.smooth: true
 
-                // Current album cover
-                Image {
+                    // Outgoing artwork crossfade
+                    Image {
+                        anchors.fill: parent
+                        visible: deck.switchProgress < 1.0 && deck.outgoingArtSource !== ""
+                        source: deck.outgoingArtSource
+                        fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true; smooth: true
+                        sourceSize: Qt.size(720, 720)
+                        opacity: 1.0 - deck.switchProgress
+                    }
+
+                    // Current album cover
+                    Image {
+                        anchors.fill: parent
+                        visible: deck.displayedArtSource !== ""
+                        source: deck.displayedArtSource
+                        fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true; smooth: true
+                        sourceSize: Qt.size(720, 720)
+                        opacity: deck.switchProgress
+                    }
+                }
+                Rectangle {
+                    id: caseArtMask
                     anchors.fill: parent
-                    visible: deck.displayedArtSource !== ""
-                    source: deck.displayedArtSource
-                    fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true; smooth: true
-                    sourceSize: Qt.size(720, 720)
-                    opacity: deck.switchProgress
+                    radius: jewelCaseBox.radius
+                    visible: false
+                    layer.enabled: true
+                    layer.smooth: true
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    visible: deck.displayedArtSource !== "" || (deck.switchProgress < 1.0 && deck.outgoingArtSource !== "")
+                    source: caseArtSrc
+                    maskEnabled: true
+                    maskSource: caseArtMask
                 }
 
                 // Clean minimal emblem when no cover image exists
@@ -602,6 +628,8 @@ Item {
                                     id: miniArtSrc
                                     anchors.fill: parent; anchors.margins: 2
                                     visible: false
+                                    layer.enabled: true
+                                    layer.smooth: true
                                     Rectangle {
                                         anchors.fill: parent; color: mp.isDark ? "#181a24" : "#d8dce6"
                                         Image {

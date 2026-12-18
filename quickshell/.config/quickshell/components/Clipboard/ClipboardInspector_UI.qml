@@ -12,21 +12,20 @@ import "../Shared"
 
                         Rectangle {
     required property var host
-    readonly property var root: host
     property var searchInput: null
                             id: dockedInspector
-                            readonly property int targetW: root.curItem !== null ? Math.round(375 * root.winScale) : 0
+                            readonly property int targetW: host.curItem !== null ? Math.round(375 * host.winScale) : 0
                             Layout.preferredWidth: targetW
                             Layout.fillHeight: true
                             visible: Layout.preferredWidth > 8
-                            radius: root.r(20)
-                            color: Qt.alpha(root.cBgCard, 0.94)
+                            radius: host.r(20)
+                            color: Qt.alpha(host.cBgCard, 0.94)
                             border.width: 1
-                            border.color: root.cBorder
+                            border.color: host.cBorder
                             clip: true
 
                             Behavior on Layout.preferredWidth {
-                                enabled: root.fxHeavy
+                                enabled: host.fxHeavy
                                 NumberAnimation { duration: 220; easing.type: Easing.OutExpo }
                             }
 
@@ -34,7 +33,7 @@ import "../Shared"
                                 anchors.fill: parent
                                 anchors.margins: 14
                                 spacing: 10
-                                visible: root.curItem !== null
+                                visible: host.curItem !== null
 
                                 // Заголовок инспектора
                                 RowLayout {
@@ -42,31 +41,31 @@ import "../Shared"
                                     spacing: 8
 
                                     Text {
-                                        text: (root.curItem && root.curItem.type === "image") ? "OCR // LATEX INSPECTOR" : "TEXT FX // INSPECTOR"
+                                        text: (host.curItem && host.curItem.type === "image") ? "OCR // LATEX INSPECTOR" : "TEXT FX // INSPECTOR"
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(10)
+                                        font.pixelSize: host.fs(10)
                                         font.bold: true
-                                        color: root.cAccent
+                                        color: host.cAccent
                                     }
 
                                     Item { Layout.fillWidth: true }
 
                                     Rectangle {
-                                        visible: (root.curItem && root.curItem.type === "image" && root.ocrEngineLabel !== "")
-                                                 || (root.curItem && root.curItem.type !== "image" && root.textDraft !== (root.curItem.content || ""))
+                                        visible: (host.curItem && host.curItem.type === "image" && host.ocrEngineLabel !== "")
+                                                 || (host.curItem && host.curItem.type !== "image" && host.textDraft !== (host.curItem.content || ""))
                                         width: Math.round(inspStatusTxt.implicitWidth + 12)
                                         height: 20
-                                        radius: root.r(6)
-                                        color: Qt.alpha(root.cAccent, 0.16)
+                                        radius: host.r(6)
+                                        color: Qt.alpha(host.cAccent, 0.16)
 
                                         Text {
                                             id: inspStatusTxt
                                             anchors.centerIn: parent
-                                            text: (root.curItem && root.curItem.type === "image") ? root.ocrEngineLabel : "MODIFIED"
+                                            text: (host.curItem && host.curItem.type === "image") ? host.ocrEngineLabel : "MODIFIED"
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(9)
+                                            font.pixelSize: host.fs(9)
                                             font.bold: true
-                                            color: root.cAccent
+                                            color: host.cAccent
                                         }
                                     }
                                 }
@@ -77,7 +76,7 @@ import "../Shared"
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    visible: root.curItem !== null && root.curItem.type === "image"
+                                    visible: host.curItem !== null && host.curItem.type === "image"
                                     spacing: 8
 
                                     RowLayout {
@@ -87,19 +86,19 @@ import "../Shared"
                                         Rectangle {
                                             Layout.fillWidth: true
                                             height: 32
-                                            radius: root.r(10)
-                                            readonly property bool isActive: root.activeOcrMode === "text" && (root.ocrDraftText !== "" || root.ocrRunning)
-                                            color: isActive ? root.cAccent : (ocrTxtBtnM.containsMouse ? Qt.alpha(root.cText, 0.08) : Qt.alpha(root.cBgBase, 0.85))
+                                            radius: host.r(10)
+                                            readonly property bool isActive: host.activeOcrMode === "text" && (host.ocrDraftText !== "" || host.ocrRunning)
+                                            color: isActive ? host.cAccent : (ocrTxtBtnM.containsMouse ? Qt.alpha(host.cText, 0.08) : Qt.alpha(host.cBgBase, 0.85))
                                             border.width: 1
-                                            border.color: root.activeOcrMode === "text" ? root.cAccent : root.cBorder
+                                            border.color: host.activeOcrMode === "text" ? host.cAccent : host.cBorder
 
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: "TEXT (Alt+T)"
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(10)
+                                                font.pixelSize: host.fs(10)
                                                 font.bold: true
-                                                color: parent.isActive ? root.onAccent : root.cText
+                                                color: parent.isActive ? host.onAccent : host.cText
                                             }
 
                                             MouseArea {
@@ -107,26 +106,26 @@ import "../Shared"
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.runOcr("text")
+                                                onClicked: host.runOcr("text")
                                             }
                                         }
 
                                         Rectangle {
                                             Layout.fillWidth: true
                                             height: 32
-                                            radius: root.r(10)
-                                            readonly property bool isActive: root.activeOcrMode === "latex" && (root.ocrDraftText !== "" || root.ocrRunning)
-                                            color: isActive ? root.cAccent : (ocrTexBtnM.containsMouse ? Qt.alpha(root.cText, 0.08) : Qt.alpha(root.cBgBase, 0.85))
+                                            radius: host.r(10)
+                                            readonly property bool isActive: host.activeOcrMode === "latex" && (host.ocrDraftText !== "" || host.ocrRunning)
+                                            color: isActive ? host.cAccent : (ocrTexBtnM.containsMouse ? Qt.alpha(host.cText, 0.08) : Qt.alpha(host.cBgBase, 0.85))
                                             border.width: 1
-                                            border.color: root.activeOcrMode === "latex" ? root.cAccent : root.cBorder
+                                            border.color: host.activeOcrMode === "latex" ? host.cAccent : host.cBorder
 
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: "LATEX (Alt+M)"
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(10)
+                                                font.pixelSize: host.fs(10)
                                                 font.bold: true
-                                                color: parent.isActive ? root.onAccent : root.cText
+                                                color: parent.isActive ? host.onAccent : host.cText
                                             }
 
                                             MouseArea {
@@ -134,7 +133,7 @@ import "../Shared"
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.runOcr("latex")
+                                                onClicked: host.runOcr("latex")
                                             }
                                         }
                                     }
@@ -143,17 +142,17 @@ import "../Shared"
                                     Rectangle {
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
-                                        radius: root.r(12)
-                                        color: Qt.alpha(root.cBgBase, 0.85)
+                                        radius: host.r(12)
+                                        color: Qt.alpha(host.cBgBase, 0.85)
                                         border.width: ocrDraftEdit.activeFocus ? 1.5 : 1
-                                        border.color: ocrDraftEdit.activeFocus ? root.cAccent : root.cBorder
+                                        border.color: ocrDraftEdit.activeFocus ? host.cAccent : host.cBorder
                                         clip: true
 
                                         Item {
                                             anchors.top: parent.top
                                             anchors.bottom: parent.bottom
                                             anchors.left: parent.left
-                                            width: root.fxHeavy ? Math.round(parent.width * root.wipeProgress) : parent.width
+                                            width: host.fxHeavy ? Math.round(parent.width * host.wipeProgress) : parent.width
                                             clip: true
 
                                             Flickable {
@@ -171,13 +170,13 @@ import "../Shared"
                                                     id: ocrDraftEdit
                                                     width: ocrDraftFlick.width
                                                     height: Math.max(ocrDraftFlick.height, paintedHeight)
-                                                    text: root.ocrDraftText
+                                                    text: host.ocrDraftText
                                                     onTextChanged: {
-                                                        if (root.ocrDraftText !== text) root.ocrDraftText = text;
+                                                        if (host.ocrDraftText !== text) host.ocrDraftText = text;
                                                     }
                                                     font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: root.fs(12)
-                                                    color: root.cText
+                                                    font.pixelSize: host.fs(12)
+                                                    color: host.cText
                                                     wrapMode: TextEdit.Wrap
 
                                                     Keys.onPressed: {
@@ -185,7 +184,7 @@ import "../Shared"
                                                             searchInput.forceActiveFocus();
                                                             event.accepted = true;
                                                         } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
-                                                            root.copyAndSaveOcr();
+                                                            host.copyAndSaveOcr();
                                                             event.accepted = true;
                                                         }
                                                     }
@@ -195,12 +194,12 @@ import "../Shared"
 
                                         Text {
                                             anchors.centerIn: parent
-                                            visible: root.ocrDraftText === "" && !root.ocrRunning
+                                            visible: host.ocrDraftText === "" && !host.ocrRunning
                                             text: "Press Alt+T for Text\nor Alt+M for LaTeX"
                                             horizontalAlignment: Text.AlignHCenter
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(11)
-                                            color: root.cSubtext
+                                            font.pixelSize: host.fs(11)
+                                            color: host.cSubtext
                                         }
                                     }
 
@@ -212,44 +211,44 @@ import "../Shared"
                                         Rectangle {
                                             Layout.fillWidth: true
                                             height: 36
-                                            radius: root.r(11)
-                                            color: root.cAccent
+                                            radius: host.r(11)
+                                            color: host.cAccent
                                             scale: copyOcrMainM.pressed ? 0.96 : 1.0
 
                                             Text {
                                                 anchors.centerIn: parent
-                                                text: root.ocrDraftText.trim() !== "" ? "\u21b5 COPY OCR & SAVE" : "\u21b5 COPY IMAGE (PNG)"
+                                                text: host.ocrDraftText.trim() !== "" ? "\u21b5 COPY OCR & SAVE" : "\u21b5 COPY IMAGE (PNG)"
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(10)
+                                                font.pixelSize: host.fs(10)
                                                 font.bold: true
-                                                color: root.onAccent
+                                                color: host.onAccent
                                             }
 
                                             MouseArea {
                                                 id: copyOcrMainM
                                                 anchors.fill: parent
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.activateCurrentItem(false)
+                                                onClicked: host.activateCurrentItem(false)
                                             }
                                         }
 
                                         Rectangle {
-                                            visible: root.ocrDraftText.trim() !== ""
+                                            visible: host.ocrDraftText.trim() !== ""
                                             width: Math.round(rawPngTxt.implicitWidth + 16)
                                             height: 36
-                                            radius: root.r(11)
-                                            color: rawPngM.containsMouse ? Qt.alpha(root.cText, 0.12) : Qt.alpha(root.cBgBase, 0.85)
+                                            radius: host.r(11)
+                                            color: rawPngM.containsMouse ? Qt.alpha(host.cText, 0.12) : Qt.alpha(host.cBgBase, 0.85)
                                             border.width: 1
-                                            border.color: root.cBorder
+                                            border.color: host.cBorder
 
                                             Text {
                                                 id: rawPngTxt
                                                 anchors.centerIn: parent
                                                 text: "CTRL+\u21b5 PNG"
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(9)
+                                                font.pixelSize: host.fs(9)
                                                 font.bold: true
-                                                color: root.cText
+                                                color: host.cText
                                             }
 
                                             MouseArea {
@@ -257,7 +256,7 @@ import "../Shared"
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.activateCurrentItem(true)
+                                                onClicked: host.activateCurrentItem(true)
                                             }
                                         }
                                     }
@@ -269,7 +268,7 @@ import "../Shared"
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    visible: root.curItem !== null && root.curItem.type !== "image"
+                                    visible: host.curItem !== null && host.curItem.type !== "image"
                                     spacing: 8
 
                                     // Панель 4 быстрых 1-клик трансформаций
@@ -288,19 +287,19 @@ import "../Shared"
                                                 required property var modelData
                                                 Layout.fillWidth: true
                                                 height: 28
-                                                radius: root.r(8)
-                                                color: fxBtnM.containsMouse ? Qt.alpha(root.cAccent, 0.22) : Qt.alpha(root.cBgBase, 0.85)
+                                                radius: host.r(8)
+                                                color: fxBtnM.containsMouse ? Qt.alpha(host.cAccent, 0.22) : Qt.alpha(host.cBgBase, 0.85)
                                                 border.width: 1
-                                                border.color: fxBtnM.containsMouse ? root.cAccent : root.cBorder
+                                                border.color: fxBtnM.containsMouse ? host.cAccent : host.cBorder
                                                 scale: fxBtnM.pressed ? 0.94 : 1.0
 
                                                 Text {
                                                     anchors.centerIn: parent
                                                     text: parent.modelData.label
                                                     font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: root.fs(9)
+                                                    font.pixelSize: host.fs(9)
                                                     font.bold: true
-                                                    color: fxBtnM.containsMouse ? root.cAccent : root.cText
+                                                    color: fxBtnM.containsMouse ? host.cAccent : host.cText
                                                 }
 
                                                 MouseArea {
@@ -308,7 +307,7 @@ import "../Shared"
                                                     anchors.fill: parent
                                                     hoverEnabled: true
                                                     cursorShape: Qt.PointingHandCursor
-                                                    onClicked: root.applyTextTransform(parent.modelData.kind)
+                                                    onClicked: host.applyTextTransform(parent.modelData.kind)
                                                 }
                                             }
                                         }
@@ -318,10 +317,10 @@ import "../Shared"
                                     Rectangle {
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
-                                        radius: root.r(12)
-                                        color: Qt.alpha(root.cBgBase, 0.85)
+                                        radius: host.r(12)
+                                        color: Qt.alpha(host.cBgBase, 0.85)
                                         border.width: textDraftEdit.activeFocus ? 1.5 : 1
-                                        border.color: textDraftEdit.activeFocus ? root.cAccent : root.cBorder
+                                        border.color: textDraftEdit.activeFocus ? host.cAccent : host.cBorder
                                         clip: true
 
                                         Flickable {
@@ -336,13 +335,13 @@ import "../Shared"
                                                 id: textDraftEdit
                                                 width: textDraftFlick.width
                                                 height: Math.max(textDraftFlick.height, paintedHeight)
-                                                text: root.textDraft
+                                                text: host.textDraft
                                                 onTextChanged: {
-                                                    if (root.textDraft !== text) root.textDraft = text;
+                                                    if (host.textDraft !== text) host.textDraft = text;
                                                 }
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(12)
-                                                color: root.cText
+                                                font.pixelSize: host.fs(12)
+                                                color: host.cText
                                                 wrapMode: TextEdit.Wrap
 
                                                 Keys.onPressed: {
@@ -350,7 +349,7 @@ import "../Shared"
                                                         searchInput.forceActiveFocus();
                                                         event.accepted = true;
                                                     } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
-                                                        root.activateCurrentItem(false);
+                                                        host.activateCurrentItem(false);
                                                         event.accepted = true;
                                                     }
                                                 }
@@ -362,24 +361,24 @@ import "../Shared"
                                     Rectangle {
                                         Layout.fillWidth: true
                                         height: 36
-                                        radius: root.r(11)
-                                        color: root.cAccent
+                                        radius: host.r(11)
+                                        color: host.cAccent
                                         scale: copyTxtMainM.pressed ? 0.96 : 1.0
 
                                         Text {
                                             anchors.centerIn: parent
                                             text: "\u21b5 COPY TO CLIPBOARD"
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(10)
+                                            font.pixelSize: host.fs(10)
                                             font.bold: true
-                                            color: root.onAccent
+                                            color: host.onAccent
                                         }
 
                                         MouseArea {
                                             id: copyTxtMainM
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.activateCurrentItem(false)
+                                            onClicked: host.activateCurrentItem(false)
                                         }
                                     }
                                 }

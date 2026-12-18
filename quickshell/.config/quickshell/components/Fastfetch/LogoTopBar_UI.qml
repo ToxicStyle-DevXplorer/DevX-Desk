@@ -12,9 +12,7 @@ import "../Shared"
 
                     RowLayout {
     required property var host
-    readonly property var root: host
     property var keyScopeRef: null
-    readonly property var keyScope: keyScopeRef
     property alias searchBox: searchBox
                         Layout.fillWidth: true
                         spacing: 8
@@ -23,10 +21,10 @@ import "../Shared"
                         Rectangle {
                             Layout.preferredWidth: titleRow.implicitWidth + 24
                             Layout.preferredHeight: 38
-                            radius: root.r(19)
-                            color: root.glass(root.accent, 0.15)
+                            radius: host.r(19)
+                            color: host.glass(host.accent, 0.15)
                             border.width: 1
-                            border.color: root.glass(root.accent, 0.35)
+                            border.color: host.glass(host.accent, 0.35)
 
                             Row {
                                 id: titleRow
@@ -37,33 +35,33 @@ import "../Shared"
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "\uf120"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(13)
-                                    color: root.accent
+                                    font.pixelSize: host.fs(13)
+                                    color: host.accent
                                 }
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "Fastfetch Stage"
-                                    font.family: root.fontUi
-                                    font.pixelSize: root.fs(12)
+                                    font.family: host.fontUi
+                                    font.pixelSize: host.fs(12)
                                     font.bold: true
-                                    color: root.cText
+                                    color: host.cText
                                 }
 
                                 Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: countTxt.implicitWidth + 12
                                     height: 20
-                                    radius: root.r(10)
-                                    color: root.accent
+                                    radius: host.r(10)
+                                    color: host.accent
                                     Text {
                                         id: countTxt
                                         anchors.centerIn: parent
-                                        text: root.filteredLogos.length
-                                        font.family: root.fontUi
-                                        font.pixelSize: root.fs(10)
+                                        text: host.filteredLogos.length
+                                        font.family: host.fontUi
+                                        font.pixelSize: host.fs(10)
                                         font.bold: true
-                                        color: root.onAccent
+                                        color: host.onAccent
                                     }
                                 }
                             }
@@ -77,26 +75,26 @@ import "../Shared"
                                 { id: "static", label: "Static",   icon: "\uf03e" },
                                 { id: "anim",   label: "Animated", icon: "\uf03d" }
                             ]
-                            readonly property int activeTabIndex: root.filterMode === "static" ? 1 : (root.filterMode === "anim" ? 2 : 0)
+                            readonly property int activeTabIndex: host.filterMode === "static" ? 1 : (host.filterMode === "anim" ? 2 : 0)
 
                             Layout.preferredWidth: tabsRow.implicitWidth + 8
                             Layout.preferredHeight: 38
-                            radius: root.r(19)
-                            color: root.glass(root.cSurface, 0.65)
+                            radius: host.r(19)
+                            color: host.glass(host.cSurface, 0.65)
                             border.width: 1
-                            border.color: root.glass(root.cText, 0.08)
+                            border.color: host.glass(host.cText, 0.08)
 
                             Rectangle {
                                 id: slidingTabBg
                                 y: 4
                                 height: 30
-                                radius: root.r(15)
-                                color: root.accent
+                                radius: host.r(15)
+                                color: host.accent
                                 x: 4 + filterPill.activeTabIndex * 84
                                 width: 82
 
                                 Behavior on x {
-                                    enabled: !root.perfMode && root.durMul > 0
+                                    enabled: !host.perfMode && host.durMul > 0
                                     SpringAnimation { spring: 5.5; damping: 0.36; mass: 0.55 }
                                 }
                             }
@@ -111,7 +109,7 @@ import "../Shared"
                                     delegate: Item {
                                         required property var modelData
                                         required property int index
-                                        readonly property bool active: root.filterMode === modelData.id
+                                        readonly property bool active: host.filterMode === modelData.id
                                         width: 82
                                         height: 30
 
@@ -123,16 +121,16 @@ import "../Shared"
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: modelData.icon
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(10)
-                                                color: active ? root.onAccent : root.cTextDim
+                                                font.pixelSize: host.fs(10)
+                                                color: active ? host.onAccent : host.cTextDim
                                             }
                                             Text {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: modelData.label
-                                                font.family: root.fontUi
-                                                font.pixelSize: root.fs(11)
+                                                font.family: host.fontUi
+                                                font.pixelSize: host.fs(11)
                                                 font.bold: active
-                                                color: active ? root.onAccent : root.cText
+                                                color: active ? host.onAccent : host.cText
                                             }
                                         }
 
@@ -141,8 +139,8 @@ import "../Shared"
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                root.filterMode = modelData.id
-                                                root.selectedIdx = 0
+                                                host.filterMode = modelData.id
+                                                host.selectedIdx = 0
                                             }
                                         }
                                     }
@@ -154,11 +152,11 @@ import "../Shared"
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 38
-                            radius: root.r(19)
-                            color: root.glass(root.cSurface, 0.72)
+                            radius: host.r(19)
+                            color: host.glass(host.cSurface, 0.72)
                             border.width: searchBox.activeFocus ? 1.5 : 1
-                            border.color: searchBox.activeFocus ? root.accent : root.glass(root.cText, 0.08)
-                            Behavior on border.color { ColorAnimation { duration: root.dur(140) } }
+                            border.color: searchBox.activeFocus ? host.accent : host.glass(host.cText, 0.08)
+                            Behavior on border.color { ColorAnimation { duration: host.dur(140) } }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -169,76 +167,76 @@ import "../Shared"
                                 Text {
                                     text: "\uf002"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(12)
-                                    color: searchBox.activeFocus ? root.accent : root.cTextDim
+                                    font.pixelSize: host.fs(12)
+                                    color: searchBox.activeFocus ? host.accent : host.cTextDim
                                 }
 
                                 TextInput {
                                     id: searchBox
                                     Layout.fillWidth: true
                                     focus: true
-                                    text: root.searchQuery
-                                    font.family: root.fontUi
-                                    font.pixelSize: root.fs(12)
-                                    color: root.cText
+                                    text: host.searchQuery
+                                    font.family: host.fontUi
+                                    font.pixelSize: host.fs(12)
+                                    color: host.cText
                                     clip: true
-                                    onTextChanged: root.searchQuery = text
+                                    onTextChanged: host.searchQuery = text
 
                                     Text {
                                         anchors.fill: parent
                                         verticalAlignment: Text.AlignVCenter
                                         text: "Filter logos (/)"
-                                        font.family: root.fontUi
-                                        font.pixelSize: root.fs(12)
-                                        color: root.cTextDim
+                                        font.family: host.fontUi
+                                        font.pixelSize: host.fs(12)
+                                        color: host.cTextDim
                                         opacity: 0.7
                                         visible: searchBox.text === ""
                                     }
 
                                     Keys.onPressed: (event) => {
-                                        root.handleGlobalKey(event, true)
+                                        host.handleGlobalKey(event, true)
                                     }
                                     Keys.onReturnPressed: {
-                                        if (root.activeItem) root.applyLogo(root.activeItem)
+                                        if (host.activeItem) host.applyLogo(host.activeItem)
                                     }
                                     Keys.onEnterPressed: {
-                                        if (root.activeItem) root.applyLogo(root.activeItem)
+                                        if (host.activeItem) host.applyLogo(host.activeItem)
                                     }
                                     Keys.onRightPressed: {
-                                        if (root.filteredLogos.length > 0) root.selectedIdx = Math.min(root.filteredLogos.length - 1, root.selectedIdx + 1)
+                                        if (host.filteredLogos.length > 0) host.selectedIdx = Math.min(host.filteredLogos.length - 1, host.selectedIdx + 1)
                                     }
                                     Keys.onLeftPressed: {
-                                        if (root.filteredLogos.length > 0) root.selectedIdx = Math.max(0, root.selectedIdx - 1)
+                                        if (host.filteredLogos.length > 0) host.selectedIdx = Math.max(0, host.selectedIdx - 1)
                                     }
                                     Keys.onDownPressed: {
-                                        if (root.filteredLogos.length > 0) {
-                                            root.selectedIdx = Math.min(root.filteredLogos.length - 1, root.selectedIdx + logoGrid.cols)
+                                        if (host.filteredLogos.length > 0) {
+                                            host.selectedIdx = Math.min(host.filteredLogos.length - 1, host.selectedIdx + logoGrid.cols)
                                         }
                                     }
                                     Keys.onUpPressed: {
-                                        if (root.filteredLogos.length > 0) {
-                                            root.selectedIdx = Math.max(0, root.selectedIdx - logoGrid.cols)
+                                        if (host.filteredLogos.length > 0) {
+                                            host.selectedIdx = Math.max(0, host.selectedIdx - logoGrid.cols)
                                         }
                                     }
                                 }
 
                                 Rectangle {
-                                    visible: root.searchQuery !== ""
+                                    visible: host.searchQuery !== ""
                                     width: 20; height: 20; radius: 10
-                                    color: clrM.containsMouse ? root.glass(root.accent, 0.25) : root.glass(root.cText, 0.08)
+                                    color: clrM.containsMouse ? host.glass(host.accent, 0.25) : host.glass(host.cText, 0.08)
                                     Text {
                                         anchors.centerIn: parent
                                         text: "\uf00d"
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(9)
-                                        color: clrM.containsMouse ? root.accent : root.cTextDim
+                                        font.pixelSize: host.fs(9)
+                                        color: clrM.containsMouse ? host.accent : host.cTextDim
                                     }
                                     MouseArea {
                                         id: clrM
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: { searchBox.text = ""; root.searchQuery = "" }
+                                        onClicked: { searchBox.text = ""; host.searchQuery = "" }
                                     }
                                 }
                             }
@@ -248,21 +246,21 @@ import "../Shared"
                         Rectangle {
                             Layout.preferredWidth: 76
                             Layout.preferredHeight: 38
-                            radius: root.r(19)
-                            color: sortMa.containsMouse ? root.glass(root.accent, 0.16) : root.glass(root.cSurface, 0.65)
+                            radius: host.r(19)
+                            color: sortMa.containsMouse ? host.glass(host.accent, 0.16) : host.glass(host.cSurface, 0.65)
                             border.width: 1
-                            border.color: sortMa.containsMouse ? root.accent : root.glass(root.cText, 0.08)
+                            border.color: sortMa.containsMouse ? host.accent : host.glass(host.cText, 0.08)
                             scale: sortMa.pressed ? 0.94 : 1.0
-                            Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                            Behavior on scale { NumberAnimation { duration: root.dur(110) } }
+                            Behavior on color { ColorAnimation { duration: host.dur(140) } }
+                            Behavior on scale { NumberAnimation { duration: host.dur(110) } }
 
                             Text {
                                 anchors.centerIn: parent
-                                text: root.sortMode.toUpperCase()
+                                text: host.sortMode.toUpperCase()
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(10)
+                                font.pixelSize: host.fs(10)
                                 font.bold: true
-                                color: sortMa.containsMouse ? root.accent : root.cText
+                                color: sortMa.containsMouse ? host.accent : host.cText
                             }
 
                             MouseArea {
@@ -271,8 +269,8 @@ import "../Shared"
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    root.sortMode = root.sortMode === "name" ? "newest" : (root.sortMode === "newest" ? "size" : "name")
-                                    root.selectedIdx = 0
+                                    host.sortMode = host.sortMode === "name" ? "newest" : (host.sortMode === "newest" ? "size" : "name")
+                                    host.selectedIdx = 0
                                 }
                             }
                         }
@@ -281,20 +279,20 @@ import "../Shared"
                         Rectangle {
                             Layout.preferredWidth: pasteTopRow.implicitWidth + 22
                             Layout.preferredHeight: 38
-                            radius: root.r(19)
-                            color: pasteTopMa.containsMouse ? root.glass(root.accent, 0.18) : root.glass(root.cSurface, 0.65)
+                            radius: host.r(19)
+                            color: pasteTopMa.containsMouse ? host.glass(host.accent, 0.18) : host.glass(host.cSurface, 0.65)
                             border.width: 1
-                            border.color: pasteTopMa.containsMouse ? root.accent : root.glass(root.cText, 0.08)
+                            border.color: pasteTopMa.containsMouse ? host.accent : host.glass(host.cText, 0.08)
                             scale: pasteTopMa.pressed ? 0.94 : 1.0
-                            Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                            Behavior on scale { NumberAnimation { duration: root.dur(110) } }
+                            Behavior on color { ColorAnimation { duration: host.dur(140) } }
+                            Behavior on scale { NumberAnimation { duration: host.dur(110) } }
 
                             Row {
                                 id: pasteTopRow
                                 anchors.centerIn: parent
                                 spacing: 6
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: "\uf0ea"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(11); color: root.accent }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Paste"; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true; color: root.cText }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "\uf0ea"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: host.fs(11); color: host.accent }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Paste"; font.family: host.fontUi; font.pixelSize: host.fs(12); font.bold: true; color: host.cText }
                             }
 
                             MouseArea {
@@ -302,7 +300,7 @@ import "../Shared"
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.smartPasteIntoLogos()
+                                onClicked: host.smartPasteIntoLogos()
                             }
                         }
 
@@ -310,20 +308,20 @@ import "../Shared"
                         Rectangle {
                             Layout.preferredWidth: 38
                             Layout.preferredHeight: 38
-                            radius: root.r(19)
-                            color: folderMa.containsMouse ? root.glass(root.accent, 0.18) : root.glass(root.cSurface, 0.65)
+                            radius: host.r(19)
+                            color: folderMa.containsMouse ? host.glass(host.accent, 0.18) : host.glass(host.cSurface, 0.65)
                             border.width: 1
-                            border.color: folderMa.containsMouse ? root.accent : root.glass(root.cText, 0.08)
+                            border.color: folderMa.containsMouse ? host.accent : host.glass(host.cText, 0.08)
                             scale: folderMa.pressed ? 0.94 : 1.0
-                            Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                            Behavior on scale { NumberAnimation { duration: root.dur(110) } }
+                            Behavior on color { ColorAnimation { duration: host.dur(140) } }
+                            Behavior on scale { NumberAnimation { duration: host.dur(110) } }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "\uf07c"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(12)
-                                color: root.accent
+                                font.pixelSize: host.fs(12)
+                                color: host.accent
                             }
 
                             MouseArea {
@@ -332,7 +330,7 @@ import "../Shared"
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    Quickshell.execDetached(["xdg-open", root.logosDir])
+                                    Quickshell.execDetached(["xdg-open", host.logosDir])
                                     Qt.quit()
                                 }
                             }
@@ -342,20 +340,20 @@ import "../Shared"
                         Rectangle {
                             Layout.preferredWidth: 38
                             Layout.preferredHeight: 38
-                            radius: root.r(19)
-                            color: closeMa.containsMouse ? root.glass(root.cDanger, 0.22) : root.glass(root.cSurface, 0.65)
+                            radius: host.r(19)
+                            color: closeMa.containsMouse ? host.glass(host.cDanger, 0.22) : host.glass(host.cSurface, 0.65)
                             border.width: 1
-                            border.color: closeMa.containsMouse ? root.cDanger : root.glass(root.cText, 0.08)
+                            border.color: closeMa.containsMouse ? host.cDanger : host.glass(host.cText, 0.08)
                             scale: closeMa.pressed ? 0.92 : 1.0
-                            Behavior on color { ColorAnimation { duration: root.dur(140) } }
-                            Behavior on scale { NumberAnimation { duration: root.dur(110) } }
+                            Behavior on color { ColorAnimation { duration: host.dur(140) } }
+                            Behavior on scale { NumberAnimation { duration: host.dur(110) } }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "\uf00d"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(13)
-                                color: closeMa.containsMouse ? root.cDanger : root.cText
+                                font.pixelSize: host.fs(13)
+                                color: closeMa.containsMouse ? host.cDanger : host.cText
                             }
 
                             MouseArea {

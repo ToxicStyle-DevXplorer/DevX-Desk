@@ -13,12 +13,11 @@ import "charms.js" as Charms
 
         Rectangle {
     required property var host
-    readonly property var root: host
             property alias listRef: centeredList
-            radius: root.r(24)
-            color: Qt.alpha(root.cBgCard, 0.78)
+            radius: host.r(24)
+            color: Qt.alpha(host.cBgCard, 0.78)
             border.width: 1
-            border.color: Qt.alpha(root.cBorder, 0.75)
+            border.color: Qt.alpha(host.cBorder, 0.75)
             clip: true
 
             PathView {
@@ -29,32 +28,32 @@ import "charms.js" as Charms
                 anchors.topMargin: 6
                 anchors.bottomMargin: 6
                 clip: true
-                visible: root.filteredApps.length > 0
-                model: root.filteredApps
-                currentIndex: root.appSel
+                visible: host.filteredApps.length > 0
+                model: host.filteredApps
+                currentIndex: host.appSel
                 onCurrentIndexChanged: {
-                    if (root.appViewMode === "list" && currentIndex >= 0 && root.appSel !== currentIndex) {
-                        root.appSel = currentIndex;
+                    if (host.appViewMode === "list" && currentIndex >= 0 && host.appSel !== currentIndex) {
+                        host.appSel = currentIndex;
                     }
                 }
 
-                readonly property real rowPitch: Math.round(64 * root.densK)
+                readonly property real rowPitch: Math.round(64 * host.densK)
                 readonly property int targetSlots: Math.max(5, Math.ceil((height + rowPitch) / rowPitch) + 1)
-                readonly property int visibleSlots: Math.min(Math.max(1, root.filteredApps.length), targetSlots)
+                readonly property int visibleSlots: Math.min(Math.max(1, host.filteredApps.length), targetSlots)
                 readonly property real halfSpan: (visibleSlots * rowPitch) / 2.0
 
                 pathItemCount: visibleSlots
                 preferredHighlightBegin: 0.5
                 preferredHighlightEnd: 0.5
                 highlightRangeMode: PathView.StrictlyEnforceRange
-                highlightMoveDuration: root.dur(220)
+                highlightMoveDuration: host.dur(220)
                 dragMargin: 120
 
                 WheelHandler {
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                     property real accum: 0
                     onWheel: function(event) {
-                        root.triggerBeatPulse();
+                        host.triggerBeatPulse();
                         accum += event.angleDelta.y;
                         while (accum >= 90) {
                             centeredList.decrementCurrentIndex();
@@ -102,13 +101,13 @@ import "charms.js" as Charms
                     readonly property real vZ: PathView.rowZ !== undefined ? PathView.rowZ : 1.0
 
                     width: centeredList.width - 16
-                    height: Math.round(64 * root.densK)
+                    height: Math.round(64 * host.densK)
                     z: vZ
 
                     // Главная фишка: выбранная строка выдвигается вправо на +16px (SpringAnimation)
                     property real cutInShift: isSel ? 16 : 0
                     Behavior on cutInShift {
-                        enabled: root.fxHeavy
+                        enabled: host.fxHeavy
                         SpringAnimation { spring: 4.5; damping: 0.38; epsilon: 0.2 }
                     }
 
@@ -121,22 +120,22 @@ import "charms.js" as Charms
                         anchors.fill: parent
                         anchors.topMargin: 3
                         anchors.bottomMargin: 3
-                        radius: root.r(16)
+                        radius: host.r(16)
                         color: centerRow.isSel
-                               ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                               : (cRowMouse.containsMouse ? root.glass(root.cText, 0.06) : "transparent")
+                               ? Qt.alpha(host.cBgElevated, host.glassSelAlpha)
+                               : (cRowMouse.containsMouse ? host.glass(host.cText, 0.06) : "transparent")
                         border.width: centerRow.isSel ? 1.5 : 0
-                        border.color: centerRow.isSel ? Qt.alpha(root.cAccent, 0.7) : "transparent"
+                        border.color: centerRow.isSel ? Qt.alpha(host.cAccent, 0.7) : "transparent"
 
                         // Неактивные строки приглушены (opacity: 0.55, scale: 0.96)
                         opacity: centerRow.isSel ? 1.0 : (0.55 * centerRow.edgeFade)
                         scale: centerRow.isSel ? 1.0 : 0.96
 
-                        Behavior on color { ColorAnimation { duration: root.dur(120) } }
-                        Behavior on opacity { NumberAnimation { duration: root.dur(140) } }
+                        Behavior on color { ColorAnimation { duration: host.dur(120) } }
+                        Behavior on opacity { NumberAnimation { duration: host.dur(140) } }
                         Behavior on scale {
-                            enabled: root.fxHeavy
-                            NumberAnimation { duration: root.dur(160); easing.type: Easing.OutExpo }
+                            enabled: host.fxHeavy
+                            NumberAnimation { duration: host.dur(160); easing.type: Easing.OutExpo }
                         }
 
                         // Левая акцентная полоса-лезвие (width: 5px)
@@ -147,7 +146,7 @@ import "charms.js" as Charms
                             width: 5
                             height: parent.height - 14
                             radius: 2.5
-                            color: root.cAccent
+                            color: host.cAccent
                             visible: centerRow.isSel
                         }
 
@@ -159,11 +158,11 @@ import "charms.js" as Charms
 
                             Text {
                                 Layout.preferredWidth: 24
-                                text: root.pad2(centerRow.index + 1)
+                                text: host.pad2(centerRow.index + 1)
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(11)
+                                font.pixelSize: host.fs(11)
                                 font.bold: centerRow.isSel
-                                color: centerRow.isSel ? root.cAccent : root.cSubtext
+                                color: centerRow.isSel ? host.cAccent : host.cSubtext
                             }
 
                             // Увеличенная иконка 38x38 на активной строке
@@ -172,11 +171,11 @@ import "charms.js" as Charms
                                 Layout.preferredHeight: centerRow.isSel ? 38 : 30
 
                                 Behavior on Layout.preferredWidth {
-                                    enabled: root.fxHeavy
+                                    enabled: host.fxHeavy
                                     NumberAnimation { duration: 150; easing.type: Easing.OutBack }
                                 }
                                 Behavior on Layout.preferredHeight {
-                                    enabled: root.fxHeavy
+                                    enabled: host.fxHeavy
                                     NumberAnimation { duration: 150; easing.type: Easing.OutBack }
                                 }
 
@@ -199,8 +198,8 @@ import "charms.js" as Charms
                                     visible: cRowIcon.status !== Image.Ready
                                     text: centerRow.modelData.terminal ? "\uf120" : "\uf135"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(centerRow.isSel ? 22 : 18)
-                                    color: centerRow.isSel ? root.cAccent : root.cSecondary
+                                    font.pixelSize: host.fs(centerRow.isSel ? 22 : 18)
+                                    color: centerRow.isSel ? host.cAccent : host.cSecondary
                                 }
                             }
 
@@ -211,10 +210,10 @@ import "charms.js" as Charms
                                 Text {
                                     Layout.fillWidth: true
                                     text: centerRow.modelData.name
-                                    font.family: root.fontUi
-                                    font.pixelSize: root.fs(centerRow.isSel ? 15 : 13)
+                                    font.family: host.fontUi
+                                    font.pixelSize: host.fs(centerRow.isSel ? 15 : 13)
                                     font.bold: centerRow.isSel
-                                    color: centerRow.isSel ? root.cText : root.cSubtext
+                                    color: centerRow.isSel ? host.cText : host.cSubtext
                                     elide: Text.ElideRight
                                 }
 
@@ -222,9 +221,9 @@ import "charms.js" as Charms
                                     Layout.fillWidth: true
                                     visible: centerRow.modelData.comment !== ""
                                     text: centerRow.modelData.comment
-                                    font.family: root.fontUi
-                                    font.pixelSize: root.fs(11)
-                                    color: root.cSubtext
+                                    font.family: host.fontUi
+                                    font.pixelSize: host.fs(11)
+                                    color: host.cSubtext
                                     elide: Text.ElideRight
                                 }
                             }
@@ -232,19 +231,19 @@ import "charms.js" as Charms
                             Rectangle {
                                 width: Math.round(rowBadge.implicitWidth + 14)
                                 height: 22
-                                radius: root.r(10)
-                                color: centerRow.isSel ? Qt.alpha(root.cAccent, 0.16) : "transparent"
+                                radius: host.r(10)
+                                color: centerRow.isSel ? Qt.alpha(host.cAccent, 0.16) : "transparent"
                                 border.width: centerRow.isSel ? 1 : 0
-                                border.color: Qt.alpha(root.cAccent, 0.5)
+                                border.color: Qt.alpha(host.cAccent, 0.5)
 
                                 Text {
                                     id: rowBadge
                                     anchors.centerIn: parent
                                     text: centerRow.modelData.terminal ? "CLI" : "GUI"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(10)
+                                    font.pixelSize: host.fs(10)
                                     font.bold: true
-                                    color: centerRow.isSel ? root.cAccent : root.cSubtext
+                                    color: centerRow.isSel ? host.cAccent : host.cSubtext
                                 }
                             }
                         }
@@ -257,7 +256,7 @@ import "charms.js" as Charms
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (centerRow.isSel) {
-                                root.launchApp(centerRow.modelData);
+                                host.launchApp(centerRow.modelData);
                             } else {
                                 centeredList.currentIndex = centerRow.index;
                                 searchInput.forceActiveFocus();

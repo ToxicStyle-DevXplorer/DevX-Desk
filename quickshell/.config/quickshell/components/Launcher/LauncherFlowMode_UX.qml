@@ -14,19 +14,18 @@ import "charms.js" as Charms
         PathView {
             id: coverFlow
     required property var host
-    readonly property var root: host
-            model: root.filteredApps
-            currentIndex: root.appSel
+            model: host.filteredApps
+            currentIndex: host.appSel
             onCurrentIndexChanged: {
-                if (root.appViewMode === "flow" && currentIndex >= 0 && root.appSel !== currentIndex) {
-                    root.appSel = currentIndex;
+                if (host.appViewMode === "flow" && currentIndex >= 0 && host.appSel !== currentIndex) {
+                    host.appSel = currentIndex;
                 }
             }
             pathItemCount: 7
             preferredHighlightBegin: 0.5
             preferredHighlightEnd: 0.5
             highlightRangeMode: PathView.StrictlyEnforceRange
-            highlightMoveDuration: root.dur(240)
+            highlightMoveDuration: host.dur(240)
             dragMargin: 120
 
             readonly property real arcPeakY: height * 0.44
@@ -38,7 +37,7 @@ import "charms.js" as Charms
                 onWheel: function(event) {
                     const delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
                                 ? event.angleDelta.x : event.angleDelta.y;
-                    root.triggerBeatPulse();
+                    host.triggerBeatPulse();
                     accum += delta;
                     while (accum >= 100) {
                         coverFlow.decrementCurrentIndex();
@@ -102,13 +101,13 @@ import "charms.js" as Charms
 
                 width: 210
                 height: 268
-                scale: vScale * centerThrust * (0.94 + 0.06 * root.modeCascadeProgress)
+                scale: vScale * centerThrust * (0.94 + 0.06 * host.modeCascadeProgress)
                 opacity: vOpacity
                 z: vZ
 
                 Behavior on centerThrust {
-                    enabled: root.fxHeavy
-                    NumberAnimation { duration: root.dur(240); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
+                    enabled: host.fxHeavy
+                    NumberAnimation { duration: host.dur(240); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
                 }
 
                 transform: Rotation {
@@ -120,12 +119,12 @@ import "charms.js" as Charms
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: root.r(26)
+                    radius: host.r(26)
                     color: flowCardWrap.isCenter
-                           ? Qt.alpha(root.cBgElevated, root.glassSelAlpha)
-                           : Qt.alpha(root.cBgCard, root.glassCardAlpha)
+                           ? Qt.alpha(host.cBgElevated, host.glassSelAlpha)
+                           : Qt.alpha(host.cBgCard, host.glassCardAlpha)
                     border.width: flowCardWrap.isCenter ? 2.5 : 1
-                    border.color: flowCardWrap.isCenter ? root.cAccent : Qt.alpha(root.cBorder, 0.85)
+                    border.color: flowCardWrap.isCenter ? host.cAccent : Qt.alpha(host.cBorder, 0.85)
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -136,19 +135,19 @@ import "charms.js" as Charms
                             Layout.alignment: Qt.AlignHCenter
                             width: Math.round(flowBadge.implicitWidth + 14)
                             height: 22
-                            radius: root.r(10)
-                            color: Qt.alpha(root.cBgBase, 0.55)
+                            radius: host.r(10)
+                            color: Qt.alpha(host.cBgBase, 0.55)
                             border.width: 1
-                            border.color: flowCardWrap.isCenter ? Qt.alpha(root.cAccent, 0.6) : Qt.alpha(root.cBorder, 0.7)
+                            border.color: flowCardWrap.isCenter ? Qt.alpha(host.cAccent, 0.6) : Qt.alpha(host.cBorder, 0.7)
 
                             Text {
                                 id: flowBadge
                                 anchors.centerIn: parent
                                 text: flowCardWrap.modelData.terminal ? "TERMINAL" : "GUI APP"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(9)
+                                font.pixelSize: host.fs(9)
                                 font.bold: true
-                                color: flowCardWrap.isCenter ? root.cAccent : root.cSubtext
+                                color: flowCardWrap.isCenter ? host.cAccent : host.cSubtext
                             }
                         }
 
@@ -178,8 +177,8 @@ import "charms.js" as Charms
                                 visible: flowIcon.status !== Image.Ready
                                 text: flowCardWrap.modelData.terminal ? "\uf120" : "\uf135"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(56)
-                                color: flowCardWrap.isCenter ? root.cAccent : root.cSecondary
+                                font.pixelSize: host.fs(56)
+                                color: flowCardWrap.isCenter ? host.cAccent : host.cSecondary
                             }
                         }
 
@@ -189,10 +188,10 @@ import "charms.js" as Charms
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             text: flowCardWrap.modelData.name
-                            font.family: root.fontUi
-                            font.pixelSize: root.fs(14)
+                            font.family: host.fontUi
+                            font.pixelSize: host.fs(14)
                             font.bold: flowCardWrap.isCenter
-                            color: flowCardWrap.isCenter ? root.cText : root.cSubtext
+                            color: flowCardWrap.isCenter ? host.cText : host.cSubtext
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
@@ -204,7 +203,7 @@ import "charms.js" as Charms
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (flowCardWrap.isCenter) {
-                                root.launchApp(flowCardWrap.modelData);
+                                host.launchApp(flowCardWrap.modelData);
                             } else {
                                 coverFlow.currentIndex = flowCardWrap.index;
                                 searchInput.forceActiveFocus();

@@ -12,15 +12,14 @@ import "../Shared"
 
                     Rectangle {
     required property var host
-    readonly property var root: host
     property alias searchInput: searchInput
                         id: transportBar
                         Layout.fillWidth: true
                         Layout.preferredHeight: 46
-                        radius: root.r(16)
-                        color: Qt.alpha(root.cBgCard, 0.94)
+                        radius: host.r(16)
+                        color: Qt.alpha(host.cBgCard, 0.94)
                         border.width: 1
-                        border.color: root.cBorder
+                        border.color: host.cBorder
 
                         RowLayout {
                             anchors.fill: parent
@@ -35,22 +34,22 @@ import "../Shared"
 
                                 Rectangle {
                                     readonly property Item targetItem: leftTabRepeater.count > 0
-                                                                       ? leftTabRepeater.itemAt(Math.min(1, Math.max(0, root.activeTab)))
+                                                                       ? leftTabRepeater.itemAt(Math.min(1, Math.max(0, host.activeTab)))
                                                                        : null
-                                    visible: root.activeTab <= 1 && targetItem !== null
+                                    visible: host.activeTab <= 1 && targetItem !== null
                                     x: targetItem ? Math.round(targetItem.x) : 0
                                     y: 0
                                     width: targetItem ? Math.round(targetItem.width) : 0
                                     height: 32
-                                    radius: root.r(12)
-                                    color: root.cAccent
+                                    radius: host.r(12)
+                                    color: host.cAccent
 
                                     Behavior on x {
-                                        enabled: root.fxHeavy && root.activeTab <= 1
+                                        enabled: host.fxHeavy && host.activeTab <= 1
                                         SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
                                     }
                                     Behavior on width {
-                                        enabled: root.fxHeavy && root.activeTab <= 1
+                                        enabled: host.fxHeavy && host.activeTab <= 1
                                         SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
                                     }
                                 }
@@ -60,33 +59,33 @@ import "../Shared"
                                     spacing: 4
                                     Repeater {
                                         id: leftTabRepeater
-                                        model: root.leftTabs
+                                        model: host.leftTabs
                                         Item {
                                             required property int modelData
                                             readonly property int tabIdx: modelData
-                                            readonly property bool active: root.activeTab === tabIdx
+                                            readonly property bool active: host.activeTab === tabIdx
                                             width: Math.round(lChipTxt.implicitWidth + 18)
                                             height: 32
                                             scale: lChipM.pressed ? 0.95 : 1.0
 
                                             Rectangle {
                                                 anchors.fill: parent
-                                                radius: root.r(12)
+                                                radius: host.r(12)
                                                 color: parent.active
-                                                       ? (root.fxHeavy ? "transparent" : root.cAccent)
-                                                       : (lChipM.containsMouse ? Qt.alpha(root.cText, 0.08) : "transparent")
+                                                       ? (host.fxHeavy ? "transparent" : host.cAccent)
+                                                       : (lChipM.containsMouse ? Qt.alpha(host.cText, 0.08) : "transparent")
                                                 border.width: parent.active ? 0 : 1
-                                                border.color: parent.active ? "transparent" : (lChipM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.6))
+                                                border.color: parent.active ? "transparent" : (lChipM.containsMouse ? host.cAccent : Qt.alpha(host.cBorder, 0.6))
                                             }
 
                                             Text {
                                                 id: lChipTxt
                                                 anchors.centerIn: parent
-                                                text: root.tabNames[parent.tabIdx].toUpperCase() + " · " + root.pad2(root.poolCounts[parent.tabIdx])
+                                                text: host.tabNames[parent.tabIdx].toUpperCase() + " · " + host.pad2(host.poolCounts[parent.tabIdx])
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(10)
+                                                font.pixelSize: host.fs(10)
                                                 font.bold: true
-                                                color: parent.active ? root.onAccent : (lChipM.containsMouse ? root.cText : root.cSubtext)
+                                                color: parent.active ? host.onAccent : (lChipM.containsMouse ? host.cText : host.cSubtext)
                                             }
 
                                             MouseArea {
@@ -95,7 +94,7 @@ import "../Shared"
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    root.activeTab = parent.tabIdx;
+                                                    host.activeTab = parent.tabIdx;
                                                     searchInput.forceActiveFocus();
                                                 }
                                             }
@@ -108,10 +107,10 @@ import "../Shared"
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 34
-                                radius: root.r(12)
-                                color: Qt.alpha(root.cBgBase, 0.82)
+                                radius: host.r(12)
+                                color: Qt.alpha(host.cBgBase, 0.82)
                                 border.width: 1
-                                border.color: searchInput.activeFocus ? Qt.alpha(root.cAccent, 0.7) : root.cBorder
+                                border.color: searchInput.activeFocus ? Qt.alpha(host.cAccent, 0.7) : host.cBorder
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -122,102 +121,102 @@ import "../Shared"
                                     Text {
                                         text: "\uf002"
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(13)
-                                        color: searchInput.activeFocus ? root.cAccent : root.cSubtext
+                                        font.pixelSize: host.fs(13)
+                                        color: searchInput.activeFocus ? host.cAccent : host.cSubtext
                                     }
 
                                     TextInput {
                                         id: searchInput
                                         Layout.fillWidth: true
                                         focus: true
-                                        text: root.searchQuery
+                                        text: host.searchQuery
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(13)
-                                        color: root.cText
+                                        font.pixelSize: host.fs(13)
+                                        color: host.cText
                                         clip: true
-                                        onTextChanged: root.searchQuery = text
+                                        onTextChanged: host.searchQuery = text
 
                                         Text {
                                             anchors.fill: parent
                                             verticalAlignment: Text.AlignVCenter
                                             text: "Search pool or #pin #img #ocr #url..."
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(12)
-                                            color: root.cSubtext
+                                            font.pixelSize: host.fs(12)
+                                            color: host.cSubtext
                                             opacity: 0.75
                                             visible: searchInput.text === ""
                                         }
 
                                         Keys.onPressed: {
                                             if (event.key === Qt.Key_Escape) {
-                                                root.triggerHotkeyFlash("esc close");
-                                                if (root.searchQuery !== "") {
-                                                    root.searchQuery = "";
-                                                    root.triggerEqPulse();
+                                                host.triggerHotkeyFlash("esc close");
+                                                if (host.searchQuery !== "") {
+                                                    host.searchQuery = "";
+                                                    host.triggerEqPulse();
                                                 } else {
                                                     Qt.quit();
                                                 }
                                                 event.accepted = true;
                                             } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_V) {
-                                                root.triggerHotkeyFlash("alt+v mode");
-                                                root.cycleViewMode();
+                                                host.triggerHotkeyFlash("alt+v mode");
+                                                host.cycleViewMode();
                                                 event.accepted = true;
                                             } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_T) {
-                                                root.triggerHotkeyFlash("alt+t/m ocr");
-                                                root.runOcr("text");
+                                                host.triggerHotkeyFlash("alt+t/m ocr");
+                                                host.runOcr("text");
                                                 event.accepted = true;
                                             } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_M) {
-                                                root.triggerHotkeyFlash("alt+t/m ocr");
-                                                root.runOcr("latex");
+                                                host.triggerHotkeyFlash("alt+t/m ocr");
+                                                host.runOcr("latex");
                                                 event.accepted = true;
                                             } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_P) {
-                                                root.triggerHotkeyFlash("alt+p pin");
-                                                if (root.curItem) root.togglePinItem(root.curItem);
+                                                host.triggerHotkeyFlash("alt+p pin");
+                                                if (host.curItem) host.togglePinItem(host.curItem);
                                                 event.accepted = true;
                                             } else if (event.key === Qt.Key_Delete) {
-                                                root.triggerHotkeyFlash("del ripple");
-                                                if (root.curItem) root.deleteHistoryItem(root.curItem);
+                                                host.triggerHotkeyFlash("del ripple");
+                                                if (host.curItem) host.deleteHistoryItem(host.curItem);
                                                 event.accepted = true;
                                             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                                 const forceImg = Boolean(event.modifiers & Qt.ControlModifier);
-                                                root.triggerHotkeyFlash(forceImg ? "ctrl+↵ png" : "↵ copy");
-                                                root.activateCurrentItem(forceImg);
+                                                host.triggerHotkeyFlash(forceImg ? "ctrl+↵ png" : "↵ copy");
+                                                host.activateCurrentItem(forceImg);
                                                 event.accepted = true;
                                             } else if (event.key === Qt.Key_Tab) {
-                                                root.triggerHotkeyFlash("tab filter");
-                                                root.activeTab = (root.activeTab + 1) % root.tabNames.length;
+                                                host.triggerHotkeyFlash("tab filter");
+                                                host.activeTab = (host.activeTab + 1) % host.tabNames.length;
                                                 event.accepted = true;
                                             } else if (event.key === Qt.Key_Backtab) {
-                                                root.triggerHotkeyFlash("tab filter");
-                                                root.activeTab = (root.activeTab + root.tabNames.length - 1) % root.tabNames.length;
+                                                host.triggerHotkeyFlash("tab filter");
+                                                host.activeTab = (host.activeTab + host.tabNames.length - 1) % host.tabNames.length;
                                                 event.accepted = true;
                                             } else if (event.key === Qt.Key_Home && (searchInput.text === "" || (event.modifiers & Qt.ControlModifier))) {
-                                                root.triggerHotkeyFlash("home/end");
-                                                root.jumpToBoundary(false);
+                                                host.triggerHotkeyFlash("home/end");
+                                                host.jumpToBoundary(false);
                                                 event.accepted = true;
                                             } else if (event.key === Qt.Key_End && (searchInput.text === "" || (event.modifiers & Qt.ControlModifier))) {
-                                                root.triggerHotkeyFlash("home/end");
-                                                root.jumpToBoundary(true);
+                                                host.triggerHotkeyFlash("home/end");
+                                                host.jumpToBoundary(true);
                                                 event.accepted = true;
                                             } else if (event.key === Qt.Key_Left) {
                                                 if (searchInput.text === "" || searchInput.cursorPosition === 0 || (event.modifiers & Qt.ControlModifier)) {
-                                                    root.triggerHotkeyFlash("←→ scrub");
-                                                    root.moveSelection(-1);
+                                                    host.triggerHotkeyFlash("←→ scrub");
+                                                    host.moveSelection(-1);
                                                     event.accepted = true;
                                                 }
                                             } else if (event.key === Qt.Key_Right) {
                                                 if (searchInput.text === "" || searchInput.cursorPosition === searchInput.length || (event.modifiers & Qt.ControlModifier)) {
-                                                    root.triggerHotkeyFlash("←→ scrub");
-                                                    root.moveSelection(1);
+                                                    host.triggerHotkeyFlash("←→ scrub");
+                                                    host.moveSelection(1);
                                                     event.accepted = true;
                                                 }
                                             } else if (event.key === Qt.Key_Up) {
-                                                root.triggerHotkeyFlash("←→ scrub");
-                                                root.moveSelection(root.viewMode === "mediabin" ? -2 : -1);
+                                                host.triggerHotkeyFlash("←→ scrub");
+                                                host.moveSelection(host.viewMode === "mediabin" ? -2 : -1);
                                                 event.accepted = true;
                                             } else if (event.key === Qt.Key_Down) {
-                                                root.triggerHotkeyFlash("←→ scrub");
-                                                root.moveSelection(root.viewMode === "mediabin" ? 2 : 1);
+                                                host.triggerHotkeyFlash("←→ scrub");
+                                                host.moveSelection(host.viewMode === "mediabin" ? 2 : 1);
                                                 event.accepted = true;
                                             }
                                         }
@@ -225,18 +224,18 @@ import "../Shared"
 
                                     // Кнопка сброса поиска \uf00d
                                     Rectangle {
-                                        visible: root.searchQuery !== ""
+                                        visible: host.searchQuery !== ""
                                         width: 20
                                         height: 20
-                                        radius: root.r(7)
-                                        color: clrSearchM.containsMouse ? Qt.alpha(root.cAccent, 0.25) : Qt.alpha(root.cText, 0.08)
+                                        radius: host.r(7)
+                                        color: clrSearchM.containsMouse ? Qt.alpha(host.cAccent, 0.25) : Qt.alpha(host.cText, 0.08)
 
                                         Text {
                                             anchors.centerIn: parent
                                             text: "\uf00d"
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(10)
-                                            color: clrSearchM.containsMouse ? root.cAccent : root.cSubtext
+                                            font.pixelSize: host.fs(10)
+                                            color: clrSearchM.containsMouse ? host.cAccent : host.cSubtext
                                         }
 
                                         MouseArea {
@@ -245,7 +244,7 @@ import "../Shared"
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                root.searchQuery = "";
+                                                host.searchQuery = "";
                                                 searchInput.forceActiveFocus();
                                             }
                                         }
@@ -255,7 +254,7 @@ import "../Shared"
                                     Rectangle {
                                         width: 1
                                         height: 16
-                                        color: root.cBorder
+                                        color: host.cBorder
                                     }
 
                                     // Живой 10-полосный мини-эквалайзер
@@ -272,9 +271,9 @@ import "../Shared"
                                                 height: 18
 
                                                 readonly property var weights: [0.45, 0.85, 0.62, 1.0, 0.74, 0.92, 0.55, 0.88, 0.66, 0.48]
-                                                readonly property real wVal: weights[(index + root.eqSeed) % 10]
-                                                readonly property real barH: root.fxHeavy
-                                                                           ? Math.round(3 + root.eqEnergy * 15 * wVal)
+                                                readonly property real wVal: weights[(index + host.eqSeed) % 10]
+                                                readonly property real barH: host.fxHeavy
+                                                                           ? Math.round(3 + host.eqEnergy * 15 * wVal)
                                                                            : 3
 
                                                 Rectangle {
@@ -282,9 +281,9 @@ import "../Shared"
                                                     width: 2.5
                                                     height: parent.barH
                                                     radius: 1.25
-                                                    color: (root.fxHeavy && root.eqEnergy > 0.1 && (parent.index === 3 || parent.index === 5))
-                                                           ? root.cCyan
-                                                           : root.cAccent
+                                                    color: (host.fxHeavy && host.eqEnergy > 0.1 && (parent.index === 3 || parent.index === 5))
+                                                           ? host.cCyan
+                                                           : host.cAccent
                                                 }
                                             }
                                         }
@@ -294,19 +293,19 @@ import "../Shared"
                                     Rectangle {
                                         width: Math.round(tcBadgeTxt.implicitWidth + 12)
                                         height: 22
-                                        radius: root.r(7)
-                                        color: Qt.alpha(root.cAccent, 0.14)
+                                        radius: host.r(7)
+                                        color: Qt.alpha(host.cAccent, 0.14)
                                         border.width: 1
-                                        border.color: Qt.alpha(root.cAccent, 0.4)
+                                        border.color: Qt.alpha(host.cAccent, 0.4)
 
                                         Text {
                                             id: tcBadgeTxt
                                             anchors.centerIn: parent
-                                            text: root.liveTimecode
+                                            text: host.liveTimecode
                                             font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(10)
+                                            font.pixelSize: host.fs(10)
                                             font.bold: true
-                                            color: root.cAccent
+                                            color: host.cAccent
                                         }
                                     }
                                 }
@@ -319,22 +318,22 @@ import "../Shared"
 
                                 Rectangle {
                                     readonly property Item targetItem: rightTabRepeater.count > 0
-                                                                       ? rightTabRepeater.itemAt(Math.min(2, Math.max(0, root.activeTab - 2)))
+                                                                       ? rightTabRepeater.itemAt(Math.min(2, Math.max(0, host.activeTab - 2)))
                                                                        : null
-                                    visible: root.activeTab >= 2 && targetItem !== null
+                                    visible: host.activeTab >= 2 && targetItem !== null
                                     x: targetItem ? Math.round(targetItem.x) : 0
                                     y: 0
                                     width: targetItem ? Math.round(targetItem.width) : 0
                                     height: 32
-                                    radius: root.r(12)
-                                    color: root.cAccent
+                                    radius: host.r(12)
+                                    color: host.cAccent
 
                                     Behavior on x {
-                                        enabled: root.fxHeavy && root.activeTab >= 2
+                                        enabled: host.fxHeavy && host.activeTab >= 2
                                         SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
                                     }
                                     Behavior on width {
-                                        enabled: root.fxHeavy && root.activeTab >= 2
+                                        enabled: host.fxHeavy && host.activeTab >= 2
                                         SpringAnimation { spring: 4.8; damping: 0.36; epsilon: 0.2 }
                                     }
                                 }
@@ -344,33 +343,33 @@ import "../Shared"
                                     spacing: 4
                                     Repeater {
                                         id: rightTabRepeater
-                                        model: root.rightTabs
+                                        model: host.rightTabs
                                         Item {
                                             required property int modelData
                                             readonly property int tabIdx: modelData
-                                            readonly property bool active: root.activeTab === tabIdx
+                                            readonly property bool active: host.activeTab === tabIdx
                                             width: Math.round(rChipTxt.implicitWidth + 16)
                                             height: 32
                                             scale: rChipM.pressed ? 0.95 : 1.0
 
                                             Rectangle {
                                                 anchors.fill: parent
-                                                radius: root.r(12)
+                                                radius: host.r(12)
                                                 color: parent.active
-                                                       ? (root.fxHeavy ? "transparent" : root.cAccent)
-                                                       : (rChipM.containsMouse ? Qt.alpha(root.cText, 0.08) : "transparent")
+                                                       ? (host.fxHeavy ? "transparent" : host.cAccent)
+                                                       : (rChipM.containsMouse ? Qt.alpha(host.cText, 0.08) : "transparent")
                                                 border.width: parent.active ? 0 : 1
-                                                border.color: parent.active ? "transparent" : (rChipM.containsMouse ? root.cAccent : Qt.alpha(root.cBorder, 0.6))
+                                                border.color: parent.active ? "transparent" : (rChipM.containsMouse ? host.cAccent : Qt.alpha(host.cBorder, 0.6))
                                             }
 
                                             Text {
                                                 id: rChipTxt
                                                 anchors.centerIn: parent
-                                                text: root.tabNames[parent.tabIdx].toUpperCase() + " · " + root.pad2(root.poolCounts[parent.tabIdx])
+                                                text: host.tabNames[parent.tabIdx].toUpperCase() + " · " + host.pad2(host.poolCounts[parent.tabIdx])
                                                 font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: root.fs(10)
+                                                font.pixelSize: host.fs(10)
                                                 font.bold: true
-                                                color: parent.active ? root.onAccent : (rChipM.containsMouse ? root.cText : root.cSubtext)
+                                                color: parent.active ? host.onAccent : (rChipM.containsMouse ? host.cText : host.cSubtext)
                                             }
 
                                             MouseArea {
@@ -379,7 +378,7 @@ import "../Shared"
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    root.activeTab = parent.tabIdx;
+                                                    host.activeTab = parent.tabIdx;
                                                     searchInput.forceActiveFocus();
                                                 }
                                             }
@@ -392,17 +391,17 @@ import "../Shared"
                             Rectangle {
                                 Layout.preferredWidth: 32
                                 Layout.preferredHeight: 32
-                                radius: root.r(12)
-                                color: closeDeckM.containsMouse ? Qt.alpha(root.cDanger, 0.22) : Qt.alpha(root.cBgBase, 0.72)
+                                radius: host.r(12)
+                                color: closeDeckM.containsMouse ? Qt.alpha(host.cDanger, 0.22) : Qt.alpha(host.cBgBase, 0.72)
                                 border.width: 1
-                                border.color: closeDeckM.containsMouse ? root.cDanger : root.cBorder
+                                border.color: closeDeckM.containsMouse ? host.cDanger : host.cBorder
 
                                 Text {
                                     anchors.centerIn: parent
                                     text: "\uf00d"
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(12)
-                                    color: closeDeckM.containsMouse ? root.cDanger : root.cSubtext
+                                    font.pixelSize: host.fs(12)
+                                    color: closeDeckM.containsMouse ? host.cDanger : host.cSubtext
                                 }
 
                                 MouseArea {

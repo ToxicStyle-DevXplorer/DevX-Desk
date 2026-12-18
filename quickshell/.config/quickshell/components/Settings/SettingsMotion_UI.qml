@@ -11,13 +11,12 @@ import "../../services"
                         Flickable {
                             id: motFlick
     required property var host
-    readonly property var root: host
                             anchors.fill: parent
                             anchors.rightMargin: -12
                             contentHeight: motCol.implicitHeight + 16
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: SScrollBar { ui: root }
+                            ScrollBar.vertical: SScrollBar { ui: host }
 
                             ColumnLayout {
 
@@ -31,13 +30,13 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "Animation style"
 
-                                    subtitle: root.reduceMotion ? "Reduce motion is on — using Minimal"
+                                    subtitle: host.reduceMotion ? "Reduce motion is on — using Minimal"
 
-                                              : (root.animProfile === "auto" ? ("Auto — follows " + root.sty.name + ": " + root.mot.name) : (root.mot.name + " · " + root.mot.sub))
+                                              : (host.animProfile === "auto" ? ("Auto — follows " + host.sty.name + ": " + host.mot.name) : (host.mot.name + " · " + host.mot.sub))
 
                                     icon: ""
 
@@ -61,7 +60,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: [{ id: "auto", name: "Auto", sub: "Follow the system style", mul: 1, std: Easing.OutCubic, emph: Easing.OutBack, ov: 1 }].concat(root.animProfiles)
+                                            model: [{ id: "auto", name: "Auto", sub: "Follow the system style", mul: 1, std: Easing.OutCubic, emph: Easing.OutBack, ov: 1 }].concat(host.animProfiles)
 
                                             delegate: Rectangle {
 
@@ -69,23 +68,23 @@ import "../../services"
 
                                                 required property var modelData
 
-                                                readonly property bool isSel: root.animProfile === modelData.id
+                                                readonly property bool isSel: host.animProfile === modelData.id
 
-                                                readonly property var prof: modelData.id === "auto" ? root.findById(root.animProfiles, root.sty.anim, 0) : modelData
+                                                readonly property var prof: modelData.id === "auto" ? host.findById(host.animProfiles, host.sty.anim, 0) : modelData
 
                                                 Layout.fillWidth: true
 
                                                 Layout.preferredHeight: 86
 
-                                                radius: root.r(18)
+                                                radius: host.r(18)
 
-                                                color: isSel ? root.glass(root.accent, 0.14) : (apM.containsMouse ? root.glass(root.cText, 0.06) : root.glass(root.cBg, 0.55))
+                                                color: isSel ? host.glass(host.accent, 0.14) : (apM.containsMouse ? host.glass(host.cText, 0.06) : host.glass(host.cBg, 0.55))
 
-                                                border.width: isSel ? 1.5 : (root.isManga ? 1 : 0)
+                                                border.width: isSel ? 1.5 : (host.isManga ? 1 : 0)
 
-                                                border.color: isSel ? root.inkBorderActive : root.inkBorder
+                                                border.color: isSel ? host.inkBorderActive : host.inkBorder
 
-                                                Behavior on color { ColorAnimation { duration: root.dur(150) } }
+                                                Behavior on color { ColorAnimation { duration: host.dur(150) } }
 
 
 
@@ -95,9 +94,9 @@ import "../../services"
 
                                                     spacing: 1
 
-                                                    Text { width: parent.width; text: apTile.modelData.name; color: apTile.isSel ? root.accent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(13); font.bold: true; elide: Text.ElideRight }
+                                                    Text { width: parent.width; text: apTile.modelData.name; color: apTile.isSel ? host.accent : host.cText; font.family: host.fontUi; font.pixelSize: host.fs(13); font.bold: true; elide: Text.ElideRight }
 
-                                                    Text { width: parent.width; text: apTile.modelData.sub; color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(10); elide: Text.ElideRight }
+                                                    Text { width: parent.width; text: apTile.modelData.sub; color: host.cTextDim; font.family: host.fontUi; font.pixelSize: host.fs(10); elide: Text.ElideRight }
 
                                                 }
 
@@ -111,23 +110,23 @@ import "../../services"
 
                                                     height: 14
 
-                                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 2; radius: 1; color: root.glass(root.cText, 0.14) }
+                                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 2; radius: 1; color: host.glass(host.cText, 0.14) }
 
-                                                    Rectangle { id: ball; width: 14; height: 14; radius: 7; color: root.accent; anchors.verticalCenter: parent.verticalCenter; x: 0 }
+                                                    Rectangle { id: ball; width: 14; height: 14; radius: 7; color: host.accent; anchors.verticalCenter: parent.verticalCenter; x: 0 }
 
                                                     SequentialAnimation {
 
-                                                        running: (apM.containsMouse || apTile.isSel) && root.open && root.currentTab === 5 && apTile.prof.mul > 0
+                                                        running: (apM.containsMouse || apTile.isSel) && host.open && host.currentTab === 5 && apTile.prof.mul > 0
 
                                                         loops: Animation.Infinite
 
                                                         onRunningChanged: if (!running) ball.x = 0
 
-                                                        NumberAnimation { target: ball; property: "x"; from: 0; to: Math.max(0, lane.width - ball.width); duration: Math.max(1, Math.round(560 * apTile.prof.mul * Math.max(0.25, root.animSpeed))); easing.type: apTile.prof.emph; easing.overshoot: apTile.prof.ov * root.overshootMul }
+                                                        NumberAnimation { target: ball; property: "x"; from: 0; to: Math.max(0, lane.width - ball.width); duration: Math.max(1, Math.round(560 * apTile.prof.mul * Math.max(0.25, host.animSpeed))); easing.type: apTile.prof.emph; easing.overshoot: apTile.prof.ov * host.overshootMul }
 
                                                         PauseAnimation { duration: 450 }
 
-                                                        NumberAnimation { target: ball; property: "x"; to: 0; duration: Math.max(1, Math.round(420 * apTile.prof.mul * Math.max(0.25, root.animSpeed))); easing.type: apTile.prof.std }
+                                                        NumberAnimation { target: ball; property: "x"; to: 0; duration: Math.max(1, Math.round(420 * apTile.prof.mul * Math.max(0.25, host.animSpeed))); easing.type: apTile.prof.std }
 
                                                         PauseAnimation { duration: 350 }
 
@@ -135,7 +134,7 @@ import "../../services"
 
                                                 }
 
-                                                MouseArea { id: apM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.animProfile = apTile.modelData.id }
+                                                MouseArea { id: apM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: host.animProfile = apTile.modelData.id }
 
                                             }
 
@@ -149,11 +148,11 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "Speed"
 
-                                    subtitle: root.durMul === 0 ? "Animations are off" : ("Duration scale " + root.animSpeed.toFixed(2) + "x · effective " + root.durMul.toFixed(2) + "x")
+                                    subtitle: host.durMul === 0 ? "Animations are off" : ("Duration scale " + host.animSpeed.toFixed(2) + "x · effective " + host.durMul.toFixed(2) + "x")
 
                                     icon: ""
 
@@ -167,17 +166,17 @@ import "../../services"
 
                                             model: [0, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
 
-                                            delegate: SettingsKit_UI.SChip { required property real modelData; ui: root; text: modelData === 0 ? "Off" : (modelData + "x"); selected: Math.abs(root.animSpeed - modelData) < 0.01; onClicked: root.animSpeed = modelData }
+                                            delegate: SettingsKit_UI.SChip { required property real modelData; ui: host; text: modelData === 0 ? "Off" : (modelData + "x"); selected: Math.abs(host.animSpeed - modelData) < 0.01; onClicked: host.animSpeed = modelData }
 
                                         }
 
                                     }
 
-                                    SettingsKit_UI.SSlider { ui: root; from: 0; to: 3; stepSize: 0.05; value: root.animSpeed; onMoved: (v) => root.animSpeed = v }
+                                    SettingsKit_UI.SSlider { ui: host; from: 0; to: 3; stepSize: 0.05; value: host.animSpeed; onMoved: (v) => host.animSpeed = v }
 
-                                    SettingsKit_UI.SRow { ui: root; title: "Bounce strength"; subtitle: "Spring overshoot " + root.overshoot.toFixed(2) }
+                                    SettingsKit_UI.SRow { ui: host; title: "Bounce strength"; subtitle: "Spring overshoot " + host.overshoot.toFixed(2) }
 
-                                    SettingsKit_UI.SSlider { ui: root; from: 0; to: 2.5; stepSize: 0.05; value: root.overshootMul; onMoved: (v) => root.overshootMul = v }
+                                    SettingsKit_UI.SSlider { ui: host; from: 0; to: 2.5; stepSize: 0.05; value: host.overshootMul; onMoved: (v) => host.overshootMul = v }
 
                                 }
 
@@ -185,7 +184,7 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "Effects"
 
@@ -197,31 +196,31 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Window open / close"
 
-                                        subtitle: "Scale " + root.mot.openScale + (root.mot.openY > 0 ? " + slide up" : "") + " + fade"
+                                        subtitle: "Scale " + host.mot.openScale + (host.mot.openY > 0 ? " + slide up" : "") + " + fade"
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.animWindow; onToggled: (v) => root.animWindow = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.animWindow; onToggled: (v) => host.animWindow = v }
 
                                     }
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Page transitions"
 
-                                        subtitle: "Now: " + root.tabAnim
+                                        subtitle: "Now: " + host.tabAnim
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.animTabs; onToggled: (v) => root.animTabs = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.animTabs; onToggled: (v) => host.animTabs = v }
 
                                     }
 
                                     Flow {
 
-                                        visible: root.animTabs
+                                        visible: host.animTabs
 
                                         Layout.fillWidth: true; spacing: 8
 
@@ -233,9 +232,9 @@ import "../../services"
 
                                                 required property var modelData
 
-                                                ui: root; text: modelData.t; selected: root.tabAnimOverride === modelData.id
+                                                ui: host; text: modelData.t; selected: host.tabAnimOverride === modelData.id
 
-                                                onClicked: { root.tabAnimOverride = modelData.id; root.tabReveal = 0.0; root.replayTabReveal() }
+                                                onClicked: { host.tabAnimOverride = modelData.id; host.tabReveal = 0.0; host.replayTabReveal() }
 
                                             }
 
@@ -245,25 +244,25 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Hover & press effects"
 
                                         subtitle: "Buttons grow under the cursor and squish when pressed"
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.animHover; onToggled: (v) => root.animHover = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.animHover; onToggled: (v) => host.animHover = v }
 
                                     }
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Reduce motion"
 
                                         subtitle: "Accessibility: short fades only, no bounce"
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.reduceMotion; onToggled: (v) => root.reduceMotion = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.reduceMotion; onToggled: (v) => host.reduceMotion = v }
 
                                     }
 
@@ -271,11 +270,11 @@ import "../../services"
 
                                         Layout.fillWidth: true; spacing: 8
 
-                                        SettingsKit_UI.SButton { ui: root; primary: false; icon: ""; text: "Replay window animation"; onClicked: root.replayWindowAnim() }
+                                        SettingsKit_UI.SButton { ui: host; primary: false; icon: ""; text: "Replay window animation"; onClicked: host.replayWindowAnim() }
 
                                         Item { Layout.fillWidth: true }
 
-                                        SettingsKit_UI.SButton { ui: root; primary: false; icon: ""; text: "Reset motion"; onClicked: root.resetMotion() }
+                                        SettingsKit_UI.SButton { ui: host; primary: false; icon: ""; text: "Reset motion"; onClicked: host.resetMotion() }
 
                                     }
 
@@ -285,7 +284,7 @@ import "../../services"
 
                                 SettingsKit_UI.SCard {
 
-                                    ui: root
+                                    ui: host
 
                                     title: "Performance"
 
@@ -297,51 +296,51 @@ import "../../services"
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Performance mode"
 
                                         subtitle: "Solid surfaces, shorter animations, no hover effects, hidden pages unloaded"
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.perfMode; onToggled: (v) => root.perfMode = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.perfMode; onToggled: (v) => host.perfMode = v }
 
                                     }
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Lazy pages"
 
                                         subtitle: "Heavy widget previews are created only when you open that tab"
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.lazyPages; onToggled: (v) => root.lazyPages = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.lazyPages; onToggled: (v) => host.lazyPages = v }
 
                                     }
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "FPS counter"
 
                                         subtitle: "Real frame rate in the header"
 
-                                        SettingsKit_UI.SToggle { ui: root; checked: root.showFps; onToggled: (v) => root.showFps = v }
+                                        SettingsKit_UI.SToggle { ui: host; checked: host.showFps; onToggled: (v) => host.showFps = v }
 
                                     }
 
-                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.glass(root.cText, 0.08) }
+                                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: host.glass(host.cText, 0.08) }
 
                                     SettingsKit_UI.SRow {
 
-                                        ui: root
+                                        ui: host
 
                                         title: "Auto-tune for this PC"
 
-                                        subtitle: root.hwInfo !== "" ? (root.hwInfo + "  →  recommended: " + root.hwTier) : "Detect CPU / RAM and pick the best profile"
+                                        subtitle: host.hwInfo !== "" ? (host.hwInfo + "  →  recommended: " + host.hwTier) : "Detect CPU / RAM and pick the best profile"
 
-                                        SettingsKit_UI.SButton { ui: root; primary: false; icon: ""; text: root.hwInfo === "" ? "Detect" : "Re-detect"; onClicked: { root.redetectHardware() } }
+                                        SettingsKit_UI.SButton { ui: host; primary: false; icon: ""; text: host.hwInfo === "" ? "Detect" : "Re-detect"; onClicked: { host.redetectHardware() } }
 
                                     }
 
@@ -359,41 +358,41 @@ import "../../services"
 
                                                 required property var modelData
 
-                                                readonly property bool rec: root.hwTier === modelData.id
+                                                readonly property bool rec: host.hwTier === modelData.id
 
                                                 Layout.fillWidth: true
 
                                                 Layout.preferredHeight: 64
 
-                                                radius: root.r(18)
+                                                radius: host.r(18)
 
-                                                color: tierM.containsMouse ? root.glass(root.accent, 0.14) : root.glass(root.cBg, 0.55)
+                                                color: tierM.containsMouse ? host.glass(host.accent, 0.14) : host.glass(host.cBg, 0.55)
 
-                                                border.width: rec ? 1.5 : (root.isManga ? 1 : 0)
+                                                border.width: rec ? 1.5 : (host.isManga ? 1 : 0)
 
-                                                border.color: rec ? root.inkBorderActive : root.inkBorder
+                                                border.color: rec ? host.inkBorderActive : host.inkBorder
 
-                                                Behavior on color { ColorAnimation { duration: root.dur(150) } }
+                                                Behavior on color { ColorAnimation { duration: host.dur(150) } }
 
                                                 Row {
 
                                                     anchors.centerIn: parent; spacing: 10
 
-                                                    Text { anchors.verticalCenter: parent.verticalCenter; text: tierTile.modelData.i; color: root.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 18 }
+                                                    Text { anchors.verticalCenter: parent.verticalCenter; text: tierTile.modelData.i; color: host.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 18 }
 
                                                     Column {
 
                                                         anchors.verticalCenter: parent.verticalCenter
 
-                                                        Text { text: tierTile.modelData.t + (tierTile.rec ? "  ★" : ""); color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(13); font.bold: true }
+                                                        Text { text: tierTile.modelData.t + (tierTile.rec ? "  ★" : ""); color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(13); font.bold: true }
 
-                                                        Text { text: tierTile.modelData.s; color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(10) }
+                                                        Text { text: tierTile.modelData.s; color: host.cTextDim; font.family: host.fontUi; font.pixelSize: host.fs(10) }
 
                                                     }
 
                                                 }
 
-                                                MouseArea { id: tierM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.applyTier(tierTile.modelData.id) }
+                                                MouseArea { id: tierM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: host.applyTier(tierTile.modelData.id) }
 
                                             }
 

@@ -16,7 +16,6 @@ import "../Widgets/MaterialYou"
                         Item {
     id: widgetsTabRoot
     required property var host
-    readonly property var root: host
 
                             anchors.fill: parent
 
@@ -26,7 +25,7 @@ import "../Widgets/MaterialYou"
 
                             ColumnLayout {
 
-                                visible: root.widgetFolder === ""
+                                visible: host.widgetFolder === ""
 
                                 anchors.fill: parent
 
@@ -40,21 +39,21 @@ import "../Widgets/MaterialYou"
 
                                     height: 54
 
-                                    radius: root.r(20)
+                                    radius: host.r(20)
 
-                                    color: root.cardColor
+                                    color: host.cardColor
 
-                                    border.width: root.isManga ? 1 : 0; border.color: root.inkBorder
+                                    border.width: host.isManga ? 1 : 0; border.color: host.inkBorder
 
                                     RowLayout {
 
                                         anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 18
 
-                                        Text { text: "Widget Packs"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(14); font.bold: true }
+                                        Text { text: "Widget Packs"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(14); font.bold: true }
 
                                         Item { Layout.fillWidth: true }
 
-                                        Text { text: "~/.config/quickshell/components/Widgets"; color: root.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(11) }
+                                        Text { text: "~/.config/quickshell/components/Widgets"; color: host.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: host.fs(11) }
 
                                     }
 
@@ -76,7 +75,7 @@ import "../Widgets/MaterialYou"
 
                                     Repeater {
 
-                                        model: root.widgetPacks
+                                        model: host.widgetPacks
 
                                         delegate: Rectangle {
 
@@ -86,17 +85,17 @@ import "../Widgets/MaterialYou"
 
                                             height: 116
 
-                                            radius: root.r(20)
+                                            radius: host.r(20)
 
-                                            color: packM.containsMouse ? root.glass(root.accent, 0.12) : (root.cardColor)
+                                            color: packM.containsMouse ? host.glass(host.accent, 0.12) : (host.cardColor)
 
                                             border.width: 1
 
-                                            border.color: packM.containsMouse ? root.inkBorderActive : (root.isManga ? root.inkBorder : root.glass(root.cText, 0.06))
+                                            border.color: packM.containsMouse ? host.inkBorderActive : (host.isManga ? host.inkBorder : host.glass(host.cText, 0.06))
 
-                                            Behavior on color { ColorAnimation { duration: root.dur(150) } }
+                                            Behavior on color { ColorAnimation { duration: host.dur(150) } }
 
-                                            Behavior on border.color { ColorAnimation { duration: root.dur(150) } }
+                                            Behavior on border.color { ColorAnimation { duration: host.dur(150) } }
 
 
 
@@ -112,11 +111,11 @@ import "../Widgets/MaterialYou"
 
                                                 Rectangle {
 
-                                                    width: 56; height: 56; radius: root.r(16)
+                                                    width: 56; height: 56; radius: host.r(16)
 
                                                     color: Qt.alpha(modelData.accent, 0.16)
 
-                                                    border.width: root.isManga ? 1 : 0; border.color: root.inkBorder
+                                                    border.width: host.isManga ? 1 : 0; border.color: host.inkBorder
 
                                                     Text {
 
@@ -128,7 +127,7 @@ import "../Widgets/MaterialYou"
 
                                                         font.family: "JetBrainsMono Nerd Font"
 
-                                                        font.pixelSize: root.fs(22)
+                                                        font.pixelSize: host.fs(22)
 
                                                     }
 
@@ -142,9 +141,9 @@ import "../Widgets/MaterialYou"
 
                                                     spacing: 3
 
-                                                    Text { text: modelData.name; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(16); font.bold: true }
+                                                    Text { text: modelData.name; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(16); font.bold: true }
 
-                                                    Text { text: modelData.subtitle; color: root.cTextDim; font.family: root.fontUi; font.pixelSize: root.fs(12) }
+                                                    Text { text: modelData.subtitle; color: host.cTextDim; font.family: host.fontUi; font.pixelSize: host.fs(12) }
 
                                                 }
 
@@ -154,11 +153,11 @@ import "../Widgets/MaterialYou"
 
                                                     text: "\uf054"
 
-                                                    color: root.cTextDim
+                                                    color: host.cTextDim
 
                                                     font.family: "JetBrainsMono Nerd Font"
 
-                                                    font.pixelSize: root.fs(13)
+                                                    font.pixelSize: host.fs(13)
 
                                                 }
 
@@ -176,7 +175,7 @@ import "../Widgets/MaterialYou"
 
                                                 cursorShape: Qt.PointingHandCursor
 
-                                                onClicked: root.widgetFolder = modelData.id
+                                                onClicked: host.widgetFolder = modelData.id
 
                                             }
 
@@ -198,7 +197,7 @@ import "../Widgets/MaterialYou"
 
                             ColumnLayout {
 
-                                visible: root.widgetFolder === "galaxy"
+                                visible: host.widgetFolder === "galaxy"
 
                                 anchors.fill: parent
 
@@ -212,13 +211,13 @@ import "../Widgets/MaterialYou"
 
                                     Layout.preferredHeight: 50
 
-                                    radius: root.r(18)
+                                    radius: host.r(18)
 
-                                    color: root.cardColor
+                                    color: host.cardColor
 
                                     border.width: 1
 
-                                    border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.06)
+                                    border.color: host.isManga ? host.inkBorder : host.glass(host.cText, 0.06)
 
 
 
@@ -236,19 +235,19 @@ import "../Widgets/MaterialYou"
 
                                         Rectangle {
 
-                                            height: 32; width: backR.implicitWidth + 18; radius: root.r(14); color: root.glass(root.cBg, 0.7)
+                                            height: 32; width: backR.implicitWidth + 18; radius: host.r(14); color: host.glass(host.cBg, 0.7)
 
                                             RowLayout {
 
                                                 id: backR; anchors.centerIn: parent; spacing: 6
 
-                                                Text { text: "\uf053"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(10) }
+                                                Text { text: "\uf053"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: host.fs(10) }
 
-                                                Text { text: "Packs"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                                Text { text: "Packs"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(12); font.bold: true }
 
                                             }
 
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.widgetFolder = "" }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: host.widgetFolder = "" }
 
                                         }
 
@@ -338,17 +337,17 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        height: 32; width: tLbl.implicitWidth + 22; radius: root.r(14)
+                                                        height: 32; width: tLbl.implicitWidth + 22; radius: host.r(14)
 
-                                                        readonly property bool act: root.widgetSubType === modelData.id
+                                                        readonly property bool act: host.widgetSubType === modelData.id
 
-                                                        color: act ? root.accent : root.glass(root.cBg, 0.5)
+                                                        color: act ? host.accent : host.glass(host.cBg, 0.5)
 
-                                                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                                        Behavior on color { ColorAnimation { duration: host.dur(140) } }
 
-                                                        Text { id: tLbl; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
+                                                        Text { id: tLbl; anchors.centerIn: parent; text: modelData.label; color: act ? host.onAccent : host.cText; font.family: host.fontUi; font.pixelSize: host.fs(11); font.bold: act }
 
-                                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.widgetSubType = modelData.id }
+                                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: host.widgetSubType = modelData.id }
 
                                                     }
 
@@ -362,11 +361,11 @@ import "../Widgets/MaterialYou"
 
                                         Rectangle {
 
-                                            height: 32; width: cntLbl.implicitWidth + 20; radius: root.r(14)
+                                            height: 32; width: cntLbl.implicitWidth + 20; radius: host.r(14)
 
-                                            color: root.glass(root.accent, 0.14)
+                                            color: host.glass(host.accent, 0.14)
 
-                                            Text { id: cntLbl; anchors.centerIn: parent; text: "On desktop: " + root.activeWidgets.length; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+                                            Text { id: cntLbl; anchors.centerIn: parent; text: "On desktop: " + host.activeWidgets.length; color: host.accent; font.family: host.fontUi; font.pixelSize: host.fs(11); font.bold: true }
 
                                         }
 
@@ -384,7 +383,7 @@ import "../Widgets/MaterialYou"
 
                                     boundsBehavior: Flickable.StopAtBounds
 
-                                    ScrollBar.vertical: SScrollBar { ui: root }
+                                    ScrollBar.vertical: SScrollBar { ui: host }
 
 
 
@@ -398,7 +397,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "battery"
+                                            visible: host.widgetSubType === "battery"
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -408,21 +407,21 @@ import "../Widgets/MaterialYou"
 
                                                 WCard {
 
-                                                    ui: root; label: "Battery Circles 2x1"; cardHeight: 204
+                                                    ui: host; label: "Battery Circles 2x1"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("battery", "2x1")
+                                                    onClicked: host.addWidgetToDesktop("battery", "2x1")
 
-                                                    BatteryCirclesWidget { anchors.centerIn: parent; devices: root.widgetDevices; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
+                                                    BatteryCirclesWidget { anchors.centerIn: parent; devices: host.widgetDevices; sizeMode: "2x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; cellSize: 52; cellGap: 10 }
 
                                                 }
 
                                                 WCard {
 
-                                                    ui: root; label: "Battery Circles 2x2"; cardHeight: 204
+                                                    ui: host; label: "Battery Circles 2x2"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("battery", "2x2")
+                                                    onClicked: host.addWidgetToDesktop("battery", "2x2")
 
-                                                    BatteryCirclesWidget { anchors.centerIn: parent; devices: root.widgetDevices; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 10 }
+                                                    BatteryCirclesWidget { anchors.centerIn: parent; devices: host.widgetDevices; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; cellSize: 52; cellGap: 10 }
 
                                                 }
 
@@ -458,11 +457,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.name; cardHeight: 204
+                                                        ui: host; label: modelData.name; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop("batpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("batpack", modelData.v)
 
-                                                        BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; devices: root.widgetDevices; scale: modelData.sc }
+                                                        BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; devices: host.widgetDevices; scale: modelData.sc }
 
                                                     }
 
@@ -472,21 +471,21 @@ import "../Widgets/MaterialYou"
 
                                             WCard {
 
-                                                ui: root; label: "Battery Circles 4x1"; cardHeight: 156
+                                                ui: host; label: "Battery Circles 4x1"; cardHeight: 156
 
-                                                onClicked: root.addWidgetToDesktop("battery", "4x1")
+                                                onClicked: host.addWidgetToDesktop("battery", "4x1")
 
-                                                BatteryCirclesWidget { anchors.centerIn: parent; devices: root.widgetDevices; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
+                                                BatteryCirclesWidget { anchors.centerIn: parent; devices: host.widgetDevices; sizeMode: "4x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; cellSize: 52; cellGap: 12 }
 
                                             }
 
                                             WCard {
 
-                                                ui: root; label: "Battery Circles 4x2"; cardHeight: 196
+                                                ui: host; label: "Battery Circles 4x2"; cardHeight: 196
 
-                                                onClicked: root.addWidgetToDesktop("battery", "4x2")
+                                                onClicked: host.addWidgetToDesktop("battery", "4x2")
 
-                                                BatteryCirclesWidget { anchors.centerIn: parent; devices: root.widgetDevices; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; cellSize: 52; cellGap: 12 }
+                                                BatteryCirclesWidget { anchors.centerIn: parent; devices: host.widgetDevices; sizeMode: "4x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; cellSize: 52; cellGap: 12 }
 
                                             }
 
@@ -508,11 +507,11 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.name; cardHeight: 196
+                                                    ui: host; label: modelData.name; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop("batpack", modelData.v)
+                                                    onClicked: host.addWidgetToDesktop("batpack", modelData.v)
 
-                                                    BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; devices: root.widgetDevices; scale: 0.82 }
+                                                    BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; devices: host.widgetDevices; scale: 0.82 }
 
                                                 }
 
@@ -526,7 +525,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "photo"
+                                            visible: host.widgetSubType === "photo"
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -536,21 +535,21 @@ import "../Widgets/MaterialYou"
 
                                                 WCard {
 
-                                                    ui: root; label: "Photo 2x1"; cardHeight: 204
+                                                    ui: host; label: "Photo 2x1"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("photo", "2x1")
+                                                    onClicked: host.addWidgetToDesktop("photo", "2x1")
 
-                                                    PhotoWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.85 }
+                                                    PhotoWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.85 }
 
                                                 }
 
                                                 WCard {
 
-                                                    ui: root; label: "Photo 2x2 (Square)"; cardHeight: 204
+                                                    ui: host; label: "Photo 2x2 (Square)"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("photo", "2x2")
+                                                    onClicked: host.addWidgetToDesktop("photo", "2x2")
 
-                                                    PhotoWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
+                                                    PhotoWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.78 }
 
                                                 }
 
@@ -558,11 +557,11 @@ import "../Widgets/MaterialYou"
 
                                             WCard {
 
-                                                ui: root; label: "Photo 4x2"; cardHeight: 204
+                                                ui: host; label: "Photo 4x2"; cardHeight: 204
 
-                                                onClicked: root.addWidgetToDesktop("photo", "4x2")
+                                                onClicked: host.addWidgetToDesktop("photo", "4x2")
 
-                                                PhotoWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                PhotoWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.82 }
 
                                             }
 
@@ -574,7 +573,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "screentime"
+                                            visible: host.widgetSubType === "screentime"
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -584,21 +583,21 @@ import "../Widgets/MaterialYou"
 
                                                 WCard {
 
-                                                    ui: root; label: "Screen Time 2x1"; cardHeight: 204
+                                                    ui: host; label: "Screen Time 2x1"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("screentime", "2x1")
+                                                    onClicked: host.addWidgetToDesktop("screentime", "2x1")
 
-                                                    ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                    ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.85 }
 
                                                 }
 
                                                 WCard {
 
-                                                    ui: root; label: "Screen Time 2x2"; cardHeight: 204
+                                                    ui: host; label: "Screen Time 2x2"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("screentime", "2x2")
+                                                    onClicked: host.addWidgetToDesktop("screentime", "2x2")
 
-                                                    ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                    ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.78 }
 
                                                 }
 
@@ -620,11 +619,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        ui: host; label: modelData.lbl; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop("stpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("stpack", modelData.v)
 
-                                                        ScreenTimePackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
+                                                        ScreenTimePackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: modelData.sc }
 
                                                     }
 
@@ -634,21 +633,21 @@ import "../Widgets/MaterialYou"
 
                                             WCard {
 
-                                                ui: root; label: "Screen Time 4x1"; cardHeight: 156
+                                                ui: host; label: "Screen Time 4x1"; cardHeight: 156
 
-                                                onClicked: root.addWidgetToDesktop("screentime", "4x1")
+                                                onClicked: host.addWidgetToDesktop("screentime", "4x1")
 
-                                                ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "4x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.85 }
 
                                             }
 
                                             WCard {
 
-                                                ui: root; label: "Screen Time 4x2"; cardHeight: 204
+                                                ui: host; label: "Screen Time 4x2"; cardHeight: 204
 
-                                                onClicked: root.addWidgetToDesktop("screentime", "4x2")
+                                                onClicked: host.addWidgetToDesktop("screentime", "4x2")
 
-                                                ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                ScreenTimeWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
                                             }
 
@@ -660,7 +659,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "games"; Layout.fillWidth: true; spacing: 12
+                                            visible: host.widgetSubType === "games"; Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -688,11 +687,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        ui: host; label: modelData.lbl; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop("gamespack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("gamespack", modelData.v)
 
-                                                        GamesPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
+                                                        GamesPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: modelData.sc }
 
                                                     }
 
@@ -708,7 +707,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "music"; Layout.fillWidth: true; spacing: 12
+                                            visible: host.widgetSubType === "music"; Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -732,11 +731,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        ui: host; label: modelData.lbl; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop("musicpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("musicpack", modelData.v)
 
-                                                        MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
+                                                        MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.78 }
 
                                                     }
 
@@ -762,11 +761,11 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    ui: host; label: modelData.lbl; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop("musicpack", modelData.v)
+                                                    onClicked: host.addWidgetToDesktop("musicpack", modelData.v)
 
-                                                    MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                    MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.82 }
 
                                                 }
 
@@ -780,7 +779,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "Weather"; Layout.fillWidth: true; spacing: 12
+                                            visible: host.widgetSubType === "Weather"; Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -826,11 +825,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        ui: host; label: modelData.lbl; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop("weatherpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("weatherpack", modelData.v)
 
-                                                        WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                        WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -856,11 +855,11 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    ui: host; label: modelData.lbl; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop("weatherpack", modelData.v)
+                                                    onClicked: host.addWidgetToDesktop("weatherpack", modelData.v)
 
-                                                    WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                    WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.82 }
 
                                                 }
 
@@ -874,25 +873,25 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "Calculator"; Layout.fillWidth: true; spacing: 12
+                                            visible: host.widgetSubType === "Calculator"; Layout.fillWidth: true; spacing: 12
 
                                             WCard {
 
-                                                ui: root; label: "Calculator 1 (3x2)"; cardHeight: 276
+                                                ui: host; label: "Calculator 1 (3x2)"; cardHeight: 276
 
-                                                onClicked: root.addWidgetToDesktop("calcpack", "calc_1")
+                                                onClicked: host.addWidgetToDesktop("calcpack", "calc_1")
 
-                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.68 }
+                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.68 }
 
                                             }
 
                                             WCard {
 
-                                                ui: root; label: "Calculator 2 (4x2)"; cardHeight: 196
+                                                ui: host; label: "Calculator 2 (4x2)"; cardHeight: 196
 
-                                                onClicked: root.addWidgetToDesktop("calcpack", "calc_2")
+                                                onClicked: host.addWidgetToDesktop("calcpack", "calc_2")
 
-                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                CalculatorPackWidget { anchors.centerIn: parent; variant: "calc_2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.82 }
 
                                             }
 
@@ -904,7 +903,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "Telemetry"; Layout.fillWidth: true; spacing: 12
+                                            visible: host.widgetSubType === "Telemetry"; Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -950,11 +949,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        ui: host; label: modelData.lbl; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop("telpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("telpack", modelData.v)
 
-                                                        TelemetryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                        TelemetryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -970,33 +969,33 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "GitHub"; Layout.fillWidth: true; spacing: 12
+                                            visible: host.widgetSubType === "GitHub"; Layout.fillWidth: true; spacing: 12
 
                                             Rectangle {
 
-                                                Layout.fillWidth: true; Layout.preferredHeight: 54; radius: root.r(18); color: root.glass(root.cSurface, 0.62)
+                                                Layout.fillWidth: true; Layout.preferredHeight: 54; radius: host.r(18); color: host.glass(host.cSurface, 0.62)
 
-                                                border.width: 1; border.color: root.glass(root.cText, 0.06)
+                                                border.width: 1; border.color: host.glass(host.cText, 0.06)
 
                                                 RowLayout {
 
                                                     anchors.fill: parent; anchors.margins: 10; spacing: 10
 
-                                                    Text { text: "GitHub"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                                    Text { text: "GitHub"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(12); font.bold: true }
 
                                                     Rectangle {
 
-                                                        Layout.fillWidth: true; Layout.fillHeight: true; radius: root.r(12); color: root.glass(root.cBg, 0.7)
+                                                        Layout.fillWidth: true; Layout.fillHeight: true; radius: host.r(12); color: host.glass(host.cBg, 0.7)
 
                                                         TextInput {
 
                                                             id: ghIn; anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
 
-                                                            verticalAlignment: TextInput.AlignVCenter; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); clip: true
+                                                            verticalAlignment: TextInput.AlignVCenter; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(12); clip: true
 
-                                                            onTextChanged: root.ghUserInput = text
+                                                            onTextChanged: host.ghUserInput = text
 
-                                                            Text { visible: ghIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Enter GitHub username..."; color: root.cTextDim; opacity: 0.6; font.pixelSize: root.fs(12) }
+                                                            Text { visible: ghIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Enter GitHub username..."; color: host.cTextDim; opacity: 0.6; font.pixelSize: host.fs(12) }
 
                                                         }
 
@@ -1004,7 +1003,7 @@ import "../Widgets/MaterialYou"
 
                                                     SettingsKit_UI.SButton {
 
-                                                        ui: root; implicitHeight: 34; text: "Connect"
+                                                        ui: host; implicitHeight: 34; text: "Connect"
 
                                                         onClicked: {
 
@@ -1012,9 +1011,9 @@ import "../Widgets/MaterialYou"
 
                                                             if (u !== "") {
 
-                                                                root.saveGithubUser(u)
+                                                                host.saveGithubUser(u)
 
-                                                                root.ghUserInput = u
+                                                                host.ghUserInput = u
 
                                                             }
 
@@ -1044,11 +1043,11 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    ui: host; label: modelData.lbl; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop("githubpack", modelData.v)
+                                                    onClicked: host.addWidgetToDesktop("githubpack", modelData.v)
 
-                                                    GitHubPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: root.ghUserInput === ""; usernameOverride: root.ghUserInput; scale: 0.82 }
+                                                    GitHubPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: host.ghUserInput === ""; usernameOverride: host.ghUserInput; scale: 0.82 }
 
                                                 }
 
@@ -1062,7 +1061,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "Skills"; Layout.fillWidth: true; spacing: 12
+                                            visible: host.widgetSubType === "Skills"; Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -1100,11 +1099,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 138
+                                                        ui: host; label: modelData.lbl; cardHeight: 138
 
-                                                        onClicked: root.addWidgetToDesktop("skillspack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("skillspack", modelData.v)
 
-                                                        SkillsPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.9 }
+                                                        SkillsPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.9 }
 
                                                     }
 
@@ -1120,7 +1119,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "calendar"
+                                            visible: host.widgetSubType === "calendar"
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1170,13 +1169,13 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.name; cardHeight: 204
+                                                        ui: host; label: modelData.name; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop(modelData.wtype, modelData.wsize)
+                                                        onClicked: host.addWidgetToDesktop(modelData.wtype, modelData.wsize)
 
-                                                        MonthCalendarWidget { visible: modelData.wtype === "month"; anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
+                                                        MonthCalendarWidget { visible: modelData.wtype === "month"; anchors.centerIn: parent; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: modelData.sc }
 
-                                                        CalendarPackWidget { visible: modelData.wtype === "calpack"; anchors.centerIn: parent; variant: modelData.wsize; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: modelData.sc }
+                                                        CalendarPackWidget { visible: modelData.wtype === "calpack"; anchors.centerIn: parent; variant: modelData.wsize; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: modelData.sc }
 
                                                     }
 
@@ -1208,13 +1207,13 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.name; cardHeight: 196
+                                                    ui: host; label: modelData.name; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop(modelData.wtype, modelData.wsize)
+                                                    onClicked: host.addWidgetToDesktop(modelData.wtype, modelData.wsize)
 
-                                                    MonthCalendarWidget { visible: modelData.wtype === "month"; anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    MonthCalendarWidget { visible: modelData.wtype === "month"; anchors.centerIn: parent; sizeMode: "4x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
-                                                    CalendarPackWidget { visible: modelData.wtype === "calpack"; anchors.centerIn: parent; variant: modelData.wsize; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                    CalendarPackWidget { visible: modelData.wtype === "calpack"; anchors.centerIn: parent; variant: modelData.wsize; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
                                                 }
 
@@ -1228,7 +1227,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "today"
+                                            visible: host.widgetSubType === "today"
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1238,21 +1237,21 @@ import "../Widgets/MaterialYou"
 
                                                 WCard {
 
-                                                    ui: root; label: "Today 2x1"; cardHeight: 204
+                                                    ui: host; label: "Today 2x1"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("today", "2x1")
+                                                    onClicked: host.addWidgetToDesktop("today", "2x1")
 
-                                                    TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                    TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.85 }
 
                                                 }
 
                                                 WCard {
 
-                                                    ui: root; label: "Today 2x2"; cardHeight: 204
+                                                    ui: host; label: "Today 2x2"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("today", "2x2")
+                                                    onClicked: host.addWidgetToDesktop("today", "2x2")
 
-                                                    TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                    TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.78 }
 
                                                 }
 
@@ -1260,11 +1259,11 @@ import "../Widgets/MaterialYou"
 
                                             WCard {
 
-                                                ui: root; label: "Today 4x2"; cardHeight: 204
+                                                ui: host; label: "Today 4x2"; cardHeight: 204
 
-                                                onClicked: root.addWidgetToDesktop("today", "4x2")
+                                                onClicked: host.addWidgetToDesktop("today", "4x2")
 
-                                                TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                TodayCalendarWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
                                             }
 
@@ -1276,7 +1275,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "reminders"
+                                            visible: host.widgetSubType === "reminders"
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1286,21 +1285,21 @@ import "../Widgets/MaterialYou"
 
                                                 WCard {
 
-                                                    ui: root; label: "Reminders 2x1"; cardHeight: 204
+                                                    ui: host; label: "Reminders 2x1"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("reminders", "2x1")
+                                                    onClicked: host.addWidgetToDesktop("reminders", "2x1")
 
-                                                    RemindersWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                    RemindersWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.85 }
 
                                                 }
 
                                                 WCard {
 
-                                                    ui: root; label: "Reminders 2x2"; cardHeight: 204
+                                                    ui: host; label: "Reminders 2x2"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("reminders", "2x2")
+                                                    onClicked: host.addWidgetToDesktop("reminders", "2x2")
 
-                                                    RemindersWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                    RemindersWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.78 }
 
                                                 }
 
@@ -1308,11 +1307,11 @@ import "../Widgets/MaterialYou"
 
                                             WCard {
 
-                                                ui: root; label: "Reminders 4x2"; cardHeight: 204
+                                                ui: host; label: "Reminders 4x2"; cardHeight: 204
 
-                                                onClicked: root.addWidgetToDesktop("reminders", "4x2")
+                                                onClicked: host.addWidgetToDesktop("reminders", "4x2")
 
-                                                RemindersWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                RemindersWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
                                             }
 
@@ -1324,7 +1323,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "activity"
+                                            visible: host.widgetSubType === "activity"
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1334,21 +1333,21 @@ import "../Widgets/MaterialYou"
 
                                                 WCard {
 
-                                                    ui: root; label: "Activity 2x1"; cardHeight: 204
+                                                    ui: host; label: "Activity 2x1"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("activity", "2x1")
+                                                    onClicked: host.addWidgetToDesktop("activity", "2x1")
 
-                                                    ActivityWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                    ActivityWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.85 }
 
                                                 }
 
                                                 WCard {
 
-                                                    ui: root; label: "Activity 2x2"; cardHeight: 204
+                                                    ui: host; label: "Activity 2x2"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("activity", "2x2")
+                                                    onClicked: host.addWidgetToDesktop("activity", "2x2")
 
-                                                    ActivityWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                    ActivityWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.78 }
 
                                                 }
 
@@ -1356,11 +1355,11 @@ import "../Widgets/MaterialYou"
 
                                             WCard {
 
-                                                ui: root; label: "Activity 4x2"; cardHeight: 204
+                                                ui: host; label: "Activity 4x2"; cardHeight: 204
 
-                                                onClicked: root.addWidgetToDesktop("activity", "4x2")
+                                                onClicked: host.addWidgetToDesktop("activity", "4x2")
 
-                                                ActivityWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                ActivityWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
                                             }
 
@@ -1372,7 +1371,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "analog"
+                                            visible: host.widgetSubType === "analog"
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1382,21 +1381,21 @@ import "../Widgets/MaterialYou"
 
                                                 WCard {
 
-                                                    ui: root; label: "Analog Clock 2x1"; cardHeight: 204
+                                                    ui: host; label: "Analog Clock 2x1"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("analog", "2x1")
+                                                    onClicked: host.addWidgetToDesktop("analog", "2x1")
 
-                                                    AnalogClockWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                    AnalogClockWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.85 }
 
                                                 }
 
                                                 WCard {
 
-                                                    ui: root; label: "Analog Clock 2x2"; cardHeight: 204
+                                                    ui: host; label: "Analog Clock 2x2"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("analog", "2x2")
+                                                    onClicked: host.addWidgetToDesktop("analog", "2x2")
 
-                                                    AnalogClockWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                    AnalogClockWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.78 }
 
                                                 }
 
@@ -1426,11 +1425,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.name; cardHeight: 204
+                                                        ui: host; label: modelData.name; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop("clockpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("clockpack", modelData.v)
 
-                                                        ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; devices: root.widgetDevices; scale: modelData.sc }
+                                                        ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; devices: host.widgetDevices; scale: modelData.sc }
 
                                                     }
 
@@ -1452,11 +1451,11 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.name; cardHeight: 196
+                                                    ui: host; label: modelData.name; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop("clockpack", modelData.v)
+                                                    onClicked: host.addWidgetToDesktop("clockpack", modelData.v)
 
-                                                    ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; devices: root.widgetDevices; scale: 0.82 }
+                                                    ClockPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; devices: host.widgetDevices; scale: 0.82 }
 
                                                 }
 
@@ -1470,7 +1469,7 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.widgetSubType === "dualclock"; Layout.fillWidth: true; spacing: 12
+                                            visible: host.widgetSubType === "dualclock"; Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -1524,11 +1523,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 204
+                                                        ui: host; label: modelData.lbl; cardHeight: 204
 
-                                                        onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st)
+                                                        onClicked: host.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st)
 
-                                                        DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                        DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
                                                     }
 
@@ -1536,21 +1535,21 @@ import "../Widgets/MaterialYou"
 
                                                 WCard {
 
-                                                    ui: root; label: "Dual Clock 2x1"; cardHeight: 204
+                                                    ui: host; label: "Dual Clock 2x1"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("dualclock", "2x1")
+                                                    onClicked: host.addWidgetToDesktop("dualclock", "2x1")
 
-                                                    DualClockWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                    DualClockWidget { anchors.centerIn: parent; sizeMode: "2x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.85 }
 
                                                 }
 
                                                 WCard {
 
-                                                    ui: root; label: "Dual Clock 2x2"; cardHeight: 204
+                                                    ui: host; label: "Dual Clock 2x2"; cardHeight: 204
 
-                                                    onClicked: root.addWidgetToDesktop("dualclock", "2x2")
+                                                    onClicked: host.addWidgetToDesktop("dualclock", "2x2")
 
-                                                    DualClockWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.78 }
+                                                    DualClockWidget { anchors.centerIn: parent; sizeMode: "2x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.78 }
 
                                                 }
 
@@ -1576,11 +1575,11 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    ui: host; label: modelData.lbl; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st)
+                                                    onClicked: host.addWidgetToDesktop("digitalpack", modelData.sz, modelData.st)
 
-                                                    DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.80 }
+                                                    DigitalClockPackWidget { anchors.centerIn: parent; sizeMode: modelData.sz; variant: modelData.st; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.80 }
 
                                                 }
 
@@ -1588,31 +1587,31 @@ import "../Widgets/MaterialYou"
 
                                             WCard {
 
-                                                ui: root; label: "Dual Analog 4x2"; cardHeight: 196
+                                                ui: host; label: "Dual Analog 4x2"; cardHeight: 196
 
-                                                onClicked: root.addWidgetToDesktop("dualanalog", "4x2")
+                                                onClicked: host.addWidgetToDesktop("dualanalog", "4x2")
 
-                                                DualAnalogWidget { anchors.centerIn: parent; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
-
-                                            }
-
-                                            WCard {
-
-                                                ui: root; label: "Dual Clock 4x1"; cardHeight: 156
-
-                                                onClicked: root.addWidgetToDesktop("dualclock", "4x1")
-
-                                                DualClockWidget { anchors.centerIn: parent; sizeMode: "4x1"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.85 }
+                                                DualAnalogWidget { anchors.centerIn: parent; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
                                             }
 
                                             WCard {
 
-                                                ui: root; label: "Dual Clock 4x2"; cardHeight: 196
+                                                ui: host; label: "Dual Clock 4x1"; cardHeight: 156
 
-                                                onClicked: root.addWidgetToDesktop("dualclock", "4x2")
+                                                onClicked: host.addWidgetToDesktop("dualclock", "4x1")
 
-                                                DualClockWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; scale: 0.82 }
+                                                DualClockWidget { anchors.centerIn: parent; sizeMode: "4x1"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.85 }
+
+                                            }
+
+                                            WCard {
+
+                                                ui: host; label: "Dual Clock 4x2"; cardHeight: 196
+
+                                                onClicked: host.addWidgetToDesktop("dualclock", "4x2")
+
+                                                DualClockWidget { anchors.centerIn: parent; sizeMode: "4x2"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; scale: 0.82 }
 
                                             }
 
@@ -1624,7 +1623,7 @@ import "../Widgets/MaterialYou"
 
 
 
-                                WDock { ui: root }
+                                WDock { ui: host }
 
                             }
 
@@ -1634,7 +1633,7 @@ import "../Widgets/MaterialYou"
 
                             ColumnLayout {
 
-                                visible: root.widgetFolder === "material3"
+                                visible: host.widgetFolder === "material3"
 
                                 anchors.fill: parent
 
@@ -1648,13 +1647,13 @@ import "../Widgets/MaterialYou"
 
                                     Layout.preferredHeight: 50
 
-                                    radius: root.r(18)
+                                    radius: host.r(18)
 
-                                    color: root.cardColor
+                                    color: host.cardColor
 
                                     border.width: 1
 
-                                    border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.06)
+                                    border.color: host.isManga ? host.inkBorder : host.glass(host.cText, 0.06)
 
 
 
@@ -1672,19 +1671,19 @@ import "../Widgets/MaterialYou"
 
                                         Rectangle {
 
-                                            height: 32; width: m3BackR.implicitWidth + 18; radius: root.r(14); color: root.glass(root.cBg, 0.7)
+                                            height: 32; width: m3BackR.implicitWidth + 18; radius: host.r(14); color: host.glass(host.cBg, 0.7)
 
                                             RowLayout {
 
                                                 id: m3BackR; anchors.centerIn: parent; spacing: 6
 
-                                                Text { text: "\uf053"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(10) }
+                                                Text { text: "\uf053"; color: host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: host.fs(10) }
 
-                                                Text { text: "Packs"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
+                                                Text { text: "Packs"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(12); font.bold: true }
 
                                             }
 
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.widgetFolder = "" }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: host.widgetFolder = "" }
 
                                         }
 
@@ -1756,17 +1755,17 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        height: 32; width: m3TabLbl.implicitWidth + 22; radius: root.r(14)
+                                                        height: 32; width: m3TabLbl.implicitWidth + 22; radius: host.r(14)
 
-                                                        readonly property bool act: root.m3SubType === modelData.id
+                                                        readonly property bool act: host.m3SubType === modelData.id
 
-                                                        color: act ? root.accent : root.glass(root.cBg, 0.5)
+                                                        color: act ? host.accent : host.glass(host.cBg, 0.5)
 
-                                                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
+                                                        Behavior on color { ColorAnimation { duration: host.dur(140) } }
 
-                                                        Text { id: m3TabLbl; anchors.centerIn: parent; text: modelData.label; color: act ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: act }
+                                                        Text { id: m3TabLbl; anchors.centerIn: parent; text: modelData.label; color: act ? host.onAccent : host.cText; font.family: host.fontUi; font.pixelSize: host.fs(11); font.bold: act }
 
-                                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.m3SubType = modelData.id }
+                                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: host.m3SubType = modelData.id }
 
                                                     }
 
@@ -1780,9 +1779,9 @@ import "../Widgets/MaterialYou"
 
                                         Rectangle {
 
-                                            height: 32; width: m3CntLbl.implicitWidth + 20; radius: root.r(14); color: root.glass(root.accent, 0.14)
+                                            height: 32; width: m3CntLbl.implicitWidth + 20; radius: host.r(14); color: host.glass(host.accent, 0.14)
 
-                                            Text { id: m3CntLbl; anchors.centerIn: parent; text: "On desktop: " + root.activeWidgets.length; color: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true }
+                                            Text { id: m3CntLbl; anchors.centerIn: parent; text: "On desktop: " + host.activeWidgets.length; color: host.accent; font.family: host.fontUi; font.pixelSize: host.fs(11); font.bold: true }
 
                                         }
 
@@ -1800,7 +1799,7 @@ import "../Widgets/MaterialYou"
 
                                     boundsBehavior: Flickable.StopAtBounds
 
-                                    ScrollBar.vertical: SScrollBar { ui: root }
+                                    ScrollBar.vertical: SScrollBar { ui: host }
 
 
 
@@ -1814,11 +1813,11 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.m3SubType === "all" || root.m3SubType === "battery"
+                                            visible: host.m3SubType === "all" || host.m3SubType === "battery"
 
                                             Layout.fillWidth: true; spacing: 12
 
-                                            Text { text: "Battery"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            Text { text: "Battery"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(15); font.bold: true }
 
                                             GridLayout {
 
@@ -1872,11 +1871,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        ui: host; label: modelData.lbl; cardHeight: 192
 
-                                                        onClicked: root.addWidgetToDesktop("m3batpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("m3batpack", modelData.v)
 
-                                                        M3BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                        M3BatteryPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -1886,11 +1885,11 @@ import "../Widgets/MaterialYou"
 
                                             WCard {
 
-                                                ui: root; label: "Device Info Large 4x2"; cardHeight: 196
+                                                ui: host; label: "Device Info Large 4x2"; cardHeight: 196
 
-                                                onClicked: root.addWidgetToDesktop("m3batpack", "m3_dev_info_large")
+                                                onClicked: host.addWidgetToDesktop("m3batpack", "m3_dev_info_large")
 
-                                                M3BatteryPackWidget { anchors.centerIn: parent; variant: "m3_dev_info_large"; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                M3BatteryPackWidget { anchors.centerIn: parent; variant: "m3_dev_info_large"; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.82 }
 
                                             }
 
@@ -1902,11 +1901,11 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.m3SubType === "all" || root.m3SubType === "clock"
+                                            visible: host.m3SubType === "all" || host.m3SubType === "clock"
 
                                             Layout.fillWidth: true; spacing: 12
 
-                                            Text { text: "Calendars & Clock"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            Text { text: "Calendars & Clock"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(15); font.bold: true }
 
                                             GridLayout {
 
@@ -1950,11 +1949,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        ui: host; label: modelData.lbl; cardHeight: 192
 
-                                                        onClicked: root.addWidgetToDesktop("m3calpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("m3calpack", modelData.v)
 
-                                                        M3CalendarPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                        M3CalendarPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -1970,11 +1969,11 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.m3SubType === "all" || root.m3SubType === "music"
+                                            visible: host.m3SubType === "all" || host.m3SubType === "music"
 
                                             Layout.fillWidth: true; spacing: 12
 
-                                            Text { text: "Music"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            Text { text: "Music"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(15); font.bold: true }
 
                                             GridLayout {
 
@@ -2004,11 +2003,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        ui: host; label: modelData.lbl; cardHeight: 192
 
-                                                        onClicked: root.addWidgetToDesktop("m3musicpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("m3musicpack", modelData.v)
 
-                                                        M3MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                        M3MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -2032,11 +2031,11 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    ui: host; label: modelData.lbl; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop("m3musicpack", modelData.v)
+                                                    onClicked: host.addWidgetToDesktop("m3musicpack", modelData.v)
 
-                                                    M3MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                    M3MusicPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.82 }
 
                                                 }
 
@@ -2050,11 +2049,11 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.m3SubType === "all" || root.m3SubType === "screentime"
+                                            visible: host.m3SubType === "all" || host.m3SubType === "screentime"
 
                                             Layout.fillWidth: true; spacing: 12
 
-                                            Text { text: "Screen Time"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            Text { text: "Screen Time"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(15); font.bold: true }
 
                                             GridLayout {
 
@@ -2078,11 +2077,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        ui: host; label: modelData.lbl; cardHeight: 192
 
-                                                        onClicked: root.addWidgetToDesktop("m3stpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("m3stpack", modelData.v)
 
-                                                        M3ScreenTimePackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                        M3ScreenTimePackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -2098,11 +2097,11 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.m3SubType === "all" || root.m3SubType === "weather"
+                                            visible: host.m3SubType === "all" || host.m3SubType === "weather"
 
                                             Layout.fillWidth: true; spacing: 12
 
-                                            Text { text: "Weather & NASA Moon"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            Text { text: "Weather & NASA Moon"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(15); font.bold: true }
 
                                             GridLayout {
 
@@ -2158,11 +2157,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        ui: host; label: modelData.lbl; cardHeight: 192
 
-                                                        onClicked: root.addWidgetToDesktop("m3weatherpack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("m3weatherpack", modelData.v)
 
-                                                        M3WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: modelData.sc }
+                                                        M3WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: modelData.sc }
 
                                                     }
 
@@ -2184,11 +2183,11 @@ import "../Widgets/MaterialYou"
 
                                                     required property var modelData
 
-                                                    ui: root; label: modelData.lbl; cardHeight: 196
+                                                    ui: host; label: modelData.lbl; cardHeight: 196
 
-                                                    onClicked: root.addWidgetToDesktop("m3weatherpack", modelData.v)
+                                                    onClicked: host.addWidgetToDesktop("m3weatherpack", modelData.v)
 
-                                                    M3WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.82 }
+                                                    M3WeatherPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.82 }
 
                                                 }
 
@@ -2202,11 +2201,11 @@ import "../Widgets/MaterialYou"
 
                                         ColumnLayout {
 
-                                            visible: root.m3SubType === "all" || root.m3SubType === "shapes"
+                                            visible: host.m3SubType === "all" || host.m3SubType === "shapes"
 
                                             Layout.fillWidth: true; spacing: 12
 
-                                            Text { text: "Shapes"; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(15); font.bold: true }
+                                            Text { text: "Shapes"; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(15); font.bold: true }
 
                                             GridLayout {
 
@@ -2278,11 +2277,11 @@ import "../Widgets/MaterialYou"
 
                                                         required property var modelData
 
-                                                        ui: root; label: modelData.lbl; cardHeight: 192
+                                                        ui: host; label: modelData.lbl; cardHeight: 192
 
-                                                        onClicked: root.addWidgetToDesktop("m3shapespack", modelData.v)
+                                                        onClicked: host.addWidgetToDesktop("m3shapespack", modelData.v)
 
-                                                        M3ShapesPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: root.wStyle; surfaceOpacity: root.wOpacity; previewMode: true; scale: 0.78 }
+                                                        M3ShapesPackWidget { anchors.centerIn: parent; variant: modelData.v; styleMode: host.wStyle; surfaceOpacity: host.wOpacity; previewMode: true; scale: 0.78 }
 
                                                     }
 
@@ -2298,7 +2297,7 @@ import "../Widgets/MaterialYou"
 
 
 
-                                WDock { ui: root }
+                                WDock { ui: host }
 
                             }
 
