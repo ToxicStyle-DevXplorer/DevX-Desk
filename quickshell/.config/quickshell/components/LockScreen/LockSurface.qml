@@ -199,14 +199,14 @@ WlSessionLockSurface {
     // Выбор файла стиля LockScreen (8 независимых концептов в components/LockScreen/)
     readonly property string activeStyleUrl: {
         switch (root.lockStyle) {
-            case "vinyl":     return Qt.resolvedUrl("LockVinylDeck.qml");
-            case "editorial": return Qt.resolvedUrl("LockEditorialPoster.qml");
-            case "prism":     return Qt.resolvedUrl("LockPrismHud.qml");
-            case "bios":      return Qt.resolvedUrl("LockBiosMatrix.qml");
-            case "fighter":   return Qt.resolvedUrl("LockFighterHud.qml");
-            case "synth":     return Qt.resolvedUrl("LockSynthHorizon.qml");
-            case "vault":     return Qt.resolvedUrl("LockCyberVault.qml");
-            default:          return Qt.resolvedUrl("LockPhonkTunnel.qml");
+            case "vinyl":     return Qt.resolvedUrl("LockVinylDeck_UI.qml");
+            case "editorial": return Qt.resolvedUrl("LockEditorialPoster_UI.qml");
+            case "prism":     return Qt.resolvedUrl("LockPrismHud_UI.qml");
+            case "bios":      return Qt.resolvedUrl("LockBiosMatrix_UI.qml");
+            case "fighter":   return Qt.resolvedUrl("LockFighterHud_UI.qml");
+            case "synth":     return Qt.resolvedUrl("LockSynthHorizon_UI.qml");
+            case "vault":     return Qt.resolvedUrl("LockCyberVault_UI.qml");
+            default:          return Qt.resolvedUrl("LockPhonkTunnel_UI.qml");
         }
     }
 

@@ -269,7 +269,7 @@ Item {
                 onTapped: book.dash.closePanel()
             }
         }
-        ArtbookPageFlipEngine {
+        TelemetryPageFlip_UX {
             id: flip
             anchors.fill: parent
             anchors.topMargin: 35
@@ -441,7 +441,7 @@ Item {
         color: book.paper
         property real gap: 8 * book.unit
             id: c
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 id: pan
@@ -451,7 +451,7 @@ Item {
                 height: c.height * 0.48 - y
                 title: "CPU   /   HISTORY"
                 hot: book.dash.cpuValue > 75 || book.dash.fanBoostActive
-                ArtbookGraphCanvas {
+                TelemetryGraph_UI {
                     anchors.fill: parent
                     samples: book.dash.cpuSamples
                 
@@ -496,7 +496,7 @@ Item {
             NumberAnimation { target: stkr_1; property: "scale"; from: 0.88; to: 1; duration: 260; easing.type: Easing.OutBack } }
         Text { id: stkrCap_1; anchors.centerIn: parent; width: parent.width - 12; text: stkr_1.copy; horizontalAlignment: Text.AlignHCenter; color: book.ink; font.family: book.dash.fontUi; font.pixelSize: book.small + 1; font.weight: Font.DemiBold; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
     }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 id: threads
@@ -562,7 +562,7 @@ Item {
                     }
                 }
             }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 x: threads.x + threads.width + c.gap
@@ -639,7 +639,7 @@ Item {
         color: book.paper
         property real gap: 8 * book.unit
             id: g
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 id: render
@@ -670,7 +670,7 @@ Item {
         elide: Text.ElideRight
                         text: "DRAW   /   " + book.dash.gpuPowerWatts
                     }
-                    ArtbookGraphCanvas {
+                    TelemetryGraph_UI {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         samples: book.dash.gpuHistory
@@ -682,7 +682,7 @@ Item {
     }
                 }
             }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 id: matrix
@@ -743,7 +743,7 @@ Item {
                     }
                 }
             }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 x: matrix.x + matrix.width + g.gap
@@ -797,7 +797,7 @@ Item {
         color: book.paper
         property real gap: 8 * book.unit
             id: m
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 id: mem
@@ -807,7 +807,7 @@ Item {
                 height: (m.height - 3 * m.gap) * 0.56
                 title: "MEMORY   /   " + book.dash.ramPercentSafe + "%"
                 kind: 1
-                ArtbookGraphCanvas {
+                TelemetryGraph_UI {
                     anchors.fill: parent
                     samples: book.dash.ramSamples
                 
@@ -817,7 +817,7 @@ Item {
         Connections { target: book; function onRefresh() { parent.refresh(); } }
     }
             }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 x: mem.width + 2 * m.gap
@@ -837,7 +837,7 @@ Item {
         Repeater { model: parent.lines; Text { required property string modelData; Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0; color: book.ink; font.family: book.dash.fontUi; font.weight: Font.DemiBold; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; font.pixelSize: Math.min(book.small + 2, Math.max(8, height - 1)); text: modelData } }
     }
             }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 id: swap
@@ -858,7 +858,7 @@ Item {
         Repeater { model: parent.lines; Text { required property string modelData; Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0; color: book.ink; font.family: book.dash.fontUi; font.weight: Font.DemiBold; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; font.pixelSize: Math.min(book.small + 2, Math.max(8, height - 1)); text: modelData } }
     }
             }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 x: swap.width + 2 * m.gap
@@ -912,7 +912,7 @@ Item {
         color: book.paper
         property real gap: 8 * book.unit
             id: o
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 id: wifi
@@ -932,7 +932,7 @@ Item {
         Repeater { model: parent.lines; Text { required property string modelData; Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0; color: book.ink; font.family: book.dash.fontUi; font.weight: Font.DemiBold; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; font.pixelSize: Math.min(book.small + 2, Math.max(8, height - 1)); text: modelData } }
     }
             }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 x: wifi.width + 2 * o.gap
@@ -973,7 +973,7 @@ Item {
     }
                 }
             }
-            ComicPolygonPanel {
+            TelemetryPolygonPanel_UI {
         bookRef: book
         Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
                 x: o.gap
@@ -983,7 +983,7 @@ Item {
                 title: "LIVE THROUGHPUT    ↓ " + book.dash.netRxRate + "    ↑ " + book.dash.netTxRate + "    DISK   " + book.dash.diskReadRate + " / " + book.dash.diskWriteRate
                 kind: 3
                 order: 2
-                ArtbookGraphCanvas {
+                TelemetryGraph_UI {
                     anchors.fill: parent
                     network: true
                     samples: book.dash.netHistory
@@ -1059,7 +1059,7 @@ Item {
     }
 
     // Единый TikTok Edit × Manga слой поверх манга-артбука (RGB лучи, видоискатели, хрома на входе и перелистывании)
-    MangaEditChrome {
+    MangaEditChrome_UI {
         id: artbookEditChrome
         accent: book.dash.cAccent
         radius: 14

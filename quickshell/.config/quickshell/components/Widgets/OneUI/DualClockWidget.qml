@@ -9,9 +9,9 @@ Item {
     property string styleMode: "auto"
     property real surfaceOpacity: 0.94
 
-    property string city1: "Ташкент"
+    property string city1: "Tashkent"
     property int offset1: 5
-    property string city2: "Лондон"
+    property string city2: "London"
     property int offset2: 0
 
     property date nowUtc: new Date()
@@ -40,8 +40,8 @@ Item {
     }
 
     function fmtDate(d) {
-        const wd = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"]
-        const mo = ["янв.", "фев.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сен.", "окт.", "ноя.", "дек."]
+        const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        const mo = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
         return wd[d.getDay()] + ", " + d.getDate() + " " + mo[d.getMonth()]
     }
 

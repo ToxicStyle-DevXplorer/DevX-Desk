@@ -42,7 +42,7 @@ Rectangle {
             visible: card.sizeMode !== "2x1"
             Layout.fillWidth: true
             Text {
-                text: card.sizeMode === "4x2" ? "Все напоминания" : "Все"
+                text: card.sizeMode === "4x2" ? "All Reminders" : "All"
                 color: card.fgPrimary; font.family: "sans-serif"
                 font.pixelSize: card.sizeMode === "4x2" ? 15 : 14; font.bold: true
             }

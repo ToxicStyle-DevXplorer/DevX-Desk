@@ -171,7 +171,7 @@ Item {
         NumberAnimation { target: deck; property: "discPulseScale"; to: 1.00; duration: mp.dur(220); easing.type: Easing.OutCubic }
     }
 
-    // 3-Phase Disc Insert Ritual (exact choreography inspired by Y2kCdDeckStage.qml)
+    // 3-Phase Disc Insert Ritual (exact choreography inspired by WallpaperCdDeck_UX.qml)
     SequentialAnimation {
         id: dropAnim
 

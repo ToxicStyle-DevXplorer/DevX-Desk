@@ -68,7 +68,7 @@ ColumnLayout {
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: telWing.onBattery ? "БАТ" : "СЕТЬ"
+                        text: telWing.onBattery ? "BAT" : "AC"
                         font.family: power.fontUi
                         font.pixelSize: 9
                         font.bold: true
@@ -81,7 +81,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 3
                 Text {
-                    text: "Питание"
+                    text: "Power"
                     font.family: power.fontUi
                     font.pixelSize: 11
                     color: power.cTextDim
@@ -89,7 +89,7 @@ ColumnLayout {
                 Text {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    text: SystemState.hasBattery ? (telWing.onBattery ? "От батареи" : "Заряжается") : "От сети"
+                    text: SystemState.hasBattery ? (telWing.onBattery ? "Discharging" : "Charging") : "Plugged in"
                     font.family: power.fontUi
                     font.pixelSize: power.fs(15)
                     font.bold: true
@@ -131,7 +131,7 @@ ColumnLayout {
             spacing: 10
 
             Text {
-                text: "Быстрые режимы"
+                text: "Quick Modes"
                 font.family: power.fontUi
                 font.pixelSize: power.fs(13)
                 font.bold: true
@@ -155,8 +155,8 @@ ColumnLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 0
-                        Text { text: "Профиль ЦП"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cText }
-                        Text { text: "Нажми, чтобы переключить"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
+                        Text { text: "CPU Profile"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cText }
+                        Text { text: "Click to cycle"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
                     }
                     Rectangle {
                         height: 24; width: profT.implicitWidth + 14; radius: power.r(8)
@@ -165,7 +165,7 @@ ColumnLayout {
                         Text {
                             id: profT
                             anchors.centerIn: parent
-                            text: SystemState.powerProfile === "power-saver" ? "Эко" : (SystemState.powerProfile === "performance" ? "Турбо" : "Баланс")
+                            text: SystemState.powerProfile === "power-saver" ? "Eco" : (SystemState.powerProfile === "performance" ? "Turbo" : "Balanced")
                             font.family: power.fontUi; font.pixelSize: 11; font.bold: true
                             color: SystemState.powerProfile === "performance" ? power.cAccent : (SystemState.powerProfile === "power-saver" ? power.cSuccess : power.cText)
                         }
@@ -188,9 +188,9 @@ ColumnLayout {
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 0
                         Text { text: "Hypr Eco"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cText }
-                        Text { text: "Убрать блюр и тени"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
+                        Text { text: "Disable blur & shadows"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
                     }
-                    PowerToggle {
+                    PowerToggle_UX {
                         power: telWing.power
                         checked: power.hyprEcoMode
                         onToggled: () => power.toggleHyprEcoMode()
@@ -211,10 +211,10 @@ ColumnLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 0
-                        Text { text: "Защита нажатия"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cText }
-                        Text { text: power.requireConfirm ? "Повторный клик за " + power.confirmSec + "с" : "Выполнять сразу"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
+                        Text { text: "Click Guard"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cText }
+                        Text { text: power.requireConfirm ? "Second click within " + power.confirmSec + "s" : "Execute immediately"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
                     }
-                    PowerToggle {
+                    PowerToggle_UX {
                         power: telWing.power
                         checked: power.requireConfirm
                         onToggled: (v) => {
@@ -244,7 +244,7 @@ ColumnLayout {
             spacing: 8
 
             Text {
-                text: "Активные правила"
+                text: "Active Policies"
                 font.family: power.fontUi
                 font.pixelSize: power.fs(13)
                 font.bold: true
@@ -253,28 +253,28 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Гасить экран"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Text { text: "Screen off"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
                 Item { Layout.fillWidth: true }
-                Text { text: power.idleActive ? power.fmtDur(power.effScreenOff) : "На паузе"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
+                Text { text: power.idleActive ? power.fmtDur(power.effScreenOff) : "Paused"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Блокировка"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Text { text: "Auto-lock"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
                 Item { Layout.fillWidth: true }
-                Text { text: power.idleActive ? power.fmtDur(power.lockSec) : "На паузе"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
+                Text { text: power.idleActive ? power.fmtDur(power.lockSec) : "Paused"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Автосон"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Text { text: "Auto-sleep"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
                 Item { Layout.fillWidth: true }
-                Text { text: power.idleActive ? power.fmtDur(power.suspendSec) : "На паузе"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
+                Text { text: power.idleActive ? power.fmtDur(power.suspendSec) : "Paused"; font.family: power.fontMono; font.pixelSize: 11; font.bold: true; color: power.cText }
             }
 
             Rectangle { Layout.fillWidth: true; height: 1; color: power.cBorder }
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Триггер"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Text { text: "Trigger"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
                 Item { Layout.fillWidth: true }
                 Text {
                     text: power.watcherArmed
@@ -287,7 +287,7 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Таймер"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
+                Text { text: "Timer"; font.family: power.fontUi; font.pixelSize: power.fs(11); color: power.cTextDim }
                 Item { Layout.fillWidth: true }
                 Text {
                     text: power.timerRunning ? power.formatDuration(power.timerRemainingSec) : "Выкл"

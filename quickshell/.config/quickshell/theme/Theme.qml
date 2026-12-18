@@ -291,7 +291,7 @@ QtObject {
                 if (c.accentPrimary) root.accentPrimary = c.accentPrimary;
                 if (c.matrixOff) root.matrixOff = c.matrixOff;
             } catch (e) {
-                console.error("[Theme] Ошибка чтения colors.json:", e);
+                console.error("[Theme] Failed to read colors.json:", e);
             }
         }
     }
@@ -331,7 +331,7 @@ QtObject {
                 if (typeof cfg.perfMode === "boolean") root.uiPerfMode = cfg.perfMode;
                 if (typeof cfg.lockStyle === "string" && cfg.lockStyle.length > 0) root.uiLockStyle = cfg.lockStyle;
             } catch (e) {
-                console.error("[Theme] Ошибка чтения devx-ui.json:", e);
+                console.error("[Theme] Failed to read devx-ui.json:", e);
             }
         }
     }

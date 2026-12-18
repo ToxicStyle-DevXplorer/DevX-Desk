@@ -1066,7 +1066,7 @@ PanelWindow {
                 // =============================================================
                 // ВЕРХНЯЯ ПАНЕЛЬ: ЗАГОЛОВОК + ПАЛИТРА + ФИЛЬТРЫ + ПОИСК/RANDOM
                 // =============================================================
-                WallpaperHeader {
+                WallpaperHeader_UI {
                     id: wallpaperHeaderInst
                     wall: wallWindow 
                 }
@@ -1074,7 +1074,7 @@ PanelWindow {
                 // =============================================================
                 // ОСНОВНАЯ ОБЛАСТЬ: СЛЕВА HERO PREVIEW, СПРАВА СЕТКА ОБОЕВ
                 // =============================================================
-                Y2kCdDeckStage {
+                WallpaperCdDeck_UX {
                     id: cdDeckInst
                     wall: wallWindow
                     Layout.fillWidth: true

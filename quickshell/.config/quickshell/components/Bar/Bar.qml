@@ -432,7 +432,7 @@ Scope {
                                                  ? Math.min(islandWidth / 2, Math.max(3, Math.round((islandWidth / 2) * Math.min(1.0, barRoot.radiusOverride))))
                                                  : (barRoot.sty.r < 0.40 ? Math.max(4, Math.round((islandWidth / 2) * (barRoot.sty.r / 0.45))) : (islandWidth / 2))
 
-            // Прокси стиля и буфера для BarUp / BarDown
+            // Прокси стиля и буфера для BarUp_UI / BarDown_UI
             readonly property var ui: barRoot
             readonly property string clipType: barRoot.clipType
 
@@ -657,14 +657,14 @@ Scope {
                     NumberAnimation { duration: barRoot.uiDur(220); easing.type: barRoot.uiEaseStd }
                 }
 
-                BarUp {
+                BarUp_UI {
                     id: topIsland
                     barWindow: barWindow
                     scale: barContent.barFitScale
                     transformOrigin: Item.TopLeft
                 }
 
-                BarDown {
+                BarDown_UI {
                     id: bottomIsland
                     barWindow: barWindow
                     scale: barContent.barFitScale

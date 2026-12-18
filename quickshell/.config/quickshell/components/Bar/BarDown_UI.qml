@@ -153,7 +153,7 @@ Rectangle {
         onTriggered: bottomIsland.clipMiniStatus = ""
     }
 
-    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarUp ===
+    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarUp_UI ===
     x: (barWindow.shown || osdMode) ? barWindow.islandMargin : barWindow.islandHiddenX
     anchors.bottom: parent.bottom
     anchors.bottomMargin: 10

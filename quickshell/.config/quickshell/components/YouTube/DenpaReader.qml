@@ -29,13 +29,13 @@ Item {
         interacted = false;
         if (!host.isReader || !book)
             return;
-        message = "Загрузка глав…";
+        message = "Loading chapters...";
         host.request(["suwayomi-chapters", String(book.id)], data => {
             if (ticket !== generation)
                 return;
             chapters = data.items || [];
             if (!chapters.length) {
-                message = data.error || (data.offline ? "Suwayomi offline" : "Главы не найдены");
+                message = data.error || (data.offline ? "Suwayomi offline" : "No chapters found");
                 return;
             }
             const i = chapters.findIndex(e => !e.read);
@@ -53,11 +53,11 @@ Item {
         ready = false;
         interacted = false;
         lastSaved = -1;
-        message = "Загрузка страниц…";
+        message = "Loading pages...";
         host.request(["suwayomi-pages", String(entry.id)], data => {
             if (ticket !== generation)
                 return;
-            message = data.error || (data.offline ? "Suwayomi offline" : "Нет страниц");
+            message = data.error || (data.offline ? "Suwayomi offline" : "No pages");
             const urls = data.pages || [];
             if (!urls.length)
                 return;
@@ -150,7 +150,7 @@ Item {
             }
             DenpaKey {
                 fgColor: r.host.fg
-                text: r.host.expanded ? "Свернуть" : "Развернуть"
+                text: r.host.expanded ? "Collapse" : "Expand"
                 onClicked: r.host.expanded = !r.host.expanded
             }
         }
@@ -222,7 +222,7 @@ Item {
                         anchors.centerIn: parent
                         visible: tile.status === Image.Error
                         color: "white"
-                        text: "Ошибка страницы • нажмите ↻"
+                        text: "Page error • click ↻"
                     }
                 }
             }
@@ -232,7 +232,7 @@ Item {
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
                 color: "white"
-                text: !r.vertical && single.status === Image.Error ? "Ошибка страницы • нажмите ↻" : r.message
+                text: !r.vertical && single.status === Image.Error ? "Page error • click ↻" : r.message
             }
         }
         RowLayout {
@@ -250,7 +250,7 @@ Item {
             DenpaKey {
                 fgColor: r.host.fg
                 visible: r.pages.length > 0 && r.page === r.pages.length - 1 && (!r.vertical || strip.atYEnd)
-                text: r.entry?.read ? "✓" : "Прочитано"
+                text: r.entry?.read ? "✓" : "Read"
                 onClicked: r.persist(true)
             }
             DenpaKey {
@@ -261,7 +261,7 @@ Item {
             DenpaKey {
                 fgColor: r.host.fg
                 enabled: r.chapter + 1 < r.chapters.length
-                text: "Гл. +"
+                text: "Ch. +"
                 onClicked: {
                     r.persist(true);
                     r.openChapter(r.chapter + 1);

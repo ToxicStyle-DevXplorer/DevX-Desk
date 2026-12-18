@@ -7,9 +7,9 @@ Item {
 
     property string styleMode: "auto"
     property real surfaceOpacity: 0.94
-    property string city1: "Ташкент"
+    property string city1: "Tashkent"
     property int offset1: 5
-    property string city2: "Лондон"
+    property string city2: "London"
     property int offset2: 0
     property date nowUtc: new Date()
 
@@ -33,8 +33,8 @@ Item {
 
     function diffText(off) {
         const d = off - offset1
-        if (d === 0) return "Местный часовой пояс"
-        return (d > 0 ? "+" : "") + d + " ч"
+        if (d === 0) return "Local time zone"
+        return (d > 0 ? "+" : "") + d + " h"
     }
 
     Canvas {

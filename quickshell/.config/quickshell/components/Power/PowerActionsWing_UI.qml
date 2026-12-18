@@ -20,7 +20,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Text {
-                text: "Питание и сессия"
+                text: "Power & Session"
                 font.family: power.fontUi
                 font.pixelSize: power.fs(13)
                 font.bold: true
@@ -35,7 +35,7 @@ Rectangle {
                 Text {
                     id: guardPillT
                     anchors.centerIn: parent
-                    text: power.requireConfirm ? ("Защита " + power.confirmSec + "с") : "Сразу"
+                    text: power.requireConfirm ? ("Guard " + power.confirmSec + "s") : "Instant"
                     font.family: power.fontUi
                     font.pixelSize: 10
                     font.bold: true
@@ -118,7 +118,7 @@ Rectangle {
 
                         Text {
                             Layout.fillWidth: true
-                            text: isCardConfirming ? "Точно?" : actCard.modelData.title
+                            text: isCardConfirming ? "Confirm?" : actCard.modelData.title
                             font.family: power.fontUi
                             font.pixelSize: power.fs(12)
                             font.bold: true
@@ -162,7 +162,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: parent.confirmingCurrent
-                      ? ("Подтвердить: " + power.selectedAction.title + " [↵]")
+                      ? ("Confirm: " + power.selectedAction.title + " [↵]")
                       : (power.selectedAction.title + "  [↵]")
                 font.family: power.fontUi
                 font.pixelSize: power.fs(12)
@@ -201,7 +201,7 @@ Rectangle {
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 0
                         Text {
-                            text: "Не усыплять (Caffeine)"
+                            text: "Keep Awake (Caffeine)"
                             font.family: power.fontUi
                             font.pixelSize: power.fs(12)
                             font.bold: true
@@ -209,30 +209,30 @@ Rectangle {
                         }
                         Text {
                             text: power.keepAwake
-                                  ? (power.keepAwakeUntil > 0 ? ("Осталось " + power.fmtLeft(Math.max(0, power.keepAwakeUntil - power.nowMs))) : "Включено до отмены")
-                                  : "Временно отключить автосон"
+                                  ? (power.keepAwakeUntil > 0 ? ("Remaining " + power.fmtLeft(Math.max(0, power.keepAwakeUntil - power.nowMs))) : "Active until disabled")
+                                  : "Temporarily prevent auto-sleep"
                             font.family: power.fontUi
                             font.pixelSize: 10
                             color: power.cTextDim
                         }
                     }
-                    PowerToggle {
+                    PowerToggle_UX {
                         power: wing.power
                         checked: power.keepAwake
                         onToggled: (v) => power.setKeepAwake(v ? 0 : -1)
                     }
                 }
 
-                PowerSegmentedTrack {
+                PowerSegmentedTrack_UX {
                     power: wing.power
                     trackHeight: 28
                     active: power.keepAwake
                     currentValue: power.keepAwakeMins
                     items: [
-                        { value: 30,  label: "30м" },
-                        { value: 60,  label: "1ч" },
-                        { value: 120, label: "2ч" },
-                        { value: 240, label: "4ч" },
+                        { value: 30,  label: "30m" },
+                        { value: 60,  label: "1h" },
+                        { value: 120, label: "2h" },
+                        { value: 240, label: "4h" },
                         { value: 0,   label: "∞" }
                     ]
                     onSelected: (v) => power.setKeepAwake(v)

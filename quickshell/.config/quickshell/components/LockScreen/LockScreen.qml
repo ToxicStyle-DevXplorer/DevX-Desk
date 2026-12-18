@@ -1,3 +1,3 @@
 import QtQuick
 
-SessionLockController {}
+SessionLock_Core {}

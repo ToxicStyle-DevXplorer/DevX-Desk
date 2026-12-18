@@ -67,8 +67,8 @@ Item {
 
             Column {
                 Layout.fillWidth: true; spacing: 1
-                readonly property var wd: ["вс,", "пн,", "вт,", "ср,", "чт,", "пт,", "сб,"]
-                readonly property var mo: ["янв.", "фев.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сен.", "окт.", "ноя.", "дек."]
+                readonly property var wd: ["Sun,", "Mon,", "Tue,", "Wed,", "Thu,", "Fri,", "Sat,"]
+                readonly property var mo: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
                 Text {
                     text: parent.wd[root.nowDate.getDay()] + " " + root.nowDate.getDate() + " " + parent.mo[root.nowDate.getMonth()]
                     color: root.fgPrimary; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true

@@ -26,8 +26,8 @@ Rectangle {
     border.width: surfaceOpacity <= 0.01 ? 0 : 1
     border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.uiText, 0.09)
 
-    readonly property var monthNames: ["ЯНВ.", "ФЕВ.", "МАРТ", "АПР.", "МАЙ", "ИЮНЬ", "ИЮЛЬ", "АВГ.", "СЕНТ.", "ОКТ.", "НОЯБ.", "ДЕК."]
-    readonly property var weekDays: ["П", "В", "С", "Ч", "П", "С", "В"]
+    readonly property var monthNames: ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+    readonly property var weekDays: ["M", "T", "W", "T", "F", "S", "S"]
 
     function buildMonthCells(year, month) {
         const first = new Date(year, month, 1)

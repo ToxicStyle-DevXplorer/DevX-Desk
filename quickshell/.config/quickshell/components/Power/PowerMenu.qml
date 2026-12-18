@@ -78,19 +78,19 @@ PanelWindow {
     readonly property var powerProfiles: ["performance", "balanced", "power-saver"]
 
     readonly property var actions: [
-        { "id": "lock",     "title": "Блокировка",   "hotkey": "L", "icon": "\uDB80\uDF3E", "desc": "Экран блокировки", "destructive": false, "tint": Theme.uiAccent },
-        { "id": "suspend",  "title": "Сон",          "hotkey": "S", "icon": "\uDB81\uDD94", "desc": "Спящий режим",     "destructive": false, "tint": Theme.uiInfo },
-        { "id": "logout",   "title": "Выход",        "hotkey": "E", "icon": "\uDB80\uDF43", "desc": "Завершить сессию", "destructive": true,  "tint": Theme.uiWarningSolid },
-        { "id": "reboot",   "title": "Перезагрузка", "hotkey": "R", "icon": "\uDB81\uDF09", "desc": "Перезапустить ПК", "destructive": true,  "tint": Theme.uiWarningSolid },
-        { "id": "uefi",     "title": "BIOS / UEFI",  "hotkey": "B", "icon": "\uDB80\uDF5B", "desc": "Вход в прошивку",  "destructive": true,  "tint": Theme.uiWarningSolid },
-        { "id": "poweroff", "title": "Выключение",   "hotkey": "P", "icon": "\uDB81\uDC25", "desc": "Отключить питание","destructive": true,  "tint": Theme.uiDangerSolid }
+        { "id": "lock",     "title": "Lock",   "hotkey": "L", "icon": "\uDB80\uDF3E", "desc": "Lock screen", "destructive": false, "tint": Theme.uiAccent },
+        { "id": "suspend",  "title": "Suspend",          "hotkey": "S", "icon": "\uDB81\uDD94", "desc": "Sleep mode",     "destructive": false, "tint": Theme.uiInfo },
+        { "id": "logout",   "title": "Logout",        "hotkey": "E", "icon": "\uDB80\uDF43", "desc": "End session", "destructive": true,  "tint": Theme.uiWarningSolid },
+        { "id": "reboot",   "title": "Reboot", "hotkey": "R", "icon": "\uDB81\uDF09", "desc": "Restart PC", "destructive": true,  "tint": Theme.uiWarningSolid },
+        { "id": "uefi",     "title": "BIOS / UEFI",  "hotkey": "B", "icon": "\uDB80\uDF5B", "desc": "Boot to firmware",  "destructive": true,  "tint": Theme.uiWarningSolid },
+        { "id": "poweroff", "title": "Shutdown",   "hotkey": "P", "icon": "\uDB81\uDC25", "desc": "Power off","destructive": true,  "tint": Theme.uiDangerSolid }
     ]
 
     readonly property var automationActions: [
-        { "id": "poweroff", "label": "Выключить",    "tint": Theme.uiDangerSolid },
-        { "id": "suspend",  "label": "В сон",        "tint": Theme.uiInfo },
-        { "id": "reboot",   "label": "Перезагрузка", "tint": Theme.uiWarningSolid },
-        { "id": "lock",     "label": "Блокировка",   "tint": Theme.uiAccent }
+        { "id": "poweroff", "label": "Shutdown",    "tint": Theme.uiDangerSolid },
+        { "id": "suspend",  "label": "Suspend",        "tint": Theme.uiInfo },
+        { "id": "reboot",   "label": "Reboot", "tint": Theme.uiWarningSolid },
+        { "id": "lock",     "label": "Lock",   "tint": Theme.uiAccent }
     ]
 
     // =========================================================================
@@ -201,7 +201,7 @@ PanelWindow {
     property string activeDownloadsList: ""
     property bool torrentClientBusy: false
     property bool watchedProcessRunning: false
-    property string watcherStatusText: "Готов к запуску"
+    property string watcherStatusText: "Ready"
 
     readonly property real watcherProgress: {
         if (!watcherArmed) return 0.0;
@@ -234,11 +234,11 @@ PanelWindow {
     }
 
     function fmtDur(sec) {
-        if (sec <= 0) return "Никогда";
-        if (sec < 60) return sec + " с";
-        if (sec < 3600) return Math.round(sec / 60) + " мин";
+        if (sec <= 0) return "Never";
+        if (sec < 60) return sec + " s";
+        if (sec < 3600) return Math.round(sec / 60) + " min";
         let h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
-        return m > 0 ? (h + "ч " + m + "м") : (h + " ч");
+        return m > 0 ? (h + "h " + m + "m") : (h + " h");
     }
 
     function fmtClock(ms) {
@@ -261,9 +261,9 @@ PanelWindow {
     }
 
     function formatSpeed(kbs) {
-        if (kbs >= 1024) return (kbs / 1024.0).toFixed(1) + " МБ/с";
-        if (kbs < 1.5) return "0 КБ/с";
-        return Math.round(kbs) + " КБ/с";
+        if (kbs >= 1024) return (kbs / 1024.0).toFixed(1) + " MB/s";
+        if (kbs < 1.5) return "0 KB/s";
+        return Math.round(kbs) + " KB/s";
     }
 
     function formatEta(secFromNow) {
@@ -306,17 +306,17 @@ PanelWindow {
             keepAwake = false;
             keepAwakeUntil = 0;
             keepAwakeMins = -1;
-            flashStatus("Caffeine выключен");
+            flashStatus("Caffeine disabled");
         } else if (mins === 0) {
             keepAwake = true;
             keepAwakeUntil = 0;
             keepAwakeMins = 0;
-            flashStatus("Экран не уснёт (до отключения)");
+            flashStatus("Keep awake (until disabled)");
         } else {
             keepAwake = true;
             keepAwakeUntil = Date.now() + mins * 60000;
             keepAwakeMins = mins;
-            flashStatus("Caffeine на " + fmtDur(mins * 60));
+            flashStatus("Caffeine for " + fmtDur(mins * 60));
         }
         savePowerCfg();
     }
@@ -329,7 +329,7 @@ PanelWindow {
         timerDurationSec = sec;
         timerRemainingSec = sec;
         timerRunning = true;
-        flashStatus("Таймер установлен на " + fmtClock(target.getTime()));
+        flashStatus("Timer set for " + fmtClock(target.getTime()));
     }
 
     // =========================================================================
@@ -522,7 +522,7 @@ PanelWindow {
                     powerWindow.wifiConnected = d.wifi !== undefined ? !!d.wifi : true;
                     powerWindow.wifiSsid = d.ssid || "";
                     let plist = d.procs || [];
-                    powerWindow.activeDownloadsList = plist.length > 0 ? plist.join(", ") : "нет активных";
+                    powerWindow.activeDownloadsList = plist.length > 0 ? plist.join(", ") : "none active";
                     powerWindow.torrentActiveCount = d.torCount || 0;
                     // Считаем торрент/загрузку активной, если API видит качающиеся торренты ИЛИ запущен загрузчик с трафиком > 30 КБ/с
                     let hasDownloaderProc = plist.some(p => ["qbittorrent", "transmission-daemon", "transmission-gtk", "deluge", "deluged", "aria2c", "steam", "wget", "curl"].indexOf(p) >= 0);
@@ -541,15 +541,15 @@ PanelWindow {
         let now = new Date();
         powerWindow.nowMs = now.getTime();
         powerWindow.clockTimeStr = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
-        let days = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
-        let months = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+        let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         powerWindow.clockDateStr = days[now.getDay()] + ", " + now.getDate() + " " + months[now.getMonth()];
         if (keepAwake && keepAwakeUntil > 0 && nowMs >= keepAwakeUntil) {
             keepAwake = false;
             keepAwakeUntil = 0;
             keepAwakeMins = -1;
             savePowerCfg();
-            flashStatus("Caffeine завершён");
+            flashStatus("Caffeine finished");
         }
     }
 
@@ -565,17 +565,17 @@ PanelWindow {
                 torrentWasBusy = true;
                 idleHoldElapsedSec = 0;
                 watcherStatusText = (torrentActiveCount > 0
-                    ? ("Качается торрентов: " + torrentActiveCount)
-                    : "Идёт загрузка") + " · ↓ " + formatSpeed(currentRxKBs);
+                    ? ("Active torrents: " + torrentActiveCount)
+                    : "Downloading") + " · ↓ " + formatSpeed(currentRxKBs);
             } else {
                 idleHoldElapsedSec += 3;
-                watcherStatusText = (torrentWasBusy ? "Загрузка завершена! Проверка: " : "Ожидание тишины: ")
-                                    + idleHoldElapsedSec + "с / " + torrentHoldSec + "с";
+                watcherStatusText = (torrentWasBusy ? "Download complete! Verifying: " : "Waiting for idle: ")
+                                    + idleHoldElapsedSec + "s / " + torrentHoldSec + "s";
                 if (idleHoldElapsedSec >= torrentHoldSec) {
                     watcherArmed = false;
                     idleHoldElapsedSec = 0;
                     torrentWasBusy = false;
-                    beginGraceCountdown(watcherTargetAction, "Торрент / загрузка завершена");
+                    beginGraceCountdown(watcherTargetAction, "Torrent / download finished");
                 }
             }
         } else if (watcherMode === "wifi_stop") {
@@ -584,39 +584,39 @@ PanelWindow {
             let targetSec = wifiStopMinutes * 60;
             if (trafficStopped) {
                 zeroTrafficElapsedSec += 3;
-                watcherStatusText = (!wifiConnected ? "Wi-Fi отключён: " : "Сеть стоит на нуле: ")
+                watcherStatusText = (!wifiConnected ? "Wi-Fi disconnected: " : "Network idle (0 KB/s): ")
                                     + fmtLeft(zeroTrafficElapsedSec * 1000) + " / " + fmtLeft(targetSec * 1000);
                 if (zeroTrafficElapsedSec >= targetSec) {
                     watcherArmed = false;
                     zeroTrafficElapsedSec = 0;
-                    beginGraceCountdown(watcherTargetAction, "Wi-Fi / сеть остановлена " + wifiStopMinutes + " мин");
+                    beginGraceCountdown(watcherTargetAction, "Wi-Fi / network stopped " + wifiStopMinutes + " min");
                 }
             } else {
                 zeroTrafficElapsedSec = 0;
-                watcherStatusText = "Сеть активна (↓ " + formatSpeed(currentRxKBs) + " · ↑ " + formatSpeed(currentTxKBs) + ")";
+                watcherStatusText = "Network active (↓ " + formatSpeed(currentRxKBs) + " · ↑ " + formatSpeed(currentTxKBs) + ")";
             }
         } else if (watcherMode === "process") {
             if (!watchedProcessRunning) {
                 idleHoldElapsedSec += 3;
-                watcherStatusText = watchedProcessName + " завершён (" + idleHoldElapsedSec + "с / 9с)";
+                watcherStatusText = watchedProcessName + " finished (" + idleHoldElapsedSec + "s / 9s)";
                 if (idleHoldElapsedSec >= 9) {
                     watcherArmed = false;
                     idleHoldElapsedSec = 0;
-                    beginGraceCountdown(watcherTargetAction, "Процесс " + watchedProcessName + " завершён");
+                    beginGraceCountdown(watcherTargetAction, "Process " + watchedProcessName + " exited");
                 }
             } else {
                 idleHoldElapsedSec = 0;
-                watcherStatusText = "Ждём завершения " + watchedProcessName + "…";
+                watcherStatusText = "Waiting for " + watchedProcessName + "…";
             }
         } else if (watcherMode === "battery") {
             let discharging = SystemState.hasBattery && SystemState.batteryStatus.toLowerCase() === "discharging";
             if (discharging && SystemState.batteryPercent <= batteryThresholdPct) {
                 watcherArmed = false;
-                beginGraceCountdown(watcherTargetAction, "Заряд батареи <= " + batteryThresholdPct + "%");
+                beginGraceCountdown(watcherTargetAction, "Battery level <= " + batteryThresholdPct + "%");
             } else {
                 watcherStatusText = SystemState.hasBattery
-                    ? ("Батарея " + SystemState.batteryPercent + "% (порог " + batteryThresholdPct + "%)")
-                    : "Батарея не обнаружена";
+                    ? ("Battery " + SystemState.batteryPercent + "% (threshold " + batteryThresholdPct + "%)")
+                    : "No battery detected";
             }
         }
     }
@@ -632,7 +632,7 @@ PanelWindow {
         gracePendingAction = "";
         graceReasonText = "";
         graceRemainingSec = 0;
-        flashStatus("Автодействие отменено");
+        flashStatus("Automation cancelled");
     }
 
     Timer {
@@ -671,7 +671,7 @@ PanelWindow {
             } else {
                 powerWindow.timerRunning = false;
                 powerWindow.timerRemainingSec = 0;
-                powerWindow.beginGraceCountdown(powerWindow.timerTargetAction, "Таймер завершён");
+                powerWindow.beginGraceCountdown(powerWindow.timerTargetAction, "Timer finished");
             }
         }
     }
@@ -734,7 +734,7 @@ PanelWindow {
         let idx = powerProfiles.indexOf(SystemState.powerProfile);
         let next = powerProfiles[(idx + 1 + powerProfiles.length) % powerProfiles.length];
         SystemState.setPowerProfile(next);
-        flashStatus("Профиль: " + next);
+        flashStatus("Profile: " + next);
     }
 
     function toggleHyprEcoMode() {
@@ -747,7 +747,7 @@ PanelWindow {
                 "hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1; " +
                 "hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1"
             ]);
-            flashStatus("Ночной Eco-режим включён");
+            flashStatus("Night Eco mode enabled");
         } else {
             Quickshell.execDetached([
                 "sh", "-c",
@@ -755,7 +755,7 @@ PanelWindow {
                 "hyprctl keyword decoration:blur:enabled true >/dev/null 2>&1; " +
                 "hyprctl keyword decoration:shadow:enabled true >/dev/null 2>&1"
             ]);
-            flashStatus("Ночной Eco-режим выключен");
+            flashStatus("Night Eco mode disabled");
         }
     }
 
@@ -955,7 +955,7 @@ PanelWindow {
                     spacing: 12
 
                     // 1. ВЕРХНЯЯ ПАНЕЛЬ
-                    PowerHeader {
+                    PowerHeader_UI {
                         id: powerHeaderInst
                         power: powerWindow
                     }
@@ -967,7 +967,7 @@ PanelWindow {
                         spacing: 12
 
                         // ЛЕВАЯ КОЛОНКА (строго 296px): Питание + Caffeine
-                        PowerActionsWing {
+                        PowerActionsWing_UI {
                             power: powerWindow
                             Layout.preferredWidth: 296
                             Layout.minimumWidth: 296
@@ -1002,8 +1002,8 @@ PanelWindow {
                                     ColumnLayout {
                                         spacing: 1
                                         Text {
-                                            text: powerWindow.centerTab === 0 ? "Умная автоматика"
-                                                : (powerWindow.centerTab === 1 ? "Экран и расписание" : "Таймер питания")
+                                            text: powerWindow.centerTab === 0 ? "Smart Automation"
+                                                : (powerWindow.centerTab === 1 ? "Display & Schedule" : "Power Timer")
                                             font.family: powerWindow.fontUi
                                             font.pixelSize: powerWindow.fs(15)
                                             font.bold: true
@@ -1011,10 +1011,10 @@ PanelWindow {
                                         }
                                         Text {
                                             text: powerWindow.centerTab === 0
-                                                  ? "Выключение по завершению торрента, остановке Wi-Fi или процесса"
+                                                  ? "Auto-action on torrent finish, Wi-Fi stop, or process exit"
                                                   : (powerWindow.centerTab === 1
-                                                     ? "Автоотключение экрана, блокировка, сон и ночной режим"
-                                                     : "Обратный отсчёт или срабатывание в точное время")
+                                                     ? "Screen blanking, auto-lock, suspend & night schedule"
+                                                     : "Countdown or trigger at an exact clock time")
                                             font.family: powerWindow.fontUi
                                             font.pixelSize: powerWindow.fs(11)
                                             color: powerWindow.cTextDim
@@ -1065,9 +1065,9 @@ PanelWindow {
                                             Repeater {
                                                 id: segRep
                                                 model: [
-                                                    { idx: 0, label: "Триггеры", dot: powerWindow.watcherArmed },
-                                                    { idx: 1, label: "Экран",    dot: powerWindow.idleActive },
-                                                    { idx: 2, label: "Таймер",   dot: powerWindow.timerRunning }
+                                                    { idx: 0, label: "Triggers", dot: powerWindow.watcherArmed },
+                                                    { idx: 1, label: "Display",    dot: powerWindow.idleActive },
+                                                    { idx: 2, label: "Timer",   dot: powerWindow.timerRunning }
                                                 ]
                                                 delegate: Item {
                                                     required property var modelData
@@ -1115,7 +1115,7 @@ PanelWindow {
                                     }
 
                                     // ВКЛАДКА 0: УМНЫЕ ТРИГГЕРЫ (ТОРРЕНТ / WI-FI STOP / ПРОЦЕСС / БАТАРЕЯ)
-                                    PowerWatcherView {
+                                    PowerWatcherView_UX {
                                         power: powerWindow
                                         anchors.fill: parent
                                         opacity: powerWindow.tabReveal
@@ -1154,10 +1154,10 @@ PanelWindow {
                                                     Layout.fillWidth: true
                                                     ColumnLayout {
                                                         Layout.fillWidth: true; spacing: 1
-                                                        Text { text: "Автоматическое отключение экрана"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(13); font.bold: true }
-                                                        Text { text: "Управление через ext-idle-notify (" + powerWindow.compositor + ")"; color: powerWindow.cTextDim; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(11) }
+                                                        Text { text: "Automatic Screen Blanking"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(13); font.bold: true }
+                                                        Text { text: "Managed via ext-idle-notify (" + powerWindow.compositor + ")"; color: powerWindow.cTextDim; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(11) }
                                                     }
-                                                    PowerToggle { power: powerWindow; checked: powerWindow.idleEnabled; onToggled: (v) => { powerWindow.idleEnabled = v; powerWindow.savePowerCfg(); } }
+                                                    PowerToggle_UX { power: powerWindow; checked: powerWindow.idleEnabled; onToggled: (v) => { powerWindow.idleEnabled = v; powerWindow.savePowerCfg(); } }
                                                 }
 
                                                 ColumnLayout {
@@ -1168,64 +1168,64 @@ PanelWindow {
 
                                                     RowLayout {
                                                         Layout.fillWidth: true
-                                                        Text { text: "Гасить экран через"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
+                                                        Text { text: "Turn off screen after"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
                                                         Item { Layout.fillWidth: true }
                                                         Text { text: powerWindow.fmtDur(powerWindow.screenOffSec); color: powerWindow.cAccent; font.family: powerWindow.fontMono; font.pixelSize: 11; font.bold: true }
                                                     }
-                                                    PowerSegmentedTrack {
+                                                    PowerSegmentedTrack_UX {
                                                         power: powerWindow
                                                         currentValue: powerWindow.screenOffSec
                                                         items: [
-                                                            { value: 0, label: "Нет" },
-                                                            { value: 30, label: "30с" },
-                                                            { value: 60, label: "1м" },
-                                                            { value: 120, label: "2м" },
-                                                            { value: 300, label: "5м" },
-                                                            { value: 600, label: "10м" },
-                                                            { value: 900, label: "15м" },
-                                                            { value: 1800, label: "30м" },
-                                                            { value: 3600, label: "1ч" }
+                                                            { value: 0, label: "Off" },
+                                                            { value: 30, label: "30s" },
+                                                            { value: 60, label: "1m" },
+                                                            { value: 120, label: "2m" },
+                                                            { value: 300, label: "5m" },
+                                                            { value: 600, label: "10m" },
+                                                            { value: 900, label: "15m" },
+                                                            { value: 1800, label: "30m" },
+                                                            { value: 3600, label: "1h" }
                                                         ]
                                                         onSelected: (v) => { powerWindow.screenOffSec = v; powerWindow.savePowerCfg(); }
                                                     }
 
                                                     RowLayout {
                                                         Layout.fillWidth: true
-                                                        Text { text: "Блокировать через"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
+                                                        Text { text: "Lock screen after"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
                                                         Item { Layout.fillWidth: true }
                                                         Text { text: powerWindow.fmtDur(powerWindow.lockSec); color: powerWindow.cAccent; font.family: powerWindow.fontMono; font.pixelSize: 11; font.bold: true }
                                                     }
-                                                    PowerSegmentedTrack {
+                                                    PowerSegmentedTrack_UX {
                                                         power: powerWindow
                                                         currentValue: powerWindow.lockSec
                                                         items: [
-                                                            { value: 0, label: "Нет" },
-                                                            { value: 60, label: "1м" },
-                                                            { value: 300, label: "5м" },
-                                                            { value: 600, label: "10м" },
-                                                            { value: 900, label: "15м" },
-                                                            { value: 1800, label: "30м" },
-                                                            { value: 3600, label: "1ч" }
+                                                            { value: 0, label: "Off" },
+                                                            { value: 60, label: "1m" },
+                                                            { value: 300, label: "5m" },
+                                                            { value: 600, label: "10m" },
+                                                            { value: 900, label: "15m" },
+                                                            { value: 1800, label: "30m" },
+                                                            { value: 3600, label: "1h" }
                                                         ]
                                                         onSelected: (v) => { powerWindow.lockSec = v; powerWindow.savePowerCfg(); }
                                                     }
 
                                                     RowLayout {
                                                         Layout.fillWidth: true
-                                                        Text { text: "Уходить в сон через"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
+                                                        Text { text: "Suspend after"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
                                                         Item { Layout.fillWidth: true }
                                                         Text { text: powerWindow.fmtDur(powerWindow.suspendSec); color: powerWindow.cAccent; font.family: powerWindow.fontMono; font.pixelSize: 11; font.bold: true }
                                                     }
-                                                    PowerSegmentedTrack {
+                                                    PowerSegmentedTrack_UX {
                                                         power: powerWindow
                                                         currentValue: powerWindow.suspendSec
                                                         items: [
-                                                            { value: 0, label: "Нет" },
-                                                            { value: 900, label: "15м" },
-                                                            { value: 1800, label: "30м" },
-                                                            { value: 3600, label: "1ч" },
-                                                            { value: 7200, label: "2ч" },
-                                                            { value: 10800, label: "3ч" }
+                                                            { value: 0, label: "Off" },
+                                                            { value: 900, label: "15m" },
+                                                            { value: 1800, label: "30m" },
+                                                            { value: 3600, label: "1h" },
+                                                            { value: 7200, label: "2h" },
+                                                            { value: 10800, label: "3h" }
                                                         ]
                                                         onSelected: (v) => { powerWindow.suspendSec = v; powerWindow.savePowerCfg(); }
                                                     }
@@ -1234,10 +1234,10 @@ PanelWindow {
                                                         Layout.fillWidth: true
                                                         ColumnLayout {
                                                             Layout.fillWidth: true; spacing: 1
-                                                            Text { text: "Не гасить при видео и играх"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
-                                                            Text { text: "Учитывать системные запреты сна (inhibit)"; color: powerWindow.cTextDim; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(10) }
+                                                            Text { text: "Respect media & game inhibitors"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
+                                                            Text { text: "Honor system sleep inhibitors (inhibit)"; color: powerWindow.cTextDim; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(10) }
                                                         }
-                                                        PowerToggle { power: powerWindow; checked: powerWindow.respectInhibit; onToggled: (v) => { powerWindow.respectInhibit = v; powerWindow.savePowerCfg(); } }
+                                                        PowerToggle_UX { power: powerWindow; checked: powerWindow.respectInhibit; onToggled: (v) => { powerWindow.respectInhibit = v; powerWindow.savePowerCfg(); } }
                                                     }
                                                 }
                                             }
@@ -1262,10 +1262,10 @@ PanelWindow {
                                                     Layout.fillWidth: true
                                                     ColumnLayout {
                                                         Layout.fillWidth: true; spacing: 1
-                                                        Text { text: "Адаптивный ночной график"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(13); font.bold: true }
-                                                        Text { text: "Сейчас: " + (powerWindow.isNight && powerWindow.adaptiveIdle ? "Ночь" : "День") + " → " + powerWindow.fmtDur(powerWindow.effScreenOff); color: powerWindow.cTextDim; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(11) }
+                                                        Text { text: "Adaptive Night Schedule"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(13); font.bold: true }
+                                                        Text { text: "Now: " + (powerWindow.isNight && powerWindow.adaptiveIdle ? "Night" : "Day") + " → " + powerWindow.fmtDur(powerWindow.effScreenOff); color: powerWindow.cTextDim; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(11) }
                                                     }
-                                                    PowerToggle { power: powerWindow; checked: powerWindow.adaptiveIdle; onToggled: (v) => { powerWindow.adaptiveIdle = v; powerWindow.savePowerCfg(); } }
+                                                    PowerToggle_UX { power: powerWindow; checked: powerWindow.adaptiveIdle; onToggled: (v) => { powerWindow.adaptiveIdle = v; powerWindow.savePowerCfg(); } }
                                                 }
 
                                                 ColumnLayout {
@@ -1275,7 +1275,7 @@ PanelWindow {
 
                                                     RowLayout {
                                                         Layout.fillWidth: true; spacing: 8
-                                                        Text { text: "Ночные часы"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
+                                                        Text { text: "Night hours"; color: powerWindow.cText; font.family: powerWindow.fontUi; font.pixelSize: powerWindow.fs(12); font.bold: true }
                                                         Item { Layout.fillWidth: true }
                                                         Rectangle {
                                                             height: 26; width: 74; radius: powerWindow.r(8); color: powerWindow.cCard; border.width: 1; border.color: powerWindow.cBorder
@@ -1298,17 +1298,17 @@ PanelWindow {
                                                         }
                                                     }
 
-                                                    PowerSegmentedTrack {
+                                                    PowerSegmentedTrack_UX {
                                                         power: powerWindow
                                                         trackHeight: 28
                                                         currentValue: powerWindow.nightScreenOffSec
                                                         items: [
-                                                            { value: 15, label: "15с" },
-                                                            { value: 30, label: "30с" },
-                                                            { value: 60, label: "1м" },
-                                                            { value: 120, label: "2м" },
-                                                            { value: 300, label: "5м" },
-                                                            { value: 600, label: "10м" }
+                                                            { value: 15, label: "15s" },
+                                                            { value: 30, label: "30s" },
+                                                            { value: 60, label: "1m" },
+                                                            { value: 120, label: "2m" },
+                                                            { value: 300, label: "5m" },
+                                                            { value: 600, label: "10m" }
                                                         ]
                                                         onSelected: (v) => { powerWindow.nightScreenOffSec = v; powerWindow.savePowerCfg(); }
                                                     }
@@ -1344,7 +1344,7 @@ PanelWindow {
                                 }
 
                                     // ВКЛАДКА 2: ТАЙМЕР
-                                    PowerTimerView {
+                                    PowerTimerView_UX {
                                         power: powerWindow
                                         anchors.fill: parent
                                         opacity: powerWindow.tabReveal
@@ -1354,7 +1354,7 @@ PanelWindow {
                         }
 
                         // ПРАВАЯ КОЛОНКА (строго 276px — НИКОГДА не перекрывает центр!)
-                        PowerTelemetryWing {
+                        PowerTelemetryWing_UI {
                             power: powerWindow
                             Layout.preferredWidth: 276
                             Layout.minimumWidth: 276

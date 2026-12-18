@@ -34,9 +34,9 @@ Rectangle {
     border.color: useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.uiText, 0.09)
 
     readonly property date nowDate: new Date()
-    readonly property var monthsShort: ["ЯНВ.", "ФЕВ.", "МАРТ", "АПР.", "МАЙ", "ИЮНЬ", "ИЮЛЬ", "АВГ.", "СЕНТ.", "ОКТ.", "НОЯБ.", "ДЕК."]
-    readonly property var weekFull: ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"]
-    readonly property var weekDays: ["П", "В", "С", "Ч", "П", "С", "В"]
+    readonly property var monthsShort: ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+    readonly property var weekFull: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    readonly property var weekDays: ["M", "T", "W", "T", "F", "S", "S"]
 
     function buildMonthCells() {
         const y = nowDate.getFullYear(), m = nowDate.getMonth()

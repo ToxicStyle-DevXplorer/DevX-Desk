@@ -31,8 +31,8 @@ Rectangle {
         sec = Math.max(0, sec || 0)
         const h = Math.floor(sec / 3600)
         const m = Math.floor((sec % 3600) / 60)
-        if (h > 0) return h + " ч " + m + " мин."
-        return Math.max(1, m) + " мин."
+        if (h > 0) return h + " h " + m + " min"
+        return Math.max(1, m) + " min"
     }
 
     onScreenDataChanged: donut.requestPaint()
@@ -50,7 +50,7 @@ Rectangle {
             Layout.fillHeight: true
             spacing: 4
 
-            Text { text: "Время экр."; color: card.fgSecondary; font.family: "sans-serif"; font.pixelSize: 11 }
+            Text { text: "Screen time"; color: card.fgSecondary; font.family: "sans-serif"; font.pixelSize: 11 }
             Text {
                 text: card.fmtDuration(card.screenData.totalSeconds || 0)
                 color: card.fgPrimary; font.family: "sans-serif"

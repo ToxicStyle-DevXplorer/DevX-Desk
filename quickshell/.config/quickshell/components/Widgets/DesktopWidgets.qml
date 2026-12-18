@@ -46,7 +46,7 @@ Scope {
     function addReminder(title, timeStr) {
         if (!title.trim()) return
         let arr = scope.reminders.slice()
-        arr.unshift({ id: "r_" + Date.now(), title: title.trim(), time: timeStr.trim() || "Сегодня", done: false })
+        arr.unshift({ id: "r_" + Date.now(), title: title.trim(), time: timeStr.trim() || "Today", done: false })
         persistReminders(arr)
     }
 
@@ -472,14 +472,14 @@ Scope {
 
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 20; spacing: 12
-                Text { text: "Новое событие / напоминание"; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 16; font.bold: true }
+                Text { text: "New Event / Reminder"; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 16; font.bold: true }
 
                 Rectangle {
                     Layout.fillWidth: true; height: 42; radius: 16; color: Qt.alpha(Theme.uiElevated, 0.8)
                     TextInput {
                         id: remTitleIn; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
                         verticalAlignment: TextInput.AlignVCenter; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 13; clip: true
-                        Text { visible: remTitleIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Название (например: Встреча)..."; color: Theme.uiTextDim; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
+                        Text { visible: remTitleIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Title (e.g. Meeting)..."; color: Theme.uiTextDim; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
                     }
                 }
 
@@ -488,7 +488,7 @@ Scope {
                     TextInput {
                         id: remTimeIn; anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
                         verticalAlignment: TextInput.AlignVCenter; color: Theme.uiText; font.family: "sans-serif"; font.pixelSize: 13; clip: true
-                        Text { visible: remTimeIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Время (например: Сегодня, 18:00)..."; color: Theme.uiTextDim; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
+                        Text { visible: remTimeIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Time (e.g. Today, 18:00)..."; color: Theme.uiTextDim; opacity: 0.6; font.family: "sans-serif"; font.pixelSize: 13 }
                     }
                 }
 
@@ -497,12 +497,12 @@ Scope {
                     Item { Layout.fillWidth: true }
                     Rectangle {
                         height: 36; width: 90; radius: 18; color: Qt.alpha(Theme.uiElevated, 0.8)
-                        Text { anchors.centerIn: parent; text: "Отмена"; color: Theme.uiTextDim; font.family: "sans-serif"; font.pixelSize: 12 }
+                        Text { anchors.centerIn: parent; text: "Cancel"; color: Theme.uiTextDim; font.family: "sans-serif"; font.pixelSize: 12 }
                         MouseArea { anchors.fill: parent; onClicked: scope.addModalOpen = false }
                     }
                     Rectangle {
                         height: 36; width: 120; radius: 18; color: "#4f86f7"
-                        Text { anchors.centerIn: parent; text: "Добавить"; color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
+                        Text { anchors.centerIn: parent; text: "Add"; color: "#ffffff"; font.family: "sans-serif"; font.pixelSize: 12; font.bold: true }
                         MouseArea {
                             anchors.fill: parent
                             onClicked: {

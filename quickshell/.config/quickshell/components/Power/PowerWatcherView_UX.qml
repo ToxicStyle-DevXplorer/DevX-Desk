@@ -14,7 +14,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         Text {
-            text: "Действие:"
+            text: "Action:"
             font.family: power.fontUi
             font.pixelSize: power.fs(12)
             font.bold: true
@@ -144,14 +144,14 @@ ColumnLayout {
                     Text {
                         id: wfT
                         anchors.centerIn: parent
-                        text: power.wifiConnected ? ("Wi-Fi: " + (power.wifiSsid || "OK")) : "Wi-Fi: Отключён"
+                        text: power.wifiConnected ? ("Wi-Fi: " + (power.wifiSsid || "OK")) : "Wi-Fi: Disconnected"
                         font.family: power.fontUi; font.pixelSize: 10; font.bold: true
                         color: power.wifiConnected ? power.cSuccess : power.cDanger
                     }
                 }
                 Item { Layout.fillWidth: true }
                 Text {
-                    text: power.torrentClientBusy ? "Загрузка активна" : "Загрузок нет"
+                    text: power.torrentClientBusy ? "Download active" : "No downloads"
                     font.family: power.fontUi
                     font.pixelSize: 11
                     font.bold: true
@@ -164,7 +164,7 @@ ColumnLayout {
                 elide: Text.ElideRight
                 text: power.watcherArmed
                       ? power.watcherStatusText
-                      : ("Процессы: " + power.activeDownloadsList)
+                      : ("Processes: " + power.activeDownloadsList)
                 font.family: power.fontUi
                 font.pixelSize: power.fs(11)
                 font.bold: power.watcherArmed
@@ -220,13 +220,13 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     Text { text: "󰇚"; font.family: power.fontMono; font.pixelSize: 16; color: cardTor.sel ? power.cAccent : power.cTextDim }
-                    Text { text: "Торрент завершён"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Text { text: "Torrent Finished"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
                 }
 
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: "Ждёт окончания скачивания qBittorrent, Transmission, Steam или Aria2, затем выключает ПК"
+                    text: "Waits for qBittorrent, Transmission, Steam or Aria2 to finish, then runs action"
                     font.family: power.fontUi
                     font.pixelSize: power.fs(10)
                     color: power.cTextDim
@@ -237,16 +237,16 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    Text { text: "Пауза:"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
-                    PowerSegmentedTrack {
+                    Text { text: "Grace:"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
+                    PowerSegmentedTrack_UX {
                         power: watchView.power
                         trackHeight: 28
                         active: cardTor.sel
                         currentValue: power.torrentHoldSec
                         items: [
-                            { value: 30,  label: "30с" },
-                            { value: 60,  label: "1м" },
-                            { value: 180, label: "3м" }
+                            { value: 30,  label: "30s" },
+                            { value: 60,  label: "1m" },
+                            { value: 180, label: "3m" }
                         ]
                         onSelected: (v) => {
                             power.watcherMode = "torrent";
@@ -282,13 +282,13 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     Text { text: "󰤮"; font.family: power.fontMono; font.pixelSize: 16; color: cardWifi.sel ? power.cInfo : power.cTextDim }
-                    Text { text: "Wi-Fi остановился"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Text { text: "Wi-Fi Stopped"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
                 }
 
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: "Срабатывает, только если трафик полностью встал (0 КБ/с) или Wi-Fi пропал на всё выбранное время"
+                    text: "Triggers only when traffic stays at 0 KB/s or Wi-Fi drops for the full window"
                     font.family: power.fontUi
                     font.pixelSize: power.fs(10)
                     color: power.cTextDim
@@ -296,7 +296,7 @@ ColumnLayout {
 
                 Item { Layout.fillHeight: true }
 
-                PowerSegmentedTrack {
+                PowerSegmentedTrack_UX {
                     power: watchView.power
                     trackHeight: 28
                     active: cardWifi.sel
@@ -304,10 +304,10 @@ ColumnLayout {
                     pillTextColor: "#ffffff"
                     currentValue: power.wifiStopMinutes
                     items: [
-                        { value: 5,  label: "5м" },
-                        { value: 10, label: "10м" },
-                        { value: 15, label: "15м" },
-                        { value: 30, label: "30м" }
+                        { value: 5,  label: "5m" },
+                        { value: 10, label: "10m" },
+                        { value: 15, label: "15m" },
+                        { value: 30, label: "30m" }
                     ]
                     onSelected: (v) => {
                         power.watcherMode = "wifi_stop";
@@ -342,13 +342,13 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     Text { text: "󰆍"; font.family: power.fontMono; font.pixelSize: 16; color: cardProc.sel ? power.cWarning : power.cTextDim }
-                    Text { text: "Процесс завершён"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Text { text: "Process Exited"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
                 }
 
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: "Отслеживает обновления системы, рендер видео или копирование и выключает ПК после выхода"
+                    text: "Monitors updates, video renders, or copies and triggers once the process exits"
                     font.family: power.fontUi
                     font.pixelSize: power.fs(10)
                     color: power.cTextDim
@@ -356,7 +356,7 @@ ColumnLayout {
 
                 Item { Layout.fillHeight: true }
 
-                PowerSegmentedTrack {
+                PowerSegmentedTrack_UX {
                     power: watchView.power
                     trackHeight: 28
                     active: cardProc.sel
@@ -404,13 +404,13 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     Text { text: "󰁺"; font.family: power.fontMono; font.pixelSize: 16; color: cardBat.sel ? power.cSuccess : power.cTextDim }
-                    Text { text: "Низкий заряд"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Text { text: "Low Battery"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
                 }
 
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: "Безопасно усыпит или выключит ноутбук при падении заряда батареи ниже порога"
+                    text: "Safely suspends or shuts down when battery drops below threshold"
                     font.family: power.fontUi
                     font.pixelSize: power.fs(10)
                     color: power.cTextDim
@@ -418,7 +418,7 @@ ColumnLayout {
 
                 Item { Layout.fillHeight: true }
 
-                PowerSegmentedTrack {
+                PowerSegmentedTrack_UX {
                     power: watchView.power
                     trackHeight: 28
                     active: cardBat.sel
@@ -455,8 +455,8 @@ ColumnLayout {
         Text {
             anchors.centerIn: parent
             text: power.watcherArmed
-                  ? "Остановить наблюдение"
-                  : ("Запустить триггер → " + power.actionLabel(power.watcherTargetAction))
+                  ? "Stop Watcher"
+                  : ("Arm Trigger → " + power.actionLabel(power.watcherTargetAction))
             font.family: power.fontUi
             font.pixelSize: power.fs(12)
             font.bold: true
@@ -473,7 +473,7 @@ ColumnLayout {
                 power.idleHoldElapsedSec = 0;
                 power.zeroTrafficElapsedSec = 0;
                 power.torrentWasBusy = false;
-                power.flashStatus(power.watcherArmed ? "Умный триггер запущен" : "Триггер отключён");
+                power.flashStatus(power.watcherArmed ? "Smart trigger armed" : "Trigger disarmed");
             }
         }
     }

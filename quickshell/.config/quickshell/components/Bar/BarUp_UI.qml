@@ -390,7 +390,7 @@ Rectangle {
         return result;
     }
 
-    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarDown ===
+    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarDown_UI ===
     x: barWindow.shown ? barWindow.islandMargin : barWindow.islandHiddenX
     y: 10
     width: barWindow.islandWidth
@@ -1125,7 +1125,7 @@ Rectangle {
                         color: ui.uiTextDim
                     }
 
-                    // 4.4 Кнопка COPY LIST в попапе BarUp
+                    // 4.4 Кнопка COPY LIST в попапе BarUp_UI
                     Rectangle {
                         Layout.preferredHeight: 19
                         Layout.preferredWidth: copyListTxt.implicitWidth + 10

@@ -740,7 +740,7 @@ PanelWindow {
             id: inlineAudio
             volume: root.inlineVolume
         }
-        videoOutput: inlineVideoOut
+        videoOutput: playerCtrlCard.inlineVideoOut
         onErrorOccurred: (err, errStr) => {
             root.errorText = "Player: " + errStr;
         }
@@ -864,7 +864,7 @@ PanelWindow {
                         data = JSON.parse(this.text);
                     } catch (e) {
                         data = {
-                            error: "Нет ответа от yt_helper.py"
+                            error: "No response from yt_helper.py"
                         };
                     }
                     try {
@@ -970,7 +970,7 @@ PanelWindow {
         const e = episodes[episodeIndex];
         const url = e ? (dubbed ? e.dub : e.sub) || e.url : "";
         if (!url)
-            errorText = "Нет ссылки на серию. Откройте AniList или добавьте источник в denpa-anime.json";
+            errorText = "No episode link. Open AniList or add a source in denpa-anime.json";
         return url || "";
     }
     function beginVideo(v) {
@@ -1006,7 +1006,7 @@ PanelWindow {
                 inlinePlayer.source = data.streamUrl;
                 inlinePlayer.play();
             } else
-                errorText = data.error || "Поток недоступен";
+                errorText = data.error || "Stream unavailable";
         });
     }
     function playExternalMpv(v, mode) {
@@ -1505,7 +1505,7 @@ PanelWindow {
             }
 
             // Единый слой TikTok Edit × Manga (RGB лучи, видоискатели, полутона, катана-блик)
-            MangaEditChrome {
+            MangaEditChrome_UI {
                 id: ytEditChrome
                 accent: root.cAccent
                 radius: mainPanel.radius
@@ -1648,7 +1648,7 @@ PanelWindow {
                         TextField {
                             id: searchInput
                             anchors.fill: parent
-                            placeholderText: "Поиск  /  " + root.modeNames[root.modeIndex]
+                            placeholderText: "Search  /  " + root.modeNames[root.modeIndex]
                             placeholderTextColor: Qt.alpha(root.fg, 0.56)
                             color: root.fg
                             leftPadding: 14
@@ -1758,124 +1758,7 @@ PanelWindow {
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     spacing: 15
-                    ColumnLayout {
-                        visible: root.showSidebar && !root.expanded && mainPanel.width > 910
-                        Layout.preferredWidth: 154
-                        Layout.maximumWidth: 154
-                        Layout.fillHeight: true
-                        spacing: 7
-                        DenpaTxt {
-                    rootRef: root
-                            text: ["SOURCES", "STREET INDEX", "ON AIR  /  LOCAL", "JUMP  /  棚", "SEOUL  /  웹툰"][root.modeIndex]
-                            font.bold: true
-                            font.letterSpacing: 1.2
-                            opacity: 0.7
-                        }
-                        Repeater {
-                            model: root.modeIndex === 2 ? ["Trending", "月  Monday", "火  Tuesday", "水  Wednesday", "木  Thursday", "金  Friday", "土  Saturday", "日  Sunday"] : root.modeIndex >= 3 ? ["Library", "Unread", "In progress"] : root.modeIndex === 1 ? ["Discover", "Following", "History", "Local MP4", "Street tags"] : ["Shuffle", "YouTube", "Anime", "Manga", "Manhwa"]
-                            DenpaChip {
-                    rootRef: root
-                                required property string modelData
-                                required property int index
-                                label: modelData
-                                Layout.fillWidth: true
-                                paint: root.modeIndex === 2 && root.weekday === index - 1 ? Qt.alpha(root.pop, 0.45) : Qt.alpha(root.fg, 0.065)
-                                onClicked: {
-                                    if (root.modeIndex === 0)
-                                        root.switchMode(root.modes[index]);
-                                    else if (root.modeIndex === 2) {
-                                        root.weekday = index - 1;
-                                        searchInput.clear();
-                                        root.refresh("");
-                                    } else if (root.modeIndex >= 3) {
-                                        if (!index)
-                                            root.refresh("");
-                                        else {
-                                            root.videosList = (root.modeCache[root.mediaUniverse] || []).filter(v => index === 1 ? v.unread > 0 : v.progress > 0 && v.progress < 1);
-                                            root.currentIndex = root.videosList.length ? 0 : -1;
-                                            root.heading = label;
-                                        }
-                                    } else {
-                                        root.heading = label;
-                                        if (index === 0)
-                                            root.loadRecs(false);
-                                        if (index === 1)
-                                            root.loadFeed();
-                                        if (index === 2)
-                                            root.loadHistory();
-                                        if (index === 3)
-                                            root.loadLocal();
-                                        if (index === 4)
-                                            root.tagMode = !root.tagMode;
-                                    }
-                                }
-                            }
-                        }
-                        DenpaChip {
-                    rootRef: root
-                            visible: root.modeIndex === 1 && root.activeTab === "history"
-                            label: "Clear history"
-                            Layout.fillWidth: true
-                            onClicked: root.clearHistory()
-                        }
-                        Repeater {
-                            model: root.tagMode && root.modeIndex === 1 ? ["#TECH", "#GAMING", "#MUSIC", "#DEV"] : []
-                            DenpaChip {
-                    rootRef: root
-                                required property string modelData
-                                Layout.fillWidth: true
-                                label: modelData
-                                onClicked: {
-                                    searchInput.text = label;
-                                    root.runSearch(label);
-                                }
-                            }
-                        }
-                        TextField {
-                            id: addChannelInput
-                            visible: root.modeIndex === 1 && !root.tagMode
-                            Layout.fillWidth: true
-                            placeholderText: "+ @channel"
-                            onAccepted: root.addSubscription(text)
-                        }
-                        ListView {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            spacing: 4
-                            model: root.modeIndex === 1 && !root.tagMode ? root.subsList : []
-                            delegate: RowLayout {
-                                required property var modelData
-                                width: ListView.view.width
-                                DenpaChip {
-                    rootRef: root
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    label: parent.modelData.title || parent.modelData.name
-                                    onClicked: root.loadChannel(parent.modelData)
-                                }
-                                DenpaChip {
-                    rootRef: root
-                                    label: "−"
-                                    onClicked: root.removeSubscription(parent.modelData.id)
-                                }
-                            }
-                        }
-                        DenpaChip {
-                    rootRef: root
-                            visible: root.modeIndex === 1
-                            Layout.fillWidth: true
-                            label: "Open / " + root.cookieBrowser
-                            onClicked: root.cycleBrowser()
-                        }
-                        DenpaTxt {
-                    rootRef: root
-                            text: "SHIBUYA POP"
-                            font.bold: true
-                            opacity: 0.4
-                            font.letterSpacing: 2
-                        }
-                    }
+                    YouTubeSidebar_UI { host: root; mainPanelRef: mainPanel }
                     ColumnLayout {
                         visible: !root.expanded
                         Layout.fillWidth: true
@@ -1970,7 +1853,7 @@ PanelWindow {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 visible: !root.videosList.length
-                                text: root.isLoading ? "Загрузка…" : root.notice || "Нет результатов"
+                                text: root.isLoading ? "Loading..." : root.notice || "No results"
                             }
                         }
                     }
@@ -1997,249 +1880,7 @@ PanelWindow {
                             visible: !root.isReader
                             contentWidth: width
                             contentHeight: playerCtrlCard.implicitHeight
-                            ColumnLayout {
-                                id: playerCtrlCard
-                                width: parent.width
-                                spacing: 9
-                                readonly property bool external: !root.inlineHasMedia && root.mpvState.running
-                                readonly property real durationMs: external ? root.mpvState.dur * 1000 : inlinePlayer.duration
-                                readonly property real elapsed: external ? root.mpvState.pos * 1000 : inlinePlayer.position
-                                readonly property real speed: external ? root.mpvState.speed : inlinePlayer.playbackRate
-                                DenpaTxt {
-                    rootRef: root
-                                    text: root.isAnime ? "SHIBUYA   //   ON AIR" : "PREVIEW   /   16:9"
-                                    font.bold: true
-                                    font.letterSpacing: 1.4
-                                    font.pixelSize: 11
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: width * 9 / 16
-                                    color: "#09090b"
-                                    radius: 6
-                                    clip: true
-                                    Image {
-                                        anchors.fill: parent
-                                        visible: !root.inlineHasMedia
-                                        source: root.selectedVideo?.thumbnail || ""
-                                        asynchronous: true
-                                        fillMode: Image.PreserveAspectFit
-                                    }
-                                    VideoOutput {
-                                        id: inlineVideoOut
-                                        anchors.fill: parent
-                                        visible: root.inlineHasMedia
-                                        fillMode: VideoOutput.PreserveAspectFit
-                                    }
-                                    DenpaTxt {
-                    rootRef: root
-                                        anchors.centerIn: parent
-                                        text: root.isResolvingStream ? "Resolving…" : root.selectedVideo ? "" : "DENPA"
-                                        color: "white"
-                                        font.bold: true
-                                    }
-                                    TapHandler {
-                                        onTapped: root.togglePlayback()
-                                    }
-                                }
-                                DenpaTxt {
-                    rootRef: root
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    text: root.selectedVideo?.title || "Выберите карточку"
-                                    font.bold: true
-                                    font.pixelSize: root.fs(16)
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                }
-                                DenpaTxt {
-                    rootRef: root
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    text: root.selectedVideo?.channel || ""
-                                    opacity: 0.65
-                                }
-                                ComboBox {
-                                    visible: root.isAnime && count > 0
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    model: root.episodes.map(e => e.title)
-                                    currentIndex: root.episodeIndex
-                                    onActivated: i => {
-                                        root.episodeIndex = i;
-                                        inlinePlayer.stop();
-                                        root.streamToken++;
-                                        root.isResolvingStream = false;
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    DenpaChip {
-                    rootRef: root
-                                        Layout.fillWidth: true
-                                        label: "WATCH HERE"
-                                        paint: root.isAnime ? "#ff4d6d" : "#34a853"
-                                        strong: true
-                                        onClicked: root.playInline(root.selectedVideo)
-                                    }
-                                    DenpaChip {
-                    rootRef: root
-                                        label: "MPV"
-                                        onClicked: root.playExternalMpv(root.selectedVideo, "normal")
-                                    }
-                                    DenpaChip {
-                    rootRef: root
-                                        label: "PiP"
-                                        onClicked: root.playExternalMpv(root.selectedVideo, "pip")
-                                    }
-                                }
-                                RowLayout {
-                                    visible: root.isAnime
-                                    Layout.fillWidth: true
-                                    DenpaChip {
-                    rootRef: root
-                                        label: "SKIP OP +85s"
-                                        Layout.fillWidth: true
-                                        enabled: root.inlineHasMedia || root.mpvState.running
-                                        onClicked: root.seek(85)
-                                    }
-                                    DenpaChip {
-                    rootRef: root
-                                        label: root.dubbed ? "DUB" : "SUB"
-                                        onClicked: {
-                                            root.dubbed = !root.dubbed;
-                                            if (root.inlineHasMedia) {
-                                                const ep = root.episodes[root.episodeIndex];
-                                                if (ep && (ep.dub || ep.sub))
-                                                    root.playInline(root.selectedVideo);
-                                                else {
-                                                    if (inlinePlayer.audioTracks.length > 1)
-                                                        inlinePlayer.activeAudioTrack = root.dubbed ? 1 : 0;
-                                                    else if (root.dubbed)
-                                                        root.errorText = "Нет дополнительной аудиодорожки";
-                                                    if (inlinePlayer.subtitleTracks.length)
-                                                        inlinePlayer.activeSubtitleTrack = root.dubbed ? -1 : 0;
-                                                }
-                                            } else if (root.mpvState.running)
-                                                root.playExternalMpv(root.selectedVideo, "normal");
-                                        }
-                                    }
-                                    DenpaChip {
-                    rootRef: root
-                                        label: "Anime4K"
-                                        onClicked: root.playExternalMpv(root.selectedVideo, "anime4k")
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    DenpaChip {
-                    rootRef: root
-                                        label: "Audio"
-                                        onClicked: root.playExternalMpv(root.selectedVideo, "audio")
-                                    }
-                                    DenpaChip {
-                    rootRef: root
-                                        label: root.isDownloading ? "…" : "MP4"
-                                        enabled: !root.isDownloading && !root.selectedVideo?.isLocal
-                                        onClicked: root.downloadVideo(root.selectedVideo)
-                                    }
-                                    DenpaChip {
-                    rootRef: root
-                                        label: root.qualityPreset
-                                        onClicked: root.qualityPreset = root.qualityPreset === "1080p" ? "720p" : root.qualityPreset === "720p" ? "best" : "1080p"
-                                    }
-                                    DenpaChip {
-                    rootRef: root
-                                        label: "Web"
-                                        Layout.fillWidth: true
-                                        onClicked: root.openInBrowser(root.selectedVideo)
-                                    }
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    visible: root.inlineHasMedia || root.mpvState.running
-                                    DenpaTxt {
-                    rootRef: root
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        text: (playerCtrlCard.external ? "MPV   " : "QML   ") + root.fmtMs(playerCtrlCard.elapsed) + " / " + root.fmtMs(playerCtrlCard.durationMs) + "  •  " + (playerCtrlCard.external ? root.mpvState.title : root.inlineTitle)
-                                        font.pixelSize: 11
-                                    }
-                                    Rectangle {
-                                        id: track
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 12
-                                        radius: 5
-                                        color: Qt.alpha(root.fg, 0.12)
-                                        Rectangle {
-                                            height: parent.height
-                                            radius: 4
-                                            width: playerCtrlCard.durationMs ? parent.width * Math.min(1, playerCtrlCard.elapsed / playerCtrlCard.durationMs) : 0
-                                            color: root.isAnime ? "#ffb703" : "#ea4335"
-                                            Rectangle {
-                                                width: parent.width
-                                                height: 2
-                                                y: 7
-                                                color: "#50ffffff"
-                                            }
-                                            Rectangle {
-                                                width: 12
-                                                height: 12
-                                                radius: 6
-                                                color: "#ffd60a"
-                                                x: parent.width - 6
-                                            }
-                                        }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: m => {
-                                                const t = m.x / width * playerCtrlCard.durationMs;
-                                                if (playerCtrlCard.external)
-                                                    root.sendMpv("seek-abs", t / 1000);
-                                                else
-                                                    inlinePlayer.position = t;
-                                            }
-                                        }
-                                    }
-                                    RowLayout {
-                                        DenpaChip {
-                    rootRef: root
-                                            label: "−10"
-                                            onClicked: root.seek(-10)
-                                        }
-                                        DenpaChip {
-                    rootRef: root
-                                            label: (playerCtrlCard.external ? root.mpvState.paused : inlinePlayer.playbackState !== MediaPlayer.PlayingState) ? "▶" : "Ⅱ"
-                                            onClicked: root.togglePlayback()
-                                        }
-                                        DenpaChip {
-                    rootRef: root
-                                            label: "+10"
-                                            onClicked: root.seek(10)
-                                        }
-                                        DenpaChip {
-                    rootRef: root
-                                            label: playerCtrlCard.speed.toFixed(1) + "×"
-                                            onClicked: {
-                                                const v = playerCtrlCard.speed >= 2 ? 1 : playerCtrlCard.speed + 0.5;
-                                                if (playerCtrlCard.external)
-                                                    root.sendMpv("speed", v);
-                                                else
-                                                    inlinePlayer.playbackRate = v;
-                                            }
-                                        }
-                                        DenpaChip {
-                    rootRef: root
-                                            label: "Stop"
-                                            onClicked: {
-                                                inlinePlayer.stop();
-                                                if (root.mpvState.running)
-                                                    root.sendMpv("quit", "");
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                                YouTubePlayerCard_UX { id: playerCtrlCard; host: root; inlinePlayerRef: inlinePlayer }
                         }
                     }
                 }
@@ -2249,7 +1890,7 @@ PanelWindow {
                     Layout.minimumWidth: 0
                     font.pixelSize: 11
                     color: root.errorText ? (root.night ? "#ff97a1" : "#ae1025") : Qt.alpha(root.fg, 0.72)
-                    text: root.errorText || (root.isLoading ? "SYNC  /  Загрузка…" : root.notice || ("DENPA    •    " + root.videosList.length + " ITEMS     /     " + root.modeNames[root.modeIndex]))
+                    text: root.errorText || (root.isLoading ? "SYNC  /  Loading..." : root.notice || ("DENPA    •    " + root.videosList.length + " ITEMS     /     " + root.modeNames[root.modeIndex]))
                     ToolTip.visible: statusHover.hovered
                     ToolTip.text: text
                     HoverHandler {
@@ -2258,180 +1899,7 @@ PanelWindow {
                 }
             }
             // МОДАЛЬНОЕ МЕНЮ КЕЙБИНДОВ
-            Rectangle {
-                anchors.fill: parent
-                visible: root.keybindsOpen
-                radius: root.r(22)
-                color: Qt.alpha(root.cBgBase, 0.72)
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        root.capturingAction = "";
-                        root.keybindsOpen = false;
-                    }
-                }
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 420
-                    height: 440
-                    radius: root.r(18)
-                    color: Qt.alpha(root.cBgCard, 0.85)
-                    border.width: 1
-                    border.color: Qt.alpha(root.cAccent, 0.38)
-                    MouseArea {
-                        anchors.fill: parent
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 16
-                        spacing: 10
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "󰌌  KEYBINDS"
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs(13)
-                                font.bold: true
-                                color: root.cText
-                            }
-                            Item {
-                                Layout.fillWidth: true
-                            }
-                            Rectangle {
-                                height: 26
-                                width: rstTxt.implicitWidth + 14
-                                radius: root.r(8)
-                                color: Qt.alpha(root.cBgBase, 0.55)
-                                border.width: 1
-                                border.color: Qt.alpha(root.cBorder, 0.38)
-                                Text {
-                                    id: rstTxt
-                                    anchors.centerIn: parent
-                                    text: "Reset"
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(10)
-                                    color: root.cSubtext
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.saveKeybinds(Object.assign({}, root.defaultKeybinds))
-                                }
-                            }
-                            Rectangle {
-                                width: 26
-                                height: 26
-                                radius: root.r(8)
-                                color: Qt.alpha("#f38ba8", 0.2)
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "󰅖"
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: root.fs(12)
-                                    color: "#f38ba8"
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.capturingAction = "";
-                                        root.keybindsOpen = false;
-                                    }
-                                }
-                            }
-                        }
-
-                        ListView {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            spacing: 6
-                            clip: true
-                            model: [
-                                {
-                                    key: "play",
-                                    label: "Watch Inline (Sidebar)"
-                                },
-                                {
-                                    key: "pip",
-                                    label: "External MPV (PiP)"
-                                },
-                                {
-                                    key: "audio",
-                                    label: "External MPV (Audio)"
-                                },
-                                {
-                                    key: "download",
-                                    label: "Download MP4"
-                                },
-                                {
-                                    key: "browser",
-                                    label: "Open in Browser"
-                                },
-                                {
-                                    key: "search",
-                                    label: "Focus Search"
-                                },
-                                {
-                                    key: "pin",
-                                    label: "Pin Overlay"
-                                },
-                                {
-                                    key: "toggleSidebar",
-                                    label: "Toggle Left Panel"
-                                },
-                                {
-                                    key: "togglePreview",
-                                    label: "Toggle Preview Panel"
-                                }
-                            ]
-                            delegate: Rectangle {
-                                width: ListView.view.width
-                                height: 34
-                                radius: root.r(10)
-                                required property var modelData
-                                property bool isCap: root.capturingAction === modelData.key
-                                color: isCap ? Qt.alpha(root.cAccent, 0.22) : Qt.alpha(root.cBgBase, 0.45)
-                                border.width: 1
-                                border.color: isCap ? root.cAccent : Qt.alpha(root.cBorder, 0.35)
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: modelData.label
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: root.fs(11)
-                                        color: root.cText
-                                    }
-                                    Rectangle {
-                                        height: 22
-                                        width: kbVal.implicitWidth + 14
-                                        radius: root.r(6)
-                                        color: isCap ? root.cAccent : Qt.alpha(root.cBgCard, 0.7)
-                                        Text {
-                                            id: kbVal
-                                            anchors.centerIn: parent
-                                            text: isCap ? "Press key..." : (root.keybinds[modelData.key] || "")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: root.fs(10)
-                                            font.bold: true
-                                            color: isCap ? root.onAccent : root.cAccent
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.capturingAction = modelData.key
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            YouTubeKeybindsModal_UI { host: root }
         }
     }
 }

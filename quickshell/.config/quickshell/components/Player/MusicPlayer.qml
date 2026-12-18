@@ -945,9 +945,9 @@ PanelWindow {
         focus: true
 
         Keys.onPressed: (e) => {
-            if (root.typingInSubInput || searchInput.activeFocus || plInput.activeFocus) {
+            if (root.typingInSubInput || libraryDrawer.searchFocused) {
                 if (e.key === Qt.Key_Escape) {
-                    root.typingInSubInput = false; searchInput.focus = false; plInput.focus = false; root.newPlaylistMode = false
+                    root.typingInSubInput = false; libraryDrawer.clearFocus(); root.newPlaylistMode = false
                     keyScope.forceActiveFocus(); e.accepted = true
                 }
                 return
@@ -960,7 +960,7 @@ PanelWindow {
                 if (root.theaterMode) { root.theaterMode = false; e.accepted = true; return }
                 root.closePlayer(); e.accepted = true
             } else if (e.key === Qt.Key_Space) { root.playPause(); e.accepted = true }
-            else if (e.key === Qt.Key_Slash) { root.libraryOpen = true; searchInput.forceActiveFocus(); e.accepted = true }
+            else if (e.key === Qt.Key_Slash) { root.libraryOpen = true; libraryDrawer.focusSearch(); e.accepted = true }
             else if (e.key === Qt.Key_B) { root.libraryOpen = !root.libraryOpen; e.accepted = true }
             else if (e.key === Qt.Key_Down || e.key === Qt.Key_J) { if (!root.libraryOpen) root.libraryOpen = true; root.moveSelection(0, 1); e.accepted = true }
             else if (e.key === Qt.Key_Up || e.key === Qt.Key_K) { if (!root.libraryOpen) root.libraryOpen = true; root.moveSelection(0, -1); e.accepted = true }
@@ -1034,7 +1034,7 @@ PanelWindow {
             }
 
             // Full-bleed subtle background CAVA visualizer
-            MusicCavaCanvas {
+            MusicCava_UI {
                 anchors.fill: parent
                 anchors.topMargin: 72
                 anchors.bottomMargin: 120
@@ -1180,16 +1180,18 @@ PanelWindow {
 
                 // --- 2. SPACIOUS FULLSCREEN HERO STAGE ---
                 RowLayout {
+                    id: heroStageRow
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: root.theaterMode ? 0 : Math.max(24, Math.round(parent.width * 0.035))
+                    spacing: root.theaterMode ? 0 : Math.max(24, Math.round(root.width * 0.03))
 
                     // LEFT HALF: WallpaperPicker-style Y2K CD Deck + Jewel Case + Orbital Mini-Discs
-                    MusicCdStage {
+                    MusicCdStage_UX {
                         id: cdStage
                         mp: root
                         Layout.fillHeight: true
-                        Layout.preferredWidth: root.theaterMode ? 0 : Math.round(parent.width * 0.50)
+                        Layout.fillWidth: !root.theaterMode
+                        Layout.preferredWidth: root.theaterMode ? 0 : Math.round(root.width * 0.46)
                         visible: !root.theaterMode
                         opacity: root.theaterMode ? 0.0 : 1.0
                         Behavior on opacity { NumberAnimation { duration: root.dur(220) } }
@@ -1240,7 +1242,7 @@ PanelWindow {
                         }
 
                         // Pure Animated Lyrics Stage (no heavy box!)
-                        MusicLyricsView {
+                        MusicLyrics_UI {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             mp: root
@@ -1250,173 +1252,11 @@ PanelWindow {
                 }
 
                 // --- 3. MINIMAL FLOATING BOTTOM TRANSPORT DOCK ---
-                Rectangle {
+                MusicBottomDock_UI {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: Math.min(parent.width, 1080)
                     Layout.preferredHeight: 92
-                    radius: root.r(24)
-                    color: root.glass(root.cSurface, root.isDark ? 0.78 : 0.88)
-                    border.width: 1
-                    border.color: root.cMangaBorder
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 22
-                        anchors.rightMargin: 22
-                        anchors.topMargin: 10
-                        anchors.bottomMargin: 10
-                        spacing: 8
-
-                        // Tier 1: Timecodes + 160-bar Interactive Waveform Scrubber
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 30
-                            spacing: 14
-
-                            Text {
-                                text: root.formatTimeDetailed(root.positionMs)
-                                color: root.cText
-                                font.family: root.fontMono; font.pixelSize: root.fs(11); font.bold: true
-                                font.features: ({ "tnum": 1 })
-                                Layout.preferredWidth: 64
-                            }
-
-                            MusicWaveformBar {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                mp: root
-                            }
-
-                            Text {
-                                text: root.formatTimeDetailed(root.durationMs)
-                                color: root.cTextDim
-                                font.family: root.fontMono; font.pixelSize: root.fs(11)
-                                font.features: ({ "tnum": 1 })
-                                horizontalAlignment: Text.AlignRight
-                                Layout.preferredWidth: 64
-                            }
-                        }
-
-                        // Tier 2: Minimalist Transport & Right Utilities
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 34
-                            spacing: 12
-
-                            // Left: subtle queue badge (opens library drawer)
-                            Rectangle {
-                                height: 28; width: qTxt.implicitWidth + 18; radius: root.r(14)
-                                color: qMa.containsMouse ? root.glass(root.accent, 0.16) : "transparent"
-                                border.width: 1; border.color: root.upNextQueue.length > 0 ? root.accent : root.cMangaBorder
-                                Text {
-                                    id: qTxt; anchors.centerIn: parent
-                                    text: root.upNextQueue.length > 0 ? ("UP NEXT · " + root.upNextQueue.length) : ("QUEUE · " + root.filteredTracks.length)
-                                    color: root.upNextQueue.length > 0 ? root.accent : root.cTextDim
-                                    font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true
-                                }
-                                MouseArea { id: qMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.libraryOpen = !root.libraryOpen }
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            // Center: Minimalist Transport Controls
-                            Row {
-                                spacing: 14
-                                Repeater {
-                                    model: [
-                                        { id: "shuf", lbl: "\uf074", w: 34, primary: false, active: root.shuffle },
-                                        { id: "prev", lbl: "\uf048", w: 38, primary: false, active: false },
-                                        { id: "play", lbl: root.playing ? "❚❚" : "▶", w: 54, primary: true, active: root.playing },
-                                        { id: "next", lbl: "\uf051", w: 38, primary: false, active: false },
-                                        { id: "loop", lbl: root.loopMode === "one" ? "1" : "\uf01e", w: 34, primary: false, active: root.loopMode !== "off" }
-                                    ]
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        width: modelData.w; height: 34; radius: 17
-                                        color: modelData.primary
-                                               ? root.accent
-                                               : (modelData.active
-                                                  ? root.glass(root.accent, 0.20)
-                                                  : (tMa.containsMouse ? root.glass(root.cText, 0.08) : "transparent"))
-                                        border.width: modelData.primary ? 0 : (modelData.active ? 1 : 0)
-                                        border.color: root.accent
-                                        scale: tMa.pressed ? 0.90 : (root.hoverFx && tMa.containsMouse ? 1.07 : 1.0)
-                                        Behavior on scale { enabled: root.fxHeavy; NumberAnimation { duration: root.dur(120); easing.type: Easing.OutBack } }
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: modelData.lbl
-                                            color: modelData.primary ? root.onAccent : (modelData.active ? root.accent : root.cText)
-                                            font.family: root.fontMono
-                                            font.pixelSize: modelData.primary ? 15 : 13
-                                            font.bold: modelData.primary || modelData.active
-                                        }
-
-                                        MouseArea {
-                                            id: tMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (modelData.id === "play") root.playPause()
-                                                else if (modelData.id === "prev") root.prevTrack()
-                                                else if (modelData.id === "next") root.nextTrack()
-                                                else if (modelData.id === "shuf") { root.shuffle = !root.shuffle; root.scheduleSaveState() }
-                                                else if (modelData.id === "loop") { root.loopMode = root.loopMode === "off" ? "all" : (root.loopMode === "all" ? "one" : "off"); root.scheduleSaveState() }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            // Right: FAV + SPEED + MUTE + Volume
-                            RowLayout {
-                                spacing: 10
-
-                                Item {
-                                    width: 30; height: 30
-                                    readonly property bool isFavNow: root.isFavorite(root.currentTrackPath)
-                                    Repeater {
-                                        model: 4
-                                        Rectangle {
-                                            required property int index
-                                            visible: root.fxHeavy && root.favBurstProg > 0.01 && root.favBurstProg < 0.99
-                                            width: 5; height: 5; rotation: 45; color: root.cCrimson
-                                            readonly property real ang: (index * Math.PI * 0.5) + Math.PI * 0.25
-                                            x: 12 + Math.cos(ang) * 16 * root.favBurstProg
-                                            y: 12 + Math.sin(ang) * 16 * root.favBurstProg
-                                            opacity: 1.0 - root.favBurstProg
-                                        }
-                                    }
-                                    Text {
-                                        anchors.centerIn: parent; text: "♥"
-                                        color: parent.isFavNow ? root.cCrimson : root.cTextDim; font.pixelSize: 15
-                                    }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleFavorite(root.currentTrack) }
-                                }
-
-                                Rectangle {
-                                    height: 26; width: spdT.implicitWidth + 14; radius: 13
-                                    color: Math.abs(root.playbackSpeed - 1.0) > 0.02 ? root.glass(root.accent, 0.20) : "transparent"
-                                    border.width: 1; border.color: Math.abs(root.playbackSpeed - 1.0) > 0.02 ? root.accent : root.cMangaBorder
-                                    Text { id: spdT; anchors.centerIn: parent; text: root.playbackSpeed.toFixed(2).replace(/0$/, "") + "×"; color: root.cText; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleSpeed() }
-                                }
-
-                                Text {
-                                    text: root.muted ? "\uf6a9" : "\uf028"
-                                    color: root.muted ? root.cDanger : root.cTextDim
-                                    font.family: root.fontMono; font.pixelSize: 13
-                                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMute() }
-                                }
-
-                                Slider {
-                                    Layout.preferredWidth: 92
-                                    from: 0; to: 120; stepSize: 2; value: root.volume
-                                    onMoved: root.setVolume(value)
-                                }
-                            }
-                        }
-                    }
+                    mp: root
                 }
             }
 
@@ -1437,151 +1277,14 @@ PanelWindow {
             // =========================================================
             // LEFT SLIDE-OVER DRAWER: LIBRARY + SEARCH + PLAYLISTS + QUEUE
             // =========================================================
-            Rectangle {
+            MusicLibraryDrawer_UI {
                 id: libraryDrawer
                 z: 50
                 anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left
                 anchors.margins: 18
                 width: Math.min(430, Math.round(parent.width * 0.36))
-                radius: root.r(22)
-                color: Qt.alpha(root.cBg, root.isDark ? 0.96 : 0.98)
-                border.width: 1.5; border.color: root.cMangaBorder
-                visible: root.libraryOpen || opacity > 0.01
-                opacity: root.libraryOpen ? 1.0 : 0.0
-                transform: Translate {
-                    x: root.libraryOpen ? 0 : -40
-                    Behavior on x { enabled: root.fxHeavy; NumberAnimation { duration: root.dur(220); easing.type: root.easeEmph; easing.overshoot: root.overshoot * 0.5 } }
-                }
-                Behavior on opacity { NumberAnimation { duration: root.dur(170) } }
-
-                ColumnLayout {
-                    anchors.fill: parent; anchors.margins: 16; spacing: 10
-
-                    // Drawer Header + Search + Grid toggle
-                    RowLayout {
-                        Layout.fillWidth: true; spacing: 8
-                        Rectangle {
-                            Layout.fillWidth: true; height: 36; radius: root.r(18)
-                            color: root.glass(root.cSurface, 0.9); border.width: 1; border.color: searchInput.activeFocus ? root.accent : root.cMangaBorder
-                            RowLayout {
-                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 6
-                                Text { text: "/"; color: root.accent; font.family: root.fontMono; font.pixelSize: 12; font.bold: true }
-                                TextInput {
-                                    id: searchInput; Layout.fillWidth: true
-                                    color: root.cText; selectionColor: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12)
-                                    text: root.searchQuery
-                                    onTextChanged: { root.searchQuery = text; root.rebuildFilteredTracks() }
-                                    Text { visible: !searchInput.text; text: "Search tracks, artists..."; color: root.cTextDim; opacity: 0.65; font: searchInput.font }
-                                }
-                            }
-                        }
-                        Rectangle {
-                            width: 36; height: 36; radius: 18
-                            color: root.glass(root.cSurface, 0.85); border.width: 1; border.color: root.cMangaBorder
-                            Text { anchors.centerIn: parent; text: root.gridView ? "\uf03a" : "\uf009"; color: root.cText; font.family: root.fontMono; font.pixelSize: 11 }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.gridView = !root.gridView; root.scheduleSaveState() } }
-                        }
-                    }
-
-                    // Filter chips (All, Favorites, Recent, MP4, Playlists)
-                    Flow {
-                        Layout.fillWidth: true; spacing: 6
-                        Repeater {
-                            model: [
-                                { id: "all", lbl: "All" },
-                                { id: "fav", lbl: "♥ Fav" },
-                                { id: "recent", lbl: "Recent" },
-                                { id: "video", lbl: "MP4" }
-                            ]
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool sel: root.activeSection === modelData.id
-                                height: 26; width: fT.implicitWidth + 16; radius: 13
-                                color: sel ? root.accent : root.glass(root.cSurface, 0.78)
-                                border.width: 1; border.color: sel ? root.accent : root.cMangaBorder
-                                Text { id: fT; anchors.centerIn: parent; text: modelData.lbl; color: sel ? root.onAccent : root.cText; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: sel }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.switchSection(modelData.id, "") }
-                            }
-                        }
-                        Rectangle {
-                            height: 26; width: 26; radius: 13; color: root.glass(root.accent, 0.18); border.width: 1; border.color: root.accent
-                            Text { anchors.centerIn: parent; text: "+"; color: root.accent; font.pixelSize: 13; font.bold: true }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.newPlaylistMode = !root.newPlaylistMode; if (root.newPlaylistMode) plInput.forceActiveFocus() } }
-                        }
-                    }
-
-                    // Optional new playlist input
-                    Rectangle {
-                        visible: root.newPlaylistMode
-                        Layout.fillWidth: true; height: 28; radius: root.r(8)
-                        color: root.glass(root.cSurface, 0.9); border.width: 1; border.color: root.accent
-                        TextInput {
-                            id: plInput; anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; verticalAlignment: TextInput.AlignVCenter
-                            color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11)
-                            onAccepted: { root.createPlaylist(text); text = ""; root.newPlaylistMode = false; keyScope.forceActiveFocus() }
-                            Text { visible: !plInput.text; anchors.verticalCenter: parent.verticalCenter; text: "New playlist name + Enter..."; color: root.cTextDim; font.pixelSize: root.fs(10) }
-                        }
-                    }
-
-                    // User playlists row (only visible if user created any)
-                    Flow {
-                        visible: Object.keys(root.playlists).length > 0
-                        Layout.fillWidth: true; spacing: 6
-                        Repeater {
-                            model: Object.keys(root.playlists)
-                            delegate: Rectangle {
-                                required property string modelData
-                                readonly property bool sel: root.activeSection === "playlist" && root.activePlaylist === modelData
-                                height: 24; width: plRow.implicitWidth + 14; radius: 12
-                                color: sel ? root.glass(root.accent, 0.24) : root.glass(root.cSurface, 0.72)
-                                border.width: 1; border.color: sel ? root.accent : root.cMangaBorder
-                                Row {
-                                    id: plRow; anchors.centerIn: parent; spacing: 6
-                                    Text { text: "♪ " + modelData; color: sel ? root.accent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(10) }
-                                    Text { text: "+"; color: root.cCyan; font.pixelSize: 10; font.bold: true; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.addSelectedToPlaylist(modelData) } }
-                                    Text { text: "✕"; color: root.cDanger; font.pixelSize: 9; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.deletePlaylist(modelData) } }
-                                }
-                                MouseArea { anchors.fill: parent; z: -1; cursorShape: Qt.PointingHandCursor; onClicked: root.switchSection("playlist", modelData) }
-                            }
-                        }
-                    }
-
-                    // Track List / Grid
-                    MusicLibraryViews {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        mp: root
-                    }
-
-                    // Compact UP NEXT Queue Dock
-                    Rectangle {
-                        visible: root.upNextQueue.length > 0
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(116, 30 + Math.min(3, root.upNextQueue.length) * 24)
-                        radius: root.r(12)
-                        color: root.glass(root.cSurface, 0.85)
-                        border.width: 1; border.color: root.accent
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 8; spacing: 3
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Text { text: "UP NEXT (" + root.upNextQueue.length + ")"; color: root.accent; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true; Layout.fillWidth: true }
-                                Text { text: "CLEAR"; color: root.cDanger; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.upNextQueue = [] } }
-                            }
-                            Repeater {
-                                model: root.upNextQueue.slice(0, 3)
-                                delegate: RowLayout {
-                                    required property var modelData
-                                    required property int index
-                                    Layout.fillWidth: true; spacing: 6
-                                    Text { text: (index + 1) + ". " + modelData.title; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(10); elide: Text.ElideRight; Layout.fillWidth: true }
-                                    Text { text: "↑"; color: root.cTextDim; font.pixelSize: 10; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.moveQueueItem(index, -1) } }
-                                    Text { text: "↓"; color: root.cTextDim; font.pixelSize: 10; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.moveQueueItem(index, 1) } }
-                                }
-                            }
-                        }
-                    }
-                }
+                mp: root
+                keyFocusTarget: keyScope
             }
 
             // =========================================================
@@ -1592,7 +1295,7 @@ PanelWindow {
                 anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right
                 anchors.margins: 18
                 width: 344
-                MusicSettingsDrawer {
+                MusicSettingsDrawer_UI {
                     mp: root
                 }
             }

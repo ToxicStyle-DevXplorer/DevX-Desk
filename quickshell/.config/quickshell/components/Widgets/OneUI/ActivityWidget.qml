@@ -135,14 +135,14 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 6
                 StatRow { dotColor: "#65d000"; valText: "4 350"; goalText: "/ 6 000"; dotSize: 15; fontSize: 14 }
-                StatRow { dotColor: "#0ea5e9"; valText: "76"; goalText: "/ 90 мин."; dotSize: 15; fontSize: 14 }
-                StatRow { dotColor: "#9333ea"; valText: "458"; goalText: "/ 500 ккал"; dotSize: 15; fontSize: 14 }
+                StatRow { dotColor: "#0ea5e9"; valText: "76"; goalText: "/ 90 min"; dotSize: 15; fontSize: 14 }
+                StatRow { dotColor: "#9333ea"; valText: "458"; goalText: "/ 500 kcal"; dotSize: 15; fontSize: 14 }
             }
         }
         RowLayout {
             Layout.fillWidth: true
             Repeater {
-                model: ["В", "П", "В", "С", "Ч", "П", "С"]
+                model: ["S", "M", "T", "W", "T", "F", "S"]
                 delegate: Column {
                     required property string modelData
                     required property int index

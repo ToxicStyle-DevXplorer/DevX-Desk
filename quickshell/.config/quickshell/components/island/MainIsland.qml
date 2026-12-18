@@ -450,7 +450,7 @@ PanelWindow {
     // =========================================================================
     // ЭКЗЕМПЛЯРЫ ВСЕХ 9 ФИЛЬТРОВ
     // =========================================================================
-    ClockFilter {
+    ClockFilter_UI {
         id: clockFilter
         now: islandWindow.now
         expanded: islandWindow.expanded
@@ -494,7 +494,7 @@ PanelWindow {
         isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 5
         onRequestCollapse: islandWindow.collapse()
     }
-    NotifsFilter {
+    NotifsFilter_UI {
         id: notifsFilter
         expanded: islandWindow.expanded
         isCurrentTab: islandWindow.expanded && !islandWindow.liveToastActive && islandWindow.currentModeIndex === 6
@@ -508,7 +508,7 @@ PanelWindow {
         isCompactTab: islandWindow.isCompact && islandWindow.currentModeIndex === 7
         onRequestCollapse: islandWindow.collapse()
     }
-    FeedsFilter { id: feedsFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
+    FeedsFilter_UI { id: feedsFilter; expanded: islandWindow.expanded; onRequestCollapse: islandWindow.collapse() }
 
     Instantiator {
         model: islandWindow.filterItems
@@ -679,7 +679,7 @@ PanelWindow {
     // =========================================================================
     // ЛЕВАЯ И ПРАВАЯ БОКОВЫЕ КАПЛИ (СВЯЗАНЫ С ОСНОВНОЙ КАПСУЛОЙ)
     // =========================================================================
-    DetachedPill {
+    DetachedPill_UX {
         id: leftPill
         anchorCard: islandCard
         baseBorderColor: islandCard.border.color
@@ -728,7 +728,7 @@ PanelWindow {
         }
     }
 
-    DetachedPill {
+    DetachedPill_UX {
         id: rightPill
         anchorCard: islandCard
         baseBorderColor: islandCard.border.color
@@ -1232,7 +1232,7 @@ PanelWindow {
         // =====================================================================
         // ВИД 2: РАСКРЫТАЯ КАРТОЧКА (ЕДИНЫЙ СЕГМЕНТ-БАР С ИНДИКАТОРАМИ КАПЕЛЬ)
         // =========================================================================
-        IslandExpandedView {
+        IslandExpandedView_UI {
             id: islandExpandedViewInst
             islandRoot: islandWindow
         }
@@ -1240,7 +1240,7 @@ PanelWindow {
         // =====================================================================
         // ВИД 3: LIVE DYNAMIC ISLAND NOTIFICATION TOAST
         // =====================================================================
-        IslandNotificationToast {
+        IslandNotificationToast_UI {
             islandRoot: islandWindow
         }
     }

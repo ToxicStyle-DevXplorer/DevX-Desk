@@ -746,7 +746,7 @@ PanelWindow {
                 z: 3
 
                 // 1. ВЕРХНИЙ РЯД
-                CcConnectivityRow { cc: ccWindow }
+                CcConnectivityRow_UI { cc: ccWindow }
 
                 // 2. СРЕДНИЙ BENTO-БЛОК (2 КОЛОНКИ ПО 227px)
                 RowLayout {
@@ -758,9 +758,9 @@ PanelWindow {
                         Layout.maximumWidth: 227
                         spacing: 10
 
-                        CcClockCard { cc: ccWindow }
-                        CcWeatherCard { cc: ccWindow }
-                        CcCalendarCard { cc: ccWindow }
+                        CcClockCard_UI { cc: ccWindow }
+                        CcWeatherCard_UI { cc: ccWindow }
+                        CcCalendarCard_UI { cc: ccWindow }
                     }
 
                     // ПРАВАЯ КОЛОНКА (366px)
@@ -967,18 +967,18 @@ PanelWindow {
                             clip: true
                             z: 4
 
-                            CcMediaTab { cc: ccWindow }
-                            CcNotifsTab { cc: ccWindow }
+                            CcMediaTab_UI { cc: ccWindow }
+                            CcNotifsTab_UI { cc: ccWindow }
                         }
                     }
                 }
 
                 // 3. НИЖНЯЯ ПОЛОСА (56px)
-                CcSystemStrip { cc: ccWindow }
+                CcSystemStrip_UI { cc: ccWindow }
             }
 
             // 4. ПОПОВЕР WI-FI / BLUETOOTH
-            CcNetworkPopover { cc: ccWindow }
+            CcNetworkPopover_UX { cc: ccWindow }
         }
     }
 }

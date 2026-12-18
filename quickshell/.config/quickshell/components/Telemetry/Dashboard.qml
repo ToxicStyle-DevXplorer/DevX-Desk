@@ -970,7 +970,7 @@ PanelWindow {
         // =====================================================================
         // SPIDER-VERSE ARTBOOK SHELL (ТОЛЬКО ДЛЯ stylePreset === "system")
         // =====================================================================
-        MangaArtbookShell {
+        TelemetryArtbookShell_UI {
             id: artbookShellInst
             anchors.centerIn: parent
             visible: dashWindow.isManga
@@ -1006,7 +1006,7 @@ PanelWindow {
             Behavior on scale { NumberAnimation { duration: dashWindow.dur(260); easing.type: dashWindow.easeEmph; easing.overshoot: dashWindow.overshoot } }
 
             // Единый слой TikTok Edit × Manga (RGB лучи, видоискатели, полутона, катана-блик)
-            MangaEditChrome {
+            MangaEditChrome_UI {
                 id: dashEditChrome
                 accent: dashWindow.cAccent
                 radius: consoleShell.radius
@@ -1040,7 +1040,7 @@ PanelWindow {
                 anchors.margins: Math.round(12 * dashWindow.densK)
                 spacing: Math.round(10 * dashWindow.densK)
 
-                TelemetryHeader {
+                TelemetryHeader_UI {
                     id: telemetryHeaderInst
                     dash: dashWindow
                 }
@@ -1050,14 +1050,14 @@ PanelWindow {
                     Layout.fillHeight: true
                     spacing: 10
 
-                    TelemetryLeftWing { dash: dashWindow }
+                    TelemetryLeftWing_UI { dash: dashWindow }
 
-                    TelemetryCenterWing {
+                    TelemetryCenterWing_UI {
                         id: telemetryCenterWingInst
                         dash: dashWindow
                     }
 
-                    TelemetryRightWing { dash: dashWindow }
+                    TelemetryRightWing_UI { dash: dashWindow }
                 }
             }
         }
