@@ -227,6 +227,11 @@ PanelWindow {
     property string hwTier: ""
 
     property bool widgetsVisited: false
+    property bool tab4Visited: false
+    property bool tab5Visited: false
+    property bool tab6Visited: false
+    property bool windowAnimating: false
+    property string _lastStateJson: ""
 
 
 
@@ -1024,93 +1029,76 @@ PanelWindow {
 
 
     Timer {
-
-        id: deferredStateTimer
-
-        interval: 240
-
-        onTriggered: if (root.open) root.reloadState()
-
+        id: warmupStateTimer
+        interval: 1500
+        running: true
+        repeat: false
+        onTriggered: if (!root.open && root._lastStateJson === "") root.reloadState()
     }
 
+    Timer {
+        id: windowAnimTimer
+        interval: Math.max(180, root.dur(310))
+        repeat: false
+        onTriggered: root.windowAnimating = false
+    }
 
+    Timer {
+        id: deferredStateTimer
+        interval: Math.max(240, root.dur(315))
+        repeat: false
+        onTriggered: {
+            if (!root.open) return
+            root.reloadState()
+            if (root.currentTab === 3) root.reloadWidgetsState()
+        }
+    }
+
+    function markTabVisited(idx) {
+        if (idx === 3) widgetsVisited = true
+        else if (idx === 4) tab4Visited = true
+        else if (idx === 5) tab5Visited = true
+        else if (idx === 6) tab6Visited = true
+    }
 
     function openTab(name) {
-
         const map = { display: 0, cursor: 1, keys: 2, widgets: 3, appearance: 4, motion: 5, screenshot: 6, power: 7 }
-
         if (map[name] === undefined) return
-
         const idx = map[name]
-
         cancelCapture()
-
+        markTabVisited(idx)
         if (currentTab !== idx) {
-
             tabDir = idx > currentTab ? 1 : -1
-
             currentTab = idx
-
             triggerSlash()
-
         }
-
         tabReveal = 1.0
-
         tabRevealAnim.stop()
-
         if (!root.open) {
-
             root.open = true
-
             nowMs = Date.now()
-
             keyScope.forceActiveFocus()
-
-            if (idx === 3 || !lazyPages) {
-
-                if (idx === 3) widgetsVisited = true
-
-                reloadWidgetsState()
-
-            }
-
             if (idx === 5 && hwInfo === "") { hwProc.running = false; hwProc.running = true }
-
-            if (idx <= 2) reloadState()
-
-            else deferredStateTimer.restart()
-
+            deferredStateTimer.restart()
         } else {
-
-            if (idx === 3) { widgetsVisited = true; reloadWidgetsState() }
-
+            if (idx === 3) reloadWidgetsState()
             if (idx === 5 && hwInfo === "") { hwProc.running = false; hwProc.running = true }
-
         }
-
     }
 
-
-
     onOpenChanged: {
-
+        root.windowAnimating = root.animWindow && !root.perfMode && root.durMul > 0
+        if (root.windowAnimating) windowAnimTimer.restart()
+        else windowAnimTimer.stop()
         if (open) {
-
-            Qt.callLater(() => { if (root.open) root.animShown = true })
-
+            markTabVisited(currentTab)
+            root.animShown = true
         } else {
-
             root.animShown = false
-
             deferredStateTimer.stop()
-
             powerMenuOpen = false
-
             pendingAction = ""
-
         }
-
     }
 
 
@@ -1189,39 +1177,27 @@ PanelWindow {
 
 
     function toggle() {
-
         open = !open
-
         if (open) {
             nowMs = Date.now()
+            markTabVisited(currentTab)
             keyScope.forceActiveFocus()
-            Qt.callLater(() => {
-                if (!root.open) return
-                reloadState()
-                if (currentTab === 3 || !lazyPages) reloadWidgetsState()
-            })
+            deferredStateTimer.restart()
+        } else {
+            cancelCapture()
+            powerMenuOpen = false
+            if (pendingAction !== "") cancelPending()
         }
-
-        else { cancelCapture(); powerMenuOpen = false; if (pendingAction !== "") cancelPending() }
-
     }
 
-
-
     function switchTab(idx) {
-
         if (currentTab === idx) return
-
         cancelCapture(); tabDir = idx > currentTab ? 1 : -1
-
+        markTabVisited(idx)
         currentTab = idx; tabReveal = 0.0; tabRevealAnim.restart()
-
         triggerSlash()
-
-        if (idx === 3) { widgetsVisited = true; reloadWidgetsState() }
-
+        if (idx === 3) reloadWidgetsState()
         if (idx === 5 && hwInfo === "") { hwProc.running = false; hwProc.running = true }
-
     }
 
 
@@ -1678,33 +1654,23 @@ PanelWindow {
 
 
             // Воздушный микро-скринтон только в правом верхнем углу карточки
-
             Canvas {
-
                 anchors.top: parent.top
-
                 anchors.right: parent.right
-
                 width: 126
-
                 height: 70
-
                 visible: cardRoot.ui.isManga && !cardRoot.ui.perfMode && !cardRoot.ui.solidSurfaces
-
                 property color dotColor: cardRoot.ui.cText
-
-                onDotColorChanged: if (visible) requestPaint()
-
-                onVisibleChanged: if (visible) requestPaint()
-
+                property bool _painted: false
+                property color _lastCol: "transparent"
+                onDotColorChanged: if (visible && _lastCol !== dotColor) { _painted = false; requestPaint() }
+                onVisibleChanged: if (visible && !_painted) requestPaint()
                 onPaint: {
-
                     const ctx = getContext("2d")
-
                     ctx.reset()
-
                     if (!visible || width <= 0 || height <= 0) return
-
+                    _painted = true
+                    _lastCol = dotColor
                     ctx.fillStyle = dotColor
 
                     const step = 7
@@ -2540,37 +2506,24 @@ PanelWindow {
 
 
     Process {
-
         id: stateProc; command: ["python3", root.scriptPath, "--state"]
-
         stdout: StdioCollector {
-
             onStreamFinished: {
-
                 try {
-
-                    const data = JSON.parse(this.text)
-
+                    const raw = (this.text || "").trim()
+                    if (!raw || raw === root._lastStateJson) return
+                    root._lastStateJson = raw
+                    const data = JSON.parse(raw)
                     root.monitors = data.monitors || []
-
                     if (root.monitors.length > 0) root.selectMonitor(Math.min(root.selectedMonitorIndex, root.monitors.length - 1))
-
                     if (data.cursors) {
-
                         root.cursorThemes = data.cursors.themes || []; root.activeCursorTheme = data.cursors.currentTheme || ""
-
                         root.activeCursorSize = data.cursors.currentSize || 24; root.draftCursorTheme = root.activeCursorTheme; root.draftCursorSize = root.activeCursorSize
-
                     }
-
                     if (data.keybinds) { root.mainModName = data.keybinds.mainMod || "SUPER"; root.keybinds = data.keybinds.binds || [] }
-
                 } catch (e) {}
-
             }
-
         }
-
     }
 
 
@@ -2716,25 +2669,19 @@ PanelWindow {
             border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.07)
 
             clip: true
-
+            // Кэшируем контейнер в GPU-текстуру строго на время 285-мс полёта (60/120 FPS без перерастеризации 200+ элементов),
+            // сразу после окончания анимации layer.enabled выключается — текст остаётся нативным и чётким
+            layer.enabled: root.windowAnimating
+            layer.smooth: true
             readonly property bool shown: root.animShown && !root.replayHide
-
             opacity: shown ? 1.0 : 0.0
-
             scale: (shown || !root.animWindow) ? 1.0 : root.mot.openScale
-
             transform: Translate {
-
                 y: (container.shown || !root.animWindow) ? 0 : root.mot.openY
-
-                Behavior on y { NumberAnimation { duration: root.dur(195); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
-
+                Behavior on y { enabled: root.durMul > 0; NumberAnimation { duration: root.animWindow ? root.dur(270) : 0; easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot : 0 } }
             }
-
-            Behavior on opacity { NumberAnimation { duration: root.animWindow ? root.dur(125) : 0; easing.type: root.easeStd } }
-
-            Behavior on scale { NumberAnimation { duration: root.animWindow ? root.dur(185) : 0; easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
-
+            Behavior on opacity { NumberAnimation { duration: root.animWindow ? root.dur(root.open ? 200 : 150) : 0; easing.type: root.easeStd } }
+            Behavior on scale { enabled: root.durMul > 0; NumberAnimation { duration: root.animWindow ? root.dur(root.open ? 285 : 165) : 0; easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot : 0 } }
             Behavior on color { ColorAnimation { duration: root.dur(300) } }
 
 
@@ -3808,7 +3755,7 @@ PanelWindow {
 
                             opacity: root.tabReveal
 
-                            active: root.currentTab === 3 || !root.lazyPages || (root.widgetsVisited && !root.perfMode)
+                            active: root.currentTab === 3 || (root.widgetsVisited && !root.perfMode)
 
                             sourceComponent: Component {
 
@@ -6109,32 +6056,22 @@ PanelWindow {
 
 
                         // ==========================================
-
-                        // ВКЛАДКА 4: APPEARANCE — стили систем + микро-фильтр
-
+                        // ВКЛАДКА 4: APPEARANCE — стили систем + микро-фильтр (ленивая загрузка)
                         // ==========================================
-
-                        Flickable {
-
-                            id: appFlick
-
-                            visible: root.currentTab === 4
-
+                        Loader {
                             anchors.fill: parent
-
-                            anchors.rightMargin: -12
-
+                            visible: root.currentTab === 4
                             opacity: root.tabReveal
-
+                            active: root.currentTab === 4 || (root.tab4Visited && !root.perfMode)
+                            sourceComponent: Component {
+                        Flickable {
+                            id: appFlick
+                            anchors.fill: parent
+                            anchors.rightMargin: -12
                             contentHeight: appCol.implicitHeight + 16
-
                             clip: true
-
                             boundsBehavior: Flickable.StopAtBounds
-
                             ScrollBar.vertical: SScrollBar { ui: root }
-
-
 
                             ColumnLayout {
 
@@ -7557,36 +7494,28 @@ PanelWindow {
                             }
 
                         }
+                        }
+                        }
 
 
 
                         // ==========================================
-
-                        // ВКЛАДКА 5: MOTION — анимации и производительность
-
+                        // ВКЛАДКА 5: MOTION — анимации и производительность (ленивая загрузка)
                         // ==========================================
-
-                        Flickable {
-
-                            id: motFlick
-
-                            visible: root.currentTab === 5
-
+                        Loader {
                             anchors.fill: parent
-
-                            anchors.rightMargin: -12
-
+                            visible: root.currentTab === 5
                             opacity: root.tabReveal
-
+                            active: root.currentTab === 5 || (root.tab5Visited && !root.perfMode)
+                            sourceComponent: Component {
+                        Flickable {
+                            id: motFlick
+                            anchors.fill: parent
+                            anchors.rightMargin: -12
                             contentHeight: motCol.implicitHeight + 16
-
                             clip: true
-
                             boundsBehavior: Flickable.StopAtBounds
-
                             ScrollBar.vertical: SScrollBar { ui: root }
-
-
 
                             ColumnLayout {
 
@@ -7975,41 +7904,34 @@ PanelWindow {
                             }
 
                         }
+                        }
+                        }
 
 
 
-                        // ВКЛАДКА 6: SCREENSHOT
-
-                        Flickable {
-
-                            id: shotFlick
-
-                            visible: root.currentTab === 6
-
+                        // ВКЛАДКА 6: SCREENSHOT (ленивая загрузка)
+                        Loader {
                             anchors.fill: parent
-
-                            anchors.rightMargin: -12
-
+                            visible: root.currentTab === 6
                             opacity: root.tabReveal
-
+                            active: root.currentTab === 6 || (root.tab6Visited && !root.perfMode)
+                            sourceComponent: Component {
+                        Flickable {
+                            id: shotFlick
+                            anchors.fill: parent
+                            anchors.rightMargin: -12
                             contentHeight: shotPage.implicitHeight + 16
-
                             clip: true
-
                             boundsBehavior: Flickable.StopAtBounds
-
                             ScrollBar.vertical: SScrollBar { ui: root }
 
                             ScreenshotTab {
-
                                 id: shotPage
-
                                 ui: root
-
                                 width: shotFlick.width - 28
-
                             }
-
+                        }
+                        }
                         }
 
                     }
