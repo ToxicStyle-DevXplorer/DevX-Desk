@@ -154,7 +154,7 @@ PanelWindow {
 
     property string stylePreset: "oneui"
 
-    property string lockStyle: "phonk"         // phonk | vinyl | editorial | prism | bios | fighter | synth | vault
+    property string lockStyle: "phonk"         // aether | chrono | phonk | vinyl | editorial | prism | bios | fighter | synth | vault
 
     property string colorMode: "dark"          // dark | light | auto (по времени суток)
 
@@ -230,6 +230,7 @@ PanelWindow {
     property bool tab4Visited: false
     property bool tab5Visited: false
     property bool tab6Visited: false
+    property bool tab7Visited: false
     property bool windowAnimating: false
     property string _lastStateJson: ""
 
@@ -1059,10 +1060,11 @@ PanelWindow {
         else if (idx === 4) tab4Visited = true
         else if (idx === 5) tab5Visited = true
         else if (idx === 6) tab6Visited = true
+        else if (idx === 7) tab7Visited = true
     }
 
     function openTab(name) {
-        const map = { display: 0, cursor: 1, keys: 2, widgets: 3, appearance: 4, motion: 5, screenshot: 6, power: 7 }
+        const map = { display: 0, cursor: 1, keys: 2, widgets: 3, appearance: 4, motion: 5, screenshot: 6, lock: 7, lockscreen: 7 }
         if (map[name] === undefined) return
         const idx = map[name]
         cancelCapture()
@@ -1123,7 +1125,9 @@ PanelWindow {
 
         { title: "Motion",      sub: "Animations & FPS",   icon: "\uf0d0", badge: "#06b6d4" },
 
-        { title: "Screenshot",  sub: "Capture & tools",    icon: "\uf030", badge: "#06b6d4" }
+        { title: "Screenshot",  sub: "Capture & tools",    icon: "\uf030", badge: "#06b6d4" },
+
+        { title: "Lock Screen", sub: "10 styles · 3D Lab", icon: "\uf023", badge: "#a855f7" }
 
 
     ]
@@ -2882,6 +2886,19 @@ PanelWindow {
                                         width: shotFlick.width - 28
                                     }
                                 }
+                            }
+                        }
+
+                        // ==========================================
+                        // TAB 7: LOCK SCREEN STUDIO (SettingsLockScreen_UI.qml)
+                        // ==========================================
+                        Loader {
+                            anchors.fill: parent
+                            visible: root.currentTab === 7
+                            opacity: root.tabReveal
+                            active: root.currentTab === 7 || (root.tab7Visited && !root.perfMode)
+                            sourceComponent: Component {
+                                SettingsLockScreen_UI { host: root }
                             }
                         }
                     }

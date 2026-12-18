@@ -26,7 +26,7 @@ Item {
             mirroredCava.requestPaint();
         }
         function onTunnelFrame() {
-            mirroredCava.requestPaint();
+            if (!posterView.lock.cavaHasAudio && posterView.lock.mediaPlaying) mirroredCava.requestPaint();
         }
     }
 
@@ -358,6 +358,7 @@ Item {
 
             Canvas {
                 id: mirroredCava
+                renderStrategy: Canvas.Cooperative
                 anchors.fill: parent
                 anchors.margins: 14
                 onWidthChanged: requestPaint()

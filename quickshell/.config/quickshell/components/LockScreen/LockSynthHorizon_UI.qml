@@ -42,7 +42,7 @@ Item {
     Connections {
         target: synthView.lock
         function onCavaFrame() { horizonCanvas.requestPaint(); }
-        function onTunnelFrame() { horizonCanvas.requestPaint(); }
+        function onTunnelFrame() { if (!synthView.lock.cavaHasAudio) horizonCanvas.requestPaint(); }
         function onGlitchSplitXChanged() { horizonCanvas.requestPaint(); }
         function onFlashChanged() { horizonCanvas.requestPaint(); }
     }
@@ -57,6 +57,7 @@ Item {
         // =================================================================
         Canvas {
             id: horizonCanvas
+            renderStrategy: Canvas.Cooperative
             anchors.fill: parent
             property color bgCol: lock.cBg
             property color accCol: synthView.gridAccent

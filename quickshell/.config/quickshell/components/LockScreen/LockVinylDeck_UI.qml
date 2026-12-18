@@ -187,6 +187,7 @@ Item {
                 // 48-полосный радиальный спектр Cava вокруг пластинки
                 Canvas {
                     id: radialCava
+                    renderStrategy: Canvas.Cooperative
                     anchors.fill: parent
                     onWidthChanged: requestPaint()
                     onHeightChanged: requestPaint()

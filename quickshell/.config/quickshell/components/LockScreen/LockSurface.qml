@@ -29,7 +29,7 @@ WlSessionLockSurface {
     readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
 
     property string stylePreset: "system"
-    property string lockStyle: "phonk"         // phonk | vinyl | editorial | prism | bios | fighter | synth | vault
+    property string lockStyle: "phonk"         // aether | chrono | phonk | vinyl | editorial | prism | bios | fighter | synth | vault
     property string colorMode: "dark"          // dark | light | auto
     property int autoDarkFrom: 19
     property int autoDarkTo: 7
@@ -196,9 +196,11 @@ WlSessionLockSurface {
     readonly property real overshoot: mot.ov * overshootMul
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
 
-    // Выбор файла стиля LockScreen (8 независимых концептов в components/LockScreen/)
+    // LockScreen style resolver (10 independent concepts in components/LockScreen/)
     readonly property string activeStyleUrl: {
         switch (root.lockStyle) {
+            case "aether":    return Qt.resolvedUrl("LockAetherLotus_UI.qml");
+            case "chrono":    return Qt.resolvedUrl("LockChronosAstrolabe_UI.qml");
             case "vinyl":     return Qt.resolvedUrl("LockVinylDeck_UI.qml");
             case "editorial": return Qt.resolvedUrl("LockEditorialPoster_UI.qml");
             case "prism":     return Qt.resolvedUrl("LockPrismHud_UI.qml");
@@ -217,6 +219,7 @@ WlSessionLockSurface {
     // =====================================================================
     readonly property var bat: UPower.displayDevice
     property date now: new Date()
+    property bool colonBlink: true
     readonly property string userName: Quickshell.env("USER") || "user"
     property string hostName: "linux"
     property string kernelVer: ""
@@ -247,23 +250,35 @@ WlSessionLockSurface {
         }
     }
 
-    Process {
-        id: cfgLoadProc
-        running: true
-        command: ["sh", "-c", "cat \"$1\" 2>/dev/null || echo '{}'", "sh", root.uiCfgPath]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try { root.applyCfg(JSON.parse(this.text || "{}")); } catch (e) {}
-            }
+    FileView {
+        id: uiCfgFile
+        path: root.uiCfgPath
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try { root.applyCfg(JSON.parse(text() || "{}")); } catch (e) {}
         }
     }
 
+    // 500ms tick: toggles colonBlink & updates `now` only once per second
+    // NOTE: Never read `root.visible` on WlSessionLockSurface (its QWindow* is null during QML finalize!)
     Timer {
+        id: clockTimer
         running: !root.auth.leaving
         repeat: true
-        interval: 50
+        interval: 500
         triggeredOnStart: true
-        onTriggered: root.now = new Date()
+        property int _lastSec: -1
+        onTriggered: {
+            root.colonBlink = !root.colonBlink;
+            const d = new Date();
+            const s = d.getSeconds();
+            if (s !== _lastSec) {
+                _lastSec = s;
+                root.now = d;
+            }
+        }
     }
 
     Process {
@@ -291,36 +306,39 @@ WlSessionLockSurface {
         }
     }
 
+    // Persistent low-CPU lyrics & MPRIS daemon (replaces 420ms Python+playerctl fork storm!)
     Process {
         id: lyricsProc
-        command: ["python3", Qt.resolvedUrl("lyrics_sync.py").toString().replace("file://", "")]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let raw = text.trim();
-                if (!raw) return;
+        running: !root.auth.leaving
+        command: ["python3", "-u", Qt.resolvedUrl("lyrics_sync.py").toString().replace("file://", ""), "--daemon"]
+        stdout: SplitParser {
+            onRead: (line) => {
+                if (!line) return;
                 try {
-                    let obj = JSON.parse(raw);
-                    root.mediaActive = !!obj.active;
-                    root.mediaPlaying = !!obj.playing;
-                    root.mediaArtist = obj.artist || "";
-                    root.mediaTitle = obj.title || "";
-                    root.mediaArt = obj.art || "";
-                    root.mediaPosMs = obj.pos_ms || 0;
-                    root.mediaDurMs = obj.dur_ms || 0;
-                    root.lyricPrev = obj.prev || "";
-                    root.lyricCurr = obj.curr || "";
-                    root.lyricNext = obj.next || "";
+                    const obj = JSON.parse(line);
+                    const act = !!obj.active;
+                    if (root.mediaActive !== act) root.mediaActive = act;
+                    const pl = !!obj.playing;
+                    if (root.mediaPlaying !== pl) root.mediaPlaying = pl;
+                    const ar = obj.artist || "";
+                    if (root.mediaArtist !== ar) root.mediaArtist = ar;
+                    const ti = obj.title || "";
+                    if (root.mediaTitle !== ti) root.mediaTitle = ti;
+                    const art = obj.art || "";
+                    if (root.mediaArt !== art) root.mediaArt = art;
+                    const pos = obj.pos_ms || 0;
+                    if (root.mediaPosMs !== pos) root.mediaPosMs = pos;
+                    const dur = obj.dur_ms || 0;
+                    if (root.mediaDurMs !== dur) root.mediaDurMs = dur;
+                    const lp = obj.prev || "";
+                    if (root.lyricPrev !== lp) root.lyricPrev = lp;
+                    const lc = obj.curr || "";
+                    if (root.lyricCurr !== lc) root.lyricCurr = lc;
+                    const ln = obj.next || "";
+                    if (root.lyricNext !== ln) root.lyricNext = ln;
                 } catch (e) {}
             }
         }
-    }
-
-    Timer {
-        interval: 420
-        running: !root.auth.leaving
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: if (!lyricsProc.running) lyricsProc.running = true
     }
 
     // =====================================================================
@@ -394,50 +412,86 @@ WlSessionLockSurface {
         PropertyAction { target: root; property: "dropNegative"; value: false }
     }
 
+    // Pauses automatically on styles with their own internal 60 FPS loop (`aether`, `chrono`) or static styles (`bios`)
+    readonly property bool styleUsesTunnel: root.lockStyle !== "aether" && root.lockStyle !== "chrono"
+                                            && (root.lockStyle !== "bios" || (root.mediaActive && !root.cavaHasAudio))
     Timer {
-        running: !root.reduceMotion && !root.perfMode
+        running: !root.auth.leaving && !root.reduceMotion && !root.perfMode && root.styleUsesTunnel
         repeat: true
         interval: 25
         onTriggered: {
-            let speed = 0.008 + 0.028 * root.bassEnergy + 0.025 * root.beatPump + (root.auth.leaving ? 0.14 : 0);
+            const speed = 0.008 + 0.028 * root.bassEnergy + 0.025 * root.beatPump + (root.auth.leaving ? 0.14 : 0);
             root.tunnelPhase = (root.tunnelPhase + speed) % 1.0;
             root.idlePhase = (root.idlePhase + 0.045) % (Math.PI * 2);
             root.tunnelFrame();
         }
     }
 
+    property var _cavaWorkBuf: new Array(48).fill(0)
     Process {
         id: cavaProc
-        running: !root.auth.leaving
+        running: !root.auth.leaving && !(root.perfMode && root.lockStyle === "bios" && !root.mediaActive)
         command: [
             "sh", "-c",
             "command -v cava >/dev/null 2>&1 || exit 0; " +
             "CFG=/tmp/devx-lock-cava-$$.conf; " +
             "trap 'rm -f \"$CFG\"' EXIT INT TERM; " +
-            "printf '[general]\\nframerate = 60\\nbars = 48\\n[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\nbar_delimiter = 59\\n' > \"$CFG\"; " +
+            "printf '[general]\\nframerate = " + (root.perfMode ? "30" : "60") + "\\nbars = 48\\n[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\nbar_delimiter = 59\\n' > \"$CFG\"; " +
             "exec cava -p \"$CFG\""
         ]
         stdout: SplitParser {
             onRead: (line) => {
                 if (!line) return;
-                let parts = line.trim().split(";");
-                let next = root.cavaBars.slice();
+                const len = line.length;
+
+                // O(1)-style zero-alloc silence fast-path: if already silent and frame has only '0' / ';', do ZERO work & ZERO repaints!
+                if (!root.cavaHasAudio) {
+                    let nonZero = false;
+                    for (let c = 0; c < len; c++) {
+                        const ch = line.charCodeAt(c);
+                        if (ch >= 49 && ch <= 57) { nonZero = true; break; } // '1'..'9'
+                    }
+                    if (!nonZero) return;
+                }
+
+                // Zero-allocation charCodeAt integer parser (eliminates 49-string split(";") array 60x/sec!)
+                const buf = root._cavaWorkBuf;
+                let barIdx = 0;
+                let acc = 0;
+                let hasDigit = false;
                 let maxVal = 0;
                 let bassSum = 0;
-                let n = Math.min(root.cavaCount, parts.length);
-                for (let i = 0; i < n; i++) {
-                    if (parts[i] === "") continue;
-                    let target = Math.max(0, Math.min(100, parseInt(parts[i], 10) || 0)) / 100.0;
-                    next[i] = next[i] * 0.42 + target * 0.58;
-                    if (next[i] > maxVal) maxVal = next[i];
-                    if (i < 6) bassSum += next[i];
+
+                for (let c = 0; c <= len && barIdx < 48; c++) {
+                    const ch = c < len ? line.charCodeAt(c) : 59;
+                    if (ch >= 48 && ch <= 57) {
+                        acc = acc * 10 + (ch - 48);
+                        hasDigit = true;
+                    } else if (ch === 59 || ch <= 32) {
+                        if (hasDigit) {
+                            const target = (acc > 100 ? 100 : acc) * 0.01;
+                            let v = buf[barIdx] * 0.42 + target * 0.58;
+                            if (v < 0.002) v = 0;
+                            buf[barIdx] = v;
+                            if (v > maxVal) maxVal = v;
+                            if (barIdx < 6) bassSum += v;
+                            barIdx++;
+                            acc = 0;
+                            hasDigit = false;
+                        }
+                    }
                 }
-                root.cavaBars = next;
-                root.cavaHasAudio = maxVal > 0.015;
-                let newBass = bassSum / 6.0;
+
+                const nowActive = maxVal >= 0.004;
+                if (!nowActive) {
+                    for (let z = 0; z < 48; z++) buf[z] = 0;
+                }
+                root.cavaBars = buf.slice();
+                root.cavaHasAudio = nowActive;
+                const newBass = nowActive ? (bassSum / 6.0) : 0.0;
 
                 if (newBass > 0.72 && root.bassEnergy <= 0.72 && !root.reduceMotion && !root.perfMode && !root.auth.leaving) {
-                    let nowMs = Date.now();
+                    const nowMs = Date.now();
                     if ((nowMs - root.lastDropMs) > 350) {
                         root.lastDropMs = nowMs;
                         dropNegativeAnim.restart();
@@ -532,20 +586,9 @@ WlSessionLockSurface {
     }
 
     Component.onCompleted: {
+        try { root.applyCfg(JSON.parse(uiCfgFile.text() || "{}")); } catch (e) {}
         bootSequence.restart();
         stage.forceActiveFocus();
-    }
-
-    onVisibleChanged: {
-        if (visible) {
-            root.glitchSplitX = 0;
-            root.rgbSplitActive = false;
-            root.dropNegative = false;
-            cfgLoadProc.running = false;
-            cfgLoadProc.running = true;
-            bootSequence.restart();
-            stage.forceActiveFocus();
-        }
     }
 
     // =====================================================================
@@ -639,11 +682,12 @@ WlSessionLockSurface {
             }
         }
 
-        // Обои + адаптивная тонировка под Light/Dark и стиль devx-ui.json
+        // Wallpaper + adaptive tint capped to 1920x1080 texture (saves ~25MB VRAM on 4K wallpapers!)
         Image {
             id: wallBgImage
             anchors.fill: parent
             source: "file://" + Quickshell.env("HOME") + "/.cache/devx-current-wall.img"
+            sourceSize: Qt.size(1920, 1080)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false

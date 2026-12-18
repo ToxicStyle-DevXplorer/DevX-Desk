@@ -32,7 +32,7 @@ Item {
     Connections {
         target: hudView.lock
         function onCavaFrame() { hudVectorCanvas.requestPaint(); }
-        function onTunnelFrame() { hudVectorCanvas.requestPaint(); }
+        function onTunnelFrame() { if (!hudView.lock.cavaHasAudio) hudVectorCanvas.requestPaint(); }
         function onTiltXChanged() { if (hudView.animEnabled) hudVectorCanvas.requestPaint(); }
         function onTiltYChanged() { if (hudView.animEnabled) hudVectorCanvas.requestPaint(); }
         function onBatteryPercentChanged() { hudVectorCanvas.requestPaint(); }
@@ -74,6 +74,7 @@ Item {
         // 2. ВЕКТОРНЫЙ КОЛЛИМАТОР: ЛЕВАЯ ЛЕНТА AUDIO, ПРАВАЯ ЛЕНТА TRACK/BATT, PITCH LADDER
         Canvas {
             id: hudVectorCanvas
+            renderStrategy: Canvas.Cooperative
             anchors.fill: parent
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()

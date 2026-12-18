@@ -77,7 +77,7 @@ Item {
     Connections {
         target: vaultView.lock
         function onCavaFrame() { vaultCanvas.requestPaint(); }
-        function onTunnelFrame() { vaultCanvas.requestPaint(); }
+        function onTunnelFrame() { if (vaultView.lock.auth.busy) vaultCanvas.requestPaint(); }
         function onFlashChanged() { vaultCanvas.requestPaint(); }
     }
 
@@ -140,6 +140,7 @@ Item {
 
             Canvas {
                 id: vaultCanvas
+                renderStrategy: Canvas.Cooperative
                 anchors.fill: parent
                 property color accCol: vaultView.vaultAccent
                 property color txtCol: lock.cText

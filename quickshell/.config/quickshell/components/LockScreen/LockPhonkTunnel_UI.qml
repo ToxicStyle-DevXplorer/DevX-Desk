@@ -33,6 +33,7 @@ Item {
         // №2. Бесконечный пульсирующий перспективный туннель (Pulsing Perspective Tunnel)
         Canvas {
             id: tunnelCanvas
+            renderStrategy: Canvas.Cooperative
             anchors.fill: parent
             visible: !lock.perfMode
             onWidthChanged: requestPaint()
@@ -130,6 +131,7 @@ Item {
         // №11. Симметричная звуковая волна позади контурных цифр (Sub-Bass Wave Backdrop)
         Canvas {
             id: subBassWaveCanvas
+            renderStrategy: Canvas.Cooperative
             width: 1120
             height: 560
             anchors.centerIn: parent
@@ -598,6 +600,7 @@ Item {
     // =================================================================
     Canvas {
         id: perimeterEqCanvas
+        renderStrategy: Canvas.Cooperative
         anchors.fill: parent
         opacity: lock.auth.leaving ? 0.0 : lock.uiAlpha
         Behavior on opacity { NumberAnimation { duration: Math.max(1, lock.dur(280)) } }

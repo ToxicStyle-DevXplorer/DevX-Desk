@@ -39,7 +39,7 @@ Inside `quickshell/.config/quickshell/components/<Module>/`:
 
 ### `Settings/` — System Settings (`Super + S`)
 - `Settings.qml` — **[Core]** 12 OS styles & 12 motion profiles engine, `devx-ui.json` persistence, sidebar, and Tabs 0–2 (`Display`, `Cursor`, `Keybindings`).
-- **UI:** `SettingsKit_UI.qml` (shared adaptive UI-kit), `SettingsWidgets_UI.qml`, `SettingsAppearance_UI.qml`, `SettingsMotion_UI.qml`, `SettingsScreenshot_UI.qml`, plus `SScrollBar.qml`, `HalftonePattern.qml`, `WCard.qml`, `WDock.qml`.
+- **UI:** `SettingsKit_UI.qml` (shared adaptive UI-kit), `SettingsWidgets_UI.qml`, `SettingsAppearance_UI.qml`, `SettingsMotion_UI.qml`, `SettingsScreenshot_UI.qml`, `SettingsLockScreen_UI.qml` (Tab 7: Lock Screen Studio with 10 styles & interactive live previews), plus `SScrollBar.qml`, `HalftonePattern.qml`, `WCard.qml`, `WDock.qml`.
 
 ### `FileManager/` — File Manager (`Super + E`)
 - `FileManager.qml` — **[Core]** directory state, file clipboard, remembered path/hidden state, Manga FX engine, IPC.
@@ -84,7 +84,7 @@ Inside `quickshell/.config/quickshell/components/<Module>/`:
 - **`Power/`** — `PowerMenu.qml` (Core), `PowerHeader_UI.qml`, `PowerActionsWing_UI.qml`, `PowerTelemetryWing_UI.qml`, `PowerWatcherView_UX.qml`, `PowerTimerView_UX.qml`, `PowerSegmentedTrack_UX.qml`, `PowerToggle_UX.qml`.
 - **`Wallpaper/`** — `WallpaperPicker.qml` (Core), `WallpaperHeader_UI.qml`, `WallpaperHeroPane_UI.qml`, `WallpaperGridPane_UI.qml`, `WallpaperCdDeck_UX.qml`, `WallpaperCarousel_UX.qml`.
 - **`Telemetry/`** — `Dashboard.qml` (Core), `TelemetryArtbookShell_UI.qml`, `TelemetryHeader_UI.qml`, `TelemetryLeftWing_UI.qml`, `TelemetryCenterWing_UI.qml`, `TelemetryRightWing_UI.qml`, `TelemetryGraph_UI.qml`, `TelemetryPolygonPanel_UI.qml`, `TelemetryPageFlip_UX.qml`.
-- **`LockScreen/`** — `LockScreen.qml`, `LockSurface.qml`, `SessionLock_Core.qml` (Core) + 8 theme views (`LockEditorialPoster_UI.qml`, `LockVinylDeck_UI.qml`, `LockPrismHud_UI.qml`, `LockPhonkTunnel_UI.qml`, `LockBiosMatrix_UI.qml`, `LockFighterHud_UI.qml`, `LockSynthHorizon_UI.qml`, `LockCyberVault_UI.qml`) + `lyrics_sync.py`.
+- **`LockScreen/`** — `LockScreen.qml`, `LockSurface.qml`, `SessionLock_Core.qml` (Core), `AetherLotus_UX.qml` (standalone 360° 3D glass lotus), `ChronosAstrolabe_UX.qml` (standalone 360° 3D crystal gyroscopic armillary) + 10 theme views (`LockAetherLotus_UI.qml`, `LockChronosAstrolabe_UI.qml`, `LockEditorialPoster_UI.qml`, `LockVinylDeck_UI.qml`, `LockPrismHud_UI.qml`, `LockPhonkTunnel_UI.qml`, `LockBiosMatrix_UI.qml`, `LockFighterHud_UI.qml`, `LockSynthHorizon_UI.qml`, `LockCyberVault_UI.qml`) + `lyrics_sync.py`.
 - **`island/`** — `MainIsland.qml` (Core), `IslandExpandedView_UI.qml`, `IslandNotificationToast_UI.qml`, `ClockFilter_UI.qml`, `FeedsFilter_UI.qml`, `NotifsFilter_UI.qml`, `DetachedPill_UX.qml`, plus domain subfolders (`Devx/`, `Media/`, `Network/`, `Pomo/`, `System/`, `Weather/`).
 - **`Widgets/`** — `DesktopWidgets.qml` + `OneUI/` and `MaterialYou/` desktop widgets.
 - **`Shared/`** — `MangaEditChrome_UI.qml` and `LiquidPillTrack_UX.qml`.

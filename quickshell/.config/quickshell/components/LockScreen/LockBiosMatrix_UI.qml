@@ -240,7 +240,7 @@ Item {
                                 font.family: lock.fontMono
                                 font.pixelSize: 112
                                 font.bold: true
-                                opacity: (lock.now.getMilliseconds() < 500 || !biosView.animEnabled) ? 1.0 : 0.35
+                                opacity: (lock.colonBlink || !biosView.animEnabled) ? 1.0 : 0.35
                             }
                             Text {
                                 text: biosView.pad2(lock.now.getMinutes())
@@ -433,6 +433,7 @@ Item {
                             // TUI Блочный Cava-спектрометр
                             Canvas {
                                 id: biosCavaCanvas
+                                renderStrategy: Canvas.Cooperative
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 132
                                 onWidthChanged: requestPaint()

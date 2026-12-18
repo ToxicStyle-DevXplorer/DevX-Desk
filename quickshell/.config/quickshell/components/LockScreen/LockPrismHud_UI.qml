@@ -28,7 +28,7 @@ Item {
         }
         function onTunnelFrame() {
             prismView.sweepAngle = (prismView.sweepAngle + 0.025 + prismView.lock.bassEnergy * 0.04) % (Math.PI * 2);
-            hudRadar.requestPaint();
+            if (!prismView.lock.cavaHasAudio) hudRadar.requestPaint();
         }
     }
 
@@ -73,6 +73,7 @@ Item {
 
             Canvas {
                 id: hudRadar
+                renderStrategy: Canvas.Cooperative
                 anchors.fill: parent
                 onWidthChanged: requestPaint()
                 onHeightChanged: requestPaint()
