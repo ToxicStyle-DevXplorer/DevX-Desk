@@ -26,9 +26,9 @@ Item {
     readonly property int animFast: Theme.uiDur(150)
     readonly property int animSmooth: Theme.uiDur(280)
 
-    // --- Динамическая высота: 128 базовый -> 172 с панелью портов ---
-    property string activeDrawer: "" // "", "ports"
-    readonly property real expandedHeight: activeDrawer !== "" ? 172 : 128
+    // --- Dynamic height: 128 base -> 172 ports drawer / 178 OTA patch drawer ---
+    property string activeDrawer: "" // "", "ports", "update"
+    readonly property real expandedHeight: activeDrawer === "update" ? 178 : (activeDrawer !== "" ? 172 : 128)
 
     onExpandedChanged: {
         if (!expanded && activeDrawer !== "") {
@@ -42,6 +42,7 @@ Item {
     onIsCurrentTabChanged: {
         if (isCurrentTab) {
             triggerLocalPoll(false);
+            checkRiceUpdates(false);
         }
     }
 
@@ -70,14 +71,23 @@ Item {
     property string ciStatus: "none" // "success", "failure", "in_progress", "none"
     property string ciWorkflowName: ""
 
-    // --- Локальные ошибки Quickshell и активные Dev-порты ---
+    // --- Local Quickshell errors, Dev ports & DevX-Desk OTA GitHub Patches ---
     property int qsErrorCount: 0
     ListModel { id: activeDevPortsModel }
     property string _lastPortsSignature: ""
 
-    // --- Состояние и акцент орбитального логотипа ---
-    readonly property bool hasCritAlert: root.qsErrorCount > 0 || root.ciStatus === "failure" || root.lastGitError !== ""
-    readonly property bool hasWarnState: root.dirtyFilesCount > 0 || root.isPushing || root.ciStatus === "in_progress"
+    readonly property string riceGithubUrl: "https://github.com/ToxicStyle-DevXplorer/DevX-Desk.git"
+    property string riceUpdateStatus: "idle" // "idle" | "checking" | "up_to_date" | "available" | "updating" | "updated" | "error"
+    property int riceUpdatesCount: 0
+    property string riceLocalSha: ""
+    property string riceRemoteSha: ""
+    property string riceLatestPatchMsg: ""
+    property string riceUpdateError: ""
+    property double _lastUpdateCheckMs: 0
+
+    // --- Orbital logo alert & accent state ---
+    readonly property bool hasCritAlert: root.qsErrorCount > 0 || root.ciStatus === "failure" || root.lastGitError !== "" || root.riceUpdateStatus === "error"
+    readonly property bool hasWarnState: root.dirtyFilesCount > 0 || root.isPushing || root.ciStatus === "in_progress" || root.riceUpdatesCount > 0 || root.riceUpdateStatus === "updating"
     readonly property color logoAccent: root.hasCritAlert
                                       ? "#F43F5E"
                                       : (root.hasWarnState ? "#F59E0B" : Theme.uiAccent)
@@ -148,15 +158,35 @@ Item {
 
     function openRepoOnGithub(repoPath) {
         Quickshell.execDetached(["sh", "-c",
-            "DIR=\"$1\"; " +
-            "URL=$(git -C \"$DIR\" remote get-url origin 2>/dev/null); " +
+            "REAL=$(readlink -f \"$1\" 2>/dev/null || echo \"$1\"); " +
+            "TOP=$(git -C \"$REAL\" rev-parse --show-toplevel 2>/dev/null || echo \"$REAL\"); " +
+            "URL=$(git -C \"$TOP\" remote get-url origin 2>/dev/null); " +
             "if [ -n \"$URL\" ]; then " +
             "  HTTPS=$(printf '%s' \"$URL\" | sed -E 's#^git@([^:]+):#https://\\1/#; s#\\.git$##'); " +
             "  xdg-open \"$HTTPS\"; " +
-            "fi",
+            "else xdg-open 'https://github.com/ToxicStyle-DevXplorer/DevX-Desk'; fi",
             "sh", repoPath
         ]);
         root.requestBurst("󰊤", "OPEN GITHUB", Theme.uiAccent, 2500, "");
+    }
+
+    function checkRiceUpdates(manual) {
+        if (riceCheckProc.running || riceApplyProc.running) return;
+        const nowMs = Date.now();
+        // Auto-check at most once every 10 minutes; manual click always checks immediately
+        if (!manual && (nowMs - _lastUpdateCheckMs) < 600000) return;
+        _lastUpdateCheckMs = nowMs;
+        riceUpdateStatus = "checking";
+        riceUpdateError = "";
+        riceCheckProc.manualTrigger = !!manual;
+        riceCheckProc.running = true;
+    }
+
+    function applyRiceUpdate() {
+        if (riceApplyProc.running || riceCheckProc.running) return;
+        riceUpdateStatus = "updating";
+        riceUpdateError = "";
+        riceApplyProc.running = true;
     }
 
     function syncCommitAndPush() {
@@ -247,24 +277,28 @@ Item {
             "        return subprocess.check_output(cmd, cwd=cwd, stderr=subprocess.DEVNULL).decode('utf-8', errors='ignore').strip()\n" +
             "    except Exception:\n" +
             "        return ''\n" +
+            "def git_root(p):\n" +
+            "    rp = os.path.realpath(p)\n" +
+            "    if not os.path.isdir(rp): return ''\n" +
+            "    return run(['git', 'rev-parse', '--show-toplevel'], rp)\n" +
             "branch, dirty, ahead, behind, last_msg = 'no-git', 0, 0, 0, 'not a git repository'\n" +
-            "if os.path.isdir(os.path.join(active_repo, '.git')):\n" +
-            "    branch = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], active_repo) or 'HEAD'\n" +
-            "    porc = run(['git', 'status', '--porcelain'], active_repo)\n" +
+            "aroot = git_root(active_repo)\n" +
+            "if aroot:\n" +
+            "    branch = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], aroot) or 'HEAD'\n" +
+            "    porc = run(['git', 'status', '--porcelain'], aroot)\n" +
             "    dirty = len([l for l in porc.splitlines() if l.strip()])\n" +
-            "    ab = run(['git', 'rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], active_repo).split()\n" +
+            "    ab = run(['git', 'rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], aroot).split()\n" +
             "    if len(ab) == 2:\n" +
             "        ahead, behind = int(ab[0]), int(ab[1])\n" +
-            "    last_msg = run(['git', 'log', '-1', '--pretty=%s'], active_repo) or 'no commits'\n" +
+            "    last_msg = run(['git', 'log', '-1', '--pretty=%s'], aroot) or 'no commits'\n" +
             "out = {'branch': branch, 'dirty': dirty, 'ahead': ahead, 'behind': behind, 'msg': last_msg, 'heavy': heavy}\n" +
             "if heavy:\n" +
             "    scan_repos, seen_real = [], set()\n" +
             "    for r in repos:\n" +
-            "        if os.path.isdir(os.path.join(r, '.git')):\n" +
-            "            rp = os.path.realpath(r)\n" +
-            "            if rp not in seen_real:\n" +
-            "                seen_real.add(rp)\n" +
-            "                scan_repos.append(r)\n" +
+            "        gr = git_root(r)\n" +
+            "        if gr and gr not in seen_real:\n" +
+            "            seen_real.add(gr)\n" +
+            "            scan_repos.append(gr)\n" +
             "    today_c, add_l, del_l = 0, 0, 0\n" +
             "    for r in scan_repos:\n" +
             "        c_out = run(['git', 'rev-list', '--count', '--since=midnight', 'HEAD'], r)\n" +
@@ -338,8 +372,9 @@ Item {
         id: ghCiProc
         property string repoPath: root.currentRepoPath
         command: ["sh", "-c",
-            "DIR=\"$1\"; " +
-            "command -v gh >/dev/null && [ -d \"$DIR/.git\" ] || { echo 'none|'; exit 0; }; " +
+            "REAL=$(readlink -f \"$1\" 2>/dev/null || echo \"$1\"); " +
+            "DIR=$(git -C \"$REAL\" rev-parse --show-toplevel 2>/dev/null || echo \"\"); " +
+            "command -v gh >/dev/null && [ -n \"$DIR\" ] || { echo 'none|'; exit 0; }; " +
             "cd \"$DIR\" || exit 0; " +
             "gh run list --limit 1 --json status,conclusion,workflowName " +
             "--jq 'if length > 0 then (((.[0].conclusion // .[0].status // \"none\") | ascii_downcase) + \"|\" + (.[0].workflowName // \"\")) else \"none|\" end' 2>/dev/null || echo 'none|'",
@@ -368,7 +403,9 @@ Item {
         property string repoPath: ""
         property string mode: "push" // "push" | "pull"
         command: ["sh", "-c",
-            "DIR=\"$1\"; MODE=\"$2\"; cd \"$DIR\" || exit 1; " +
+            "REAL=$(readlink -f \"$1\" 2>/dev/null || echo \"$1\"); MODE=\"$2\"; " +
+            "DIR=$(git -C \"$REAL\" rev-parse --show-toplevel 2>/dev/null || echo \"$REAL\"); " +
+            "cd \"$DIR\" || exit 1; " +
             "if [ \"$MODE\" = \"pull\" ]; then " +
             "  OUT=$(git pull --rebase --autostash 2>&1); CODE=$?; " +
             "else " +
@@ -396,6 +433,150 @@ Item {
                 } else {
                     root.lastGitError = msg.split("\n").slice(-1)[0] || (wasPull ? "git pull error" : "git push error");
                     root.requestBurst("󰅙", wasPull ? "PULL FAILED" : "PUSH FAILED", "#F43F5E", 4000, "");
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // 4. DEVX-DESK OTA GITHUB PATCH CHECKER & OPT-IN UPDATER
+    // Works on any laptop that installed DevX-Desk (symlinked or ~/DevX-Desk)
+    // =========================================================================
+    Process {
+        id: riceCheckProc
+        property bool manualTrigger: false
+        command: ["python3", "-c",
+            "import os, json, subprocess, urllib.request\n" +
+            "HOME = os.path.expanduser('~')\n" +
+            "def run(cmd, cwd=None, timeout=12):\n" +
+            "    p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)\n" +
+            "    return p.returncode, p.stdout.strip(), p.stderr.strip()\n" +
+            "def find_repo():\n" +
+            "    cands = [os.path.realpath(os.path.join(HOME, '.config', 'quickshell')), os.path.join(HOME, 'DevX-Desk'), os.path.join(HOME, 'Projects', 'DevX-Desk')]\n" +
+            "    for c in cands:\n" +
+            "        if os.path.isdir(c):\n" +
+            "            rc, top, _ = run(['git', 'rev-parse', '--show-toplevel'], c)\n" +
+            "            if rc == 0 and top: return top\n" +
+            "    return ''\n" +
+            "repo = find_repo()\n" +
+            "if repo:\n" +
+            "    rc, br, _ = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], repo)\n" +
+            "    br = br if (rc == 0 and br and br != 'HEAD') else 'main'\n" +
+            "    frc, _, ferr = run(['git', 'fetch', '--quiet', 'origin', br], repo, timeout=18)\n" +
+            "    if frc != 0:\n" +
+            "        print(json.dumps({'ok': False, 'err': ferr.splitlines()[-1] if ferr else 'git fetch failed'}))\n" +
+            "    else:\n" +
+            "        _, lsha, _ = run(['git', 'rev-parse', '--short=7', 'HEAD'], repo)\n" +
+            "        _, rsha, _ = run(['git', 'rev-parse', '--short=7', f'origin/{br}'], repo)\n" +
+            "        _, cnt_s, _ = run(['git', 'rev-list', '--count', f'HEAD..origin/{br}'], repo)\n" +
+            "        _, msg, _ = run(['git', 'log', '-1', '--pretty=%s', f'origin/{br}'], repo)\n" +
+            "        cnt = int(cnt_s) if cnt_s.isdigit() else 0\n" +
+            "        print(json.dumps({'ok': True, 'behind': cnt, 'local': lsha, 'remote': rsha, 'msg': msg, 'repo': repo}))\n" +
+            "else:\n" +
+            "    try:\n" +
+            "        req = urllib.request.Request('https://api.github.com/repos/ToxicStyle-DevXplorer/DevX-Desk/commits/main', headers={'User-Agent': 'DevX-Desk-OTA/1.0'})\n" +
+            "        with urllib.request.urlopen(req, timeout=8) as resp:\n" +
+            "            j = json.loads(resp.read().decode('utf-8'))\n" +
+            "            rsha = (j.get('sha') or '')[:7]\n" +
+            "            msg = ((j.get('commit') or {}).get('message') or '').splitlines()[0]\n" +
+            "            print(json.dumps({'ok': True, 'behind': 1, 'local': 'copy', 'remote': rsha, 'msg': msg, 'repo': ''}))\n" +
+            "    except Exception as e:\n" +
+            "        print(json.dumps({'ok': False, 'err': str(e)[:80]}))\n"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse((text || "").trim() || "{}");
+                    if (d.ok) {
+                        root.riceUpdatesCount = d.behind || 0;
+                        root.riceLocalSha = d.local || "";
+                        root.riceRemoteSha = d.remote || "";
+                        root.riceLatestPatchMsg = d.msg || "";
+                        root.riceUpdateError = "";
+                        root.riceUpdateStatus = root.riceUpdatesCount > 0 ? "available" : "up_to_date";
+                        if (riceCheckProc.manualTrigger) {
+                            if (root.riceUpdatesCount > 0) {
+                                root.requestBurst("󰚰", "PATCH +" + root.riceUpdatesCount + " READY", "#F59E0B", 3200, "");
+                            } else {
+                                root.requestBurst("󰄬", "RICE UP TO DATE", "#22C55E", 2400, "");
+                            }
+                        }
+                    } else {
+                        root.riceUpdateStatus = "error";
+                        root.riceUpdateError = d.err || "GitHub unreachable";
+                        if (riceCheckProc.manualTrigger) {
+                            root.requestBurst("󰅙", "CHECK FAILED", "#F43F5E", 3200, "");
+                        }
+                    }
+                } catch (e) {
+                    root.riceUpdateStatus = "error";
+                    root.riceUpdateError = "Invalid update response";
+                }
+            }
+        }
+    }
+
+    Process {
+        id: riceApplyProc
+        command: ["sh", "-c",
+            "set -u\n" +
+            "REPO_URL=\"$1\"\n" +
+            "QS_DIR=\"$HOME/.config/quickshell\"\n" +
+            "QS_REAL=$(readlink -f \"$QS_DIR\" 2>/dev/null || echo \"$QS_DIR\")\n" +
+            "REPO=$(git -C \"$QS_REAL\" rev-parse --show-toplevel 2>/dev/null || true)\n" +
+            "if [ -z \"$REPO\" ]; then\n" +
+            "  for C in \"$HOME/DevX-Desk\" \"$HOME/Projects/DevX-Desk\"; do\n" +
+            "    if [ -d \"$C/.git\" ]; then REPO=\"$C\"; break; fi\n" +
+            "  done\n" +
+            "fi\n" +
+            "if [ -z \"$REPO\" ]; then\n" +
+            "  REPO=\"$HOME/DevX-Desk\"\n" +
+            "  OUT=$(git clone --depth 50 \"$REPO_URL\" \"$REPO\" 2>&1) || { printf '1|%s\\n' \"$OUT\"; exit 0; }\n" +
+            "fi\n" +
+            "# Preserve personal user JSON state before pulling patch\n" +
+            "PRES=\"/tmp/devx-ota-preserve-$$\"\n" +
+            "mkdir -p \"$PRES\"\n" +
+            "for F in devx-ui.json music_state.json filemanager_state.json island.json widgets.json screenshot.json devx-power.json reminders.json screentime.json github_user.txt; do\n" +
+            "  [ -f \"$QS_DIR/$F\" ] && cp -f \"$QS_DIR/$F\" \"$PRES/$F\" 2>/dev/null || true\n" +
+            "done\n" +
+            "cd \"$REPO\" || { rm -rf \"$PRES\"; printf '1|Cannot enter repo\\n'; exit 0; }\n" +
+            "BR=$(git rev-parse --abbrev-ref HEAD 2>/dev/null); [ -z \"$BR\" ] || [ \"$BR\" = \"HEAD\" ] && BR=main\n" +
+            "OUT=$(git fetch origin \"$BR\" 2>&1) || { rm -rf \"$PRES\"; printf '1|%s\\n' \"$OUT\"; exit 0; }\n" +
+            "CNT=$(git rev-list --count \"HEAD..origin/$BR\" 2>/dev/null || echo 0)\n" +
+            "if [ -n \"$(git status --porcelain)\" ]; then\n" +
+            "  git stash push -u -m \"devx-ota-$(date +%Y%m%d_%H%M%S)\" >/dev/null 2>&1 || true\n" +
+            "fi\n" +
+            "OUT=$(git merge --ff-only \"origin/$BR\" 2>&1) || OUT=$(git pull --rebase origin \"$BR\" 2>&1) || { rm -rf \"$PRES\"; printf '1|%s\\n' \"$OUT\"; exit 0; }\n" +
+            "# If ~/.config/quickshell is not symlinked into REPO, sync via install.sh --no-deps\n" +
+            "case \"$QS_REAL\" in \"$REPO\"/*) ;; *) [ -x \"$REPO/install.sh\" ] && bash \"$REPO/install.sh\" --no-deps >/dev/null 2>&1 || true ;; esac\n" +
+            "# Restore personal user configs\n" +
+            "for F in \"$PRES\"/*; do [ -f \"$F\" ] && cp -f \"$F\" \"$QS_DIR/$(basename \"$F\")\" 2>/dev/null || true; done\n" +
+            "rm -rf \"$PRES\"\n" +
+            "SHA=$(git rev-parse --short=7 HEAD 2>/dev/null || echo '')\n" +
+            "MSG=$(git log -1 --pretty=%s 2>/dev/null || echo 'Updated')\n" +
+            "hyprctl reload >/dev/null 2>&1 || true\n" +
+            "printf '0|%s|%s|%s\\n' \"$CNT\" \"$SHA\" \"$MSG\"\n",
+            "sh", root.riceGithubUrl
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (text || "").trim();
+                const parts = raw.split("|");
+                const code = parseInt(parts[0] || "1", 10);
+                if (code === 0) {
+                    const appliedCnt = parseInt(parts[1] || "0", 10) || 0;
+                    root.riceLocalSha = parts[2] || root.riceRemoteSha;
+                    root.riceRemoteSha = root.riceLocalSha;
+                    root.riceLatestPatchMsg = parts.slice(3).join("|") || "Patched successfully";
+                    root.riceUpdatesCount = 0;
+                    root.riceUpdateError = "";
+                    root.riceUpdateStatus = "updated";
+                    root.requestBurst("󰚰", appliedCnt > 0 ? ("PATCHED +" + appliedCnt + " OK") : "ALREADY LATEST", "#22C55E", 3800, "");
+                    root.triggerLocalPoll(true);
+                } else {
+                    root.riceUpdateStatus = "error";
+                    root.riceUpdateError = (parts.slice(1).join("|") || "Update failed").split("\n").slice(-1)[0];
+                    root.requestBurst("󰅙", "PATCH FAILED", "#F43F5E", 4200, "");
                 }
             }
         }
@@ -561,9 +742,13 @@ Item {
             }
 
             // =================================================================
-            // ВЫДВИЖНОЙ БЛОК: СПИСОК АКТИВНЫХ ЛОКАЛЬНЫХ ПОРТОВ (ЛКМ -> БРАУЗЕР, ПКМ -> KILL)
+            // DRAWERS: ACTIVE LOCAL PORTS & OPT-IN GITHUB OTA PATCHES
             // =================================================================
             DevxPortsDrawer {
+                devxRoot: root
+            }
+
+            DevxUpdateDrawer_UI {
                 devxRoot: root
             }
         }
