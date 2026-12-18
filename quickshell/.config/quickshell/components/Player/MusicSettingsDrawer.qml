@@ -71,21 +71,21 @@ Item {
                 width: parent.width
                 spacing: 10
 
-                // --- 1. CARRIER MODE ---
-                Text { text: "CARRIER DECK"; color: mp.cTextDim; font.family: mp.fontMono; font.pixelSize: mp.fs(9); font.bold: true }
+                // --- 1. STAGE LAYOUT ---
+                Text { text: "STAGE LAYOUT"; color: mp.cTextDim; font.family: mp.fontMono; font.pixelSize: mp.fs(9); font.bold: true }
                 GridLayout {
-                    Layout.fillWidth: true; columns: 4; columnSpacing: 5; rowSpacing: 5
+                    Layout.fillWidth: true; columns: 2; columnSpacing: 6; rowSpacing: 5
                     Repeater {
-                        model: ["COVER", "VINYL", "TAPE", "RADAR"]
+                        model: ["CD DECK SPLIT", "THEATER LYRICS"]
                         delegate: Rectangle {
                             required property string modelData
                             required property int index
-                            readonly property bool sel: mp.carrierMode === index
+                            readonly property bool sel: (index === 0 && !mp.theaterMode) || (index === 1 && mp.theaterMode)
                             Layout.fillWidth: true; height: 26; radius: mp.r(6)
                             color: sel ? mp.accent : mp.glass(mp.cSurface, 0.75)
                             border.width: 1; border.color: sel ? mp.accent : Qt.alpha(mp.cTextDim, 0.24)
                             Text { anchors.centerIn: parent; text: modelData; color: sel ? mp.onAccent : mp.cText; font.family: mp.fontMono; font.pixelSize: mp.fs(9); font.bold: sel }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { mp.carrierMode = index; mp.triggerSfx("カチッ", false); mp.scheduleSaveState() } }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { mp.theaterMode = (index === 1); mp.scheduleSaveState() } }
                         }
                     }
                 }

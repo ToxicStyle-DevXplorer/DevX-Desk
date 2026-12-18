@@ -5,7 +5,6 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
-import "../Shared"
 
 PanelWindow {
     id: root
@@ -54,33 +53,33 @@ PanelWindow {
     ]
 
     readonly property var stylePresets: [
-        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }, light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
+        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.94, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }, light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
         { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, title: 26, dyn: false, dark: { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" }, light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
         { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      anim: "m3",      border: 0, title: 26, dyn: true,  dark: { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" }, light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
         { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      anim: "coloros", border: 0, title: 26, dyn: false, dark: { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" }, light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
         { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, title: 26, dyn: false, dark: { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" }, light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      anim: "ios",     border: 1, title: 28, dyn: false, dark: { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" }, light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
+        { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.84, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      anim: "ios",     border: 1, title: 28, dyn: false, dark: { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" }, light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
         { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, title: 26, dyn: false, dark: { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" }, light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
         { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, title: 22, dyn: false, dark: { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" }, light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      anim: "macos",   border: 1, title: 22, dyn: false, dark: { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" }, light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
+        { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.88, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      anim: "macos",   border: 1, title: 22, dyn: false, dark: { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" }, light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
         { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, title: 22, dyn: false, dark: { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" }, light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
         { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      anim: "kde",     border: 1, title: 21, dyn: false, dark: { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" }, light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
         { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      anim: "off",     border: 1, title: 22, dyn: false, dark: { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" }, light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
     ]
 
     readonly property var animProfiles: [
-        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
-        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.7,  tab: "slideX",  openScale: 0.86, openY: 0 },
-        { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  tab: "zoom",    openScale: 0.88, openY: 0 },
-        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  tab: "slideUp", openScale: 0.90, openY: 0 },
-        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3,  tab: "slideX",  openScale: 0.96, openY: 40 },
-        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  tab: "slideUp", openScale: 0.98, openY: 24 },
-        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  tab: "fade",    openScale: 0.97, openY: 0 },
-        { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  tab: "slideX",  openScale: 0.95, openY: 0 },
-        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 0.96, openY: 0 },
-        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.4,  tab: "zoom",    openScale: 0.70, openY: 0 },
-        { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 1.0,  openY: 0 },
-        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0 }
+        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.96, openY: 16 },
+        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.4,  tab: "slideX",  openScale: 0.95, openY: 18 },
+        { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  tab: "zoom",    openScale: 0.95, openY: 12 },
+        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  tab: "slideUp", openScale: 0.96, openY: 14 },
+        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.1,  tab: "slideX",  openScale: 0.97, openY: 22 },
+        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  tab: "slideUp", openScale: 0.98, openY: 16 },
+        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  tab: "fade",    openScale: 0.97, openY: 10 },
+        { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  tab: "slideX",  openScale: 0.97, openY: 10 },
+        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 0.98, openY: 8  },
+        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 1.8,  tab: "zoom",    openScale: 0.92, openY: 18 },
+        { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 1.0,  openY: 0  },
+        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0  }
     ]
 
     readonly property var sty: findById(stylePresets, stylePreset, 1)
@@ -102,8 +101,8 @@ PanelWindow {
         if (dynamicColor) {
             const h = Math.max(0, baseAccent.hslHue)
             return isDark
-                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
-                : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) }
+                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.145, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.70, 1) }
+                : { bg: Qt.hsla(h, 0.42, 0.965, 1), surface: Qt.hsla(h, 0.36, 0.910, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.40, 1) }
         }
         if (sty.id === "system" && isDark) return { bg: Theme.bgBase, surface: Theme.bgElevated, text: Theme.textPrimary, dim: Theme.textSecondary }
         return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }) : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" })
@@ -119,14 +118,14 @@ PanelWindow {
     readonly property color cCyan: "#05d9e8"
     readonly property color cCrimson: "#ff2a6d"
     readonly property color cGold: "#F59E0B"
-    readonly property color cMangaBorder: isDark ? Qt.rgba(1, 1, 1, 0.26) : Qt.rgba(0.06, 0.07, 0.10, 0.34)
+    readonly property color cMangaBorder: isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0.06, 0.07, 0.10, 0.16)
 
     readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
     readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
     readonly property string fontMono: "JetBrainsMono Nerd Font"
     readonly property bool solid: solidSurfaces || perfMode
-    readonly property real panelAlpha: solid ? 1.0 : (opacityOverride >= 0 ? opacityOverride : sty.op)
-    readonly property real densK: density === "compact" ? 0.86 : (density === "comfy" ? 1.14 : 1.0)
+    readonly property real panelAlpha: solid ? 1.0 : Math.max(0.84, opacityOverride >= 0 ? opacityOverride : sty.op)
+    readonly property real densK: density === "compact" ? 0.88 : (density === "comfy" ? 1.12 : 1.0)
     readonly property string iconKind: iconStyle !== "preset" ? iconStyle : sty.icon
     readonly property string selKind: selStyle !== "preset" ? selStyle : sty.sel
     readonly property int cardBorderW: sty.border
@@ -172,12 +171,13 @@ PanelWindow {
     }
 
     // =====================================================================
-    // ===  СОСТОЯНИЕ ПЛЕЕРА И ПЕРСИСТЕНТНОСТЬ (~/.config/quickshell/music_state.json)
+    // ===  СОСТОЯНИЕ ПЛЕЕРА (ПЕРСИСТЕНТНОСТЬ В music_state.json)          ===
     // =====================================================================
     signal cavaFrame()
     signal lyricAnimTest()
 
     property bool open: false
+    property bool windowAnimating: false
     readonly property bool hasActiveAudio: playing || currentTrackPath !== ""
 
     property bool stateReady: false
@@ -187,23 +187,23 @@ PanelWindow {
     property var folders: []
     property var favoritesMap: ({})
     property var recentPaths: []
-    property var playlists: ({}) // { name: [path, ...] }
-    property var upNextQueue: [] // array of track objects
-    property var trackOffsets: ({}) // { path: ms }
-    property var trackSources: ({}) // { path: sourceId }
+    property var playlists: ({})
+    property var upNextQueue: []
+    property var trackOffsets: ({})
+    property var trackSources: ({})
 
-    property string activeSection: "all" // "all" | "fav" | "recent" | "video" | "folder" | "playlist"
+    property string activeSection: "all"
     property string activeFolder: ""
     property string activePlaylist: ""
     property string searchQuery: ""
     property int selectedIndex: -1
     property bool gridView: false
     property bool theaterMode: false
-    property bool theaterPickerOpen: false
+    property bool libraryOpen: false
     property bool settingsOpen: false
     property bool newPlaylistMode: false
 
-    // Playback state (synced from mpv --daemon events)
+    // Playback state (MPRIS2 + mpv --daemon)
     property var currentTrack: null
     property string currentTrackPath: ""
     property string lastTrackPath: ""
@@ -215,20 +215,20 @@ PanelWindow {
     property real volume: 82
     property bool muted: false
     property bool shuffle: false
-    property string loopMode: "all" // "off" | "all" | "one"
+    property string loopMode: "all"
     property real playbackSpeed: 1.0
     property bool pitchLock: true
     property bool reverbOn: false
 
-    // Visualizer & Carrier & Lyrics settings
-    property int cavaMode: 0 // 0=MIRROR, 1=WAVE, 2=RADIAL, 3=HALFTONE, 4=PERIMETER
+    // Visual settings
+    property int cavaMode: 1 // default SUB-BASS WAVE — clean minimal ambient
     property real cavaGain: 1.15
     property real cavaSmooth: 0.45
-    property real cavaBgOpacity: 0.30
-    property int carrierMode: 1 // 0=COVER, 1=VINYL, 2=CASSETTE, 3=RADAR
-    property int lyricMode: 0 // 0=SLAM, 1=BUBBLE, 2=KARAOKE, 3=GLITCH, 4=CENSOR, 5=FADE
-    property real lyricFontScale: 1.0
-    property bool shakeEnabled: true
+    property real cavaBgOpacity: 0.22
+    property int carrierMode: 1
+    property int lyricMode: 2 // default KARAOKE SWEEP (user can switch to all 6!)
+    property real lyricFontScale: 1.08
+    property bool shakeEnabled: false
     property bool safeImpactFlash: true
     property bool stopAudioOnClose: false
 
@@ -257,56 +257,33 @@ PanelWindow {
     property real prevBass: 0.0
     property real beatPump: 0.0
     property real idlePhase: 0.0
-    property double lastKickMs: 0
-    property double lastDropMs: 0
     property int pauseSilentTicks: 0
-
-    // Manga Edit Engine animation properties
-    property real shuchusenProgress: 0.0
-    property real shuchusenAlpha: 0.0
-    property real impactFlash: 0.0
-    property real impactScale: 1.0
-    property real chromaticSplit: 0.0
-    property real shakeX: 0.0
     property bool dropInvertActive: false
-    property bool peakLedLit: false
-    property real previewTilt: 0.0
-    property real previewFlyX: 0.0
-    property real previewFlyScale: 1.0
+
+    // Subtle micro-interaction states
     property real speechPointerY: 96.0
-    property real territoryPulse: 0.0
-    property string territoryLabel: "TERRITORY // SEARCH"
-    property string sfxText: ""
-    property real sfxProgress: 0.0
-    property bool sfxDanger: false
-    property real listReveal: 1.0
-    property int navDir: 1
-    property real odometerY: 0.0
-    property int gridCols: 4
+    property int gridCols: 2
     property real gridKickX: 0.0
     property real gridKickY: 0.0
     property real gridPulseScale: 1.0
     property real favBurstProg: 0.0
     property string toastText: ""
+    property int navDir: 1
 
     readonly property var cavaModeNames: ["MIRROR", "WAVE", "RADIAL", "HALFTONE", "PERIMETER"]
     readonly property var lyricModeNames: ["SLAM", "BUBBLE", "KARAOKE", "GLITCH", "CENSOR", "FADE"]
-    readonly property var carrierNames: ["COVER", "VINYL", "CASSETTE", "RADAR"]
 
-    readonly property int designW: 1180
-    readonly property int designH: 740
-    readonly property real fitScale: Math.max(0.42, Math.min(((root.screen ? root.screen.width : 1920) * 0.88) / designW, ((root.screen ? root.screen.height : 1200) * 0.88) / designH, root.winScale))
-
-    visible: open || container.opacity > 0.01
+    // Full-screen PanelWindow (edge-to-edge minimal stage)
+    anchors { top: true; bottom: true; left: true; right: true }
+    exclusionMode: ExclusionMode.Ignore
+    visible: open || rootStage.opacity > 0.01
     color: "transparent"
-    implicitWidth: Math.round(designW * fitScale)
-    implicitHeight: Math.round(designH * fitScale)
     WlrLayershell.namespace: "devx-musicplayer"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     // =====================================================================
-    // ===  ПЕРСИСТЕНТНОСТЬ СОСТОЯНИЯ                                      ===
+    // ===  ПЕРСИСТЕНТНОСТЬ + АНИМАЦИОННЫЕ ТАЙМЕРЫ                         ===
     // =====================================================================
     FileView {
         id: musicStateFile
@@ -315,11 +292,23 @@ PanelWindow {
         onLoaded: root.applyMusicState(text())
     }
 
-    Timer {
-        id: saveStateTimer
-        interval: 150
-        repeat: false
-        onTriggered: root.saveStateNow()
+    Timer { id: saveStateTimer; interval: 150; repeat: false; onTriggered: root.saveStateNow() }
+    Timer { id: toastTimer; interval: 2600; repeat: false; onTriggered: root.toastText = "" }
+    Timer { id: winAnimTimer; interval: Math.max(180, root.dur(280)); repeat: false; onTriggered: root.windowAnimating = false }
+
+    NumberAnimation { id: waveRevealAnim; target: root; property: "waveformReveal"; from: 0.0; to: 1.0; duration: root.dur(280); easing.type: Easing.OutExpo }
+    NumberAnimation { id: favBurstAnim; target: root; property: "favBurstProg"; from: 0.0; to: 1.0; duration: root.dur(260); easing.type: Easing.OutExpo }
+    ParallelAnimation {
+        id: gridImpulseAnim
+        NumberAnimation { target: root; property: "gridKickX"; to: 0.0; duration: root.dur(165); easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "gridKickY"; to: 0.0; duration: root.dur(165); easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "gridPulseScale"; to: 1.0; duration: root.dur(185); easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+    }
+
+    onOpenChanged: {
+        windowAnimating = animWindow && !perfMode && durMul > 0
+        if (windowAnimating) winAnimTimer.restart()
+        else winAnimTimer.stop()
     }
 
     function applyMusicState(raw) {
@@ -353,11 +342,7 @@ PanelWindow {
         } catch (e) {}
     }
 
-    function scheduleSaveState() {
-        if (!stateReady) return
-        saveStateTimer.restart()
-    }
-
+    function scheduleSaveState() { if (stateReady) saveStateTimer.restart() }
     function saveStateNow() {
         saveStateTimer.stop()
         const payload = JSON.stringify({
@@ -377,137 +362,11 @@ PanelWindow {
         ])
     }
 
-    // =====================================================================
-    // ===  АНИМАЦИОННЫЙ ДВИЖОК (MANGA EDIT + BASS PHYSICS + SFX)          ===
-    // =====================================================================
-    ParallelAnimation {
-        id: shuchusenAnim
-        NumberAnimation { target: root; property: "shuchusenProgress"; from: 0.0; to: 1.0; duration: 130; easing.type: Easing.OutExpo }
-        SequentialAnimation {
-            NumberAnimation { target: root; property: "shuchusenAlpha"; from: 0.0; to: 0.88; duration: 35; easing.type: Easing.OutQuad }
-            NumberAnimation { target: root; property: "shuchusenAlpha"; to: 0.0; duration: 105; easing.type: Easing.OutCubic }
-        }
-        SequentialAnimation {
-            NumberAnimation { target: root; property: "chromaticSplit"; from: 0.0; to: 2.6; duration: 40; easing.type: Easing.OutQuad }
-            NumberAnimation { target: root; property: "chromaticSplit"; to: 0.0; duration: 95; easing.type: Easing.OutExpo }
-        }
-    }
-
-    SequentialAnimation {
-        id: kickRecoilAnim
-        NumberAnimation { target: root; property: "impactScale"; to: 1.032; duration: 38; easing.type: Easing.OutQuad }
-        NumberAnimation { target: root; property: "impactScale"; to: 1.0; duration: 200; easing.type: Easing.OutExpo }
-    }
-
-    ParallelAnimation {
-        id: dropEditAnim
-        SequentialAnimation {
-            PropertyAction { target: root; property: "dropInvertActive"; value: true }
-            PropertyAction { target: root; property: "peakLedLit"; value: true }
-            NumberAnimation { target: root; property: "chromaticSplit"; from: 0.0; to: 3.4; duration: 32; easing.type: Easing.OutQuad }
-            NumberAnimation { target: root; property: "chromaticSplit"; to: 0.0; duration: 68; easing.type: Easing.OutExpo }
-            PropertyAction { target: root; property: "dropInvertActive"; value: false }
-            PauseAnimation { duration: 45 }
-            PropertyAction { target: root; property: "peakLedLit"; value: false }
-        }
-        SequentialAnimation {
-            NumberAnimation { target: root; property: "shakeX"; to: root.shakeEnabled ? 1.8 : 0.0; duration: 25 }
-            NumberAnimation { target: root; property: "shakeX"; to: root.shakeEnabled ? -1.6 : 0.0; duration: 25 }
-            NumberAnimation { target: root; property: "shakeX"; to: 0.0; duration: 35; easing.type: Easing.OutQuad }
-        }
-        SequentialAnimation {
-            NumberAnimation { target: root; property: "impactFlash"; to: root.safeImpactFlash ? 0.0 : 0.18; duration: 24 }
-            NumberAnimation { target: root; property: "impactFlash"; to: 0.0; duration: 65 }
-        }
-    }
-
-    SequentialAnimation {
-        id: glitchShakeAnim
-        NumberAnimation { target: root; property: "shakeX"; to: 6; duration: 34 }
-        NumberAnimation { target: root; property: "shakeX"; to: -6; duration: 34 }
-        NumberAnimation { target: root; property: "shakeX"; to: 3; duration: 34 }
-        NumberAnimation { target: root; property: "shakeX"; to: 0; duration: 45; easing.type: Easing.OutQuad }
-    }
-
-    ParallelAnimation {
-        id: trackCutAnim
-        NumberAnimation { target: root; property: "previewTilt"; from: -2.2 * root.navDir; to: 0.0; duration: root.dur(240); easing.type: Easing.OutBack; easing.overshoot: 1.65 }
-        NumberAnimation { target: root; property: "previewFlyX"; from: 28 * root.navDir; to: 0.0; duration: root.dur(235); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
-        NumberAnimation { target: root; property: "previewFlyScale"; from: 0.94; to: 1.0; duration: root.dur(220); easing.type: Easing.OutBack; easing.overshoot: 1.4 }
-        NumberAnimation { target: root; property: "odometerY"; from: 10 * root.navDir; to: 0.0; duration: root.dur(180); easing.type: Easing.OutCubic }
-    }
-
-    NumberAnimation {
-        id: waveRevealAnim
-        target: root; property: "waveformReveal"; from: 0.0; to: 1.0; duration: root.dur(280); easing.type: Easing.OutExpo
-    }
-
-    NumberAnimation {
-        id: territoryAnim
-        target: root; property: "territoryPulse"; from: 0.001; to: 1.0; duration: root.dur(440); easing.type: Easing.OutExpo
-    }
-
-    NumberAnimation {
-        id: sfxAnim
-        target: root; property: "sfxProgress"; from: 0.0; to: 1.0; duration: root.dur(520); easing.type: Easing.OutCubic
-    }
-
-    NumberAnimation {
-        id: listRevealAnim
-        target: root; property: "listReveal"; from: 0.72; to: 1.0; duration: root.dur(210); easing.type: root.easeStd
-    }
-
-    ParallelAnimation {
-        id: gridImpulseAnim
-        NumberAnimation { target: root; property: "gridKickX"; to: 0.0; duration: root.dur(165); easing.type: Easing.OutCubic }
-        NumberAnimation { target: root; property: "gridKickY"; to: 0.0; duration: root.dur(165); easing.type: Easing.OutCubic }
-        NumberAnimation { target: root; property: "gridPulseScale"; to: 1.0; duration: root.dur(185); easing.type: Easing.OutBack; easing.overshoot: 1.4 }
-    }
-
-    NumberAnimation {
-        id: favBurstAnim
-        target: root; property: "favBurstProg"; from: 0.0; to: 1.0; duration: root.dur(260); easing.type: Easing.OutExpo
-    }
-
-    Timer {
-        id: toastTimer
-        interval: 2600
-        repeat: false
-        onTriggered: root.toastText = ""
-    }
-
-    function showToast(msg) {
-        toastText = msg
-        toastTimer.restart()
-    }
-
-    function triggerSfx(txt, danger) {
-        if (!fxHeavy) return
-        sfxText = txt
-        sfxDanger = Boolean(danger)
-        sfxAnim.restart()
-    }
-
-    function triggerTerritory(label, sfx) {
-        if (!fxHeavy) return
-        territoryLabel = label || "TERRITORY // SEARCH"
-        territoryAnim.restart()
-        if (sfx) triggerSfx(sfx, false)
-    }
-
-    function triggerCutEdit(dir, sfx) {
-        navDir = dir || 1
-        if (fxHeavy) {
-            shuchusenAnim.restart()
-            trackCutAnim.restart()
-            if (sfx) triggerSfx(sfx, false)
-            mpEditChrome.triggerChromaOnly()
-        }
-        waveRevealAnim.restart()
-    }
+    function showToast(msg) { toastText = msg; toastTimer.restart() }
+    function triggerSfx(txt, danger) { /* subtle minimal mode: surface feedback in status toast when error */ if (danger && txt) showToast(txt) }
 
     // =====================================================================
-    // ===  MPV EVENT-DRIVEN DAEMON + CAVA + BACKEND PROCESSES             ===
+    // ===  MPV EVENT-DRIVEN DAEMON + MPRIS2 + CAVA + BACKEND              ===
     // =====================================================================
     Process {
         id: mpvDaemon
@@ -553,8 +412,6 @@ PanelWindow {
                         root.handleTrackEof()
                     } else if (ev.event === "error") {
                         root.showToast(ev.msg || "Playback error")
-                        root.triggerSfx("エラー!", true)
-                        if (root.fxHeavy) glitchShakeAnim.restart()
                     }
                 } catch (e) {}
             }
@@ -566,7 +423,6 @@ PanelWindow {
         try { mpvDaemon.write(JSON.stringify(obj) + "\n") } catch (e) {}
     }
 
-    // CAVA realtime stream — STRICTLY stopped when window is closed or sleeping on pause!
     Process {
         id: cavaProc
         running: root.open && (root.playing || root.pauseSilentTicks < 45)
@@ -584,15 +440,13 @@ PanelWindow {
                 if (!line || !root.open) return
                 const parts = line.trim().split(";")
                 const next = root.cavaBars.slice()
-                let maxV = 0
-                let bassSum = 0
+                let maxV = 0, bassSum = 0
                 const n = Math.min(48, parts.length)
                 for (let i = 0; i < n; i++) {
                     if (parts[i] === "") continue
                     const tgt = root.playing ? (Math.max(0, Math.min(100, parseInt(parts[i], 10) || 0)) / 100.0) : 0.0
                     const prev = next[i] || 0
-                    // Fast attack, slow decay!
-                    const val = tgt > prev ? (prev * 0.25 + tgt * 0.75) : (prev * 0.58 + tgt * 0.42)
+                    const val = tgt > prev ? (prev * 0.28 + tgt * 0.72) : (prev * 0.62 + tgt * 0.38)
                     next[i] = val
                     if (val > maxV) maxV = val
                     if (i < 6) bassSum += val
@@ -603,32 +457,18 @@ PanelWindow {
                 root.bassEnergy = newBass
                 root.bassAvg = root.bassAvg * 0.94 + newBass * 0.06
                 root.beatPump = Math.max(0, root.beatPump * 0.84, newBass)
-
-                if (root.playing && root.fxHeavy) {
-                    const now = Date.now()
-                    if (newBass > 0.72 && (now - root.lastDropMs) > 380) {
-                        root.lastDropMs = now
-                        dropEditAnim.restart()
-                        kickRecoilAnim.restart()
-                    } else if ((newBass - root.prevBass) > 0.14 && newBass > root.bassAvg * 1.25 && (now - root.lastKickMs) > 200) {
-                        root.lastKickMs = now
-                        kickRecoilAnim.restart()
-                    }
-                }
                 root.prevBass = newBass
                 root.cavaFrame()
             }
         }
     }
 
-    // Idle / decay tick when open and paused (stops cleanly after 2s to save CPU!)
     Timer {
-        interval: 45
-        repeat: true
+        interval: 45; repeat: true
         running: root.open && !root.playing && root.pauseSilentTicks < 46 && !root.perfMode
         onTriggered: {
             root.pauseSilentTicks++
-            root.idlePhase = (root.idlePhase + 0.06) % (Math.PI * 2)
+            root.idlePhase = (root.idlePhase + 0.05) % (Math.PI * 2)
             const next = root.cavaBars.slice()
             let any = false
             for (let i = 0; i < 48; i++) {
@@ -636,15 +476,12 @@ PanelWindow {
                 if (next[i] > 0.008) any = true
                 else next[i] = 0
             }
-            root.cavaBars = next
-            root.cavaHasAudio = any
-            root.bassEnergy = root.bassEnergy * 0.75
-            root.beatPump = root.beatPump * 0.75
+            root.cavaBars = next; root.cavaHasAudio = any
+            root.bassEnergy *= 0.75; root.beatPump *= 0.75
             root.cavaFrame()
         }
     }
 
-    // Library scanner process
     Process {
         id: scanProc
         command: ["python3", root.backendScript, "--scan"].concat(root.musicDirs)
@@ -664,6 +501,11 @@ PanelWindow {
                                 root.durationMs = found.durationMs || 0
                                 root.loadTrackAuxData(found.path)
                             }
+                        } else if (!root.currentTrack && root.allTracks.length > 0) {
+                            root.currentTrack = root.allTracks[0]
+                            root.currentTrackPath = root.allTracks[0].path
+                            root.durationMs = root.allTracks[0].durationMs || 0
+                            root.loadTrackAuxData(root.allTracks[0].path)
                         }
                     }
                 } catch (e) {}
@@ -698,18 +540,10 @@ PanelWindow {
                         root.activeLyricIndex = -1
                         root.syncActiveLyricIndex()
                         if (lyricsProc.customQuery !== "") {
-                            if (root.lyricsMode !== "none") {
-                                root.showToast("Found lyrics: " + root.lyricsSource)
-                                root.triggerSfx("ドン!!", false)
-                            } else {
-                                root.showToast("Lyrics not found online")
-                                root.triggerSfx("エラー!", true)
-                            }
+                            root.showToast(root.lyricsMode !== "none" ? ("Lyrics loaded: " + root.lyricsSource) : "Lyrics not found online")
                         }
                     }
-                } catch (e) {
-                    root.lyricsMode = "none"; root.lyricsLines = []
-                }
+                } catch (e) { root.lyricsMode = "none"; root.lyricsLines = [] }
             }
         }
     }
@@ -723,10 +557,7 @@ PanelWindow {
                 root.waveformLoading = false
                 try {
                     const res = JSON.parse(text.trim() || "{}")
-                    if (res.ok && Array.isArray(res.peaks)) {
-                        root.waveformPeaks = res.peaks
-                        waveRevealAnim.restart()
-                    }
+                    if (res.ok && Array.isArray(res.peaks)) { root.waveformPeaks = res.peaks; waveRevealAnim.restart() }
                 } catch (e) {}
             }
         }
@@ -740,8 +571,7 @@ PanelWindow {
             onStreamFinished: {
                 try {
                     const res = JSON.parse(text.trim() || "{}")
-                    if (res.ok) { root.showToast("Exported: " + res.outPath.split("/").pop()); root.triggerSfx("コピー!", false) }
-                    else { root.showToast(res.error || "Export failed"); root.triggerSfx("エラー!", true) }
+                    root.showToast(res.ok ? ("Saved " + res.outPath.split("/").pop()) : (res.error || "Export failed"))
                 } catch (e) {}
             }
         }
@@ -755,14 +585,14 @@ PanelWindow {
             onStreamFinished: {
                 try {
                     const res = JSON.parse(text.trim() || "{}")
-                    if (res.ok && res.track) root.playTrackObject(res.track, 1)
+                    if (res.ok && res.track) root.playTrackWithRitual(res.track, 1)
                 } catch (e) {}
             }
         }
     }
 
     // =====================================================================
-    // ===  УПРАВЛЕНИЕ БИБЛИОТЕКОЙ, ВОСПРОИЗВЕДЕНИЕМ И ЛИРИКОЙ             ===
+    // ===  УПРАВЛЕНИЕ ВОСПРОИЗВЕДЕНИЕМ, БИБЛИОТЕКОЙ И ЛИРИКОЙ             ===
     // =====================================================================
     Component.onCompleted: {
         uiCfgFile.reload()
@@ -778,45 +608,26 @@ PanelWindow {
             uiCfgFile.reload()
             if (allTracks.length === 0) rescanLibrary()
             keyScope.forceActiveFocus()
-            mpEditChrome.triggerImpact()
-            triggerSfx("ドン!!", false)
         } else {
+            libraryOpen = false
+            settingsOpen = false
             saveStateNow()
-            if (stopAudioOnClose) {
-                sendMpv({ cmd: "stop" })
-                playing = false; paused = true
-            }
+            if (stopAudioOnClose) { sendMpv({ cmd: "stop" }); playing = false; paused = true }
         }
     }
 
     function openPlayer() { if (!open) toggle() }
     function closePlayer() { if (open) toggle() }
-
-    function rescanLibrary() {
-        scanProc.running = false
-        scanProc.running = true
-    }
-
-    function findTrackByPath(p) {
-        for (let i = 0; i < allTracks.length; i++) if (allTracks[i].path === p) return allTracks[i]
-        return null
-    }
-
+    function rescanLibrary() { scanProc.running = false; scanProc.running = true }
+    function findTrackByPath(p) { for (let i = 0; i < allTracks.length; i++) if (allTracks[i].path === p) return allTracks[i]; return null }
     function isFavorite(p) { return Boolean(p && favoritesMap[p]) }
 
     function toggleFavorite(trk) {
         const t = trk || currentTrack
         if (!t || !t.path) return
         const next = Object.assign({}, favoritesMap)
-        if (next[t.path]) {
-            delete next[t.path]
-            showToast("Removed from Favorites")
-        } else {
-            next[t.path] = true
-            showToast("Added to Favorites ♥")
-            if (fxHeavy) favBurstAnim.restart()
-            triggerSfx("キュン!", false)
-        }
+        if (next[t.path]) { delete next[t.path]; showToast("Removed from Favorites") }
+        else { next[t.path] = true; showToast("Saved to Favorites ♥"); if (fxHeavy) favBurstAnim.restart() }
         favoritesMap = next
         if (activeSection === "fav") rebuildFilteredTracks()
         scheduleSaveState()
@@ -825,27 +636,17 @@ PanelWindow {
     function rebuildFilteredTracks() {
         const q = searchQuery.trim().toLowerCase()
         let base = allTracks
-        if (activeSection === "fav") {
-            base = allTracks.filter(t => Boolean(favoritesMap[t.path]))
-        } else if (activeSection === "recent") {
+        if (activeSection === "fav") base = allTracks.filter(t => Boolean(favoritesMap[t.path]))
+        else if (activeSection === "recent") {
             base = []
-            for (let i = 0; i < recentPaths.length; i++) {
-                const tr = findTrackByPath(recentPaths[i])
-                if (tr) base.push(tr)
-            }
-        } else if (activeSection === "video") {
-            base = allTracks.filter(t => Boolean(t.hasVideo))
-        } else if (activeSection === "folder" && activeFolder !== "") {
-            base = allTracks.filter(t => t.folder === activeFolder)
-        } else if (activeSection === "playlist" && activePlaylist !== "") {
+            for (let i = 0; i < recentPaths.length; i++) { const tr = findTrackByPath(recentPaths[i]); if (tr) base.push(tr) }
+        } else if (activeSection === "video") base = allTracks.filter(t => Boolean(t.hasVideo))
+        else if (activeSection === "folder" && activeFolder !== "") base = allTracks.filter(t => t.folder === activeFolder)
+        else if (activeSection === "playlist" && activePlaylist !== "") {
             const pList = playlists[activePlaylist] || []
             base = []
-            for (let j = 0; j < pList.length; j++) {
-                const tr = findTrackByPath(pList[j])
-                if (tr) base.push(tr)
-            }
+            for (let j = 0; j < pList.length; j++) { const tr = findTrackByPath(pList[j]); if (tr) base.push(tr) }
         }
-
         if (q !== "") {
             base = base.filter(t =>
                 (t.title || "").toLowerCase().includes(q) ||
@@ -864,45 +665,34 @@ PanelWindow {
         if (sec === "folder") activeFolder = extra || ""
         else if (sec === "playlist") activePlaylist = extra || ""
         rebuildFilteredTracks()
-        if (tabKind !== "none") listRevealAnim.restart()
-        triggerSfx("バサッ!", false)
     }
 
     function loadTrackAuxData(path) {
         lyricsUserOffsetMs = Number(trackOffsets[path] || 0)
-        lyricsLines = []
-        lyricsMode = "none"
-        lyricsSource = ""
-        lyricsAvailableSources = []
-        activeLyricIndex = -1
+        lyricsLines = []; lyricsMode = "none"; lyricsSource = ""; lyricsAvailableSources = []; activeLyricIndex = -1
         lyricsLoading = true
         lyricsProc.targetPath = path
         lyricsProc.targetSrc = String(trackSources[path] || "")
-        lyricsProc.forceOnline = false
-        lyricsProc.customQuery = ""
-        lyricsProc.running = false
-        lyricsProc.running = true
+        lyricsProc.forceOnline = false; lyricsProc.customQuery = ""
+        lyricsProc.running = false; lyricsProc.running = true
 
-        waveformLoading = true
-        waveformPeaks = []
+        waveformLoading = true; waveformPeaks = []
         waveProc.targetPath = path
-        waveProc.running = false
-        waveProc.running = true
+        waveProc.running = false; waveProc.running = true
     }
 
     function searchLyricsOnline(queryText) {
         if (!currentTrackPath) return
         lyricsLoading = true
-        lyricsProc.targetPath = currentTrackPath
-        lyricsProc.targetSrc = ""
-        lyricsProc.forceOnline = true
-        lyricsProc.customQuery = (queryText || "").trim()
-        lyricsProc.running = false
-        lyricsProc.running = true
+        lyricsProc.targetPath = currentTrackPath; lyricsProc.targetSrc = ""
+        lyricsProc.forceOnline = true; lyricsProc.customQuery = (queryText || "").trim()
+        lyricsProc.running = false; lyricsProc.running = true
     }
 
-    function playTrackObject(trk, dir) {
+    // Immediate audio commit (invoked directly on Next/Prev OR at midpoint of CD Drop ritual!)
+    function commitPlayTrack(trk, dir) {
         if (!trk || !trk.path) return
+        navDir = dir || 1
         currentTrack = trk
         currentTrackPath = trk.path
         lastTrackPath = trk.path
@@ -912,59 +702,65 @@ PanelWindow {
         paused = false
         pauseSilentTicks = 0
 
-        // Update recent list
         const rec = recentPaths.filter(p => p !== trk.path)
         rec.unshift(trk.path)
         recentPaths = rec.slice(0, 40)
 
         sendMpv({
-            cmd: "load",
-            path: trk.path,
-            title: trk.title || "",
-            artist: trk.artist || "",
-            album: trk.album || "",
-            coverPath: trk.coverPath || "",
+            cmd: "load", path: trk.path,
+            title: trk.title || "", artist: trk.artist || "",
+            album: trk.album || "", coverPath: trk.coverPath || "",
             durationMs: trk.durationMs || 0
         })
         loadTrackAuxData(trk.path)
-        triggerCutEdit(dir || 1, dir < 0 ? "ギュッ!" : (dir > 0 ? "シュッ!" : "ドン!!"))
+        waveRevealAnim.restart()
         scheduleSaveState()
+    }
+
+    // Triggers WallpaperPicker's 3-phase Disc Insert ritual when picking a track from UI
+    function playTrackWithRitual(trk, dir) {
+        if (!trk || !trk.path) return
+        if (root.open && !root.theaterMode && cdStage) cdStage.triggerDiscDrop(trk, dir || 1)
+        else commitPlayTrack(trk, dir || 1)
+    }
+
+    // Fast track step (Next / Prev) with WallpaperPicker's 180° scratch spin + tray swap + orbital glide!
+    function playTrackObject(trk, dir) {
+        commitPlayTrack(trk, dir || 1)
+        if (root.open && cdStage) cdStage.triggerSwitchPhysics(dir || 1)
     }
 
     function playFilteredIndex(idx, dir) {
         if (idx < 0 || idx >= filteredTracks.length) return
         selectedIndex = idx
-        playTrackObject(filteredTracks[idx], dir === undefined ? 0 : dir)
+        libraryOpen = false
+        playTrackWithRitual(filteredTracks[idx], dir === undefined ? 1 : dir)
     }
 
     function playFile(path) {
         if (!path) return
         const existing = findTrackByPath(path)
-        if (existing) playTrackObject(existing, 0)
-        else {
-            probeProc.targetPath = path
-            probeProc.running = false
-            probeProc.running = true
-        }
+        if (existing) playTrackWithRitual(existing, 1)
+        else { probeProc.targetPath = path; probeProc.running = false; probeProc.running = true }
     }
 
     function playPause() {
         if (!currentTrackPath) {
-            if (filteredTracks.length > 0) playFilteredIndex(Math.max(0, selectedIndex), 0)
+            if (filteredTracks.length > 0) playFilteredIndex(Math.max(0, selectedIndex), 1)
             return
         }
-        const wantPause = !paused
-        sendMpv({ cmd: "pause", value: wantPause })
-        triggerSfx(wantPause ? "ピタッ" : "ドン!!", false)
+        // If track was restored at startup (not yet loaded in mpv), run Disc Insert ritual to play it!
+        if (!playing && positionMs === 0 && currentTrack) {
+            playTrackWithRitual(currentTrack, 1)
+            return
+        }
+        sendMpv({ cmd: "pause", value: !paused })
     }
 
     function enqueueTrack(trk) {
         if (!trk || !trk.path) return
-        const q = upNextQueue.slice()
-        q.push(trk)
-        upNextQueue = q
-        showToast("Queued: " + trk.title)
-        triggerSfx("カチッ", false)
+        const q = upNextQueue.slice(); q.push(trk); upNextQueue = q
+        showToast("Up Next: " + trk.title)
     }
 
     function moveQueueItem(idx, delta) {
@@ -976,10 +772,7 @@ PanelWindow {
     }
 
     function handleTrackEof() {
-        if (loopMode === "one" && currentTrack) {
-            playTrackObject(currentTrack, 0)
-            return
-        }
+        if (loopMode === "one" && currentTrack) { playTrackObject(currentTrack, 1); return }
         nextTrack()
     }
 
@@ -988,37 +781,25 @@ PanelWindow {
 
     function nextTrack() {
         if (upNextQueue.length > 0) {
-            const q = upNextQueue.slice()
-            const nextObj = q.shift()
-            upNextQueue = q
-            playTrackObject(nextObj, 1)
-            return
+            const q = upNextQueue.slice(); const nextObj = q.shift(); upNextQueue = q
+            playTrackObject(nextObj, 1); return
         }
         const list = filteredTracks.length > 0 ? filteredTracks : allTracks
         if (list.length === 0) return
         if (shuffle && list.length > 1) {
             let rIdx = Math.floor(Math.random() * list.length)
             if (list[rIdx].path === currentTrackPath) rIdx = (rIdx + 1) % list.length
-            playTrackObject(list[rIdx], 1)
-            return
+            playTrackObject(list[rIdx], 1); return
         }
         let cur = -1
         for (let i = 0; i < list.length; i++) if (list[i].path === currentTrackPath) { cur = i; break }
-        if (cur + 1 < list.length) {
-            playTrackObject(list[cur + 1], 1)
-        } else if (loopMode === "all") {
-            playTrackObject(list[0], 1)
-        } else {
-            playing = false; paused = true
-        }
+        if (cur + 1 < list.length) playTrackObject(list[cur + 1], 1)
+        else if (loopMode === "all") playTrackObject(list[0], 1)
+        else { playing = false; paused = true }
     }
 
     function prevTrack() {
-        if (positionMs > 3200) {
-            seekToMs(0)
-            triggerSfx("ギュッ!", false)
-            return
-        }
+        if (positionMs > 3200) { seekToMs(0); if (cdStage) cdStage.triggerSwitchPhysics(-1); return }
         const list = filteredTracks.length > 0 ? filteredTracks : allTracks
         if (list.length === 0) return
         let cur = -1
@@ -1034,62 +815,20 @@ PanelWindow {
         syncActiveLyricIndex()
     }
 
-    function setVolume(v) {
-        volume = Math.max(0, Math.min(130, Math.round(v)))
-        sendMpv({ cmd: "volume", value: volume })
-        scheduleSaveState()
-    }
-
-    function toggleMute() {
-        muted = !muted
-        sendMpv({ cmd: "mute", value: muted })
-        scheduleSaveState()
-    }
-
-    function setSpeed(sp) {
-        playbackSpeed = sp
-        sendMpv({ cmd: "speed", value: sp })
-        scheduleSaveState()
-    }
-
+    function setVolume(v) { volume = Math.max(0, Math.min(130, Math.round(v))); sendMpv({ cmd: "volume", value: volume }); scheduleSaveState() }
+    function toggleMute() { muted = !muted; sendMpv({ cmd: "mute", value: muted }); scheduleSaveState() }
+    function setSpeed(sp) { playbackSpeed = sp; sendMpv({ cmd: "speed", value: sp }); scheduleSaveState() }
     function cycleSpeed() {
         const vals = [0.85, 1.0, 1.15, 1.25]
         let idx = 1
         for (let i = 0; i < vals.length; i++) if (Math.abs(playbackSpeed - vals[i]) < 0.02) { idx = i; break }
         setSpeed(vals[(idx + 1) % vals.length])
-        triggerSfx("カチッ", false)
     }
-
-    function togglePitchLock() {
-        pitchLock = !pitchLock
-        sendMpv({ cmd: "pitch_lock", value: pitchLock })
-        scheduleSaveState()
-    }
-
-    function toggleReverb() {
-        reverbOn = !reverbOn
-        sendMpv({ cmd: "reverb", value: reverbOn })
-        scheduleSaveState()
-    }
-
-    function cycleCava(delta) {
-        cavaMode = (cavaMode + (delta || 1) + 5) % 5
-        triggerSfx("バサッ!", false)
-        scheduleSaveState()
-    }
-
-    function cycleLyricAnim(delta) {
-        lyricMode = (lyricMode + (delta || 1) + 6) % 6
-        lyricAnimTest()
-        triggerSfx("バサッ!", false)
-        scheduleSaveState()
-    }
-
-    function cycleCarrier(delta) {
-        carrierMode = (carrierMode + (delta || 1) + 4) % 4
-        triggerSfx("バサッ!", false)
-        scheduleSaveState()
-    }
+    function togglePitchLock() { pitchLock = !pitchLock; sendMpv({ cmd: "pitch_lock", value: pitchLock }); scheduleSaveState() }
+    function toggleReverb() { reverbOn = !reverbOn; sendMpv({ cmd: "reverb", value: reverbOn }); scheduleSaveState() }
+    function cycleCava(delta) { cavaMode = (cavaMode + (delta || 1) + 5) % 5; scheduleSaveState() }
+    function cycleLyricAnim(delta) { lyricMode = (lyricMode + (delta || 1) + 6) % 6; lyricAnimTest(); scheduleSaveState() }
+    function cycleCarrier(delta) { carrierMode = (carrierMode + (delta || 1) + 4) % 4; scheduleSaveState() }
 
     function syncActiveLyricIndex() {
         if (lyricsMode !== "word" && lyricsMode !== "line") return
@@ -1097,14 +836,8 @@ PanelWindow {
         if (lines.length === 0) { activeLyricIndex = -1; return }
         const eff = positionMs + lyricsFileOffsetMs + lyricsUserOffsetMs
         let found = -1
-        for (let i = 0; i < lines.length; i++) {
-            if (lines[i].tMs <= eff) found = i
-            else break
-        }
-        if (found !== activeLyricIndex) {
-            lyricLineParity = !lyricLineParity
-            activeLyricIndex = found
-        }
+        for (let i = 0; i < lines.length; i++) { if (lines[i].tMs <= eff) found = i; else break }
+        if (found !== activeLyricIndex) { lyricLineParity = !lyricLineParity; activeLyricIndex = found }
     }
 
     function lyricAtMs(ms) {
@@ -1112,10 +845,7 @@ PanelWindow {
         const lines = lyricsLines || []
         const eff = ms + lyricsFileOffsetMs + lyricsUserOffsetMs
         let txt = ""
-        for (let i = 0; i < lines.length; i++) {
-            if (lines[i].tMs <= eff) txt = lines[i].text || ""
-            else break
-        }
+        for (let i = 0; i < lines.length; i++) { if (lines[i].tMs <= eff) txt = lines[i].text || ""; else break }
         return txt
     }
 
@@ -1127,7 +857,7 @@ PanelWindow {
             trackOffsets = next
         }
         syncActiveLyricIndex()
-        showToast("Lyric offset: " + (lyricsUserOffsetMs >= 0 ? "+" : "") + lyricsUserOffsetMs + "ms")
+        showToast("Sync offset: " + (lyricsUserOffsetMs >= 0 ? "+" : "") + lyricsUserOffsetMs + "ms")
         scheduleSaveState()
     }
 
@@ -1137,93 +867,57 @@ PanelWindow {
         next[currentTrackPath] = src
         trackSources = next
         lyricsLoading = true
-        lyricsProc.targetPath = currentTrackPath
-        lyricsProc.targetSrc = src
+        lyricsProc.targetPath = currentTrackPath; lyricsProc.targetSrc = src
         lyricsProc.forceOnline = src.startsWith("lrclib:") || src.startsWith("ovh:")
         lyricsProc.customQuery = ""
-        lyricsProc.running = false
-        lyricsProc.running = true
+        lyricsProc.running = false; lyricsProc.running = true
         scheduleSaveState()
     }
 
-    function exportCurrentLrc() {
-        if (!currentTrackPath) return
-        exportProc.targetPath = currentTrackPath
-        exportProc.running = false
-        exportProc.running = true
-    }
-
+    function exportCurrentLrc() { if (!currentTrackPath) return; exportProc.targetPath = currentTrackPath; exportProc.running = false; exportProc.running = true }
     function copyCurrentLyricLine() {
         const lines = lyricsLines || []
         const ln = (activeLyricIndex >= 0 && activeLyricIndex < lines.length) ? lines[activeLyricIndex].text : ""
         if (!ln) { showToast("No active lyric line"); return }
         Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", ln])
         showToast("Copied lyric line")
-        triggerSfx("コピー!", false)
     }
 
     function createPlaylist(name) {
-        const clean = name.trim()
-        if (!clean) return
-        const next = Object.assign({}, playlists)
-        if (!next[clean]) next[clean] = []
-        playlists = next
-        scheduleSaveState()
-        showToast("Playlist created: " + clean)
+        const clean = name.trim(); if (!clean) return
+        const next = Object.assign({}, playlists); if (!next[clean]) next[clean] = []
+        playlists = next; scheduleSaveState(); showToast("Playlist created: " + clean)
     }
-
     function addSelectedToPlaylist(name) {
         const trk = (selectedIndex >= 0 && selectedIndex < filteredTracks.length) ? filteredTracks[selectedIndex] : currentTrack
         if (!trk || !playlists[name]) return
-        const arr = playlists[name].slice()
-        if (arr.indexOf(trk.path) === -1) arr.push(trk.path)
-        const next = Object.assign({}, playlists)
-        next[name] = arr
-        playlists = next
-        scheduleSaveState()
-        showToast("Added to " + name)
+        const arr = playlists[name].slice(); if (arr.indexOf(trk.path) === -1) arr.push(trk.path)
+        const next = Object.assign({}, playlists); next[name] = arr; playlists = next
+        scheduleSaveState(); showToast("Added to " + name)
     }
-
     function deletePlaylist(name) {
-        const next = Object.assign({}, playlists)
-        delete next[name]
-        playlists = next
+        const next = Object.assign({}, playlists); delete next[name]; playlists = next
         if (activeSection === "playlist" && activePlaylist === name) switchSection("all", "")
         scheduleSaveState()
     }
-
     function addMusicDir(p) {
         const exp = p.startsWith("~") ? (Quickshell.env("HOME") + p.slice(1)) : p
-        if (musicDirs.indexOf(exp) === -1) {
-            musicDirs = musicDirs.concat([exp])
-            scheduleSaveState()
-            rescanLibrary()
-        }
+        if (musicDirs.indexOf(exp) === -1) { musicDirs = musicDirs.concat([exp]); scheduleSaveState(); rescanLibrary() }
     }
-
     function removeMusicDir(p) {
         if (musicDirs.length <= 1) return
-        musicDirs = musicDirs.filter(x => x !== p)
-        scheduleSaveState()
-        rescanLibrary()
+        musicDirs = musicDirs.filter(x => x !== p); scheduleSaveState(); rescanLibrary()
     }
-
-    function openSystemSettings() {
-        Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "toggle"])
-    }
+    function openSystemSettings() { Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "toggle"]) }
 
     function formatTime(ms) {
         const s = Math.max(0, Math.floor((ms || 0) / 1000))
-        const m = Math.floor(s / 60)
-        const r = s % 60
+        const m = Math.floor(s / 60); const r = s % 60
         return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r
     }
-
     function formatTimeDetailed(ms) {
         const total = Math.max(0, Math.floor(ms || 0))
-        const m = Math.floor(total / 60000)
-        const s = Math.floor((total % 60000) / 1000)
-        const cs = Math.floor((total % 1000) / 10)
+        const m = Math.floor(total / 60000); const s = Math.floor((total % 60000) / 1000); const cs = Math.floor((total % 1000) / 10)
         return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s + "." + (cs < 10 ? "0" : "") + cs
     }
 
@@ -1233,47 +927,28 @@ PanelWindow {
         if (selectedIndex < 0) { selectedIndex = 0; return }
         if (gridView) {
             const cols = Math.max(1, gridCols)
-            let next = selectedIndex + dx + dy * cols
-            if (next < 0 || next >= count) {
-                if (fxHeavy) { gridKickX = dx * 4.5; gridKickY = dy * 4.5; gridPulseScale = 0.97; gridImpulseAnim.restart() }
-                return
-            }
+            const next = selectedIndex + dx + dy * cols
+            if (next < 0 || next >= count) return
             selectedIndex = next
-            if (fxHeavy) { gridKickX = dx * 8.0; gridKickY = dy * 8.0; gridPulseScale = 1.07; gridImpulseAnim.restart() }
+            if (fxHeavy) { gridKickX = dx * 7; gridKickY = dy * 7; gridPulseScale = 1.06; gridImpulseAnim.restart() }
         } else {
             selectedIndex = Math.max(0, Math.min(count - 1, selectedIndex + dy))
         }
     }
 
     // =====================================================================
-    // ===  ИНТЕРФЕЙС (1180×740 PHONK VELOCITY DECK × MANGA PANEL SPLIT)   ===
+    // ===  FULLSCREEN MINIMALIST INTERFACE (Y2K CD DECK + LYRIC STAGE)    ===
     // =====================================================================
     FocusScope {
         id: keyScope
-        anchors.centerIn: parent
-        width: root.designW
-        height: root.designH
-        scale: root.fitScale
-        transformOrigin: Item.Center
+        anchors.fill: parent
         focus: true
 
         Keys.onPressed: (e) => {
-            if (root.typingInSubInput) {
+            if (root.typingInSubInput || searchInput.activeFocus || plInput.activeFocus) {
                 if (e.key === Qt.Key_Escape) {
-                    root.typingInSubInput = false
-                    keyScope.forceActiveFocus()
-                    e.accepted = true
-                }
-                return
-            }
-            if (searchInput.activeFocus || plInput.activeFocus) {
-                if (e.key === Qt.Key_Escape) {
-                    searchInput.focus = false
-                    plInput.focus = false
-                    root.newPlaylistMode = false
-                    root.theaterPickerOpen = false
-                    keyScope.forceActiveFocus()
-                    e.accepted = true
+                    root.typingInSubInput = false; searchInput.focus = false; plInput.focus = false; root.newPlaylistMode = false
+                    keyScope.forceActiveFocus(); e.accepted = true
                 }
                 return
             }
@@ -1281,150 +956,105 @@ PanelWindow {
             const shift = Boolean(e.modifiers & Qt.ShiftModifier)
             if (e.key === Qt.Key_Escape) {
                 if (root.settingsOpen) { root.settingsOpen = false; e.accepted = true; return }
-                if (root.theaterPickerOpen) { root.theaterPickerOpen = false; e.accepted = true; return }
-                if (root.searchQuery !== "") { root.searchQuery = ""; root.rebuildFilteredTracks(); e.accepted = true; return }
+                if (root.libraryOpen) { root.libraryOpen = false; e.accepted = true; return }
                 if (root.theaterMode) { root.theaterMode = false; e.accepted = true; return }
-                root.closePlayer()
-                e.accepted = true
-            } else if (e.key === Qt.Key_Space) {
-                root.playPause(); e.accepted = true
-            } else if (e.key === Qt.Key_Slash) {
-                if (root.theaterMode) root.theaterPickerOpen = true
-                root.triggerTerritory("TERRITORY // SEARCH", "領域展開!")
-                searchInput.forceActiveFocus()
-                e.accepted = true
-            } else if (e.key === Qt.Key_Down || e.key === Qt.Key_J) {
-                root.moveSelection(0, 1); e.accepted = true
-            } else if (e.key === Qt.Key_Up || e.key === Qt.Key_K) {
-                root.moveSelection(0, -1); e.accepted = true
-            } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-                root.playFilteredIndex(root.selectedIndex, 0)
-                root.theaterPickerOpen = false
+                root.closePlayer(); e.accepted = true
+            } else if (e.key === Qt.Key_Space) { root.playPause(); e.accepted = true }
+            else if (e.key === Qt.Key_Slash) { root.libraryOpen = true; searchInput.forceActiveFocus(); e.accepted = true }
+            else if (e.key === Qt.Key_B) { root.libraryOpen = !root.libraryOpen; e.accepted = true }
+            else if (e.key === Qt.Key_Down || e.key === Qt.Key_J) { if (!root.libraryOpen) root.libraryOpen = true; root.moveSelection(0, 1); e.accepted = true }
+            else if (e.key === Qt.Key_Up || e.key === Qt.Key_K) { if (!root.libraryOpen) root.libraryOpen = true; root.moveSelection(0, -1); e.accepted = true }
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                if (root.libraryOpen) { root.playFilteredIndex(root.selectedIndex, 1); root.libraryOpen = false }
+                else root.playPause()
                 e.accepted = true
             } else if (e.key === Qt.Key_A) {
                 if (root.selectedIndex >= 0 && root.selectedIndex < root.filteredTracks.length) root.enqueueTrack(root.filteredTracks[root.selectedIndex])
                 e.accepted = true
             } else if (e.key === Qt.Key_Left || e.key === Qt.Key_H) {
-                if (shift) root.prevTrack()
-                else if (root.gridView && !root.theaterMode) root.moveSelection(-1, 0)
+                if (shift || !root.libraryOpen) {
+                    if (shift) root.prevTrack()
+                    else root.seekToMs(root.positionMs - 5000)
+                } else if (root.gridView) root.moveSelection(-1, 0)
                 else root.seekToMs(root.positionMs - 5000)
                 e.accepted = true
             } else if (e.key === Qt.Key_Right || e.key === Qt.Key_L) {
-                if (shift) root.nextTrack()
-                else if (root.gridView && !root.theaterMode) root.moveSelection(1, 0)
+                if (shift || !root.libraryOpen) {
+                    if (shift) root.nextTrack()
+                    else root.seekToMs(root.positionMs + 5000)
+                } else if (root.gridView) root.moveSelection(1, 0)
                 else root.seekToMs(root.positionMs + 5000)
                 e.accepted = true
-            } else if (e.key === Qt.Key_C) {
-                root.cycleCava(shift ? -1 : 1); e.accepted = true
-            } else if (e.key === Qt.Key_Y) {
-                root.cycleLyricAnim(shift ? -1 : 1); e.accepted = true
-            } else if (e.key === Qt.Key_V) {
-                root.cycleCarrier(shift ? -1 : 1); e.accepted = true
-            } else if (e.key === Qt.Key_F || e.key === Qt.Key_Tab) {
-                root.theaterMode = !root.theaterMode
-                root.theaterPickerOpen = false
-                root.triggerSfx("バサッ!", false)
-                e.accepted = true
-            } else if (e.key === Qt.Key_S) {
-                root.shuffle = !root.shuffle
-                if (root.shuffle) root.triggerSfx("シャッフル!", false)
-                root.scheduleSaveState(); e.accepted = true
-            } else if (e.key === Qt.Key_R) {
-                root.loopMode = root.loopMode === "off" ? "all" : (root.loopMode === "all" ? "one" : "off")
-                root.triggerSfx("ループ!", false)
-                root.scheduleSaveState(); e.accepted = true
-            } else if (e.key === Qt.Key_M) {
-                root.toggleMute(); e.accepted = true
-            } else if (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal) {
-                root.setVolume(root.volume + 5); e.accepted = true
-            } else if (e.key === Qt.Key_Minus) {
-                root.setVolume(root.volume - 5); e.accepted = true
-            } else if (e.key === Qt.Key_BracketLeft) {
-                root.nudgeOffset(shift ? -500 : -100); e.accepted = true
-            } else if (e.key === Qt.Key_BracketRight) {
-                root.nudgeOffset(shift ? 500 : 100); e.accepted = true
-            } else if (e.key === Qt.Key_D) {
-                root.toggleFavorite(root.selectedIndex >= 0 ? root.filteredTracks[root.selectedIndex] : root.currentTrack)
-                e.accepted = true
-            } else if (e.key === Qt.Key_G) {
-                root.gridView = !root.gridView
-                root.triggerSfx("バサッ!", false)
-                root.scheduleSaveState(); e.accepted = true
-            } else if (e.key === Qt.Key_Comma) {
-                root.settingsOpen = !root.settingsOpen
-                root.triggerSfx("カチッ", false)
-                e.accepted = true
-            }
+            } else if (e.key === Qt.Key_C) { root.cycleCava(shift ? -1 : 1); e.accepted = true }
+            else if (e.key === Qt.Key_Y) { root.cycleLyricAnim(shift ? -1 : 1); e.accepted = true }
+            else if (e.key === Qt.Key_F || e.key === Qt.Key_Tab) { root.theaterMode = !root.theaterMode; e.accepted = true }
+            else if (e.key === Qt.Key_S) { root.shuffle = !root.shuffle; root.scheduleSaveState(); e.accepted = true }
+            else if (e.key === Qt.Key_R) { root.loopMode = root.loopMode === "off" ? "all" : (root.loopMode === "all" ? "one" : "off"); root.scheduleSaveState(); e.accepted = true }
+            else if (e.key === Qt.Key_M) { root.toggleMute(); e.accepted = true }
+            else if (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal) { root.setVolume(root.volume + 5); e.accepted = true }
+            else if (e.key === Qt.Key_Minus) { root.setVolume(root.volume - 5); e.accepted = true }
+            else if (e.key === Qt.Key_BracketLeft) { root.nudgeOffset(shift ? -500 : -100); e.accepted = true }
+            else if (e.key === Qt.Key_BracketRight) { root.nudgeOffset(shift ? 500 : 100); e.accepted = true }
+            else if (e.key === Qt.Key_D) { root.toggleFavorite(root.currentTrack); e.accepted = true }
+            else if (e.key === Qt.Key_G) { root.gridView = !root.gridView; root.scheduleSaveState(); e.accepted = true }
+            else if (e.key === Qt.Key_Comma) { root.settingsOpen = !root.settingsOpen; e.accepted = true }
         }
 
+        // =============================================================
+        // FULLSCREEN MINIMAL CANVAS
+        // =============================================================
         Rectangle {
-            id: container
+            id: rootStage
             anchors.fill: parent
-            radius: root.r(24)
             color: Qt.alpha(root.cBg, root.panelAlpha)
-            border.width: 2
-            border.color: dropArea.containsDrag
-                          ? root.cCyan
-                          : (root.dropInvertActive ? root.cCrimson : root.cMangaBorder)
             clip: true
 
+            layer.enabled: root.windowAnimating
+            layer.smooth: true
+
             opacity: root.open ? 1.0 : 0.0
-            scale: root.open ? 1.0 : (root.animWindow ? root.mot.openScale : 1.0)
+            scale: (root.open || !root.animWindow) ? 1.0 : root.mot.openScale
             transform: Translate {
-                x: root.fxHeavy ? root.shakeX : 0
-                y: root.open ? 0 : (root.animWindow ? root.mot.openY : 0)
-                Behavior on y { enabled: root.durMul > 0; NumberAnimation { duration: root.dur(root.open ? 320 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot : 0 } }
+                y: (root.open || !root.animWindow) ? 0 : root.mot.openY
+                Behavior on y { enabled: root.durMul > 0; NumberAnimation { duration: root.dur(root.open ? 260 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.6 : 0 } }
             }
-            Behavior on opacity { NumberAnimation { duration: root.dur(root.open ? 210 : 160); easing.type: root.easeStd } }
-            Behavior on scale { enabled: root.durMul > 0; NumberAnimation { duration: root.dur(root.open ? 320 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot : 0 } }
-            Behavior on border.color { ColorAnimation { duration: 110 } }
+            Behavior on opacity { NumberAnimation { duration: root.dur(root.open ? 200 : 140); easing.type: root.easeStd } }
+            Behavior on scale { enabled: root.durMul > 0; NumberAnimation { duration: root.dur(root.open ? 260 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.6 : 0 } }
 
-            // Shared MangaEditChrome layer
-            MangaEditChrome {
-                id: mpEditChrome
-                accent: root.accent
-                radius: container.radius
-                isDark: root.isDark
-                perfMode: root.perfMode
-                fxEnabled: root.fxHeavy
-                durMul: root.durMul
-                tagText: "DEVX // PLAYER"
-                z: 85
-            }
-
-            // Chromatic split clone outlines (Cyan / Crimson)
+            // Soft minimal ambient accent wash (pure Rectangle gradient, zero shaders!)
             Rectangle {
-                visible: root.fxHeavy && root.chromaticSplit > 0.1
-                x: Math.round(-root.chromaticSplit); y: 0; width: parent.width; height: parent.height
-                radius: parent.radius; color: "transparent"; border.width: 2; border.color: Qt.alpha(root.cCyan, 0.75); z: 88
-            }
-            Rectangle {
-                visible: root.fxHeavy && root.chromaticSplit > 0.1
-                x: Math.round(root.chromaticSplit); y: 0; width: parent.width; height: parent.height
-                radius: parent.radius; color: "transparent"; border.width: 2; border.color: Qt.alpha(root.cCrimson, 0.75); z: 88
-            }
-
-            // Optional Impact Flash (disabled by default via safeImpactFlash)
-            Rectangle {
-                anchors.fill: parent; radius: parent.radius; z: 89
-                visible: root.impactFlash > 0.01
-                color: Qt.alpha(root.cText, root.impactFlash)
+                anchors.fill: parent
+                visible: !root.perfMode
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Qt.alpha(root.accent, root.isDark ? 0.09 : 0.07) }
+                    GradientStop { position: 0.5; color: "transparent" }
+                    GradientStop { position: 1.0; color: Qt.alpha(root.accent, root.isDark ? 0.06 : 0.05) }
+                }
             }
 
-            // Drag & Drop support (drop audio files from FileManager)
+            // Full-bleed subtle background CAVA visualizer
+            MusicCavaCanvas {
+                anchors.fill: parent
+                anchors.topMargin: 72
+                anchors.bottomMargin: 120
+                mp: root
+                opacity: root.theaterMode ? 0.68 : root.cavaBgOpacity
+                Behavior on opacity { NumberAnimation { duration: root.dur(260) } }
+                z: 1
+            }
+
+            // Drag & Drop anywhere on the fullscreen canvas
             DropArea {
                 id: dropArea
                 anchors.fill: parent
-                z: 95
+                z: 90
                 onDropped: (drop) => {
                     if (drop.hasUrls && drop.urls.length > 0) {
                         for (let i = 0; i < drop.urls.length; i++) {
                             const p = drop.urls[i].toString().replace("file://", "")
                             if (i === 0) root.playFile(p)
-                            else {
-                                const t = root.findTrackByPath(p)
-                                if (t) root.enqueueTrack(t)
-                            }
+                            else { const t = root.findTrackByPath(p); if (t) root.enqueueTrack(t) }
                         }
                     }
                 }
@@ -1432,697 +1062,304 @@ PanelWindow {
 
             Rectangle {
                 visible: dropArea.containsDrag
-                anchors.centerIn: parent; z: 96
-                width: 280; height: 54; radius: root.r(12)
-                color: root.cBg; border.width: 2; border.color: root.cCyan
-                Text {
-                    anchors.centerIn: parent
-                    text: "DROP TO PLAY / QUEUE"
-                    color: root.cCyan; font.family: root.fontMono; font.pixelSize: root.fs(13); font.bold: true
-                }
+                anchors.centerIn: parent; z: 95
+                width: 300; height: 56; radius: root.r(16)
+                color: root.cBg; border.width: 2; border.color: root.accent
+                Text { anchors.centerIn: parent; text: "DROP AUDIO TO SPIN DISC"; color: root.accent; font.family: root.fontMono; font.pixelSize: root.fs(12); font.bold: true; font.letterSpacing: 2 }
             }
 
+            // =========================================================
+            // MAIN COLUMN: MINIMAL TOP BAR + HERO STAGE + FLOATING DOCK
+            // =========================================================
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 8
+                anchors.leftMargin: Math.max(28, Math.round(parent.width * 0.032))
+                anchors.rightMargin: Math.max(28, Math.round(parent.width * 0.032))
+                anchors.topMargin: 22
+                anchors.bottomMargin: 24
+                spacing: 14
                 z: 10
 
-                // =========================================================
-                // 5.1 ВЕРХНЯЯ ПАНЕЛЬ (40px)
-                // =========================================================
+                // --- 1. MINIMAL TOP BAR (48px) ---
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 40
-                    spacing: 8
+                    Layout.preferredHeight: 46
+                    spacing: 10
 
-                    // 1. THEATER (⤢)
-                    Rectangle {
-                        width: 38; height: 38; radius: root.r(19)
-                        color: root.theaterMode ? root.accent : (thMa.containsMouse ? root.glass(root.accent, 0.18) : root.glass(root.cSurface, 0.75))
-                        border.width: 1.5; border.color: root.theaterMode ? root.accent : root.cMangaBorder
-                        Text { anchors.centerIn: parent; text: "⤢"; color: root.theaterMode ? root.onAccent : root.cText; font.pixelSize: 16; font.bold: true }
-                        MouseArea { id: thMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.theaterMode = !root.theaterMode; root.triggerSfx("バサッ!", false) } }
+                    // Status dot + Track index + Format stamp
+                    RowLayout {
+                        spacing: 10
+                        Rectangle {
+                            width: 8; height: 8; radius: 4
+                            color: root.playing ? root.accent : root.cTextDim
+                        }
+                        Text {
+                            text: "DEVX // DECK"
+                            color: root.cText
+                            font.family: root.fontMono; font.pixelSize: root.fs(12); font.bold: true; font.letterSpacing: 2
+                        }
+                        Text {
+                            text: String(Math.max(1, cdStage.playingListIndex + 1)).padStart(2, "0") + " / " + String(Math.max(1, cdStage.trackList.length)).padStart(2, "0")
+                            color: root.accent
+                            font.family: root.fontMono; font.pixelSize: root.fs(11); font.bold: true
+                        }
+                        Text {
+                            visible: root.currentTrack !== null
+                            text: root.currentTrack
+                                  ? ("·  " + (root.currentTrack.codec || "AUDIO")
+                                     + (root.currentTrack.bitDepth > 0 ? (" " + root.currentTrack.bitDepth + "/" + root.currentTrack.sampleRate) : "")
+                                     + (root.currentTrack.bpm > 0 ? (" · " + root.currentTrack.bpm + " BPM") : ""))
+                                  : ""
+                            color: root.cTextDim
+                            font.family: root.fontMono; font.pixelSize: root.fs(10)
+                        }
                     }
 
-                    // 2. Live Timecode & Meta Stamp (tnum tabular numerals!)
-                    Rectangle {
-                        Layout.fillWidth: true
-                        height: 38
-                        radius: root.r(12)
-                        color: root.glass(root.cSurface, 0.72)
-                        border.width: 1.5
-                        border.color: root.dropInvertActive ? root.cCrimson : root.cMangaBorder
-                        clip: true
+                    Item { Layout.fillWidth: true }
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 10
+                    // Clean toast message in center-right if active
+                    Text {
+                        visible: root.toastText !== ""
+                        text: root.toastText
+                        color: root.accent
+                        font.family: root.fontMono; font.pixelSize: root.fs(10); font.bold: true
+                    }
 
-                            Rectangle {
-                                height: 22; width: volT.implicitWidth + 12; radius: root.r(5)
-                                color: root.dropInvertActive ? root.cText : root.accent
-                                Text {
-                                    id: volT; anchors.centerIn: parent
-                                    text: "VOL.01 // TRACK " + String(Math.max(1, root.selectedIndex + 1)).padStart(2, "0") + "/" + String(root.filteredTracks.length).padStart(2, "0")
-                                    color: root.dropInvertActive ? root.accent : root.onAccent
-                                    font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true
-                                    transform: Translate { y: root.odometerY }
+                    // Minimal Ghost Action Pills
+                    Repeater {
+                        model: [
+                            { id: "tracks",  lbl: "\uf03a TRACKS", active: root.libraryOpen },
+                            { id: "cava",    lbl: "CAVA · " + root.cavaModeNames[root.cavaMode], active: false },
+                            { id: "lyrics",  lbl: "LYR · " + root.lyricModeNames[root.lyricMode], active: false },
+                            { id: "theater", lbl: root.theaterMode ? "⤡ DECK" : "⤢ LYRICS", active: root.theaterMode },
+                            { id: "set",     lbl: "\uf013", active: root.settingsOpen },
+                            { id: "close",   lbl: "✕", active: false }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            height: 36
+                            width: Math.max(36, pTxt.implicitWidth + 24)
+                            radius: root.r(18)
+                            color: modelData.active
+                                   ? root.accent
+                                   : (modelData.id === "close" && pMa.containsMouse
+                                      ? root.cDanger
+                                      : (pMa.containsMouse ? root.glass(root.cText, 0.10) : root.glass(root.cSurface, 0.65)))
+                            border.width: 1
+                            border.color: modelData.active ? root.accent : root.cMangaBorder
+                            Behavior on color { ColorAnimation { duration: root.dur(120) } }
+
+                            Text {
+                                id: pTxt; anchors.centerIn: parent
+                                text: modelData.lbl
+                                color: modelData.active
+                                       ? root.onAccent
+                                       : (modelData.id === "close" && pMa.containsMouse ? "#ffffff" : root.cText)
+                                font.family: root.fontMono; font.pixelSize: root.fs(10); font.bold: modelData.active
+                            }
+                            MouseArea {
+                                id: pMa; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
+                                onClicked: (m) => {
+                                    if (modelData.id === "tracks") { root.libraryOpen = !root.libraryOpen; if (root.libraryOpen) root.settingsOpen = false }
+                                    else if (modelData.id === "cava") root.cycleCava(m.button === Qt.RightButton ? -1 : 1)
+                                    else if (modelData.id === "lyrics") root.cycleLyricAnim(m.button === Qt.RightButton ? -1 : 1)
+                                    else if (modelData.id === "theater") root.theaterMode = !root.theaterMode
+                                    else if (modelData.id === "set") {
+                                        if (m.button === Qt.RightButton) root.openSystemSettings()
+                                        else { root.settingsOpen = !root.settingsOpen; if (root.settingsOpen) root.libraryOpen = false }
+                                    } else if (modelData.id === "close") root.closePlayer()
+                                }
+                                onWheel: (w) => {
+                                    if (modelData.id === "cava") root.cycleCava(w.angleDelta.y < 0 ? 1 : -1)
+                                    else if (modelData.id === "lyrics") root.cycleLyricAnim(w.angleDelta.y < 0 ? 1 : -1)
                                 }
                             }
-
-                            Text {
-                                text: (root.currentTrack && root.currentTrack.bpm > 0 ? (root.currentTrack.bpm + " BPM") : "-- BPM")
-                                      + " · " + (root.currentTrack ? ((root.currentTrack.codec || "AUD") + (root.currentTrack.bitDepth > 0 ? (" " + root.currentTrack.bitDepth + "/" + root.currentTrack.sampleRate) : "")) : "READY")
-                                color: root.cTextDim
-                                font.family: root.fontMono; font.pixelSize: root.fs(10); font.bold: true
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
-                                text: root.formatTimeDetailed(root.positionMs) + " / " + root.formatTimeDetailed(root.durationMs)
-                                color: root.cText
-                                font.family: root.fontMono
-                                font.pixelSize: root.fs(11)
-                                font.bold: true
-                                font.features: ({ "tnum": 1 })
-                            }
-
-                            // PEAK LED
-                            Rectangle {
-                                visible: root.peakLedLit || root.bassEnergy > 0.66
-                                height: 18; width: 38; radius: 4
-                                color: root.cCrimson
-                                Text { anchors.centerIn: parent; text: "PEAK"; color: "#ffffff"; font.family: root.fontMono; font.pixelSize: 8; font.bold: true }
-                            }
                         }
-                    }
-
-                    // 3. Search Capsule (170 -> 220px + Territory Grid)
-                    Rectangle {
-                        id: searchCapsule
-                        Layout.preferredWidth: searchInput.activeFocus ? 220 : 170
-                        height: 38; radius: root.r(19)
-                        color: root.glass(root.cSurface, 0.78)
-                        border.width: 1.5; border.color: searchInput.activeFocus ? root.accent : root.cMangaBorder
-                        Behavior on Layout.preferredWidth { enabled: !root.perfMode && root.durMul > 0; NumberAnimation { duration: root.dur(180); easing.type: Easing.OutCubic } }
-
-                        RowLayout {
-                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 6
-                            Text { text: "/"; color: searchInput.activeFocus ? root.accent : root.cTextDim; font.family: root.fontMono; font.pixelSize: root.fs(12); font.bold: true }
-                            TextInput {
-                                id: searchInput
-                                Layout.fillWidth: true
-                                color: root.cText; selectionColor: root.accent
-                                font.family: root.fontUi; font.pixelSize: root.fs(11)
-                                text: root.searchQuery
-                                onActiveFocusChanged: if (activeFocus) root.triggerTerritory("TERRITORY // SEARCH", "領域展開!")
-                                onTextChanged: { root.searchQuery = text; root.rebuildFilteredTracks() }
-                                Text { visible: !searchInput.text; text: "Search tracks..."; color: root.cTextDim; opacity: 0.65; font: searchInput.font }
-                            }
-                        }
-                    }
-
-                    // 4. CAVA cycler (LMB/RMB/Wheel)
-                    Rectangle {
-                        height: 38; width: cavaBtnTxt.implicitWidth + 20; radius: root.r(12)
-                        color: cvMa.containsMouse ? root.glass(root.accent, 0.18) : root.glass(root.cSurface, 0.75)
-                        border.width: 1.5; border.color: cvMa.containsMouse ? root.accent : root.cMangaBorder
-                        Text { id: cavaBtnTxt; anchors.centerIn: parent; text: "CAVA · " + root.cavaModeNames[root.cavaMode]; color: root.cText; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true }
-                        MouseArea {
-                            id: cvMa; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
-                            onClicked: (m) => root.cycleCava(m.button === Qt.RightButton ? -1 : 1)
-                            onWheel: (w) => root.cycleCava(w.angleDelta.y < 0 ? 1 : -1)
-                        }
-                    }
-
-                    // 5. LYRICS cycler (LMB/RMB/Wheel)
-                    Rectangle {
-                        height: 38; width: lyrBtnTxt.implicitWidth + 20; radius: root.r(12)
-                        color: lyMa.containsMouse ? root.glass(root.accent, 0.18) : root.glass(root.cSurface, 0.75)
-                        border.width: 1.5; border.color: lyMa.containsMouse ? root.accent : root.cMangaBorder
-                        Text { id: lyrBtnTxt; anchors.centerIn: parent; text: "LYR · " + root.lyricModeNames[root.lyricMode]; color: root.cText; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true }
-                        MouseArea {
-                            id: lyMa; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
-                            onClicked: (m) => root.cycleLyricAnim(m.button === Qt.RightButton ? -1 : 1)
-                            onWheel: (w) => root.cycleLyricAnim(w.angleDelta.y < 0 ? 1 : -1)
-                        }
-                    }
-
-                    // 6. SETTINGS Drawer toggle (RMB opens DevX Settings)
-                    Rectangle {
-                        height: 38; width: setBtnTxt.implicitWidth + 20; radius: root.r(12)
-                        color: root.settingsOpen ? root.accent : (stMa.containsMouse ? root.glass(root.accent, 0.18) : root.glass(root.cSurface, 0.75))
-                        border.width: 1.5; border.color: root.settingsOpen ? root.accent : root.cMangaBorder
-                        Text { id: setBtnTxt; anchors.centerIn: parent; text: "\uf013 SET"; color: root.settingsOpen ? root.onAccent : root.cText; font.family: root.fontMono; font.pixelSize: root.fs(10); font.bold: true }
-                        MouseArea {
-                            id: stMa; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
-                            onClicked: (m) => {
-                                if (m.button === Qt.RightButton) root.openSystemSettings()
-                                else { root.settingsOpen = !root.settingsOpen; root.triggerSfx("カチッ", false) }
-                            }
-                        }
-                    }
-
-                    // 7. CLOSE
-                    Rectangle {
-                        width: 38; height: 38; radius: root.r(19)
-                        color: clMa.containsMouse ? root.cDanger : root.glass(root.cSurface, 0.75)
-                        border.width: 1.5; border.color: clMa.containsMouse ? root.cDanger : root.cMangaBorder
-                        Text { anchors.centerIn: parent; text: "✕"; color: clMa.containsMouse ? "#ffffff" : root.cText; font.pixelSize: 13; font.bold: true }
-                        MouseArea { id: clMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.closePlayer() }
                     }
                 }
 
-                // =========================================================
-                // 5.2 ОСНОВНАЯ 3-КОЛОНОЧНАЯ ЗОНА (MANGA PANEL SPLIT)
-                // =========================================================
+                // --- 2. SPACIOUS FULLSCREEN HERO STAGE ---
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 0
+                    spacing: root.theaterMode ? 0 : Math.max(24, Math.round(parent.width * 0.035))
 
-                    // --- ЛЕВЫЙ ФРЕЙМ (210px, сворачивается до 0 в Theater Mode) ---
-                    Rectangle {
-                        id: leftPanel
-                        Layout.preferredWidth: root.theaterMode ? 0 : 210
+                    // LEFT HALF: WallpaperPicker-style Y2K CD Deck + Jewel Case + Orbital Mini-Discs
+                    MusicCdStage {
+                        id: cdStage
+                        mp: root
                         Layout.fillHeight: true
-                        visible: Layout.preferredWidth > 4
-                        radius: root.r(16)
-                        color: root.glass(root.cSurface, 0.76)
-                        border.width: 2
-                        border.color: root.cMangaBorder
-                        clip: true
-                        Behavior on Layout.preferredWidth { enabled: !root.perfMode && root.durMul > 0; NumberAnimation { duration: root.dur(280); easing.type: root.easeEmph; easing.overshoot: root.overshoot * 0.5 } }
-
-                        // Halftone Screentone backdrop (static Canvas, hidden in perfMode)
-                        Canvas {
-                            anchors.fill: parent
-                            visible: !root.perfMode
-                            opacity: 0.045
-                            property bool darkMode: root.isDark
-                            onDarkModeChanged: requestPaint()
-                            onWidthChanged: requestPaint()
-                            onHeightChanged: requestPaint()
-                            Component.onCompleted: requestPaint()
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                ctx.fillStyle = darkMode ? "#ffffff" : "#101114"
-                                for (var y = 6; y < height; y += 12) {
-                                    for (var x = (y % 24 === 6 ? 6 : 12); x < width; x += 12) {
-                                        ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI * 2); ctx.fill()
-                                    }
-                                }
-                            }
-                        }
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 6
-
-                            Text { text: "LIBRARY"; color: root.cTextDim; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true }
-
-                            // Core library sections
-                            Repeater {
-                                model: [
-                                    { id: "all",    ico: "\uf001", name: "All Tracks" },
-                                    { id: "fav",    ico: "\uf004", name: "Favorites" },
-                                    { id: "recent", ico: "\uf017", name: "Recent" },
-                                    { id: "video",  ico: "\uf03d", name: "MP4 / Clips" }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool sel: root.activeSection === modelData.id
-                                    Layout.fillWidth: true; height: 30; radius: root.r(8)
-                                    color: sel ? root.accent : (secMa.containsMouse ? root.glass(root.cText, 0.08) : "transparent")
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9; spacing: 8
-                                        Text { text: modelData.ico; color: sel ? root.onAccent : root.accent; font.family: root.fontMono; font.pixelSize: root.fs(11) }
-                                        Text { text: modelData.name; color: sel ? root.onAccent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: sel; Layout.fillWidth: true }
-                                    }
-                                    MouseArea { id: secMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.switchSection(modelData.id, "") }
-                                }
-                            }
-
-                            // Playlists header + create button
-                            RowLayout {
-                                Layout.fillWidth: true; Layout.topMargin: 4
-                                Text { text: "PLAYLISTS"; color: root.cTextDim; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true; Layout.fillWidth: true }
-                                Rectangle {
-                                    width: 18; height: 18; radius: 4; color: root.glass(root.accent, 0.22)
-                                    Text { anchors.centerIn: parent; text: "+"; color: root.accent; font.pixelSize: 12; font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.newPlaylistMode = !root.newPlaylistMode; if (root.newPlaylistMode) plInput.forceActiveFocus() } }
-                                }
-                            }
-
-                            Rectangle {
-                                visible: root.newPlaylistMode
-                                Layout.fillWidth: true; height: 24; radius: root.r(6)
-                                color: root.glass(root.cBg, 0.85); border.width: 1; border.color: root.accent
-                                TextInput {
-                                    id: plInput
-                                    anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; verticalAlignment: TextInput.AlignVCenter
-                                    color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(10)
-                                    onAccepted: { root.createPlaylist(text); text = ""; root.newPlaylistMode = false; keyScope.forceActiveFocus() }
-                                    Text { visible: !plInput.text; anchors.verticalCenter: parent.verticalCenter; text: "Playlist name..."; color: root.cTextDim; font.pixelSize: root.fs(9) }
-                                }
-                            }
-
-                            // Scrollable playlists + folders
-                            Flickable {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                contentWidth: width
-                                contentHeight: sideLists.implicitHeight
-                                clip: true
-
-                                ColumnLayout {
-                                    id: sideLists
-                                    width: parent.width
-                                    spacing: 3
-
-                                    Repeater {
-                                        model: Object.keys(root.playlists)
-                                        delegate: Rectangle {
-                                            required property string modelData
-                                            readonly property bool sel: root.activeSection === "playlist" && root.activePlaylist === modelData
-                                            Layout.fillWidth: true; height: 26; radius: root.r(7)
-                                            color: sel ? root.glass(root.accent, 0.22) : "transparent"
-                                            RowLayout {
-                                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6; spacing: 4
-                                                Text { text: "♪ " + modelData; color: sel ? root.accent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(10); elide: Text.ElideRight; Layout.fillWidth: true }
-                                                Text {
-                                                    text: "+"; color: root.cCyan; font.pixelSize: 11; font.bold: true
-                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.addSelectedToPlaylist(modelData) }
-                                                }
-                                                Text {
-                                                    text: "✕"; color: root.cDanger; font.pixelSize: 9
-                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.deletePlaylist(modelData) }
-                                                }
-                                            }
-                                            MouseArea { anchors.fill: parent; z: -1; cursorShape: Qt.PointingHandCursor; onClicked: root.switchSection("playlist", modelData) }
-                                        }
-                                    }
-
-                                    Text { text: "FOLDERS"; color: root.cTextDim; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true; Layout.topMargin: 6; visible: root.folders.length > 0 }
-
-                                    Repeater {
-                                        model: root.folders
-                                        delegate: Rectangle {
-                                            required property var modelData
-                                            readonly property bool sel: root.activeSection === "folder" && root.activeFolder === modelData.path
-                                            Layout.fillWidth: true; height: 24; radius: root.r(6)
-                                            color: sel ? root.glass(root.accent, 0.20) : "transparent"
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: 8; anchors.rightMargin: 6
-                                                text: "\uf07b " + modelData.name
-                                                color: sel ? root.accent : root.cTextDim
-                                                font.family: root.fontUi; font.pixelSize: root.fs(10); elide: Text.ElideRight
-                                            }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.switchSection("folder", modelData.path) }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // UP NEXT QUEUE DOCK (in place of FileManager clipboard)
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: Math.min(126, 30 + Math.min(3, root.upNextQueue.length) * 26)
-                                radius: root.r(10)
-                                color: root.glass(root.cBg, 0.72)
-                                border.width: 1.5
-                                border.color: root.upNextQueue.length > 0 ? root.accent : Qt.alpha(root.cTextDim, 0.24)
-
-                                ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 7; spacing: 3
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Text { text: "UP NEXT (" + root.upNextQueue.length + ")"; color: root.accent; font.family: root.fontMono; font.pixelSize: root.fs(8); font.bold: true; Layout.fillWidth: true }
-                                        Text {
-                                            visible: root.upNextQueue.length > 0
-                                            text: "CLR"; color: root.cDanger; font.family: root.fontMono; font.pixelSize: root.fs(8); font.bold: true
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.upNextQueue = [] }
-                                        }
-                                    }
-                                    Repeater {
-                                        model: root.upNextQueue.slice(0, 3)
-                                        delegate: RowLayout {
-                                            required property var modelData
-                                            required property int index
-                                            Layout.fillWidth: true; spacing: 4
-                                            Text { text: (index + 1) + ". " + modelData.title; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(9); elide: Text.ElideRight; Layout.fillWidth: true }
-                                            Text { text: "↑"; color: root.cTextDim; font.pixelSize: 9; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.moveQueueItem(index, -1) } }
-                                            Text { text: "↓"; color: root.cTextDim; font.pixelSize: 9; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.moveQueueItem(index, 1) } }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Slanted manga gutter #1 (10px)
-                    Canvas {
-                        id: gutter1
+                        Layout.preferredWidth: root.theaterMode ? 0 : Math.round(parent.width * 0.50)
                         visible: !root.theaterMode
-                        Layout.preferredWidth: 10; Layout.fillHeight: true
-                        property color col: root.peakLedLit ? root.cCrimson : root.cMangaBorder
-                        onColChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-                        Component.onCompleted: requestPaint()
-                        onPaint: {
-                            var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                            ctx.strokeStyle = col; ctx.lineWidth = 1.5
-                            ctx.beginPath(); ctx.moveTo(7, 8); ctx.lineTo(3, height - 8); ctx.stroke()
-                        }
+                        opacity: root.theaterMode ? 0.0 : 1.0
+                        Behavior on opacity { NumberAnimation { duration: root.dur(220) } }
                     }
 
-                    // --- ЦЕНТРАЛЬНЫЙ ФРЕЙМ (CAVA + LIBRARY / THEATER STAGE + SHŪCHŪSEN + SFX) ---
-                    Rectangle {
-                        id: centerFrame
+                    // RIGHT HALF (or FULL WIDTH in Theater Mode): Editorial Track Info + Pure Lyrics
+                    ColumnLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: root.r(16)
-                        color: root.glass(root.cSurface, 0.72)
-                        border.width: 2
-                        border.color: root.cMangaBorder
-                        clip: true
+                        Layout.topMargin: 16
+                        Layout.bottomMargin: 12
+                        spacing: 16
 
-                        // z: 1 — CAVA Visualizer background (0.22..0.38 normal, 0.90 Theater)
-                        MusicCavaCanvas {
-                            anchors.fill: parent
-                            anchors.margins: 6
-                            mp: root
-                            z: 1
-                            opacity: root.theaterMode ? 0.90 : root.cavaBgOpacity
-                            Behavior on opacity { NumberAnimation { duration: root.dur(240) } }
-                        }
-
-                        // z: 2 — Territory Grid Expansion Canvas
-                        Canvas {
-                            id: territoryCanvas
-                            anchors.fill: parent
-                            visible: root.fxHeavy && (searchInput.activeFocus || root.theaterPickerOpen || root.territoryPulse < 0.99) && root.territoryPulse > 0.01
-                            z: 2
-                            property real p: root.territoryPulse
-                            onPChanged: requestPaint()
-                            onWidthChanged: requestPaint()
-                            onHeightChanged: requestPaint()
-                            onPaint: {
-                                var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                var acc = root.accent
-                                var cx = width * 0.5; var cy = 24
-                                var maxR = Math.hypot(width, height)
-                                var r1 = maxR * p
-                                ctx.strokeStyle = Qt.rgba(acc.r, acc.g, acc.b, (1.0 - p) * 0.55)
-                                ctx.lineWidth = 2
-                                ctx.beginPath(); ctx.arc(cx, cy, r1, 0, Math.PI * 2); ctx.stroke()
-                                ctx.beginPath(); ctx.arc(cx, cy, Math.max(0, r1 - 24), 0, Math.PI * 2); ctx.stroke()
-
-                                // Coordinate grid 36px while search is focused
-                                if (searchInput.activeFocus || root.theaterPickerOpen) {
-                                    ctx.strokeStyle = Qt.rgba(acc.r, acc.g, acc.b, 0.08)
-                                    ctx.lineWidth = 1
-                                    for (var gx = 36; gx < width; gx += 36) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, height); ctx.stroke() }
-                                    for (var gy = 36; gy < height; gy += 36) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(width, gy); ctx.stroke() }
-                                }
-                            }
-                        }
-
-                        // z: 5 — Track Library (Normal mode OR Theater `/` quick overlay)
-                        MusicLibraryViews {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            mp: root
-                            z: 5
-                            visible: !root.theaterMode || root.theaterPickerOpen
-                            opacity: root.listReveal
-                            transform: Translate {
-                                x: (root.tabKind === "slideX") ? (1.0 - root.listReveal) * 40 * root.navDir : 0
-                                y: (root.tabKind === "slideUp") ? (1.0 - root.listReveal) * 28 : 0
-                            }
-                        }
-
-                        // z: 6 — DOMAIN EXPANSION: Giant Lyric Theater Stage
-                        MusicLyricsView {
-                            anchors.fill: parent
-                            anchors.margins: 28
-                            mp: root
-                            theaterLarge: true
-                            z: 6
-                            visible: root.theaterMode && !root.theaterPickerOpen
-                        }
-
-                        // z: 40 — Shūchūsen 48 radial speedlines
-                        Canvas {
-                            id: shuchusenCanvas
-                            anchors.fill: parent
-                            visible: root.fxHeavy && root.shuchusenAlpha > 0.01
-                            opacity: root.shuchusenAlpha
-                            z: 40
-                            property real prog: root.shuchusenProgress
-                            onProgChanged: requestPaint()
-                            onPaint: {
-                                var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                var cx = width * 0.5; var cy = height * 0.5
-                                var maxR = Math.hypot(cx, cy)
-                                ctx.fillStyle = root.isDark ? "rgba(255,255,255,0.84)" : "rgba(16,17,20,0.84)"
-                                for (var i = 0; i < 48; i++) {
-                                    var ang = (i / 48) * Math.PI * 2 + ((i * 37) % 10) * 0.004
-                                    var inR = maxR * (0.54 + ((i * 19) % 10) * 0.02 - prog * 0.14)
-                                    var outR = maxR * 1.05
-                                    ctx.beginPath()
-                                    ctx.moveTo(cx + Math.cos(ang) * inR, cy + Math.sin(ang) * inR)
-                                    ctx.lineTo(cx + Math.cos(ang - 0.018) * outR, cy + Math.sin(ang - 0.018) * outR)
-                                    ctx.lineTo(cx + Math.cos(ang + 0.018) * outR, cy + Math.sin(ang + 0.018) * outR)
-                                    ctx.closePath(); ctx.fill()
-                                }
-                            }
-                        }
-
-                        // z: 50 — Katakana SFX Stamp Badge
-                        Rectangle {
-                            visible: root.fxHeavy && root.sfxText !== "" && root.sfxProgress < 0.99
-                            z: 50
-                            anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 14
-                            height: 30; width: sfxT.implicitWidth + 20; radius: root.r(6)
-                            rotation: -6
-                            color: root.sfxDanger ? root.cDanger : root.accent
-                            border.width: 2; border.color: root.cMangaBorder
-                            scale: 0.78 + 0.32 * Math.sin(Math.min(1.0, root.sfxProgress * 2.2) * Math.PI * 0.5)
-                            opacity: root.sfxProgress < 0.65 ? 1.0 : (1.0 - (root.sfxProgress - 0.65) / 0.35)
-                            Text { id: sfxT; anchors.centerIn: parent; text: root.sfxText; color: root.sfxDanger ? "#ffffff" : root.onAccent; font.family: root.fontUi; font.pixelSize: root.fs(13); font.weight: Font.Black }
-                        }
-                    }
-
-                    // Slanted manga gutter #2 + speechTailCanvas (12px)
-                    Item {
-                        Layout.preferredWidth: 12; Layout.fillHeight: true
-                        Canvas {
-                            id: speechTailCanvas
-                            anchors.fill: parent
-                            property real py: root.speechPointerY
-                            Behavior on py { enabled: !root.perfMode && !root.reduceMotion && root.durMul > 0; SpringAnimation { spring: 4.5; damping: 0.36; mass: 0.55 } }
-                            property color fillCol: root.glass(root.cSurface, 0.85)
-                            property color borderCol: root.peakLedLit ? root.cCrimson : root.cMangaBorder
-                            onPyChanged: requestPaint()
-                            onBorderColChanged: requestPaint()
-                            onHeightChanged: requestPaint()
-                            Component.onCompleted: requestPaint()
-                            onPaint: {
-                                var ctx = getContext("2d"); ctx.clearRect(0, 0, width, height)
-                                // Diagonal gutter line
-                                ctx.strokeStyle = borderCol; ctx.lineWidth = 1.5
-                                ctx.beginPath(); ctx.moveTo(8, 8); ctx.lineTo(4, height - 8); ctx.stroke()
-                                // Sharp manga speech tail pointing left into tracklist
-                                var y0 = Math.max(28, Math.min(height - 28, py))
-                                ctx.beginPath()
-                                ctx.moveTo(width, y0 - 11)
-                                ctx.lineTo(1, y0)
-                                ctx.lineTo(width, y0 + 11)
-                                ctx.closePath()
-                                ctx.fillStyle = fillCol; ctx.fill()
-                                ctx.strokeStyle = borderCol; ctx.lineWidth = 1.8; ctx.stroke()
-                            }
-                        }
-                    }
-
-                    // --- ПРАВЫЙ FLOATING FRAME (324px: CarrierDeck + LyricsView + SettingsDrawer) ---
-                    Rectangle {
-                        id: floatingPreviewFrame
-                        Layout.preferredWidth: 324
-                        Layout.fillHeight: true
-                        radius: root.r(16)
-                        color: root.glass(root.cSurface, 0.80)
-                        border.width: 2
-                        border.color: root.dropInvertActive ? root.cCrimson : root.cMangaBorder
-                        clip: true
-
-                        scale: root.impactScale * root.previewFlyScale
-                        rotation: root.fxHeavy ? root.previewTilt : 0
-                        transform: Translate { x: root.fxHeavy ? root.previewFlyX : 0 }
-
+                        // Editorial Track Header
                         ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 8
+                            Layout.fillWidth: true
+                            spacing: 4
 
-                            // Top half: Physical Carrier Deck
-                            MusicCarrierDeck {
+                            Text {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 238
-                                mp: root
+                                horizontalAlignment: root.theaterMode ? Text.AlignHCenter : Text.AlignLeft
+                                text: root.currentTrack ? root.currentTrack.title : "No Track Loaded"
+                                color: root.cText
+                                font.family: root.fontUi
+                                font.pixelSize: Math.round((root.theaterMode ? 34 : 32) * root.fontScale)
+                                font.weight: Font.Black
+                                elide: Text.ElideRight
                             }
 
-                            Rectangle { Layout.fillWidth: true; height: 1; color: root.cMangaBorder; opacity: 0.65 }
-
-                            // Bottom half: Live Animated Lyrics View
-                            MusicLyricsView {
+                            Text {
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                mp: root
-                                theaterLarge: false
+                                horizontalAlignment: root.theaterMode ? Text.AlignHCenter : Text.AlignLeft
+                                text: root.currentTrack
+                                      ? (root.currentTrack.artist + (root.currentTrack.album ? ("  —  " + root.currentTrack.album) : ""))
+                                      : "Press TRACKS or / to choose music"
+                                color: root.cTextDim
+                                font.family: root.fontUi
+                                font.pixelSize: root.fs(15)
+                                elide: Text.ElideRight
                             }
                         }
 
-                        // Sliding Settings Drawer right over the right frame!
-                        MusicSettingsDrawer {
+                        // Thin minimalist divider
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: Qt.alpha(root.cText, root.isDark ? 0.10 : 0.09)
+                        }
+
+                        // Pure Animated Lyrics Stage (no heavy box!)
+                        MusicLyricsView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
                             mp: root
-                            z: 40
+                            theaterLarge: root.theaterMode
                         }
                     }
                 }
 
-                // =========================================================
-                // 5.3 НИЖНЯЯ ТРАНСПОРТНАЯ ПАНЕЛЬ (ВСЕГДА ВИДИМАЯ! 78px)
-                // =========================================================
+                // --- 3. MINIMAL FLOATING BOTTOM TRANSPORT DOCK ---
                 Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 80
-                    radius: root.r(14)
-                    color: root.glass(root.cSurface, 0.84)
-                    border.width: 2
-                    border.color: root.dropInvertActive ? root.cCrimson : root.cMangaBorder
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(parent.width, 1080)
+                    Layout.preferredHeight: 92
+                    radius: root.r(24)
+                    color: root.glass(root.cSurface, root.isDark ? 0.78 : 0.88)
+                    border.width: 1
+                    border.color: root.cMangaBorder
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        anchors.topMargin: 6
-                        anchors.bottomMargin: 6
-                        spacing: 4
+                        anchors.leftMargin: 22
+                        anchors.rightMargin: 22
+                        anchors.topMargin: 10
+                        anchors.bottomMargin: 10
+                        spacing: 8
 
-                        // TIER 1: 160-bar Interactive Waveform Scrubber
-                        MusicWaveformBar {
+                        // Tier 1: Timecodes + 160-bar Interactive Waveform Scrubber
+                        RowLayout {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 30
-                            mp: root
+                            spacing: 14
+
+                            Text {
+                                text: root.formatTimeDetailed(root.positionMs)
+                                color: root.cText
+                                font.family: root.fontMono; font.pixelSize: root.fs(11); font.bold: true
+                                font.features: ({ "tnum": 1 })
+                                Layout.preferredWidth: 64
+                            }
+
+                            MusicWaveformBar {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                mp: root
+                            }
+
+                            Text {
+                                text: root.formatTimeDetailed(root.durationMs)
+                                color: root.cTextDim
+                                font.family: root.fontMono; font.pixelSize: root.fs(11)
+                                font.features: ({ "tnum": 1 })
+                                horizontalAlignment: Text.AlignRight
+                                Layout.preferredWidth: 64
+                            }
                         }
 
-                        // TIER 2: Brutalist Manga-Stamp Transport Bar
+                        // Tier 2: Minimalist Transport & Right Utilities
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 34
-                            spacing: 10
+                            spacing: 12
 
-                            // Left: Mini cover + Title / Artist (or Toast)
-                            RowLayout {
-                                Layout.preferredWidth: 295
-                                spacing: 8
-                                Rectangle {
-                                    width: 28; height: 28; radius: root.r(6)
-                                    color: root.glass(root.cBg, 0.8); border.width: 1; border.color: root.cMangaBorder; clip: true
-                                    Image {
-                                        anchors.fill: parent
-                                        source: (root.currentTrack && root.currentTrack.coverPath) ? ("file://" + root.currentTrack.coverPath) : ""
-                                        fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 64; sourceSize.height: 64
-                                        visible: source != "" && status === Image.Ready
-                                    }
-                                    Text {
-                                        visible: !root.currentTrack || !root.currentTrack.coverPath
-                                        anchors.centerIn: parent; text: "♪"; color: root.accent; font.pixelSize: 13; font.bold: true
-                                    }
+                            // Left: subtle queue badge (opens library drawer)
+                            Rectangle {
+                                height: 28; width: qTxt.implicitWidth + 18; radius: root.r(14)
+                                color: qMa.containsMouse ? root.glass(root.accent, 0.16) : "transparent"
+                                border.width: 1; border.color: root.upNextQueue.length > 0 ? root.accent : root.cMangaBorder
+                                Text {
+                                    id: qTxt; anchors.centerIn: parent
+                                    text: root.upNextQueue.length > 0 ? ("UP NEXT · " + root.upNextQueue.length) : ("QUEUE · " + root.filteredTracks.length)
+                                    color: root.upNextQueue.length > 0 ? root.accent : root.cTextDim
+                                    font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true
                                 }
-                                ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 0
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: root.toastText !== "" ? root.toastText : (root.currentTrack ? root.currentTrack.title : "DEVX VELOCITY DECK")
-                                        color: root.toastText !== "" ? root.cCyan : root.cText
-                                        font.family: root.fontUi; font.pixelSize: root.fs(11); font.bold: true; elide: Text.ElideRight
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: root.currentTrack ? root.currentTrack.artist : "Press Enter or double-click a track"
-                                        color: root.cTextDim; font.family: root.fontMono; font.pixelSize: root.fs(9); elide: Text.ElideRight
-                                    }
-                                }
+                                MouseArea { id: qMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.libraryOpen = !root.libraryOpen }
                             }
 
                             Item { Layout.fillWidth: true }
 
-                            // Center: Brutalist Manga-Stamp MPC Pad Controls
+                            // Center: Minimalist Transport Controls
                             Row {
-                                spacing: 10
+                                spacing: 14
                                 Repeater {
                                     model: [
-                                        { id: "shuf", lbl: "SHUF", w: 48, primary: false, active: root.shuffle },
-                                        { id: "prev", lbl: "⏮",    w: 38, primary: false, active: false },
-                                        { id: "play", lbl: root.playing ? "❚❚ PAUSE" : "▶ PLAY", w: 94, primary: true, active: root.playing },
-                                        { id: "next", lbl: "⏭",    w: 38, primary: false, active: false },
-                                        { id: "loop", lbl: root.loopMode === "one" ? "LOOP 1" : (root.loopMode === "all" ? "LOOP" : "OFF"), w: 54, primary: false, active: root.loopMode !== "off" }
+                                        { id: "shuf", lbl: "\uf074", w: 34, primary: false, active: root.shuffle },
+                                        { id: "prev", lbl: "\uf048", w: 38, primary: false, active: false },
+                                        { id: "play", lbl: root.playing ? "❚❚" : "▶", w: 54, primary: true, active: root.playing },
+                                        { id: "next", lbl: "\uf051", w: 38, primary: false, active: false },
+                                        { id: "loop", lbl: root.loopMode === "one" ? "1" : "\uf01e", w: 34, primary: false, active: root.loopMode !== "off" }
                                     ]
-                                    delegate: Item {
-                                        id: padWrap
+                                    delegate: Rectangle {
                                         required property var modelData
-                                        width: modelData.w
-                                        height: 30
+                                        width: modelData.w; height: 34; radius: 17
+                                        color: modelData.primary
+                                               ? root.accent
+                                               : (modelData.active
+                                                  ? root.glass(root.accent, 0.20)
+                                                  : (tMa.containsMouse ? root.glass(root.cText, 0.08) : "transparent"))
+                                        border.width: modelData.primary ? 0 : (modelData.active ? 1 : 0)
+                                        border.color: root.accent
+                                        scale: tMa.pressed ? 0.90 : (root.hoverFx && tMa.containsMouse ? 1.07 : 1.0)
+                                        Behavior on scale { enabled: root.fxHeavy; NumberAnimation { duration: root.dur(120); easing.type: Easing.OutBack } }
 
-                                        // Hard 2D offset shadow (zero blur!)
-                                        Rectangle {
-                                            x: padMa.pressed ? 2 : (root.hoverFx && padMa.containsMouse ? 4 : 3)
-                                            y: padMa.pressed ? 2 : (root.hoverFx && padMa.containsMouse ? 4 : 3)
-                                            width: parent.width; height: parent.height; radius: root.r(6)
-                                            color: root.isDark ? Qt.rgba(0, 0, 0, 0.78) : Qt.rgba(0.06, 0.07, 0.10, 0.35)
-                                            Behavior on x { NumberAnimation { duration: 70 } }
-                                            Behavior on y { NumberAnimation { duration: 70 } }
-                                        }
-
-                                        Rectangle {
-                                            x: padMa.pressed ? 2 : (root.hoverFx && padMa.containsMouse ? -1 : 0)
-                                            y: padMa.pressed ? 2 : (root.hoverFx && padMa.containsMouse ? -1 : 0)
-                                            width: parent.width; height: parent.height; radius: root.r(6)
-                                            color: modelData.primary
-                                                   ? (root.playing ? root.cBg : root.accent)
-                                                   : (modelData.active ? root.accent : root.cSurface)
-                                            border.width: 1.5
-                                            border.color: (modelData.primary || modelData.active) ? root.accent : root.cMangaBorder
-                                            Behavior on x { NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
-                                            Behavior on y { NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: modelData.lbl
-                                                color: modelData.primary
-                                                       ? (root.playing ? root.accent : root.onAccent)
-                                                       : (modelData.active ? root.onAccent : root.cText)
-                                                font.family: root.fontMono; font.pixelSize: root.fs(10); font.bold: true
-                                            }
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.lbl
+                                            color: modelData.primary ? root.onAccent : (modelData.active ? root.accent : root.cText)
+                                            font.family: root.fontMono
+                                            font.pixelSize: modelData.primary ? 15 : 13
+                                            font.bold: modelData.primary || modelData.active
                                         }
 
                                         MouseArea {
-                                            id: padMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            id: tMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 if (modelData.id === "play") root.playPause()
                                                 else if (modelData.id === "prev") root.prevTrack()
                                                 else if (modelData.id === "next") root.nextTrack()
-                                                else if (modelData.id === "shuf") { root.shuffle = !root.shuffle; if (root.shuffle) root.triggerSfx("シャッフル!", false); root.scheduleSaveState() }
-                                                else if (modelData.id === "loop") { root.loopMode = root.loopMode === "off" ? "all" : (root.loopMode === "all" ? "one" : "off"); root.triggerSfx("ループ!", false); root.scheduleSaveState() }
+                                                else if (modelData.id === "shuf") { root.shuffle = !root.shuffle; root.scheduleSaveState() }
+                                                else if (modelData.id === "loop") { root.loopMode = root.loopMode === "off" ? "all" : (root.loopMode === "all" ? "one" : "off"); root.scheduleSaveState() }
                                             }
                                         }
                                     }
@@ -2131,15 +1368,13 @@ PanelWindow {
 
                             Item { Layout.fillWidth: true }
 
-                            // Right: FAV (with 4-spark burst), SPEED, CARRIER, GRID, MUTE + Volume
+                            // Right: FAV + SPEED + MUTE + Volume
                             RowLayout {
-                                spacing: 7
+                                spacing: 10
 
-                                // FAV ♥ with 4 diamond sparks
                                 Item {
-                                    width: 28; height: 28
+                                    width: 30; height: 30
                                     readonly property bool isFavNow: root.isFavorite(root.currentTrackPath)
-
                                     Repeater {
                                         model: 4
                                         Rectangle {
@@ -2147,65 +1382,218 @@ PanelWindow {
                                             visible: root.fxHeavy && root.favBurstProg > 0.01 && root.favBurstProg < 0.99
                                             width: 5; height: 5; rotation: 45; color: root.cCrimson
                                             readonly property real ang: (index * Math.PI * 0.5) + Math.PI * 0.25
-                                            x: 11 + Math.cos(ang) * 16 * root.favBurstProg
-                                            y: 11 + Math.sin(ang) * 16 * root.favBurstProg
+                                            x: 12 + Math.cos(ang) * 16 * root.favBurstProg
+                                            y: 12 + Math.sin(ang) * 16 * root.favBurstProg
                                             opacity: 1.0 - root.favBurstProg
                                         }
                                     }
-
-                                    Rectangle {
-                                        anchors.fill: parent; radius: root.r(7)
-                                        color: parent.isFavNow ? Qt.alpha(root.cCrimson, 0.22) : root.glass(root.cBg, 0.65)
-                                        border.width: 1; border.color: parent.isFavNow ? root.cCrimson : root.cMangaBorder
-                                        Text { anchors.centerIn: parent; text: "♥"; color: parent.parent.isFavNow ? root.cCrimson : root.cTextDim; font.pixelSize: 13 }
+                                    Text {
+                                        anchors.centerIn: parent; text: "♥"
+                                        color: parent.isFavNow ? root.cCrimson : root.cTextDim; font.pixelSize: 15
                                     }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleFavorite(root.currentTrack) }
                                 }
 
-                                // SPEED badge
                                 Rectangle {
-                                    height: 26; width: spT.implicitWidth + 12; radius: root.r(6)
-                                    color: Math.abs(root.playbackSpeed - 1.0) > 0.02 ? Qt.alpha(root.cCrimson, 0.24) : root.glass(root.cBg, 0.65)
-                                    border.width: 1; border.color: Math.abs(root.playbackSpeed - 1.0) > 0.02 ? root.cCrimson : root.cMangaBorder
-                                    Text { id: spT; anchors.centerIn: parent; text: root.playbackSpeed.toFixed(2).replace(/0$/, "") + "×"; color: root.cText; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true }
+                                    height: 26; width: spdT.implicitWidth + 14; radius: 13
+                                    color: Math.abs(root.playbackSpeed - 1.0) > 0.02 ? root.glass(root.accent, 0.20) : "transparent"
+                                    border.width: 1; border.color: Math.abs(root.playbackSpeed - 1.0) > 0.02 ? root.accent : root.cMangaBorder
+                                    Text { id: spdT; anchors.centerIn: parent; text: root.playbackSpeed.toFixed(2).replace(/0$/, "") + "×"; color: root.cText; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.cycleSpeed() }
                                 }
 
-                                // GRID/LIST toggle
-                                Rectangle {
-                                    width: 26; height: 26; radius: root.r(6)
-                                    color: root.glass(root.cBg, 0.65); border.width: 1; border.color: root.cMangaBorder
-                                    Text { anchors.centerIn: parent; text: root.gridView ? "\uf03a" : "\uf009"; color: root.cText; font.family: root.fontMono; font.pixelSize: root.fs(10) }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.gridView = !root.gridView; root.scheduleSaveState() } }
+                                Text {
+                                    text: root.muted ? "\uf6a9" : "\uf028"
+                                    color: root.muted ? root.cDanger : root.cTextDim
+                                    font.family: root.fontMono; font.pixelSize: 13
+                                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMute() }
                                 }
 
-                                // MUTE
-                                Rectangle {
-                                    width: 26; height: 26; radius: root.r(6)
-                                    color: root.muted ? Qt.alpha(root.cDanger, 0.24) : root.glass(root.cBg, 0.65)
-                                    border.width: 1; border.color: root.muted ? root.cDanger : root.cMangaBorder
-                                    Text { anchors.centerIn: parent; text: root.muted ? "\uf6a9" : "\uf028"; color: root.muted ? root.cDanger : root.cText; font.family: root.fontMono; font.pixelSize: root.fs(10) }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMute() }
-                                }
-
-                                // Compact Volume Slider
                                 Slider {
-                                    Layout.preferredWidth: 82
+                                    Layout.preferredWidth: 92
                                     from: 0; to: 120; stepSize: 2; value: root.volume
                                     onMoved: root.setVolume(value)
-                                }
-
-                                // Offset indicator pill
-                                Rectangle {
-                                    visible: root.lyricsUserOffsetMs !== 0
-                                    height: 22; width: offT.implicitWidth + 10; radius: root.r(5)
-                                    color: root.glass(root.cCyan, 0.20); border.width: 1; border.color: root.cCyan
-                                    Text { id: offT; anchors.centerIn: parent; text: (root.lyricsUserOffsetMs > 0 ? "+" : "") + root.lyricsUserOffsetMs + "ms"; color: root.cCyan; font.family: root.fontMono; font.pixelSize: 8; font.bold: true }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.nudgeOffset(-root.lyricsUserOffsetMs) }
                                 }
                             }
                         }
                     }
+                }
+            }
+
+            // =========================================================
+            // SLIDE-OVER DIMMER (click outside drawer to dismiss cleanly)
+            // =========================================================
+            Rectangle {
+                anchors.fill: parent
+                z: 40
+                visible: root.libraryOpen || root.settingsOpen
+                color: Qt.alpha("#000000", root.isDark ? 0.42 : 0.22)
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: { root.libraryOpen = false; root.settingsOpen = false; keyScope.forceActiveFocus() }
+                }
+            }
+
+            // =========================================================
+            // LEFT SLIDE-OVER DRAWER: LIBRARY + SEARCH + PLAYLISTS + QUEUE
+            // =========================================================
+            Rectangle {
+                id: libraryDrawer
+                z: 50
+                anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left
+                anchors.margins: 18
+                width: Math.min(430, Math.round(parent.width * 0.36))
+                radius: root.r(22)
+                color: Qt.alpha(root.cBg, root.isDark ? 0.96 : 0.98)
+                border.width: 1.5; border.color: root.cMangaBorder
+                visible: root.libraryOpen || opacity > 0.01
+                opacity: root.libraryOpen ? 1.0 : 0.0
+                transform: Translate {
+                    x: root.libraryOpen ? 0 : -40
+                    Behavior on x { enabled: root.fxHeavy; NumberAnimation { duration: root.dur(220); easing.type: root.easeEmph; easing.overshoot: root.overshoot * 0.5 } }
+                }
+                Behavior on opacity { NumberAnimation { duration: root.dur(170) } }
+
+                ColumnLayout {
+                    anchors.fill: parent; anchors.margins: 16; spacing: 10
+
+                    // Drawer Header + Search + Grid toggle
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 8
+                        Rectangle {
+                            Layout.fillWidth: true; height: 36; radius: root.r(18)
+                            color: root.glass(root.cSurface, 0.9); border.width: 1; border.color: searchInput.activeFocus ? root.accent : root.cMangaBorder
+                            RowLayout {
+                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 6
+                                Text { text: "/"; color: root.accent; font.family: root.fontMono; font.pixelSize: 12; font.bold: true }
+                                TextInput {
+                                    id: searchInput; Layout.fillWidth: true
+                                    color: root.cText; selectionColor: root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12)
+                                    text: root.searchQuery
+                                    onTextChanged: { root.searchQuery = text; root.rebuildFilteredTracks() }
+                                    Text { visible: !searchInput.text; text: "Search tracks, artists..."; color: root.cTextDim; opacity: 0.65; font: searchInput.font }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            width: 36; height: 36; radius: 18
+                            color: root.glass(root.cSurface, 0.85); border.width: 1; border.color: root.cMangaBorder
+                            Text { anchors.centerIn: parent; text: root.gridView ? "\uf03a" : "\uf009"; color: root.cText; font.family: root.fontMono; font.pixelSize: 11 }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.gridView = !root.gridView; root.scheduleSaveState() } }
+                        }
+                    }
+
+                    // Filter chips (All, Favorites, Recent, MP4, Playlists)
+                    Flow {
+                        Layout.fillWidth: true; spacing: 6
+                        Repeater {
+                            model: [
+                                { id: "all", lbl: "All" },
+                                { id: "fav", lbl: "♥ Fav" },
+                                { id: "recent", lbl: "Recent" },
+                                { id: "video", lbl: "MP4" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool sel: root.activeSection === modelData.id
+                                height: 26; width: fT.implicitWidth + 16; radius: 13
+                                color: sel ? root.accent : root.glass(root.cSurface, 0.78)
+                                border.width: 1; border.color: sel ? root.accent : root.cMangaBorder
+                                Text { id: fT; anchors.centerIn: parent; text: modelData.lbl; color: sel ? root.onAccent : root.cText; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: sel }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.switchSection(modelData.id, "") }
+                            }
+                        }
+                        Rectangle {
+                            height: 26; width: 26; radius: 13; color: root.glass(root.accent, 0.18); border.width: 1; border.color: root.accent
+                            Text { anchors.centerIn: parent; text: "+"; color: root.accent; font.pixelSize: 13; font.bold: true }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.newPlaylistMode = !root.newPlaylistMode; if (root.newPlaylistMode) plInput.forceActiveFocus() } }
+                        }
+                    }
+
+                    // Optional new playlist input
+                    Rectangle {
+                        visible: root.newPlaylistMode
+                        Layout.fillWidth: true; height: 28; radius: root.r(8)
+                        color: root.glass(root.cSurface, 0.9); border.width: 1; border.color: root.accent
+                        TextInput {
+                            id: plInput; anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; verticalAlignment: TextInput.AlignVCenter
+                            color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(11)
+                            onAccepted: { root.createPlaylist(text); text = ""; root.newPlaylistMode = false; keyScope.forceActiveFocus() }
+                            Text { visible: !plInput.text; anchors.verticalCenter: parent.verticalCenter; text: "New playlist name + Enter..."; color: root.cTextDim; font.pixelSize: root.fs(10) }
+                        }
+                    }
+
+                    // User playlists row (only visible if user created any)
+                    Flow {
+                        visible: Object.keys(root.playlists).length > 0
+                        Layout.fillWidth: true; spacing: 6
+                        Repeater {
+                            model: Object.keys(root.playlists)
+                            delegate: Rectangle {
+                                required property string modelData
+                                readonly property bool sel: root.activeSection === "playlist" && root.activePlaylist === modelData
+                                height: 24; width: plRow.implicitWidth + 14; radius: 12
+                                color: sel ? root.glass(root.accent, 0.24) : root.glass(root.cSurface, 0.72)
+                                border.width: 1; border.color: sel ? root.accent : root.cMangaBorder
+                                Row {
+                                    id: plRow; anchors.centerIn: parent; spacing: 6
+                                    Text { text: "♪ " + modelData; color: sel ? root.accent : root.cText; font.family: root.fontUi; font.pixelSize: root.fs(10) }
+                                    Text { text: "+"; color: root.cCyan; font.pixelSize: 10; font.bold: true; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.addSelectedToPlaylist(modelData) } }
+                                    Text { text: "✕"; color: root.cDanger; font.pixelSize: 9; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.deletePlaylist(modelData) } }
+                                }
+                                MouseArea { anchors.fill: parent; z: -1; cursorShape: Qt.PointingHandCursor; onClicked: root.switchSection("playlist", modelData) }
+                            }
+                        }
+                    }
+
+                    // Track List / Grid
+                    MusicLibraryViews {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        mp: root
+                    }
+
+                    // Compact UP NEXT Queue Dock
+                    Rectangle {
+                        visible: root.upNextQueue.length > 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(116, 30 + Math.min(3, root.upNextQueue.length) * 24)
+                        radius: root.r(12)
+                        color: root.glass(root.cSurface, 0.85)
+                        border.width: 1; border.color: root.accent
+                        ColumnLayout {
+                            anchors.fill: parent; anchors.margins: 8; spacing: 3
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "UP NEXT (" + root.upNextQueue.length + ")"; color: root.accent; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true; Layout.fillWidth: true }
+                                Text { text: "CLEAR"; color: root.cDanger; font.family: root.fontMono; font.pixelSize: root.fs(9); font.bold: true; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.upNextQueue = [] } }
+                            }
+                            Repeater {
+                                model: root.upNextQueue.slice(0, 3)
+                                delegate: RowLayout {
+                                    required property var modelData
+                                    required property int index
+                                    Layout.fillWidth: true; spacing: 6
+                                    Text { text: (index + 1) + ". " + modelData.title; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(10); elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Text { text: "↑"; color: root.cTextDim; font.pixelSize: 10; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.moveQueueItem(index, -1) } }
+                                    Text { text: "↓"; color: root.cTextDim; font.pixelSize: 10; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.moveQueueItem(index, 1) } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =========================================================
+            // RIGHT SLIDE-OVER DRAWER: LIVE SETTINGS
+            // =========================================================
+            Item {
+                z: 50
+                anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right
+                anchors.margins: 18
+                width: 344
+                MusicSettingsDrawer {
+                    mp: root
                 }
             }
         }
