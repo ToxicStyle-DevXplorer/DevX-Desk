@@ -258,7 +258,7 @@ QtObject {
 
         Layout.fillWidth: true
 
-        implicitHeight: Math.max(Math.round(42 * ui.densK), rowTexts.implicitHeight + 8)
+        implicitHeight: Math.max(Math.round(42 * ui.densK), rowTexts.implicitHeight + 8, rowTrail.implicitHeight + 8)
 
         RowLayout {
 

@@ -419,32 +419,5 @@ import "../Shared"
                             onClicked: host.launchExternalWithPortal(["thunar", host.currentPath], "シュッ!")
                         }
                     }
-
-                    // Кнопка закрытия окна
-                    Rectangle {
-                        width: 38; height: 38; radius: host.r(19)
-                        color: closeMouse.containsMouse ? host.glass(host.cDanger, 0.22) : host.glass(host.cSurface, 0.65)
-                        border.width: 1
-                        border.color: closeMouse.containsMouse ? host.cDanger : host.glass(host.cText, 0.08)
-                        scale: closeMouse.pressed ? 0.92 : ((host.hoverFx && closeMouse.containsMouse) ? 1.05 : 1.0)
-                        Behavior on color { ColorAnimation { duration: host.dur(140) } }
-                        Behavior on border.color { ColorAnimation { duration: host.dur(140) } }
-                        Behavior on scale { NumberAnimation { duration: host.dur(140); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "\uf00d"
-                            color: closeMouse.containsMouse ? host.cDanger : host.cText
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: host.fs(13)
-                        }
-                        MouseArea {
-                            id: closeMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: host.open = false
-                        }
-                    }
                 }
 

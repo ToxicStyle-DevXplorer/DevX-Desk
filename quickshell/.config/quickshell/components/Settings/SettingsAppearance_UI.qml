@@ -648,6 +648,7 @@ import "../../services"
 
                                 // --- Ярлыки приложений (Нижнее меню / Dock) ---
                                 SettingsKit_UI.SCard {
+                                    id: dockSettingsCard
                                     ui: host
                                     title: "Ярлыки приложений"
                                     subtitle: host.dockLaunchAnim === "dock_off"
@@ -656,180 +657,329 @@ import "../../services"
                                     icon: "\uf00a"
                                     stamp: "[ FRAME // DOCK ]"
 
-                                    // 2.1 Селектор открытия ярлыков (4 анимации + 5-й режим отключения дока)
-                                    SettingsKit_UI.SText {
-                                        ui: host
-                                        text: "Анимация открытия ярлыков (и отключение дока)"
-                                        size: 13
-                                        font.weight: Font.DemiBold
+                                    property string appSearchQuery: ""
+                                    property int appSearchIndex: 0
+                                    property bool appSearchOpen: false
+                                    readonly property var appSearchResults: appSearchQuery.trim() !== "" ? host.searchInstalledApps(appSearchQuery) : []
+
+                                    Component.onCompleted: {
+                                        if (!host.installedAppsLoaded) host.loadInstalledApps()
                                     }
 
-                                    GridLayout {
+                                    onAppSearchQueryChanged: {
+                                        appSearchIndex = 0
+                                        appSearchOpen = appSearchQuery.trim().length > 0
+                                        if (appSearchOpen && !host.installedAppsLoaded) host.loadInstalledApps()
+                                    }
+
+                                    function selectSearchResult(idx) {
+                                        if (idx < 0 || idx >= appSearchResults.length) return
+                                        const picked = appSearchResults[idx]
+                                        if (picked) {
+                                            host.pinInstalledApp(picked)
+                                            appSearchInput.text = ""
+                                            appSearchQuery = ""
+                                            appSearchOpen = false
+                                            appSearchIndex = 0
+                                        }
+                                    }
+
+                                    // ---------------------------------------------------------
+                                    // БЛОК 1: Анимация открытия ярлыков (4 + Dock Off) и Static
+                                    // ---------------------------------------------------------
+                                    ColumnLayout {
                                         Layout.fillWidth: true
-                                        columns: Math.max(2, Math.floor((appCol.width - 32) / 185))
-                                        columnSpacing: 8
-                                        rowSpacing: 8
+                                        spacing: 8
 
-                                        Repeater {
-                                            model: [
-                                                { id: "kinetic_bounce", title: "Kinetic Bounce", sub: "Пружинный подскок и сжатие", tag: "01", danger: false },
-                                                { id: "katana_slash",   title: "Katana Slash",   sub: "Диагональный луч 45° + отдача", tag: "02", danger: false },
-                                                { id: "shatter_pulse",  title: "Shatter Pulse",  sub: "Импульс-разлом и угловые трещины", tag: "03", danger: false },
-                                                { id: "glitch_zoom",    title: "Glitch Zoom",    sub: "Рывок со спидлайнами и RGB", tag: "04", danger: false },
-                                                { id: "dock_off",       title: "Отключить док",  sub: "Скрыть нижнее меню (Dock Off)", tag: "OFF", danger: true }
-                                            ]
-
-                                            delegate: Rectangle {
-                                                id: dAnimTile
-                                                required property var modelData
-                                                readonly property bool isSel: host.dockLaunchAnim === modelData.id
-                                                readonly property color tileAccent: modelData.danger ? host.cDanger : host.accent
-
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 74
-                                                radius: host.r(12)
-                                                color: isSel
-                                                       ? Qt.alpha(tileAccent, host.isDark ? 0.18 : 0.14)
-                                                       : host.glass(host.cBg, 0.55)
-                                                border.width: isSel ? 1.5 : 1
-                                                border.color: isSel ? tileAccent : (host.isManga ? host.inkBorder : host.glass(host.cText, 0.10))
-                                                clip: true
-
-                                                scale: dAnimM.pressed ? 0.97 : ((dAnimM.containsMouse && host.hoverFx) ? 1.02 : 1.0)
-                                                Behavior on scale { NumberAnimation { duration: host.dur(170); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
-
-                                                // Top diagonal accent tag
-                                                Rectangle {
-                                                    visible: dAnimTile.isSel
-                                                    anchors.left: parent.left
-                                                    anchors.top: parent.top
-                                                    anchors.bottom: parent.bottom
-                                                    width: 3
-                                                    color: dAnimTile.tileAccent
-                                                }
-
-                                                // Mini visual preview glyph on right
-                                                Rectangle {
-                                                    anchors.right: parent.right
-                                                    anchors.top: parent.top
-                                                    anchors.margins: 8
-                                                    width: 28
-                                                    height: 18
-                                                    radius: 4
-                                                    color: Qt.alpha(dAnimTile.tileAccent, dAnimTile.isSel ? 0.25 : 0.12)
-                                                    border.width: 1
-                                                    border.color: Qt.alpha(dAnimTile.tileAccent, 0.5)
-                                                    Text {
-                                                        anchors.centerIn: parent
-                                                        text: dAnimTile.modelData.tag
-                                                        color: dAnimTile.tileAccent
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 9
-                                                        font.bold: true
-                                                    }
-                                                }
-
-                                                Column {
-                                                    anchors.left: parent.left
-                                                    anchors.right: parent.right
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    anchors.leftMargin: 12
-                                                    anchors.rightMargin: 42
-                                                    spacing: 3
-                                                    Text {
-                                                        width: parent.width
-                                                        text: dAnimTile.modelData.title
-                                                        color: dAnimTile.isSel ? dAnimTile.tileAccent : host.cText
-                                                        font.family: host.fontUi
-                                                        font.pixelSize: host.fs(12)
-                                                        font.bold: true
-                                                        elide: Text.ElideRight
-                                                    }
-                                                    Text {
-                                                        width: parent.width
-                                                        text: dAnimTile.modelData.sub
-                                                        color: host.cTextDim
-                                                        font.family: host.fontUi
-                                                        font.pixelSize: host.fs(10)
-                                                        wrapMode: Text.WordWrap
-                                                        maximumLineCount: 2
-                                                        elide: Text.ElideRight
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    id: dAnimM
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        host.dockLaunchAnim = dAnimTile.modelData.id
-                                                        host.notify(dAnimTile.modelData.id === "dock_off" ? "Нижнее меню отключено" : ("Ярлыки: " + dAnimTile.modelData.title))
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Компактный тумблер «Фильтр анимаций (Без анимации / Static)»
-                                    SettingsKit_UI.SRow {
-                                        ui: host
-                                        enabled: host.dockLaunchAnim !== "dock_off"
-                                        opacity: enabled ? 1.0 : 0.45
-                                        title: "Фильтр анимаций (Без анимации / Static)"
-                                        subtitle: "Оставить док видимым, но запускать ярлыки мгновенно без визуальных эффектов"
-                                        SettingsKit_UI.SToggle {
+                                        SettingsKit_UI.SText {
                                             ui: host
-                                            checked: host.dockAnimStatic
-                                            onToggled: (v) => host.dockAnimStatic = v
+                                            text: "Анимация открытия ярлыков (и отключение дока)"
+                                            size: 13
+                                            font.weight: Font.DemiBold
                                         }
-                                    }
 
-                                    // 2.2 Анимация наведения (Hover) на нижнее меню
-                                    SettingsKit_UI.SRow {
-                                        ui: host
-                                        enabled: host.dockLaunchAnim !== "dock_off"
-                                        opacity: enabled ? 1.0 : 0.45
-                                        title: "Анимация наведения (Hover)"
-                                        subtitle: "Поведение иконок при движении курсора по док-панели"
+                                        GridLayout {
+                                            Layout.fillWidth: true
+                                            columns: Math.max(2, Math.floor((appCol.width - 32) / 185))
+                                            columnSpacing: 8
+                                            rowSpacing: 8
 
-                                        Flow {
-                                            spacing: 6
                                             Repeater {
                                                 model: [
-                                                    { id: "jump",    t: "Подскок" },
-                                                    { id: "magnify", t: "Увеличение волной" },
-                                                    { id: "hybrid",  t: "Гибрид" },
-                                                    { id: "static",  t: "Статичный" }
+                                                    { id: "kinetic_bounce", title: "Kinetic Bounce", sub: "Пружинный подскок и сжатие", tag: "01", danger: false },
+                                                    { id: "katana_slash",   title: "Katana Slash",   sub: "Диагональный луч 45° + отдача", tag: "02", danger: false },
+                                                    { id: "shatter_pulse",  title: "Shatter Pulse",  sub: "Импульс-разлом и угловые трещины", tag: "03", danger: false },
+                                                    { id: "glitch_zoom",    title: "Glitch Zoom",    sub: "Рывок со спидлайнами и RGB", tag: "04", danger: false },
+                                                    { id: "dock_off",       title: "Отключить док",  sub: "Скрыть нижнее меню (Dock Off)", tag: "OFF", danger: true }
                                                 ]
-                                                delegate: SettingsKit_UI.SChip {
+
+                                                delegate: Rectangle {
+                                                    id: dAnimTile
                                                     required property var modelData
-                                                    ui: host
-                                                    text: modelData.t
-                                                    selected: host.dockHoverMode === modelData.id
-                                                    onClicked: host.dockHoverMode = modelData.id
+                                                    readonly property bool isSel: host.dockLaunchAnim === modelData.id
+                                                    readonly property color tileAccent: modelData.danger ? host.cDanger : host.accent
+
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 74
+                                                    radius: host.r(12)
+                                                    color: isSel
+                                                           ? Qt.alpha(tileAccent, host.isDark ? 0.18 : 0.14)
+                                                           : host.glass(host.cBg, 0.55)
+                                                    border.width: isSel ? 1.5 : 1
+                                                    border.color: isSel ? tileAccent : (host.isManga ? host.inkBorder : host.glass(host.cText, 0.10))
+                                                    clip: true
+
+                                                    scale: dAnimM.pressed ? 0.97 : ((dAnimM.containsMouse && host.hoverFx) ? 1.02 : 1.0)
+                                                    Behavior on scale { NumberAnimation { duration: host.dur(170); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
+
+                                                    Rectangle {
+                                                        visible: dAnimTile.isSel
+                                                        anchors.left: parent.left
+                                                        anchors.top: parent.top
+                                                        anchors.bottom: parent.bottom
+                                                        width: 3
+                                                        color: dAnimTile.tileAccent
+                                                    }
+
+                                                    Rectangle {
+                                                        anchors.right: parent.right
+                                                        anchors.top: parent.top
+                                                        anchors.margins: 8
+                                                        width: 28
+                                                        height: 18
+                                                        radius: 4
+                                                        color: Qt.alpha(dAnimTile.tileAccent, dAnimTile.isSel ? 0.25 : 0.12)
+                                                        border.width: 1
+                                                        border.color: Qt.alpha(dAnimTile.tileAccent, 0.5)
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: dAnimTile.modelData.tag
+                                                            color: dAnimTile.tileAccent
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                        }
+                                                    }
+
+                                                    Column {
+                                                        anchors.left: parent.left
+                                                        anchors.right: parent.right
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        anchors.leftMargin: 12
+                                                        anchors.rightMargin: 42
+                                                        spacing: 3
+                                                        Text {
+                                                            width: parent.width
+                                                            text: dAnimTile.modelData.title
+                                                            color: dAnimTile.isSel ? dAnimTile.tileAccent : host.cText
+                                                            font.family: host.fontUi
+                                                            font.pixelSize: host.fs(12)
+                                                            font.bold: true
+                                                            elide: Text.ElideRight
+                                                        }
+                                                        Text {
+                                                            width: parent.width
+                                                            text: dAnimTile.modelData.sub
+                                                            color: host.cTextDim
+                                                            font.family: host.fontUi
+                                                            font.pixelSize: host.fs(10)
+                                                            wrapMode: Text.WordWrap
+                                                            maximumLineCount: 2
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: dAnimM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            host.dockLaunchAnim = dAnimTile.modelData.id
+                                                            host.notify(dAnimTile.modelData.id === "dock_off" ? "Нижнее меню отключено" : ("Ярлыки: " + dAnimTile.modelData.title))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        SettingsKit_UI.SRow {
+                                            ui: host
+                                            enabled: host.dockLaunchAnim !== "dock_off"
+                                            opacity: enabled ? 1.0 : 0.45
+                                            title: "Фильтр анимаций (Без анимации / Static)"
+                                            subtitle: "Оставить док видимым, но запускать ярлыки мгновенно без визуальных эффектов"
+                                            SettingsKit_UI.SToggle {
+                                                ui: host
+                                                checked: host.dockAnimStatic
+                                                onToggled: (v) => host.dockAnimStatic = v
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 1
+                                        color: host.glass(host.cText, 0.07)
+                                    }
+
+                                    // ---------------------------------------------------------
+                                    // БЛОК 2: Анимация наведения (Hover) — заголовок сверху, 4 кнопки ровно снизу
+                                    // ---------------------------------------------------------
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        enabled: host.dockLaunchAnim !== "dock_off"
+                                        opacity: enabled ? 1.0 : 0.45
+                                        spacing: 8
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            SettingsKit_UI.SText {
+                                                ui: host
+                                                text: "Анимация наведения (Hover)"
+                                                size: 13
+                                                font.weight: Font.DemiBold
+                                            }
+                                            SettingsKit_UI.SText {
+                                                ui: host
+                                                text: "Поведение иконок при движении курсора по нижнему меню"
+                                                dim: true
+                                                size: 11
+                                            }
+                                        }
+
+                                        GridLayout {
+                                            Layout.fillWidth: true
+                                            columns: (appCol.width - 32) < 520 ? 2 : 4
+                                            columnSpacing: 8
+                                            rowSpacing: 8
+
+                                            Repeater {
+                                                model: [
+                                                    { id: "jump",    t: "Подскок",           sub: "Jump / Bounce" },
+                                                    { id: "magnify", t: "Увеличение волной", sub: "macOS Wave" },
+                                                    { id: "hybrid",  t: "Гибрид",            sub: "Зум + срез" },
+                                                    { id: "static",  t: "Статичный",         sub: "Highlight only" }
+                                                ]
+                                                delegate: Rectangle {
+                                                    id: hoverModeBtn
+                                                    required property var modelData
+                                                    readonly property bool isSel: host.dockHoverMode === modelData.id
+
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 52
+                                                    radius: host.r(10)
+                                                    color: isSel
+                                                           ? Qt.alpha(host.accent, host.isDark ? 0.20 : 0.15)
+                                                           : host.glass(host.cBg, 0.55)
+                                                    border.width: isSel ? 1.5 : 1
+                                                    border.color: isSel ? host.accent : (host.isManga ? host.inkBorder : host.glass(host.cText, 0.10))
+
+                                                    scale: hovBtnM.pressed ? 0.97 : ((hovBtnM.containsMouse && host.hoverFx) ? 1.02 : 1.0)
+                                                    Behavior on scale { NumberAnimation { duration: host.dur(150); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
+
+                                                    Column {
+                                                        anchors.centerIn: parent
+                                                        width: parent.width - 14
+                                                        spacing: 2
+                                                        Text {
+                                                            width: parent.width
+                                                            horizontalAlignment: Text.AlignHCenter
+                                                            text: hoverModeBtn.modelData.t
+                                                            color: hoverModeBtn.isSel ? host.accent : host.cText
+                                                            font.family: host.fontUi
+                                                            font.pixelSize: host.fs(12)
+                                                            font.weight: hoverModeBtn.isSel ? Font.Bold : Font.Medium
+                                                            elide: Text.ElideRight
+                                                        }
+                                                        Text {
+                                                            width: parent.width
+                                                            horizontalAlignment: Text.AlignHCenter
+                                                            text: hoverModeBtn.modelData.sub
+                                                            color: host.cTextDim
+                                                            font.family: host.fontUi
+                                                            font.pixelSize: host.fs(10)
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: hovBtnM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            host.dockHoverMode = hoverModeBtn.modelData.id
+                                                            host.notify("Hover: " + hoverModeBtn.modelData.t)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
                                     }
 
-                                    // 2.3 Размер иконок и Auto-hide
-                                    SettingsKit_UI.SRow {
-                                        ui: host
-                                        enabled: host.dockLaunchAnim !== "dock_off"
-                                        opacity: enabled ? 1.0 : 0.45
-                                        title: "Размер иконок"
-                                        subtitle: host.dockIconSize + " px (диапазон 34–64 px)"
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 1
+                                        color: host.glass(host.cText, 0.07)
                                     }
-                                    SettingsKit_UI.SSlider {
-                                        ui: host
+
+                                    // ---------------------------------------------------------
+                                    // БЛОК 3: Независимая прозрачность нижнего меню (0% .. 100%)
+                                    // ---------------------------------------------------------
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
                                         enabled: host.dockLaunchAnim !== "dock_off"
                                         opacity: enabled ? 1.0 : 0.45
-                                        from: 34
-                                        to: 64
-                                        stepSize: 2
-                                        value: host.dockIconSize
-                                        onMoved: (v) => host.dockIconSize = Math.round(v)
+                                        spacing: 6
+
+                                        SettingsKit_UI.SRow {
+                                            ui: host
+                                            title: "Прозрачность нижнего меню"
+                                            subtitle: host.dockTransparency < 0
+                                                      ? ("По умолчанию · " + Math.round(host.effectiveDockTransparency * 100) + "%")
+                                                      : (Math.round(host.dockTransparency * 100) + "% прозрачности фона")
+                                            SettingsKit_UI.SButton {
+                                                ui: host
+                                                visible: host.dockTransparency >= 0
+                                                primary: false
+                                                text: "Reset"
+                                                onClicked: host.dockTransparency = -1
+                                            }
+                                        }
+                                        SettingsKit_UI.SSlider {
+                                            ui: host
+                                            from: 0.0
+                                            to: 1.0
+                                            stepSize: 0.01
+                                            value: host.effectiveDockTransparency
+                                            onMoved: (v) => host.dockTransparency = v
+                                        }
+                                    }
+
+                                    // ---------------------------------------------------------
+                                    // БЛОК 4: Размер иконок и Auto-hide
+                                    // ---------------------------------------------------------
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        enabled: host.dockLaunchAnim !== "dock_off"
+                                        opacity: enabled ? 1.0 : 0.45
+                                        spacing: 6
+
+                                        SettingsKit_UI.SRow {
+                                            ui: host
+                                            title: "Размер иконок"
+                                            subtitle: host.dockIconSize + " px (диапазон 34–64 px)"
+                                        }
+                                        SettingsKit_UI.SSlider {
+                                            ui: host
+                                            from: 34
+                                            to: 64
+                                            stepSize: 2
+                                            value: host.dockIconSize
+                                            onMoved: (v) => host.dockIconSize = Math.round(v)
+                                        }
                                     }
 
                                     SettingsKit_UI.SRow {
@@ -845,71 +995,420 @@ import "../../services"
                                         }
                                     }
 
-                                    // Управление списком закреплённых приложений
-                                    SettingsKit_UI.SRow {
-                                        ui: host
-                                        title: "Закреплённые приложения"
-                                        subtitle: "Хранится в ~/.config/quickshell/shortcuts.json (" + host.dockPinnedApps.length + " шт.)"
-                                        SettingsKit_UI.SButton {
-                                            ui: host
-                                            primary: false
-                                            text: "Открыть shortcuts.json"
-                                            onClicked: host.openShortcutsConfig()
-                                        }
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 1
+                                        color: host.glass(host.cText, 0.07)
                                     }
 
-                                    Flow {
+                                    // ---------------------------------------------------------
+                                    // БЛОК 5: Живой поиск установленных приложений и закреплённые ярлыки
+                                    // ---------------------------------------------------------
+                                    ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 6
-                                        Repeater {
-                                            model: host.dockPinnedApps
-                                            delegate: Rectangle {
-                                                id: pinChip
-                                                required property var modelData
-                                                height: 28
-                                                width: pinRow.implicitWidth + 16
-                                                radius: host.r(8)
-                                                color: host.glass(host.cBg, 0.65)
-                                                border.width: 1
-                                                border.color: host.isManga ? host.inkBorder : host.glass(host.cText, 0.14)
+                                        spacing: 8
 
-                                                Row {
-                                                    id: pinRow
-                                                    anchors.centerIn: parent
-                                                    spacing: 6
-                                                    Text {
-                                                        text: pinChip.modelData.name || pinChip.modelData.id
-                                                        color: host.cText
-                                                        font.family: host.fontUi
-                                                        font.pixelSize: host.fs(11)
-                                                        font.weight: Font.Medium
-                                                        anchors.verticalCenter: parent.verticalCenter
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            SettingsKit_UI.SText {
+                                                ui: host
+                                                text: "Закреплённые приложения"
+                                                size: 13
+                                                font.weight: Font.DemiBold
+                                            }
+                                            SettingsKit_UI.SText {
+                                                ui: host
+                                                text: host.dockPinnedApps.length > 0
+                                                      ? ("Закреплено: " + host.dockPinnedApps.length + " · Добавляйте установленные программы через поиск ниже")
+                                                      : "Найдите установленное приложение через поиск, чтобы закрепить его в левой части дока"
+                                                dim: true
+                                                size: 11
+                                            }
+                                        }
+
+                                        // Поле живого поиска с навигацией стрелками
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 40
+                                            radius: host.r(10)
+                                            color: host.glass(host.cBg, 0.72)
+                                            border.width: appSearchInput.activeFocus ? 1.5 : 1
+                                            border.color: appSearchInput.activeFocus ? host.accent : (host.isManga ? host.inkBorder : host.glass(host.cText, 0.14))
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 12
+                                                anchors.rightMargin: 10
+                                                spacing: 8
+
+                                                Text {
+                                                    text: "\uf002"
+                                                    color: appSearchInput.activeFocus ? host.accent : host.cTextDim
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 12
+                                                }
+
+                                                TextInput {
+                                                    id: appSearchInput
+                                                    Layout.fillWidth: true
+                                                    color: host.cText
+                                                    selectionColor: Qt.alpha(host.accent, 0.35)
+                                                    selectedTextColor: host.cText
+                                                    font.family: host.fontUi
+                                                    font.pixelSize: host.fs(12)
+                                                    clip: true
+                                                    onTextChanged: dockSettingsCard.appSearchQuery = text
+                                                    onActiveFocusChanged: {
+                                                        if (activeFocus && !host.installedAppsLoaded) host.loadInstalledApps()
                                                     }
+                                                    Keys.onUpPressed: (ev) => {
+                                                        if (dockSettingsCard.appSearchResults.length > 0) {
+                                                            dockSettingsCard.appSearchIndex = (dockSettingsCard.appSearchIndex - 1 + dockSettingsCard.appSearchResults.length) % dockSettingsCard.appSearchResults.length
+                                                            searchDropList.positionViewAtIndex(dockSettingsCard.appSearchIndex, ListView.Contain)
+                                                        }
+                                                        ev.accepted = true
+                                                    }
+                                                    Keys.onDownPressed: (ev) => {
+                                                        if (dockSettingsCard.appSearchResults.length > 0) {
+                                                            dockSettingsCard.appSearchIndex = (dockSettingsCard.appSearchIndex + 1) % dockSettingsCard.appSearchResults.length
+                                                            searchDropList.positionViewAtIndex(dockSettingsCard.appSearchIndex, ListView.Contain)
+                                                        }
+                                                        ev.accepted = true
+                                                    }
+                                                    Keys.onReturnPressed: (ev) => {
+                                                        if (dockSettingsCard.appSearchResults.length > 0) {
+                                                            dockSettingsCard.selectSearchResult(dockSettingsCard.appSearchIndex)
+                                                        }
+                                                        ev.accepted = true
+                                                    }
+                                                    Keys.onEnterPressed: (ev) => {
+                                                        if (dockSettingsCard.appSearchResults.length > 0) {
+                                                            dockSettingsCard.selectSearchResult(dockSettingsCard.appSearchIndex)
+                                                        }
+                                                        ev.accepted = true
+                                                    }
+                                                    Keys.onEscapePressed: (ev) => {
+                                                        text = ""
+                                                        dockSettingsCard.appSearchOpen = false
+                                                        ev.accepted = true
+                                                    }
+
                                                     Text {
-                                                        text: "×"
-                                                        color: pinDelM.containsMouse ? host.cDanger : host.cTextDim
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 12
-                                                        font.bold: true
+                                                        visible: appSearchInput.text === ""
                                                         anchors.verticalCenter: parent.verticalCenter
-                                                        MouseArea {
-                                                            id: pinDelM
-                                                            anchors.fill: parent
-                                                            anchors.margins: -4
-                                                            hoverEnabled: true
-                                                            cursorShape: Qt.PointingHandCursor
-                                                            onClicked: host.removeDockPinnedApp(pinChip.modelData.id)
+                                                        text: "Поиск приложений (zen-, браузер, code, tg, term...)"
+                                                        color: host.cTextDim
+                                                        opacity: 0.72
+                                                        font.family: host.fontUi
+                                                        font.pixelSize: host.fs(12)
+                                                    }
+                                                }
+
+                                                Text {
+                                                    visible: appSearchInput.text !== ""
+                                                    text: "×"
+                                                    color: clearSearchM.containsMouse ? host.cDanger : host.cTextDim
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 14
+                                                    font.bold: true
+                                                    MouseArea {
+                                                        id: clearSearchM
+                                                        anchors.fill: parent
+                                                        anchors.margins: -5
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            appSearchInput.text = ""
+                                                            dockSettingsCard.appSearchOpen = false
                                                         }
                                                     }
                                                 }
                                             }
                                         }
-                                    }
 
-                                    SettingsKit_UI.SField {
-                                        ui: host
-                                        placeholder: "Добавить приложение (например: firefox, code, steam, kitty) и Enter"
-                                        onAccepted: (v) => host.addDockPinnedApp(v)
+                                        // Выпадающий список найденных установленных приложений (до ~6 строк с прокруткой)
+                                        Rectangle {
+                                            visible: dockSettingsCard.appSearchOpen
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: dockSettingsCard.appSearchResults.length === 0
+                                                                    ? 44
+                                                                    : Math.min(264, dockSettingsCard.appSearchResults.length * 44 + 8)
+                                            radius: host.r(10)
+                                            color: host.glass(host.cBg, 0.92)
+                                            border.width: 1
+                                            border.color: Qt.alpha(host.accent, 0.52)
+                                            clip: true
+
+                                            Text {
+                                                visible: dockSettingsCard.appSearchResults.length === 0
+                                                anchors.centerIn: parent
+                                                text: "Ничего не найдено"
+                                                color: host.cTextDim
+                                                font.family: host.fontUi
+                                                font.pixelSize: host.fs(12)
+                                            }
+
+                                            ListView {
+                                                id: searchDropList
+                                                visible: dockSettingsCard.appSearchResults.length > 0
+                                                anchors.fill: parent
+                                                anchors.margins: 4
+                                                model: dockSettingsCard.appSearchResults
+                                                spacing: 2
+                                                clip: true
+                                                boundsBehavior: Flickable.StopAtBounds
+                                                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                                                delegate: Rectangle {
+                                                    id: dropRow
+                                                    required property var modelData
+                                                    required property int index
+                                                    readonly property bool isCur: index === dockSettingsCard.appSearchIndex
+                                                    readonly property bool alreadyPinned: host.isDockAppPinned(modelData.id, modelData.startupClass)
+                                                    readonly property string resolvedIcon: host.resolveSystemIcon(modelData.icon)
+
+                                                    width: searchDropList.width
+                                                    height: 42
+                                                    radius: host.r(8)
+                                                    color: (isCur || dropM.containsMouse)
+                                                           ? Qt.alpha(host.accent, host.isDark ? 0.20 : 0.14)
+                                                           : "transparent"
+                                                    border.width: isCur ? 1 : 0
+                                                    border.color: Qt.alpha(host.accent, 0.55)
+
+                                                    RowLayout {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: 8
+                                                        anchors.rightMargin: 10
+                                                        spacing: 10
+
+                                                        Item {
+                                                            Layout.preferredWidth: 26
+                                                            Layout.preferredHeight: 26
+
+                                                            Image {
+                                                                id: dropIconImg
+                                                                anchors.fill: parent
+                                                                source: dropRow.resolvedIcon
+                                                                sourceSize.width: 48
+                                                                sourceSize.height: 48
+                                                                smooth: true
+                                                                asynchronous: true
+                                                                fillMode: Image.PreserveAspectFit
+                                                                visible: status === Image.Ready
+                                                            }
+                                                            Rectangle {
+                                                                visible: dropIconImg.status !== Image.Ready
+                                                                anchors.fill: parent
+                                                                radius: 6
+                                                                color: Qt.alpha(host.accent, 0.18)
+                                                                border.width: 1
+                                                                border.color: Qt.alpha(host.accent, 0.45)
+                                                                Text {
+                                                                    anchors.centerIn: parent
+                                                                    text: (dropRow.modelData.name || "?").slice(0, 2).toUpperCase()
+                                                                    color: host.accent
+                                                                    font.family: host.fontUi
+                                                                    font.pixelSize: 10
+                                                                    font.bold: true
+                                                                }
+                                                            }
+                                                        }
+
+                                                        ColumnLayout {
+                                                            Layout.fillWidth: true
+                                                            spacing: 0
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                text: dropRow.modelData.name || dropRow.modelData.id
+                                                                color: host.cText
+                                                                font.family: host.fontUi
+                                                                font.pixelSize: host.fs(12)
+                                                                font.weight: Font.DemiBold
+                                                                elide: Text.ElideRight
+                                                            }
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                readonly property string desc: dropRow.modelData.genericName || dropRow.modelData.comment || dropRow.modelData.id
+                                                                visible: desc !== ""
+                                                                text: desc
+                                                                color: host.cTextDim
+                                                                font.family: host.fontUi
+                                                                font.pixelSize: host.fs(10)
+                                                                elide: Text.ElideRight
+                                                            }
+                                                        }
+
+                                                        Rectangle {
+                                                            visible: dropRow.alreadyPinned
+                                                            Layout.preferredHeight: 20
+                                                            Layout.preferredWidth: addedLbl.implicitWidth + 12
+                                                            radius: 4
+                                                            color: Qt.alpha(host.accent, 0.18)
+                                                            border.width: 1
+                                                            border.color: Qt.alpha(host.accent, 0.5)
+                                                            Text {
+                                                                id: addedLbl
+                                                                anchors.centerIn: parent
+                                                                text: "Добавлено"
+                                                                color: host.accent
+                                                                font.family: host.fontUi
+                                                                font.pixelSize: 10
+                                                                font.bold: true
+                                                            }
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: dropM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onEntered: dockSettingsCard.appSearchIndex = dropRow.index
+                                                        onClicked: dockSettingsCard.selectSearchResult(dropRow.index)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Пустое состояние, если пользователь ничего не закрепил
+                                        Rectangle {
+                                            visible: host.dockPinnedApps.length === 0
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 42
+                                            radius: host.r(8)
+                                            color: host.glass(host.cBg, 0.42)
+                                            border.width: 1
+                                            border.color: host.glass(host.cText, 0.08)
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                width: parent.width - 20
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: "Закреплённых приложений пока нет — найдите и добавьте выше"
+                                                color: host.cTextDim
+                                                font.family: host.fontUi
+                                                font.pixelSize: host.fs(11)
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        // Список закреплённых приложений с иконкой, порядком и удалением
+                                        Flow {
+                                            visible: host.dockPinnedApps.length > 0
+                                            Layout.fillWidth: true
+                                            spacing: 6
+
+                                            Repeater {
+                                                model: host.dockPinnedApps
+                                                delegate: Rectangle {
+                                                    id: pinChip
+                                                    required property var modelData
+                                                    required property int index
+                                                    readonly property string resolvedIcon: host.resolveSystemIcon(modelData.icon)
+
+                                                    height: 32
+                                                    width: pinRow.implicitWidth + 16
+                                                    radius: host.r(8)
+                                                    color: host.glass(host.cBg, 0.65)
+                                                    border.width: 1
+                                                    border.color: host.isManga ? host.inkBorder : host.glass(host.cText, 0.14)
+
+                                                    Row {
+                                                        id: pinRow
+                                                        anchors.centerIn: parent
+                                                        spacing: 6
+
+                                                        Item {
+                                                            width: 18
+                                                            height: 18
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            Image {
+                                                                id: pinChipImg
+                                                                anchors.fill: parent
+                                                                source: pinChip.resolvedIcon
+                                                                sourceSize.width: 32
+                                                                sourceSize.height: 32
+                                                                smooth: true
+                                                                asynchronous: true
+                                                                fillMode: Image.PreserveAspectFit
+                                                                visible: status === Image.Ready
+                                                            }
+                                                            Text {
+                                                                visible: pinChipImg.status !== Image.Ready
+                                                                anchors.centerIn: parent
+                                                                text: (pinChip.modelData.name || pinChip.modelData.id || "?").slice(0, 1).toUpperCase()
+                                                                color: host.accent
+                                                                font.family: host.fontUi
+                                                                font.pixelSize: 10
+                                                                font.bold: true
+                                                            }
+                                                        }
+
+                                                        Text {
+                                                            text: pinChip.modelData.name || pinChip.modelData.id
+                                                            color: host.cText
+                                                            font.family: host.fontUi
+                                                            font.pixelSize: host.fs(11)
+                                                            font.weight: Font.Medium
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                        }
+
+                                                        Text {
+                                                            visible: pinChip.index > 0
+                                                            text: "←"
+                                                            color: mvLeftM.containsMouse ? host.accent : host.cTextDim
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 10
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            MouseArea {
+                                                                id: mvLeftM
+                                                                anchors.fill: parent
+                                                                anchors.margins: -3
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: host.moveDockPinnedApp(pinChip.index, -1)
+                                                            }
+                                                        }
+
+                                                        Text {
+                                                            visible: pinChip.index < host.dockPinnedApps.length - 1
+                                                            text: "→"
+                                                            color: mvRightM.containsMouse ? host.accent : host.cTextDim
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 10
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            MouseArea {
+                                                                id: mvRightM
+                                                                anchors.fill: parent
+                                                                anchors.margins: -3
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: host.moveDockPinnedApp(pinChip.index, 1)
+                                                            }
+                                                        }
+
+                                                        Text {
+                                                            text: "×"
+                                                            color: pinDelM.containsMouse ? host.cDanger : host.cTextDim
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 13
+                                                            font.bold: true
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            MouseArea {
+                                                                id: pinDelM
+                                                                anchors.fill: parent
+                                                                anchors.margins: -4
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: host.removeDockPinnedApp(pinChip.modelData.desktopId || pinChip.modelData.id)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 

@@ -196,6 +196,8 @@ PanelWindow {
     property string dockHoverMode: "hybrid"         // jump | magnify | hybrid | static
     property int dockIconSize: 46                   // 34..64 px
     property bool dockAutoHide: false
+    property real dockTransparency: -1              // -1 = по умолчанию (~10%), 0.0 (непрозрачный) .. 1.0 (полностью прозрачный фон)
+    readonly property real effectiveDockTransparency: dockTransparency >= 0 ? Math.max(0.0, Math.min(1.0, dockTransparency)) : 0.10
     // Единый список исключений для скрытия красной/жёлтой/зелёной кнопок слева (поддерживает class и "title:...")
     property var hiddenWindowControlsClasses: ["TARGET_WINDOW_CLASS"]
     property bool showWindowControls: true
@@ -203,6 +205,8 @@ PanelWindow {
     property real _savedWinScale: 1.0
     readonly property string shortcutsCfgPath: Quickshell.env("HOME") + "/.config/quickshell/shortcuts.json"
     property var dockPinnedApps: []
+    property var installedApps: []
+    property bool installedAppsLoaded: false
 
 
 
@@ -340,7 +344,7 @@ PanelWindow {
 
         "schedAtH", "schedAtM", "schedTarget", "schedStart", "cmdScreenOff", "cmdScreenOn", "cmdLock",
 
-        "dockLaunchAnim", "dockAnimStatic", "dockHoverMode", "dockIconSize", "dockAutoHide", "hiddenWindowControlsClasses"
+        "dockLaunchAnim", "dockAnimStatic", "dockHoverMode", "dockIconSize", "dockAutoHide", "dockTransparency", "hiddenWindowControlsClasses"
 
     ]
 
@@ -1444,42 +1448,259 @@ PanelWindow {
             "mkdir -p \"$HOME/.config/quickshell\" && TMP=\"$1.tmp.$$\" && printf '%s\n' \"$2\" > \"$TMP\" && mv -f \"$TMP\" \"$1\"",
             "sh", root.shortcutsCfgPath, payload
         ])
-        notify("Список ярлыков обновлён")
     }
 
-    function addDockPinnedApp(rawInput) {
-        const clean = String(rawInput || "").trim()
-        if (!clean) return
-        const idNorm = clean.split(/\s+/)[0].toLowerCase()
-        const list = (dockPinnedApps || []).slice()
+    function isDockAppPinned(desktopId, wmClass) {
+        const idN = String(desktopId || "").toLowerCase().replace(/\.desktop$/, "").trim()
+        const clsN = String(wmClass || "").toLowerCase().trim()
+        const list = dockPinnedApps || []
         for (let i = 0; i < list.length; i++) {
-            if (String(list[i].id || "").toLowerCase() === idNorm) {
-                notify("Уже в списке: " + clean)
-                return
-            }
+            const p = list[i]
+            const pid = String(p.desktopId || p.id || "").toLowerCase().replace(/\.desktop$/, "").trim()
+            const pcls = String(p.wmClass || p.startupClass || "").toLowerCase().trim()
+            if ((idN !== "" && pid === idN) || (clsN !== "" && pcls !== "" && pcls === clsN)) return true
         }
-        const niceName = idNorm.charAt(0).toUpperCase() + idNorm.slice(1)
-        list.push({ id: idNorm, name: niceName, exec: clean, icon: idNorm, wmClass: idNorm })
+        return false
+    }
+
+    function pinInstalledApp(appObj) {
+        if (!appObj || (!appObj.id && !appObj.name)) return false
+        const desktopId = String(appObj.id || "").replace(/\.desktop$/, "").trim()
+        const wmCls = String(appObj.startupClass || appObj.wmClass || desktopId).trim()
+        if (isDockAppPinned(desktopId, wmCls)) {
+            notify("Уже добавлено: " + (appObj.name || desktopId))
+            return false
+        }
+        const list = (dockPinnedApps || []).slice()
+        list.push({
+            id: desktopId,
+            desktopId: desktopId,
+            name: appObj.name || desktopId,
+            genericName: appObj.genericName || "",
+            icon: appObj.icon || "",
+            exec: appObj.execString || appObj.exec || "",
+            command: Array.isArray(appObj.command) ? appObj.command : [],
+            workingDirectory: appObj.workingDirectory || "",
+            wmClass: wmCls,
+            startupClass: wmCls,
+            runInTerminal: !!appObj.runInTerminal
+        })
         saveDockPinnedApps(list)
+        notify("Добавлено: " + (appObj.name || desktopId))
+        return true
     }
 
     function removeDockPinnedApp(appId) {
-        const target = String(appId || "").toLowerCase()
+        const target = String(appId || "").toLowerCase().replace(/\.desktop$/, "").trim()
         const next = []
         const list = dockPinnedApps || []
         for (let i = 0; i < list.length; i++) {
-            if (String(list[i].id || "").toLowerCase() !== target) next.push(list[i])
+            const pid = String(list[i].desktopId || list[i].id || "").toLowerCase().replace(/\.desktop$/, "").trim()
+            if (pid !== target) next.push(list[i])
         }
         saveDockPinnedApps(next)
+        notify("Удалено с панели")
     }
 
-    function openShortcutsConfig() {
-        Quickshell.execDetached([
-            "sh", "-c",
-            "if [ ! -f \"$1\" ]; then mkdir -p \"$(dirname \"$1\")\"; fi; (command -v xdg-open >/dev/null 2>&1 && xdg-open \"$1\") || kitty -e \"${EDITOR:-nvim}\" \"$1\"",
-            "sh", root.shortcutsCfgPath
-        ])
-        notify("Открыт shortcuts.json")
+    function moveDockPinnedApp(index, delta) {
+        const list = (dockPinnedApps || []).slice()
+        const target = index + delta
+        if (index < 0 || index >= list.length || target < 0 || target >= list.length) return
+        const tmp = list[index]
+        list[index] = list[target]
+        list[target] = tmp
+        saveDockPinnedApps(list)
+    }
+
+    function resolveSystemIcon(iconName) {
+        const ic = String(iconName || "").trim()
+        if (!ic) return ""
+        if (ic.startsWith("file://")) return ic
+        if (ic.startsWith("/")) return "file://" + ic
+        try {
+            const resolved = Quickshell.iconPath(ic, true)
+            if (resolved && resolved !== "") return resolved
+        } catch (e) {}
+        return ""
+    }
+
+    function loadInstalledApps() {
+        let out = []
+        let seen = {}
+        try {
+            const vals = (typeof DesktopEntries !== "undefined" && DesktopEntries && DesktopEntries.applications)
+                         ? DesktopEntries.applications.values : []
+            for (let i = 0; i < vals.length; i++) {
+                const e = vals[i]
+                if (!e || e.noDisplay || e.hidden) continue
+                const eid = String(e.id || "").replace(/\.desktop$/, "").trim()
+                const nm = String(e.name || "").trim()
+                if (!nm || seen[eid.toLowerCase()]) continue
+                seen[eid.toLowerCase()] = true
+                out.push({
+                    id: eid,
+                    name: nm,
+                    nameRu: "",
+                    genericName: String(e.genericName || ""),
+                    genericNameRu: "",
+                    comment: String(e.comment || ""),
+                    commentRu: "",
+                    keywords: Array.isArray(e.keywords) ? e.keywords.join(" ") : String(e.keywords || ""),
+                    icon: String(e.icon || ""),
+                    execString: String(e.execString || ""),
+                    command: Array.isArray(e.command) ? e.command : [],
+                    workingDirectory: String(e.workingDirectory || ""),
+                    startupClass: String(e.startupClass || ""),
+                    runInTerminal: !!e.runInTerminal
+                })
+            }
+        } catch (err) {}
+
+        if (out.length > 0) {
+            out.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+            installedApps = out
+            installedAppsLoaded = true
+            return
+        }
+        // Фолбэк-сканер XDG/Flatpak .desktop (если DesktopEntries ещё пуст в этой сборке)
+        if (!installedAppsProc.running) installedAppsProc.running = true
+    }
+
+    function searchInstalledApps(rawQuery) {
+        const q0 = String(rawQuery || "").trim().toLowerCase()
+        if (q0 === "") return []
+        const qSpaced = q0.replace(/[-_]+/g, " ").trim()
+        const qCompact = q0.replace(/[-_\s]+/g, "")
+
+        // Короткие и русские алиасы для мгновенного поиска (tg, term, браузер, и т.д.)
+        const aliasMap = {
+            "tg": "telegram", "тг": "telegram", "телеграм": "telegram", "телега": "telegram",
+            "term": "terminal", "терм": "terminal", "терминал": "terminal", "консоль": "terminal",
+            "браузер": "browser", "инет": "browser", "веб": "browser",
+            "файлы": "file", "проводник": "file", "редактор": "editor",
+            "музыка": "music", "аудио": "audio", "видео": "video",
+            "настройки": "settings", "почта": "mail", "игры": "game"
+        }
+        let extraTerms = []
+        for (const k in aliasMap) {
+            if (q0 === k || qSpaced === k || (k.length >= 3 && q0.indexOf(k) !== -1)) {
+                extraTerms.push(aliasMap[k])
+            }
+        }
+
+        const list = installedApps || []
+        let scored = []
+        for (let i = 0; i < list.length; i++) {
+            const a = list[i]
+            const nameL = (a.name || "").toLowerCase()
+            const nameRuL = (a.nameRu || "").toLowerCase()
+            const idL = (a.id || "").toLowerCase()
+            const clsL = (a.startupClass || "").toLowerCase()
+            const execL = (a.execString || "").toLowerCase()
+            const genL = (a.genericName || "").toLowerCase()
+            const genRuL = (a.genericNameRu || "").toLowerCase()
+            const comL = (a.comment || "").toLowerCase()
+            const comRuL = (a.commentRu || "").toLowerCase()
+            const kwL = (a.keywords || "").toLowerCase()
+
+            const hay = nameL + " " + nameRuL + " " + idL + " " + clsL + " " + execL + " " + genL + " " + genRuL + " " + comL + " " + comRuL + " " + kwL
+            const haySpaced = hay.replace(/[-_]+/g, " ")
+            const hayCompact = hay.replace(/[-_\s]+/g, "")
+
+            let score = 0
+            if (nameL.startsWith(q0) || (qSpaced !== "" && nameL.startsWith(qSpaced))) score = 100
+            else if (idL.startsWith(q0) || clsL.startsWith(q0) || (qCompact !== "" && nameL.replace(/[-_\s]+/g, "").startsWith(qCompact))) score = 90
+            else if (nameL.indexOf(q0) !== -1 || (qSpaced !== "" && nameL.indexOf(qSpaced) !== -1)) score = 75
+            else if (execL.indexOf(q0) !== -1 || idL.indexOf(q0) !== -1 || clsL.indexOf(q0) !== -1) score = 65
+            else if (hay.indexOf(q0) !== -1 || (qSpaced !== "" && haySpaced.indexOf(qSpaced) !== -1) || (qCompact.length >= 2 && hayCompact.indexOf(qCompact) !== -1)) score = 50
+            else {
+                for (let t = 0; t < extraTerms.length; t++) {
+                    if (hay.indexOf(extraTerms[t]) !== -1) { score = 45; break }
+                }
+            }
+
+            if (score > 0) scored.push({ score: score, app: a })
+        }
+
+        scored.sort((x, y) => (y.score !== x.score) ? (y.score - x.score) : x.app.name.toLowerCase().localeCompare(y.app.name.toLowerCase()))
+        let res = []
+        for (let i = 0; i < Math.min(24, scored.length); i++) res.push(scored[i].app)
+        return res
+    }
+
+    Process {
+        id: installedAppsProc
+        command: [
+            "python3", "-c",
+            "import json, os, pathlib, re\n" +
+            "xdg_home = pathlib.Path(os.environ.get('XDG_DATA_HOME', pathlib.Path.home() / '.local/share'))\n" +
+            "xdg_dirs = [pathlib.Path(p) for p in os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':') if p]\n" +
+            "raw_dirs = [xdg_home / 'applications'] + [d / 'applications' for d in xdg_dirs] + [\n" +
+            "    pathlib.Path.home() / '.local/share/flatpak/exports/share/applications',\n" +
+            "    pathlib.Path('/var/lib/flatpak/exports/share/applications'),\n" +
+            "]\n" +
+            "dirs, seen_dirs = [], set()\n" +
+            "for d in raw_dirs:\n" +
+            "    try:\n" +
+            "        rp = str(d.resolve())\n" +
+            "        if rp not in seen_dirs and d.exists():\n" +
+            "            seen_dirs.add(rp); dirs.append(d)\n" +
+            "    except Exception: continue\n" +
+            "seen, field_re = {}, re.compile(r'\\s+%[a-zA-Z]')\n" +
+            "for d in dirs:\n" +
+            "    for f in d.rglob('*.desktop'):\n" +
+            "        did = f.stem\n" +
+            "        if did.lower() in seen: continue\n" +
+            "        try:\n" +
+            "            in_de, de = False, {}\n" +
+            "            with f.open('r', encoding='utf-8', errors='ignore') as fh:\n" +
+            "                for line in fh:\n" +
+            "                    s = line.strip()\n" +
+            "                    if not s or s.startswith('#'): continue\n" +
+            "                    if s.startswith('['):\n" +
+            "                        if in_de: break\n" +
+            "                        in_de = (s == '[Desktop Entry]')\n" +
+            "                        continue\n" +
+            "                    if in_de and '=' in s:\n" +
+            "                        k, v = s.split('=', 1)\n" +
+            "                        k = k.strip()\n" +
+            "                        if k not in de: de[k] = v.strip()\n" +
+            "        except Exception: continue\n" +
+            "        if de.get('Type') != 'Application': continue\n" +
+            "        if de.get('NoDisplay', '').lower() == 'true' or de.get('Hidden', '').lower() == 'true': continue\n" +
+            "        name, raw_exec = de.get('Name', ''), de.get('Exec', '')\n" +
+            "        if not name or not raw_exec: continue\n" +
+            "        kw = ' '.join(filter(None, [de.get('Keywords', ''), de.get('Keywords[ru]', ''), de.get('Categories', '')])).replace(';', ' ')\n" +
+            "        seen[did.lower()] = {\n" +
+            "            'id': did,\n" +
+            "            'name': name,\n" +
+            "            'nameRu': de.get('Name[ru]', ''),\n" +
+            "            'genericName': de.get('GenericName', ''),\n" +
+            "            'genericNameRu': de.get('GenericName[ru]', ''),\n" +
+            "            'comment': de.get('Comment', ''),\n" +
+            "            'commentRu': de.get('Comment[ru]', ''),\n" +
+            "            'keywords': kw,\n" +
+            "            'icon': de.get('Icon', ''),\n" +
+            "            'execString': field_re.sub('', raw_exec).strip(),\n" +
+            "            'command': [],\n" +
+            "            'workingDirectory': de.get('Path', ''),\n" +
+            "            'startupClass': de.get('StartupWMClass', ''),\n" +
+            "            'runInTerminal': de.get('Terminal', '').lower() == 'true'\n" +
+            "        }\n" +
+            "apps = sorted(seen.values(), key=lambda x: x['name'].lower())\n" +
+            "print(json.dumps(apps, ensure_ascii=False))"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const arr = JSON.parse(text.trim() || "[]")
+                    if (Array.isArray(arr)) {
+                        root.installedApps = arr
+                        root.installedAppsLoaded = true
+                    }
+                } catch (e) {}
+            }
+        }
     }
 
     FileView {
@@ -1493,8 +1714,11 @@ PanelWindow {
                 const parsed = JSON.parse((text() || "").trim() || "{}")
                 const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.pinned) ? parsed.pinned : [])
                 root.dockPinnedApps = arr
-            } catch (e) {}
+            } catch (e) {
+                root.dockPinnedApps = []
+            }
         }
+        onLoadFailed: root.dockPinnedApps = []
     }
 
     readonly property int designW: 1180
@@ -2568,24 +2792,6 @@ PanelWindow {
                                 border.color: Qt.alpha(root.accent, 0.6)
 
                                 Text { id: stText; anchors.centerIn: parent; text: root.statusMsg; color: root.isManga ? root.onAccent : root.accent; font.family: root.fontUi; font.pixelSize: root.fs(12); font.bold: true }
-
-                            }
-
-
-
-                            Rectangle {
-
-                                width: 36; height: 36; radius: root.r(18)
-
-                                color: clsM.containsMouse ? Qt.rgba(0.95, 0.35, 0.45, 0.18) : (root.isManga ? root.cSurface : root.glass(root.cSurface, 0.7))
-
-                                border.width: root.isManga ? 1 : 0
-
-                                border.color: root.inkBorder
-
-                                Text { anchors.centerIn: parent; text: "\uf00d"; color: root.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(13) }
-
-                                MouseArea { id: clsM; anchors.fill: parent; hoverEnabled: true; onClicked: root.open = false }
 
                             }
 

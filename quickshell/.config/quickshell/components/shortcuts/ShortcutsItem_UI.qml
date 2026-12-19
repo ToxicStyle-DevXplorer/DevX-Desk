@@ -1,7 +1,7 @@
 // =========================================================================
 // [UI] SHORTCUTS DOCK ITEM — Single Manga-Edit App Shortcut Tile
 // Supports 4 hover behaviors (jump, magnify, hybrid, static), live state
-// slash indicators (running / focused / minimized), tooltip & click FX.
+// slash indicators (running / multi-window / focused / minimized), tooltip & click FX.
 // =========================================================================
 import QtQuick
 import Quickshell
@@ -48,13 +48,13 @@ Item {
         return 0; // static
     }
 
-    // Dynamic slot width only in magnify mode (smoothly animated to prevent dock edge jitter)
+    // Dynamic slot width only in magnify mode (slotCenterX is independent of width -> zero binding loop)
     readonly property real desiredSlotW: (hoverMode === "magnify" && !Theme.uiPerfMode && !Theme.uiReduceMotion)
                                          ? Math.round(baseSize * (0.94 + (magnifyBoost - 1.0) * 0.92)) + 6
                                          : (baseSize + 8)
 
     width: desiredSlotW
-    height: baseSize + 14
+    height: baseSize + 16
 
     Behavior on width {
         enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion
@@ -64,6 +64,7 @@ Item {
     readonly property bool isRunning: !!appData.running
     readonly property bool isMinimized: !!appData.minimized
     readonly property bool isFocused: !!appData.focused
+    readonly property int winCount: appData.windowCount || (isRunning ? 1 : 0)
     readonly property string iconSource: {
         let ic = appData.icon || "";
         if (!ic) return "";
@@ -92,7 +93,6 @@ Item {
         border.width: 1
         border.color: tileSlot.isMinimized ? Theme.uiWarning : Theme.uiAccent
 
-        // Small diagonal accent notch on left of tooltip
         Rectangle {
             anchors.left: parent.left
             anchors.leftMargin: 3
@@ -115,6 +115,15 @@ Item {
                 font.bold: true
             }
             Text {
+                visible: tileSlot.winCount > 1
+                text: "×" + tileSlot.winCount
+                color: Theme.uiAccent
+                font.family: Theme.uiFontMono
+                font.pixelSize: 10
+                font.bold: true
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
                 visible: tileSlot.isMinimized || tileSlot.isRunning
                 text: tileSlot.isMinimized ? "MIN" : (tileSlot.isFocused ? "ACT" : "RUN")
                 color: tileSlot.isMinimized ? Theme.uiWarning : Theme.uiAccent
@@ -133,7 +142,7 @@ Item {
         height: tileSlot.baseSize
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 10
+        anchors.bottomMargin: 12
 
         property real hoverScale: tileSlot.targetScale
         property real hoverY: tileSlot.targetLiftY
@@ -168,18 +177,18 @@ Item {
             }
         ]
 
-        // Sharp manga offset shadow (no blurry glass)
+        // Sharp manga offset shadow
         Rectangle {
-            visible: Theme.uiIsManga || Theme.uiIsDark
+            visible: (Theme.uiIsManga || Theme.uiIsDark) && dock.dockBgAlpha > 0.08
             x: 2
             y: 2
             width: parent.width
             height: parent.height
             radius: tileSlot.tileRadius
-            color: Theme.uiIsDark ? Qt.rgba(0, 0, 0, 0.65) : Qt.alpha(Theme.uiText, 0.14)
+            color: Theme.uiIsDark ? Qt.rgba(0, 0, 0, 0.58 * Math.max(0.35, dock.dockBgAlpha)) : Qt.alpha(Theme.uiText, 0.14)
         }
 
-        // High-contrast kinetic tile background
+        // High-contrast kinetic tile background (always stays sharp regardless of dock transparency)
         Rectangle {
             id: tileCard
             anchors.fill: parent
@@ -187,21 +196,20 @@ Item {
             color: {
                 if (tileSlot.isHovered) {
                     return Theme.uiIsDark
-                           ? Qt.lighter(Theme.uiCard, 1.24)
-                           : Qt.alpha(Theme.uiAccent, 0.12);
+                           ? Qt.lighter(Theme.uiCard, 1.26)
+                           : Qt.alpha(Theme.uiAccent, 0.14);
                 }
                 if (tileSlot.isFocused) {
-                    return Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.20 : 0.15);
+                    return Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.22 : 0.16);
                 }
-                return Theme.uiIsDark
-                       ? Qt.alpha(Theme.uiCard, 0.96)
-                       : Qt.alpha(Theme.uiCard, 0.94);
+                let baseOp = dock.dockBgAlpha <= 0.05 ? 0.72 : 0.95;
+                return Qt.alpha(Theme.uiCard, baseOp);
             }
             border.width: (tileSlot.isHovered || tileSlot.isFocused) ? 1.5 : 1
             border.color: {
                 if (tileSlot.isHovered) return Theme.uiAccent;
-                if (tileSlot.isMinimized) return Qt.alpha(Theme.uiWarning, 0.62);
-                if (tileSlot.isFocused) return Qt.alpha(Theme.uiAccent, 0.78);
+                if (tileSlot.isMinimized) return Qt.alpha(Theme.uiWarning, 0.65);
+                if (tileSlot.isFocused) return Qt.alpha(Theme.uiAccent, 0.80);
                 return Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.16);
             }
             clip: true
@@ -209,7 +217,7 @@ Item {
             Behavior on border.color { ColorAnimation { duration: Theme.uiDur(120) } }
             Behavior on color { ColorAnimation { duration: Theme.uiDur(120) } }
 
-            // Subtle 45° diagonal top-left corner accent cut (manga-edit signature)
+            // Subtle 45° diagonal top-left corner accent cut
             Rectangle {
                 visible: tileSlot.isHovered || tileSlot.isFocused
                 x: -6
@@ -218,10 +226,10 @@ Item {
                 height: 14
                 rotation: 45
                 color: tileSlot.isMinimized ? Theme.uiWarning : Theme.uiAccent
-                opacity: tileSlot.isHovered ? 0.95 : 0.65
+                opacity: tileSlot.isHovered ? 0.95 : 0.68
             }
 
-            // Static hover glow ring (extra clear in Static mode)
+            // Static hover glow ring
             Rectangle {
                 visible: tileSlot.isHovered && tileSlot.hoverMode === "static"
                 anchors.fill: parent
@@ -264,7 +272,7 @@ Item {
                 opacity: tileSlot.isMinimized ? 0.76 : 1.0
             }
 
-            // Clean Fallback Emblem (Nerd Font / Monogram if icon missing)
+            // Clean Fallback Emblem
             Item {
                 visible: appIconImg.status !== Image.Ready
                 anchors.centerIn: parent
@@ -285,6 +293,30 @@ Item {
                     color: Theme.uiAccent
                     font.family: appData.glyph ? Theme.uiFontMono : Theme.uiFontDisplay
                     font.pixelSize: Math.max(12, Math.round(parent.width * 0.46))
+                    font.bold: true
+                }
+            }
+
+            // Multi-window count badge (when 2+ windows of this app exist on the active workspace)
+            Rectangle {
+                visible: tileSlot.winCount >= 2 && !tileSlot.isMinimized
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 2
+                width: Math.max(14, cntTxt.implicitWidth + 6)
+                height: 14
+                radius: 4
+                color: Theme.uiAccent
+                border.width: 1
+                border.color: Theme.uiBg
+
+                Text {
+                    id: cntTxt
+                    anchors.centerIn: parent
+                    text: String(Math.min(9, tileSlot.winCount))
+                    color: Theme.uiOnAccent
+                    font.family: Theme.uiFontMono
+                    font.pixelSize: 8
                     font.bold: true
                 }
             }
@@ -312,19 +344,34 @@ Item {
         }
     }
 
-    // --- Manga State Indicator Under Icon ---
-    // Running & focused: bright angled neon slash; Running: crisp slash; Minimized: dimmed dashed 2-bar marker
+    // --- Manga State Indicator Under Icon (always crisp & clear of any decorative labels) ---
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 2
-        width: 22
+        anchors.bottomMargin: 3
+        width: 26
         height: 4
         visible: tileSlot.isRunning || tileSlot.isMinimized
 
-        // Active / Running blade slash
+        // Multi-window micro-slashes (2+ windows on active workspace)
+        Row {
+            visible: tileSlot.isRunning && !tileSlot.isMinimized && tileSlot.winCount >= 2
+            anchors.centerIn: parent
+            spacing: 3
+            Repeater {
+                model: Math.min(3, tileSlot.winCount)
+                delegate: Rectangle {
+                    width: 6
+                    height: tileSlot.isFocused ? 3 : 2
+                    radius: 0.5
+                    color: tileSlot.isFocused ? Theme.uiAccent : Qt.alpha(Theme.uiText, 0.78)
+                }
+            }
+        }
+
+        // Single-window active / running blade slash
         Rectangle {
-            visible: tileSlot.isRunning && !tileSlot.isMinimized
+            visible: tileSlot.isRunning && !tileSlot.isMinimized && tileSlot.winCount < 2
             anchors.centerIn: parent
             width: tileSlot.isFocused ? 18 : 11
             height: tileSlot.isFocused ? 3 : 2
@@ -333,7 +380,6 @@ Item {
 
             Behavior on width { NumberAnimation { duration: Theme.uiDur(150); easing.type: Easing.OutCubic } }
 
-            // Subtle crisp side glint when focused
             Rectangle {
                 visible: tileSlot.isFocused
                 anchors.centerIn: parent
@@ -343,12 +389,12 @@ Item {
             }
         }
 
-        // Minimized dashed 2-segment indicator (signals special:minimized)
+        // Minimized dashed 2-segment indicator (special:minimized)
         Row {
             visible: tileSlot.isMinimized
             anchors.centerIn: parent
             spacing: 3
-            Rectangle { width: 5; height: 2; radius: 0.5; color: Theme.uiWarning; opacity: 0.85 }
+            Rectangle { width: 5; height: 2; radius: 0.5; color: Theme.uiWarning; opacity: 0.90 }
             Rectangle { width: 5; height: 2; radius: 0.5; color: Theme.uiWarning; opacity: 0.55 }
         }
     }
