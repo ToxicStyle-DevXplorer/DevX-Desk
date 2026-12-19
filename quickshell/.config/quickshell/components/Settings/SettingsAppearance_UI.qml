@@ -646,6 +646,273 @@ import "../../services"
 
 
 
+                                // --- Ярлыки приложений (Нижнее меню / Dock) ---
+                                SettingsKit_UI.SCard {
+                                    ui: host
+                                    title: "Ярлыки приложений"
+                                    subtitle: host.dockLaunchAnim === "dock_off"
+                                              ? "Нижнее меню отключено (0% CPU, без резервирования экрана)"
+                                              : ("Нижнее меню в стиле манга-эдитов · Режим: " + host.dockLaunchAnim.replace("_", " ").toUpperCase())
+                                    icon: "\uf00a"
+                                    stamp: "[ FRAME // DOCK ]"
+
+                                    // 2.1 Селектор открытия ярлыков (4 анимации + 5-й режим отключения дока)
+                                    SettingsKit_UI.SText {
+                                        ui: host
+                                        text: "Анимация открытия ярлыков (и отключение дока)"
+                                        size: 13
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: Math.max(2, Math.floor((appCol.width - 32) / 185))
+                                        columnSpacing: 8
+                                        rowSpacing: 8
+
+                                        Repeater {
+                                            model: [
+                                                { id: "kinetic_bounce", title: "Kinetic Bounce", sub: "Пружинный подскок и сжатие", tag: "01", danger: false },
+                                                { id: "katana_slash",   title: "Katana Slash",   sub: "Диагональный луч 45° + отдача", tag: "02", danger: false },
+                                                { id: "shatter_pulse",  title: "Shatter Pulse",  sub: "Импульс-разлом и угловые трещины", tag: "03", danger: false },
+                                                { id: "glitch_zoom",    title: "Glitch Zoom",    sub: "Рывок со спидлайнами и RGB", tag: "04", danger: false },
+                                                { id: "dock_off",       title: "Отключить док",  sub: "Скрыть нижнее меню (Dock Off)", tag: "OFF", danger: true }
+                                            ]
+
+                                            delegate: Rectangle {
+                                                id: dAnimTile
+                                                required property var modelData
+                                                readonly property bool isSel: host.dockLaunchAnim === modelData.id
+                                                readonly property color tileAccent: modelData.danger ? host.cDanger : host.accent
+
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 74
+                                                radius: host.r(12)
+                                                color: isSel
+                                                       ? Qt.alpha(tileAccent, host.isDark ? 0.18 : 0.14)
+                                                       : host.glass(host.cBg, 0.55)
+                                                border.width: isSel ? 1.5 : 1
+                                                border.color: isSel ? tileAccent : (host.isManga ? host.inkBorder : host.glass(host.cText, 0.10))
+                                                clip: true
+
+                                                scale: dAnimM.pressed ? 0.97 : ((dAnimM.containsMouse && host.hoverFx) ? 1.02 : 1.0)
+                                                Behavior on scale { NumberAnimation { duration: host.dur(170); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
+
+                                                // Top diagonal accent tag
+                                                Rectangle {
+                                                    visible: dAnimTile.isSel
+                                                    anchors.left: parent.left
+                                                    anchors.top: parent.top
+                                                    anchors.bottom: parent.bottom
+                                                    width: 3
+                                                    color: dAnimTile.tileAccent
+                                                }
+
+                                                // Mini visual preview glyph on right
+                                                Rectangle {
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                    anchors.margins: 8
+                                                    width: 28
+                                                    height: 18
+                                                    radius: 4
+                                                    color: Qt.alpha(dAnimTile.tileAccent, dAnimTile.isSel ? 0.25 : 0.12)
+                                                    border.width: 1
+                                                    border.color: Qt.alpha(dAnimTile.tileAccent, 0.5)
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: dAnimTile.modelData.tag
+                                                        color: dAnimTile.tileAccent
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: 9
+                                                        font.bold: true
+                                                    }
+                                                }
+
+                                                Column {
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    anchors.leftMargin: 12
+                                                    anchors.rightMargin: 42
+                                                    spacing: 3
+                                                    Text {
+                                                        width: parent.width
+                                                        text: dAnimTile.modelData.title
+                                                        color: dAnimTile.isSel ? dAnimTile.tileAccent : host.cText
+                                                        font.family: host.fontUi
+                                                        font.pixelSize: host.fs(12)
+                                                        font.bold: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Text {
+                                                        width: parent.width
+                                                        text: dAnimTile.modelData.sub
+                                                        color: host.cTextDim
+                                                        font.family: host.fontUi
+                                                        font.pixelSize: host.fs(10)
+                                                        wrapMode: Text.WordWrap
+                                                        maximumLineCount: 2
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: dAnimM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        host.dockLaunchAnim = dAnimTile.modelData.id
+                                                        host.notify(dAnimTile.modelData.id === "dock_off" ? "Нижнее меню отключено" : ("Ярлыки: " + dAnimTile.modelData.title))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Компактный тумблер «Фильтр анимаций (Без анимации / Static)»
+                                    SettingsKit_UI.SRow {
+                                        ui: host
+                                        enabled: host.dockLaunchAnim !== "dock_off"
+                                        opacity: enabled ? 1.0 : 0.45
+                                        title: "Фильтр анимаций (Без анимации / Static)"
+                                        subtitle: "Оставить док видимым, но запускать ярлыки мгновенно без визуальных эффектов"
+                                        SettingsKit_UI.SToggle {
+                                            ui: host
+                                            checked: host.dockAnimStatic
+                                            onToggled: (v) => host.dockAnimStatic = v
+                                        }
+                                    }
+
+                                    // 2.2 Анимация наведения (Hover) на нижнее меню
+                                    SettingsKit_UI.SRow {
+                                        ui: host
+                                        enabled: host.dockLaunchAnim !== "dock_off"
+                                        opacity: enabled ? 1.0 : 0.45
+                                        title: "Анимация наведения (Hover)"
+                                        subtitle: "Поведение иконок при движении курсора по док-панели"
+
+                                        Flow {
+                                            spacing: 6
+                                            Repeater {
+                                                model: [
+                                                    { id: "jump",    t: "Подскок" },
+                                                    { id: "magnify", t: "Увеличение волной" },
+                                                    { id: "hybrid",  t: "Гибрид" },
+                                                    { id: "static",  t: "Статичный" }
+                                                ]
+                                                delegate: SettingsKit_UI.SChip {
+                                                    required property var modelData
+                                                    ui: host
+                                                    text: modelData.t
+                                                    selected: host.dockHoverMode === modelData.id
+                                                    onClicked: host.dockHoverMode = modelData.id
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // 2.3 Размер иконок и Auto-hide
+                                    SettingsKit_UI.SRow {
+                                        ui: host
+                                        enabled: host.dockLaunchAnim !== "dock_off"
+                                        opacity: enabled ? 1.0 : 0.45
+                                        title: "Размер иконок"
+                                        subtitle: host.dockIconSize + " px (диапазон 34–64 px)"
+                                    }
+                                    SettingsKit_UI.SSlider {
+                                        ui: host
+                                        enabled: host.dockLaunchAnim !== "dock_off"
+                                        opacity: enabled ? 1.0 : 0.45
+                                        from: 34
+                                        to: 64
+                                        stepSize: 2
+                                        value: host.dockIconSize
+                                        onMoved: (v) => host.dockIconSize = Math.round(v)
+                                    }
+
+                                    SettingsKit_UI.SRow {
+                                        ui: host
+                                        enabled: host.dockLaunchAnim !== "dock_off"
+                                        opacity: enabled ? 1.0 : 0.45
+                                        title: "Auto-hide (Автоскрытие)"
+                                        subtitle: "Скрывать док и не резервировать место, пока курсор не у нижней границы экрана"
+                                        SettingsKit_UI.SToggle {
+                                            ui: host
+                                            checked: host.dockAutoHide
+                                            onToggled: (v) => host.dockAutoHide = v
+                                        }
+                                    }
+
+                                    // Управление списком закреплённых приложений
+                                    SettingsKit_UI.SRow {
+                                        ui: host
+                                        title: "Закреплённые приложения"
+                                        subtitle: "Хранится в ~/.config/quickshell/shortcuts.json (" + host.dockPinnedApps.length + " шт.)"
+                                        SettingsKit_UI.SButton {
+                                            ui: host
+                                            primary: false
+                                            text: "Открыть shortcuts.json"
+                                            onClicked: host.openShortcutsConfig()
+                                        }
+                                    }
+
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Repeater {
+                                            model: host.dockPinnedApps
+                                            delegate: Rectangle {
+                                                id: pinChip
+                                                required property var modelData
+                                                height: 28
+                                                width: pinRow.implicitWidth + 16
+                                                radius: host.r(8)
+                                                color: host.glass(host.cBg, 0.65)
+                                                border.width: 1
+                                                border.color: host.isManga ? host.inkBorder : host.glass(host.cText, 0.14)
+
+                                                Row {
+                                                    id: pinRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+                                                    Text {
+                                                        text: pinChip.modelData.name || pinChip.modelData.id
+                                                        color: host.cText
+                                                        font.family: host.fontUi
+                                                        font.pixelSize: host.fs(11)
+                                                        font.weight: Font.Medium
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                    }
+                                                    Text {
+                                                        text: "×"
+                                                        color: pinDelM.containsMouse ? host.cDanger : host.cTextDim
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: 12
+                                                        font.bold: true
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        MouseArea {
+                                                            id: pinDelM
+                                                            anchors.fill: parent
+                                                            anchors.margins: -4
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: host.removeDockPinnedApp(pinChip.modelData.id)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    SettingsKit_UI.SField {
+                                        ui: host
+                                        placeholder: "Добавить приложение (например: firefox, code, steam, kitty) и Enter"
+                                        onAccepted: (v) => host.addDockPinnedApp(v)
+                                    }
+                                }
+
                                 // --- Lock Screen Studio Shortcut (dedicated tab: SettingsLockScreen_UI.qml) ---
                                 SettingsKit_UI.SCard {
                                     ui: host

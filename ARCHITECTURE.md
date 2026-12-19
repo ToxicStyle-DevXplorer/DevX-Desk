@@ -87,7 +87,8 @@ Inside `quickshell/.config/quickshell/components/<Module>/`:
 - **`LockScreen/`** — `LockScreen.qml`, `LockSurface.qml`, `SessionLock_Core.qml` (Core), `AetherLotus_UX.qml` (standalone 360° 3D glass lotus), `ChronosAstrolabe_UX.qml` (standalone 360° 3D crystal gyroscopic armillary) + 10 theme views (`LockAetherLotus_UI.qml`, `LockChronosAstrolabe_UI.qml`, `LockEditorialPoster_UI.qml`, `LockVinylDeck_UI.qml`, `LockPrismHud_UI.qml`, `LockPhonkTunnel_UI.qml`, `LockBiosMatrix_UI.qml`, `LockFighterHud_UI.qml`, `LockSynthHorizon_UI.qml`, `LockCyberVault_UI.qml`) + `lyrics_sync.py`.
 - **`island/`** — `MainIsland.qml` (Core), `IslandExpandedView_UI.qml`, `IslandNotificationToast_UI.qml`, `ClockFilter_UI.qml`, `FeedsFilter_UI.qml`, `NotifsFilter_UI.qml`, `DetachedPill_UX.qml`, plus domain subfolders (`Devx/`, `Media/`, `Network/`, `Pomo/`, `System/`, `Weather/`).
 - **`Widgets/`** — `DesktopWidgets.qml` + `OneUI/` and `MaterialYou/` desktop widgets.
-- **`Shared/`** — `MangaEditChrome_UI.qml` and `LiquidPillTrack_UX.qml`.
+- **`Shared/`** — `MangaEditChrome_UI.qml`, `LiquidPillTrack_UX.qml`, and `WindowControls_UI.qml` (reusable left-side Red/Yellow/Green window controls with `showWindowControls` & `hiddenWindowControlsClasses` exclusion support).
+- **`shortcuts/`** — Bottom manga-edit app dock («Ярлыки приложений»): `ShortcutsDock.qml` (Core + Hyprland running/`special:minimized` tracker + `shortcuts.json`), `ShortcutsItem_UI.qml` (4 hover modes & state slashes), `ShortcutsFx_UX.qml` (4 launch animations + Static filter), `ShortcutsContextMenu_UI.qml` (RMB context menu).
 
 ---
 

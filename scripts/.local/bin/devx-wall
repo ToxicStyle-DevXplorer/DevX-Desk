@@ -17,9 +17,20 @@ ACCENT_HEX="${DEVX_ACCENT_HEX:-}"
 EXT="${WALL##*.}"
 EXT_LOWER=$(printf '%s' "$EXT" | tr '[:upper:]' '[:lower:]')
 IS_VIDEO=0
-if [[ "$EXT_LOWER" =~ ^(mp4|mkv|webm|mov)$ ]]; then
+if [[ "$EXT_LOWER" =~ ^(mp4|mkv|webm|mov|m4v)$ ]]; then
     IS_VIDEO=1
 fi
+
+stop_proc_wait() {
+    local proc="$1"
+    if pgrep -x "$proc" >/dev/null 2>&1; then
+        pkill -x "$proc" 2>/dev/null || true
+        for _ in $(seq 1 20); do
+            pgrep -x "$proc" >/dev/null 2>&1 || break
+            sleep 0.03
+        done
+    fi
+}
 
 # 0. Подготовка статичного изображения (для видео-обоев, LockScreen и matugen)
 STATIC_IMG="$WALL"
@@ -48,47 +59,76 @@ fi
 
 ln -sf "$STATIC_IMG" ~/.cache/devx-current-wall.img
 
-# 1. Установка видео-обоев или статичных/GIF обоев через awww / swww / swaybg / hyprpaper
+# 1. Установка видео-обоев или статичных/GIF обоев через mpvpaper / awww / swww / swaybg / hyprpaper
 if [ "${DEVX_ONLY_MATUGEN:-0}" != "1" ]; then
 if [ "$IS_VIDEO" -eq 1 ] && command -v mpvpaper >/dev/null 2>&1; then
-    pkill -x mpvpaper 2>/dev/null || true
+    # Очищаем и останавливаем конкурирующие фоновые демоны, чтобы старые статичные обои
+    # не просвечивали полосами сверху/снизу на экранах с другим соотношением сторон (16:10, 3:2, 4:3)
+    if command -v awww >/dev/null 2>&1 && pgrep -x awww-daemon >/dev/null 2>&1; then
+        awww clear 000000 "${OUT_FLAG[@]}" >/dev/null 2>&1 || true
+        awww kill >/dev/null 2>&1 || stop_proc_wait awww-daemon
+    fi
+    if command -v swww >/dev/null 2>&1 && pgrep -x swww-daemon >/dev/null 2>&1; then
+        swww clear 000000 "${OUT_FLAG[@]}" >/dev/null 2>&1 || true
+        swww kill >/dev/null 2>&1 || stop_proc_wait swww-daemon
+    fi
+    stop_proc_wait swaybg
+    stop_proc_wait hyprpaper
+    stop_proc_wait mpvpaper
+
     TARGET_MON="${DEVX_MONITOR:-ALL}"
-    mpvpaper -o "no-audio --loop-playlist" "$TARGET_MON" "$WALL" >/dev/null 2>&1 &
+    # --panscan=1.0 + --keepaspect=yes + --video-unscaled=no = честный cover (PreserveAspectCrop)
+    # без леттербоксинга и полос при любых разрешениях и fractional scale (1 / 1.25 / 1.5 / 2)
+    MPV_OPTS="no-audio --loop-file=inf --loop-playlist=inf --panscan=1.0 --keepaspect=yes --video-unscaled=no --no-osc --no-osd-bar --no-input-default-bindings --background=color --background-color=#000000 --hwdec=auto-safe"
+    mpvpaper -f -l background -o "$MPV_OPTS" "$TARGET_MON" "$WALL" >/dev/null 2>&1 || \
+        mpvpaper -l background -o "$MPV_OPTS" "$TARGET_MON" "$WALL" >/dev/null 2>&1 &
 elif command -v awww >/dev/null 2>&1; then
-    pkill -x mpvpaper 2>/dev/null || true
+    stop_proc_wait mpvpaper
+    stop_proc_wait swaybg
+    stop_proc_wait hyprpaper
     if ! pgrep -x awww-daemon >/dev/null; then
         awww-daemon >/dev/null 2>&1 &
         for _ in $(seq 1 25); do awww query >/dev/null 2>&1 && break; sleep 0.1; done
     fi
     awww img "$WALL" "${OUT_FLAG[@]}" \
+        --resize crop \
+        --fill-color 000000 \
         --transition-type "$TRANSITION" \
         --transition-pos "$POS" \
         --transition-duration 0.7 \
         --transition-fps 60
 elif command -v swww >/dev/null 2>&1; then
-    pkill -x mpvpaper 2>/dev/null || true
+    stop_proc_wait mpvpaper
+    stop_proc_wait swaybg
+    stop_proc_wait hyprpaper
     if ! pgrep -x swww-daemon >/dev/null; then
         swww-daemon >/dev/null 2>&1 &
         for _ in $(seq 1 25); do swww query >/dev/null 2>&1 && break; sleep 0.1; done
     fi
     swww img "$WALL" "${OUT_FLAG[@]}" \
+        --resize crop \
+        --fill-color 000000 \
         --transition-type "$TRANSITION" \
         --transition-pos "$POS" \
         --transition-duration 0.7 \
         --transition-fps 60
 elif command -v swaybg >/dev/null 2>&1; then
+    stop_proc_wait mpvpaper
+    stop_proc_wait hyprpaper
     OLD_PIDS=$(pgrep -x swaybg)
-    swaybg -i "$STATIC_IMG" -m fill >/dev/null 2>&1 &
+    swaybg -i "$STATIC_IMG" -m fill -c "#000000" >/dev/null 2>&1 &
     sleep 0.25
     [ -n "$OLD_PIDS" ] && kill $OLD_PIDS 2>/dev/null || true
 elif command -v hyprpaper >/dev/null 2>&1; then
+    stop_proc_wait mpvpaper
+    stop_proc_wait swaybg
     mkdir -p ~/.config/hypr
     if [ -n "$DEVX_MONITOR" ]; then
-        printf "preload = %s\nwallpaper = %s,%s\n" "$STATIC_IMG" "$DEVX_MONITOR" "$STATIC_IMG" > ~/.config/hypr/hyprpaper.conf
+        printf "preload = %s\nwallpaper = %s,cover:%s\n" "$STATIC_IMG" "$DEVX_MONITOR" "$STATIC_IMG" > ~/.config/hypr/hyprpaper.conf
     else
-        printf "preload = %s\nwallpaper = ,%s\n" "$STATIC_IMG" "$STATIC_IMG" > ~/.config/hypr/hyprpaper.conf
+        printf "preload = %s\nwallpaper = ,cover:%s\n" "$STATIC_IMG" "$STATIC_IMG" > ~/.config/hypr/hyprpaper.conf
     fi
-    pkill -x hyprpaper 2>/dev/null || true
+    stop_proc_wait hyprpaper
     hyprpaper >/dev/null 2>&1 &
 fi
 fi

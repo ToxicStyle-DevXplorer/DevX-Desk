@@ -857,7 +857,7 @@ PanelWindow {
             "DEVX_TRANSITION_POS=" + normPos,
             "DEVX_TRANSITION_DURATION=0.7",
             "DEVX_TRANSITION_FPS=60",
-            "DEVX_MONITOR=" + monitorName,
+            "DEVX_MONITOR=",
             "DEVX_SKIP_MATUGEN=" + (skipMatugen ? "1" : "0"),
             "DEVX_ONLY_MATUGEN=" + (onlyMatugen ? "1" : "0"),
             "DEVX_ACCENT_HEX=" + effectiveHex,

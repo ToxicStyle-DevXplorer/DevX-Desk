@@ -18,6 +18,20 @@ import "../Shared"
                     Layout.fillWidth: true
                     spacing: 8
 
+                    // Левые кнопки управления окном (красная / жёлтая / зелёная)
+                    WindowControls_UI {
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 4
+                        Layout.alignment: Qt.AlignVCenter
+                        showWindowControls: host.showWindowControls
+                        windowClass: "devx-filemanager"
+                        windowTitle: "DevX File Manager"
+                        isMaximized: host.winMaximized
+                        onCloseRequested: host.open = false
+                        onMinimizeRequested: host.open = false
+                        onMaximizeToggled: host.toggleWinMaximize()
+                    }
+
                     // Кнопка Назад / Вверх
                     Rectangle {
                         width: 38; height: 38; radius: host.r(19)

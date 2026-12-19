@@ -33,7 +33,7 @@ local editor          = os.getenv("EDITOR") or "nvim"
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); if [ ! -f \"$WALL\" ]; then WALL=$(find -L \"$HOME/Pictures/Wallpapers\" -maxdepth 1 -type f \\( -iname \"*.jpg\" -o -iname \"*.jpeg\" -o -iname \"*.png\" -o -iname \"*.webp\" \\) 2>/dev/null | sort | head -n1); fi; [ -f \"$WALL\" ] && \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
+    hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); if [ ! -f \"$WALL\" ]; then WALL=$(find -L \"$HOME/Pictures/Wallpapers\" \"$HOME/Pictures/LiveWallpapers\" -maxdepth 1 -type f \\( -iname \"*.jpg\" -o -iname \"*.jpeg\" -o -iname \"*.png\" -o -iname \"*.webp\" -o -iname \"*.gif\" -o -iname \"*.mp4\" -o -iname \"*.webm\" -o -iname \"*.mkv\" -o -iname \"*.mov\" \\) 2>/dev/null | sort | head -n1); fi; [ -f \"$WALL\" ] && \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
     hl.exec_cmd("sh -c 'systemctl --user start hyprpolkitagent 2>/dev/null || /usr/lib/hyprpolkitagent 2>/dev/null || /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 2>/dev/null || true'")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("python3 " .. home .. "/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
@@ -156,6 +156,8 @@ hl.bind(mainMod .. " + F",         hl.dsp.exec_cmd("quickshell ipc call devx tog
 hl.bind("CTRL + SHIFT + grave", hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))
 -- hl.bind(mainMod .. " + grave",  hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
 hl.bind(mainMod .. " + C",         hl.dsp.window.close())
+hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized")) -- Свернуть окно (возврат кликом в доке «Ярлыки приложений»)
+hl.bind(mainMod .. " + SHIFT + F", hl.dsp.exec_cmd("hyprctl dispatch fullscreen 1"))                            -- Развернуть / вернуть размер (mode 1 с сохранением бара)
 hl.bind(mainMod .. " + P",         hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J",         hl.dsp.layout("togglesplit"))
 hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))
@@ -311,3 +313,103 @@ hl.layer_rule({
     match     = { namespace = "^quickshell:sidebarLeft$" },
     animation = "slide left",
 })
+
+-------------------------------------------------------------------------
+---- LEFT WINDOW CONTROLS FOR EXTERNAL WINDOWS (HYPRBARS — OPTIONAL) ----
+-------------------------------------------------------------------------
+-- Плагин hyprbars сейчас не установлен, поэтому блок безопасно выключен (ENABLE_HYPRBARS = false)
+-- и не ломает запуск Hyprland 0.57.2.
+--
+-- Как включить после установки hyprbars (hyprpm add https://github.com/hyprwm/hyprland-plugins && hyprpm enable hyprbars):
+--   1. Поставь ENABLE_HYPRBARS = true ниже.
+--   2. Впиши нужные окна в HIDDEN_WINDOW_CONTROLS_CLASSES или HIDDEN_WINDOW_CONTROLS_TITLES,
+--      чтобы 3 кнопки слева скрывались ТОЛЬКО в этих окнах (и оставались во всех остальных).
+--
+-- Эквивалент в классическом hyprland.conf (Hyprland >= 0.53, блочный синтаксис):
+--   windowrule {
+--       name = hide-controls-target-window
+--       hyprbars:no_bar = true
+--       match:class = ^(TARGET_WINDOW_CLASS)$
+--   }
+--   windowrule {
+--       name = hide-controls-target-title
+--       hyprbars:no_bar = true
+--       match:title = ^(TARGET_WINDOW_TITLE)$
+--   }
+--   # Защита от двойных заголовков у CSD-окон (если сборка hyprbars поддерживает "csd"):
+--   # hyprbars:no_bar = "csd"
+-------------------------------------------------------------------------
+local ENABLE_HYPRBARS = false
+
+-- >>> ПРОПИШИ СЮДА class / title ОКОН, ГДЕ НУЖНО СКРЫВАТЬ КРАСНУЮ/ЖЁЛТУЮ/ЗЕЛЁНУЮ КНОПКИ СЛЕВА <<<
+local HIDDEN_WINDOW_CONTROLS_CLASSES = {
+    "TARGET_WINDOW_CLASS", -- <-- замени на реальный class окна (узнать: hyprctl clients | grep class)
+    -- "firefox",          -- пример: добавить ещё одно окно
+}
+local HIDDEN_WINDOW_CONTROLS_TITLES = {
+    "TARGET_WINDOW_TITLE", -- <-- опционально: скрыть по заголовку окна (match:title)
+}
+-- Известные CSD-приложения с собственными заголовками (защита от двойного titlebar)
+local CSD_NO_BAR_CLASSES = "^(org\\.gnome\\..*|firefox|zen|chromium|google-chrome|brave-browser|org\\.telegram\\.desktop|discord|vesktop|code|code-oss|vscodium)$"
+
+if ENABLE_HYPRBARS then
+    hl.config({
+        plugin = {
+            hyprbars = {
+                bar_height             = 26,
+                bar_color              = "rgb(0f1014)",
+                ["col.text"]           = "rgb(f2f2f5)",
+                bar_text_size          = 10,
+                bar_text_font          = "JetBrainsMono Nerd Font",
+                bar_buttons_alignment  = "left",
+                bar_part_of_window     = true,
+                bar_precedence_over_border = true,
+                bar_padding            = 10,
+                bar_button_padding     = 7,
+                -- Порядок слева направо: Красная (Закрыть), Жёлтая (Свернуть в special:minimized), Зелёная (Развернуть/Уменьшить)
+                ["hyprbars-button"] = {
+                    "rgb(ff3b5c), 13, ×, hyprctl dispatch closewindow address:[ADDRESS]",
+                    "rgb(f5b700), 13, −, hyprctl dispatch movetoworkspacesilent special:minimized,address:[ADDRESS]",
+                    "rgb(22c55e), 13, +, hyprctl dispatch fullscreen 1",
+                },
+            },
+        },
+    })
+
+    -- Скрытие кнопок ТОЛЬКО в указанных окнах по class (Hyprland >= 0.53)
+    local classList = {}
+    for _, c in ipairs(HIDDEN_WINDOW_CONTROLS_CLASSES) do
+        if c ~= "" and c ~= "TARGET_WINDOW_CLASS" then
+            table.insert(classList, c)
+        end
+    end
+    if #classList > 0 then
+        hl.window_rule({
+            name  = "hide-controls-target-window",
+            match = { class = "^(" .. table.concat(classList, "|") .. ")$" },
+            ["hyprbars:no_bar"] = true,
+        })
+    end
+
+    -- Скрытие кнопок ТОЛЬКО в указанных окнах по title (match:title)
+    local titleList = {}
+    for _, t in ipairs(HIDDEN_WINDOW_CONTROLS_TITLES) do
+        if t ~= "" and t ~= "TARGET_WINDOW_TITLE" then
+            table.insert(titleList, t)
+        end
+    end
+    if #titleList > 0 then
+        hl.window_rule({
+            name  = "hide-controls-target-title",
+            match = { title = "^(" .. table.concat(titleList, "|") .. ")$" },
+            ["hyprbars:no_bar"] = true,
+        })
+    end
+
+    -- Защита от двойных заголовков у окон с собственными CSD-заголовками
+    hl.window_rule({
+        name  = "hide-controls-csd-apps",
+        match = { class = CSD_NO_BAR_CLASSES },
+        ["hyprbars:no_bar"] = true,
+    })
+end

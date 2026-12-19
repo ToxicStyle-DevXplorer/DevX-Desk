@@ -219,6 +219,27 @@ QtObject {
     // --- Стили LockScreen (синхронизируется с Settings devx-ui.json) ---
     property string uiLockStyle: "editorial"
 
+    // --- Список классов окон, где скрываются 3 кнопки управления окном слева ---
+    property var uiHiddenWindowControlsClasses: ["TARGET_WINDOW_CLASS"]
+
+    function isWindowControlsHidden(winClass, winTitle) {
+        let list = root.uiHiddenWindowControlsClasses;
+        if (!Array.isArray(list) || list.length === 0) return false;
+        let cls = String(winClass || "").toLowerCase().trim();
+        let ttl = String(winTitle || "").toLowerCase().trim();
+        for (let i = 0; i < list.length; i++) {
+            let entry = String(list[i] || "").toLowerCase().trim();
+            if (!entry || entry === "target_window_class") continue;
+            if (entry.startsWith("title:")) {
+                let pat = entry.slice(6).trim();
+                if (pat !== "" && ttl.indexOf(pat) !== -1) return true;
+            } else if (cls !== "" && (cls === entry || cls.indexOf(entry) !== -1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // --- Геометрия, шрифты, анимации и производительность ---
     readonly property real uiRMul: uiRadiusOverride >= 0 ? uiRadiusOverride : _uiSty.r
     readonly property bool uiSolid: uiSolidSurfaces || uiPerfMode
@@ -330,6 +351,7 @@ QtObject {
                 if (typeof cfg.tabAnimOverride === "string") root.uiTabAnimOverride = cfg.tabAnimOverride;
                 if (typeof cfg.perfMode === "boolean") root.uiPerfMode = cfg.perfMode;
                 if (typeof cfg.lockStyle === "string" && cfg.lockStyle.length > 0) root.uiLockStyle = cfg.lockStyle;
+                if (Array.isArray(cfg.hiddenWindowControlsClasses)) root.uiHiddenWindowControlsClasses = cfg.hiddenWindowControlsClasses;
             } catch (e) {
                 console.error("[Theme] Failed to read devx-ui.json:", e);
             }

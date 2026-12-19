@@ -371,6 +371,9 @@ PanelWindow {
     // ===  СОСТОЯНИЕ И ЛОГИКА ФАЙЛОВОГО МЕНЕДЖЕРА + БУФЕР ОБМЕНА          ===
     // =====================================================================
     property bool open: false
+    property bool showWindowControls: true
+    property bool winMaximized: false
+    function toggleWinMaximize() { winMaximized = !winMaximized; }
     property string currentPath: Quickshell.env("HOME")
     property string parentPath: ""
     property bool showHidden: false
@@ -444,7 +447,14 @@ PanelWindow {
 
     readonly property int designW: 1180
     readonly property int designH: 740
-    readonly property real fitScale: Math.max(0.42, Math.min(((root.screen ? root.screen.width : 1920) * 0.88) / designW, ((root.screen ? root.screen.height : 1200) * 0.88) / designH, root.winScale))
+    readonly property real fitScale: {
+        const sw = root.screen ? root.screen.width : 1920;
+        const sh = root.screen ? root.screen.height : 1200;
+        if (root.winMaximized) {
+            return Math.max(0.42, Math.min((sw * 0.96) / designW, (sh * 0.94) / designH));
+        }
+        return Math.max(0.42, Math.min((sw * 0.88) / designW, (sh * 0.88) / designH, root.winScale));
+    }
 
     visible: open || container.opacity > 0.01
     color: "transparent"

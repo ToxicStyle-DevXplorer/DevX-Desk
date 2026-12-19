@@ -16,12 +16,14 @@ import "components/Power"
 import "components/Wallpaper"
 import "components/Overview"
 import "components/Shared"
+import "components/shortcuts"
 import "./components/Widgets"
 
 ShellRoot {
     DesktopWidgets {}
     Bar {}
     MainIsland {}
+    ShortcutsDock {}
     // ControlCenter держим предзагруженным (в закрытом состоянии visible=false, 0% CPU),
     // чтобы открывался из BarDown_UI моментально за 1 кадр без фриза на компиляции 9 QML-файлов
     ControlCenter {}

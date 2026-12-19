@@ -20,6 +20,8 @@ import "../Widgets/OneUI"
 
 import "../Widgets/MaterialYou"
 
+import "../Shared"
+
 
 
 PanelWindow {
@@ -188,6 +190,20 @@ PanelWindow {
 
     property bool solidSurfaces: false         // без прозрачности окна
 
+    // --- Ярлыки приложений (Dock) и исключения кнопок окна ---
+    property string dockLaunchAnim: "katana_slash"  // kinetic_bounce | katana_slash | shatter_pulse | glitch_zoom | dock_off
+    property bool dockAnimStatic: false             // Фильтр анимаций (Без анимации / Static)
+    property string dockHoverMode: "hybrid"         // jump | magnify | hybrid | static
+    property int dockIconSize: 46                   // 34..64 px
+    property bool dockAutoHide: false
+    // Единый список исключений для скрытия красной/жёлтой/зелёной кнопок слева (поддерживает class и "title:...")
+    property var hiddenWindowControlsClasses: ["TARGET_WINDOW_CLASS"]
+    property bool showWindowControls: true
+    property bool winMaximized: false
+    property real _savedWinScale: 1.0
+    readonly property string shortcutsCfgPath: Quickshell.env("HOME") + "/.config/quickshell/shortcuts.json"
+    property var dockPinnedApps: []
+
 
 
     // --- Анимации ---
@@ -322,7 +338,9 @@ PanelWindow {
 
         "nightScreenOffSec", "keepAwake", "keepAwakeUntil", "confirmSec", "schedAction", "schedMode", "schedMinutes",
 
-        "schedAtH", "schedAtM", "schedTarget", "schedStart", "cmdScreenOff", "cmdScreenOn", "cmdLock"
+        "schedAtH", "schedAtM", "schedTarget", "schedStart", "cmdScreenOff", "cmdScreenOn", "cmdLock",
+
+        "dockLaunchAnim", "dockAnimStatic", "dockHoverMode", "dockIconSize", "dockAutoHide", "hiddenWindowControlsClasses"
 
     ]
 
@@ -1408,11 +1426,89 @@ PanelWindow {
 
 
 
+    function toggleWinMaximize() {
+        if (winMaximized) {
+            winMaximized = false
+            winScale = _savedWinScale > 0.5 ? _savedWinScale : 1.0
+        } else {
+            _savedWinScale = winScale
+            winMaximized = true
+        }
+    }
+
+    function saveDockPinnedApps(list) {
+        dockPinnedApps = list
+        const payload = JSON.stringify({ pinned: list }, null, 2)
+        Quickshell.execDetached([
+            "sh", "-c",
+            "mkdir -p \"$HOME/.config/quickshell\" && TMP=\"$1.tmp.$$\" && printf '%s\n' \"$2\" > \"$TMP\" && mv -f \"$TMP\" \"$1\"",
+            "sh", root.shortcutsCfgPath, payload
+        ])
+        notify("Список ярлыков обновлён")
+    }
+
+    function addDockPinnedApp(rawInput) {
+        const clean = String(rawInput || "").trim()
+        if (!clean) return
+        const idNorm = clean.split(/\s+/)[0].toLowerCase()
+        const list = (dockPinnedApps || []).slice()
+        for (let i = 0; i < list.length; i++) {
+            if (String(list[i].id || "").toLowerCase() === idNorm) {
+                notify("Уже в списке: " + clean)
+                return
+            }
+        }
+        const niceName = idNorm.charAt(0).toUpperCase() + idNorm.slice(1)
+        list.push({ id: idNorm, name: niceName, exec: clean, icon: idNorm, wmClass: idNorm })
+        saveDockPinnedApps(list)
+    }
+
+    function removeDockPinnedApp(appId) {
+        const target = String(appId || "").toLowerCase()
+        const next = []
+        const list = dockPinnedApps || []
+        for (let i = 0; i < list.length; i++) {
+            if (String(list[i].id || "").toLowerCase() !== target) next.push(list[i])
+        }
+        saveDockPinnedApps(next)
+    }
+
+    function openShortcutsConfig() {
+        Quickshell.execDetached([
+            "sh", "-c",
+            "if [ ! -f \"$1\" ]; then mkdir -p \"$(dirname \"$1\")\"; fi; (command -v xdg-open >/dev/null 2>&1 && xdg-open \"$1\") || kitty -e \"${EDITOR:-nvim}\" \"$1\"",
+            "sh", root.shortcutsCfgPath
+        ])
+        notify("Открыт shortcuts.json")
+    }
+
+    FileView {
+        id: shortcutsListView
+        path: root.shortcutsCfgPath
+        blockLoading: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const parsed = JSON.parse((text() || "").trim() || "{}")
+                const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.pinned) ? parsed.pinned : [])
+                root.dockPinnedApps = arr
+            } catch (e) {}
+        }
+    }
+
     readonly property int designW: 1180
 
     readonly property int designH: 780
 
-    readonly property real fitScale: Math.max(0.42, Math.min(((root.screen ? root.screen.width : 1920) * 0.90) / designW, ((root.screen ? root.screen.height : 1200) * 0.90) / designH, root.winScale))
+    readonly property real fitScale: {
+        const sw = root.screen ? root.screen.width : 1920
+        const sh = root.screen ? root.screen.height : 1200
+        if (root.winMaximized) {
+            return Math.max(0.42, Math.min((sw * 0.96) / designW, (sh * 0.95) / designH))
+        }
+        return Math.max(0.42, Math.min((sw * 0.90) / designW, (sh * 0.90) / designH, root.winScale))
+    }
 
     visible: open || container.opacity > 0.01
 
@@ -1826,17 +1922,27 @@ PanelWindow {
 
 
 
-                            // Крупный заголовок
+                            // Левые кнопки управления окном (красная / жёлтая / зелёная) + заголовок
 
                             ColumnLayout {
 
                                 Layout.leftMargin: 8
 
-                                Layout.topMargin: 8
+                                Layout.topMargin: 6
 
                                 Layout.bottomMargin: 6
 
-                                spacing: 2
+                                spacing: 4
+
+                                WindowControls_UI {
+                                    showWindowControls: root.showWindowControls
+                                    windowClass: "devx-settings"
+                                    windowTitle: "DevX Settings"
+                                    isMaximized: root.winMaximized
+                                    onCloseRequested: root.open = false
+                                    onMinimizeRequested: root.open = false
+                                    onMaximizeToggled: root.toggleWinMaximize()
+                                }
 
                                 Text {
 

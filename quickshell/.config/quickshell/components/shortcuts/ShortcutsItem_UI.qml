@@ -1,0 +1,375 @@
+// =========================================================================
+// [UI] SHORTCUTS DOCK ITEM — Single Manga-Edit App Shortcut Tile
+// Supports 4 hover behaviors (jump, magnify, hybrid, static), live state
+// slash indicators (running / focused / minimized), tooltip & click FX.
+// =========================================================================
+import QtQuick
+import Quickshell
+import "../../theme"
+
+Item {
+    id: tileSlot
+
+    required property var dock
+    required property var appData
+    required property int itemIndex
+    required property real hoverCursorX   // local X inside dock row (-1 when not hovering)
+    required property real slotCenterX    // center X of this slot inside dock row
+
+    readonly property int baseSize: dock.dockIconSize
+    readonly property string hoverMode: dock.dockHoverMode
+    readonly property bool isHovered: itemMouse.containsMouse
+
+    // Smooth magnification wave calculation for macOS Magnification mode
+    readonly property real magnifyBoost: {
+        if (hoverMode !== "magnify" || hoverCursorX < 0 || Theme.uiPerfMode || Theme.uiReduceMotion) {
+            return 1.0;
+        }
+        let dist = Math.abs(slotCenterX - hoverCursorX);
+        let sigma = Math.max(48, baseSize * 1.55);
+        if (dist > sigma * 2.1) return 1.0;
+        let influence = Math.cos((dist / (sigma * 2.1)) * (Math.PI * 0.5));
+        return 1.0 + 0.42 * influence * influence;
+    }
+
+    readonly property real targetScale: {
+        if (Theme.uiPerfMode || Theme.uiReduceMotion) return 1.0;
+        if (hoverMode === "magnify") return magnifyBoost;
+        if (hoverMode === "hybrid") return isHovered ? 1.18 : 1.0;
+        if (hoverMode === "jump") return isHovered ? 1.06 : 1.0;
+        return 1.0; // static
+    }
+
+    readonly property real targetLiftY: {
+        if (Theme.uiPerfMode || Theme.uiReduceMotion) return 0;
+        if (hoverMode === "jump") return isHovered ? -13 : 0;
+        if (hoverMode === "hybrid") return isHovered ? -8 : 0;
+        if (hoverMode === "magnify") return -Math.round((magnifyBoost - 1.0) * baseSize * 0.42);
+        return 0; // static
+    }
+
+    // Dynamic slot width only in magnify mode (smoothly animated to prevent dock edge jitter)
+    readonly property real desiredSlotW: (hoverMode === "magnify" && !Theme.uiPerfMode && !Theme.uiReduceMotion)
+                                         ? Math.round(baseSize * (0.94 + (magnifyBoost - 1.0) * 0.92)) + 6
+                                         : (baseSize + 8)
+
+    width: desiredSlotW
+    height: baseSize + 14
+
+    Behavior on width {
+        enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion
+        NumberAnimation { duration: Theme.uiDur(130); easing.type: Easing.OutCubic }
+    }
+
+    readonly property bool isRunning: !!appData.running
+    readonly property bool isMinimized: !!appData.minimized
+    readonly property bool isFocused: !!appData.focused
+    readonly property string iconSource: {
+        let ic = appData.icon || "";
+        if (!ic) return "";
+        if (ic.startsWith("file://")) return ic;
+        if (ic.startsWith("/")) return "file://" + ic;
+        try {
+            let resolved = Quickshell.iconPath(ic, true);
+            if (resolved && resolved !== "") return resolved;
+        } catch (e) {}
+        return "";
+    }
+    readonly property int tileRadius: Math.max(4, Math.min(14, Theme.uiRad(10)))
+
+    // --- Manga HUD Tooltip above hovered icon ---
+    Rectangle {
+        id: tooltipBox
+        visible: tileSlot.isHovered && !dock.ctxMenuOpen
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: tileBody.top
+        anchors.bottomMargin: 10
+        z: 60
+        height: 24
+        width: tipRow.implicitWidth + 18
+        radius: Math.max(3, Theme.uiRad(5))
+        color: Theme.uiIsDark ? "#0A0B0F" : Theme.uiCard
+        border.width: 1
+        border.color: tileSlot.isMinimized ? Theme.uiWarning : Theme.uiAccent
+
+        // Small diagonal accent notch on left of tooltip
+        Rectangle {
+            anchors.left: parent.left
+            anchors.leftMargin: 3
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3
+            height: 12
+            color: tileSlot.isMinimized ? Theme.uiWarning : Theme.uiAccent
+        }
+
+        Row {
+            id: tipRow
+            anchors.centerIn: parent
+            spacing: 6
+            leftPadding: 4
+            Text {
+                text: appData.name || appData.id || "App"
+                color: Theme.uiText
+                font.family: Theme.uiFontDisplay
+                font.pixelSize: 11
+                font.bold: true
+            }
+            Text {
+                visible: tileSlot.isMinimized || tileSlot.isRunning
+                text: tileSlot.isMinimized ? "MIN" : (tileSlot.isFocused ? "ACT" : "RUN")
+                color: tileSlot.isMinimized ? Theme.uiWarning : Theme.uiAccent
+                font.family: Theme.uiFontMono
+                font.pixelSize: 9
+                font.bold: true
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+    }
+
+    // --- Main Icon Tile Container (combines hover + launch FX cleanly without fighting) ---
+    Item {
+        id: tileBody
+        width: tileSlot.baseSize
+        height: tileSlot.baseSize
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 10
+
+        property real hoverScale: tileSlot.targetScale
+        property real hoverY: tileSlot.targetLiftY
+
+        Behavior on hoverScale {
+            enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion
+            NumberAnimation {
+                duration: Theme.uiDur(tileSlot.hoverMode === "jump" ? 190 : 145)
+                easing.type: tileSlot.hoverMode === "jump" ? Easing.OutBack : Easing.OutCubic
+                easing.overshoot: tileSlot.hoverMode === "jump" ? 1.8 : 0.0
+            }
+        }
+        Behavior on hoverY {
+            enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion
+            NumberAnimation {
+                duration: Theme.uiDur(tileSlot.hoverMode === "jump" ? 200 : 145)
+                easing.type: tileSlot.hoverMode === "jump" ? Easing.OutBack : Easing.OutCubic
+                easing.overshoot: tileSlot.hoverMode === "jump" ? 1.7 : 0.0
+            }
+        }
+
+        transform: [
+            Scale {
+                origin.x: tileBody.width * 0.5
+                origin.y: tileBody.height
+                xScale: tileBody.hoverScale * itemFx.launchScaleX
+                yScale: tileBody.hoverScale * itemFx.launchScaleY
+            },
+            Translate {
+                x: itemFx.launchOffsetX
+                y: tileBody.hoverY + itemFx.launchOffsetY
+            }
+        ]
+
+        // Sharp manga offset shadow (no blurry glass)
+        Rectangle {
+            visible: Theme.uiIsManga || Theme.uiIsDark
+            x: 2
+            y: 2
+            width: parent.width
+            height: parent.height
+            radius: tileSlot.tileRadius
+            color: Theme.uiIsDark ? Qt.rgba(0, 0, 0, 0.65) : Qt.alpha(Theme.uiText, 0.14)
+        }
+
+        // High-contrast kinetic tile background
+        Rectangle {
+            id: tileCard
+            anchors.fill: parent
+            radius: tileSlot.tileRadius
+            color: {
+                if (tileSlot.isHovered) {
+                    return Theme.uiIsDark
+                           ? Qt.lighter(Theme.uiCard, 1.24)
+                           : Qt.alpha(Theme.uiAccent, 0.12);
+                }
+                if (tileSlot.isFocused) {
+                    return Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.20 : 0.15);
+                }
+                return Theme.uiIsDark
+                       ? Qt.alpha(Theme.uiCard, 0.96)
+                       : Qt.alpha(Theme.uiCard, 0.94);
+            }
+            border.width: (tileSlot.isHovered || tileSlot.isFocused) ? 1.5 : 1
+            border.color: {
+                if (tileSlot.isHovered) return Theme.uiAccent;
+                if (tileSlot.isMinimized) return Qt.alpha(Theme.uiWarning, 0.62);
+                if (tileSlot.isFocused) return Qt.alpha(Theme.uiAccent, 0.78);
+                return Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.16);
+            }
+            clip: true
+
+            Behavior on border.color { ColorAnimation { duration: Theme.uiDur(120) } }
+            Behavior on color { ColorAnimation { duration: Theme.uiDur(120) } }
+
+            // Subtle 45° diagonal top-left corner accent cut (manga-edit signature)
+            Rectangle {
+                visible: tileSlot.isHovered || tileSlot.isFocused
+                x: -6
+                y: -6
+                width: 14
+                height: 14
+                rotation: 45
+                color: tileSlot.isMinimized ? Theme.uiWarning : Theme.uiAccent
+                opacity: tileSlot.isHovered ? 0.95 : 0.65
+            }
+
+            // Static hover glow ring (extra clear in Static mode)
+            Rectangle {
+                visible: tileSlot.isHovered && tileSlot.hoverMode === "static"
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: Math.max(2, tileSlot.tileRadius - 2)
+                color: Qt.alpha(Theme.uiAccent, 0.14)
+                border.width: 1
+                border.color: Qt.alpha(Theme.uiAccent, 0.75)
+            }
+
+            // Hybrid hover bottom manga slash highlight
+            Rectangle {
+                visible: tileSlot.isHovered && tileSlot.hoverMode === "hybrid"
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 2.5
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#FF2A6D" }
+                    GradientStop { position: 0.5; color: Theme.uiAccent }
+                    GradientStop { position: 1.0; color: "#05D9E8" }
+                }
+            }
+
+            // System Application Icon
+            Image {
+                id: appIconImg
+                anchors.centerIn: parent
+                width: Math.round(tileSlot.baseSize * 0.64)
+                height: width
+                source: tileSlot.iconSource
+                sourceSize.width: 96
+                sourceSize.height: 96
+                smooth: true
+                mipmap: true
+                asynchronous: true
+                fillMode: Image.PreserveAspectFit
+                visible: status === Image.Ready
+                opacity: tileSlot.isMinimized ? 0.76 : 1.0
+            }
+
+            // Clean Fallback Emblem (Nerd Font / Monogram if icon missing)
+            Item {
+                visible: appIconImg.status !== Image.Ready
+                anchors.centerIn: parent
+                width: Math.round(tileSlot.baseSize * 0.64)
+                height: width
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Math.max(4, Math.round(width * 0.22))
+                    color: Qt.alpha(Theme.uiAccent, 0.18)
+                    border.width: 1
+                    border.color: Qt.alpha(Theme.uiAccent, 0.52)
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: appData.glyph || ((appData.name || appData.id || "?").slice(0, 2).toUpperCase())
+                    color: Theme.uiAccent
+                    font.family: appData.glyph ? Theme.uiFontMono : Theme.uiFontDisplay
+                    font.pixelSize: Math.max(12, Math.round(parent.width * 0.46))
+                    font.bold: true
+                }
+            }
+
+            // Minimized micro-badge in top-right corner
+            Rectangle {
+                visible: tileSlot.isMinimized
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 3
+                width: 8
+                height: 8
+                radius: 2
+                color: Theme.uiWarning
+                border.width: 1
+                border.color: Theme.uiBg
+            }
+        }
+
+        // Launch FX Layer (Kinetic Bounce / Katana Slash / Shatter Pulse / Glitch Zoom)
+        ShortcutsFx_UX {
+            id: itemFx
+            dock: tileSlot.dock
+            tileRadius: tileSlot.tileRadius
+        }
+    }
+
+    // --- Manga State Indicator Under Icon ---
+    // Running & focused: bright angled neon slash; Running: crisp slash; Minimized: dimmed dashed 2-bar marker
+    Item {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 2
+        width: 22
+        height: 4
+        visible: tileSlot.isRunning || tileSlot.isMinimized
+
+        // Active / Running blade slash
+        Rectangle {
+            visible: tileSlot.isRunning && !tileSlot.isMinimized
+            anchors.centerIn: parent
+            width: tileSlot.isFocused ? 18 : 11
+            height: tileSlot.isFocused ? 3 : 2
+            radius: 0.5
+            color: tileSlot.isFocused ? Theme.uiAccent : Qt.alpha(Theme.uiText, 0.72)
+
+            Behavior on width { NumberAnimation { duration: Theme.uiDur(150); easing.type: Easing.OutCubic } }
+
+            // Subtle crisp side glint when focused
+            Rectangle {
+                visible: tileSlot.isFocused
+                anchors.centerIn: parent
+                width: parent.width + 4
+                height: 1
+                color: Qt.alpha(Theme.uiAccent, 0.45)
+            }
+        }
+
+        // Minimized dashed 2-segment indicator (signals special:minimized)
+        Row {
+            visible: tileSlot.isMinimized
+            anchors.centerIn: parent
+            spacing: 3
+            Rectangle { width: 5; height: 2; radius: 0.5; color: Theme.uiWarning; opacity: 0.85 }
+            Rectangle { width: 5; height: 2; radius: 0.5; color: Theme.uiWarning; opacity: 0.55 }
+        }
+    }
+
+    // --- Pointer Interaction (LMB: Launch/Focus/Restore, RMB: Context Menu) ---
+    MouseArea {
+        id: itemMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton) {
+                let pt = tileSlot.mapToItem(dock.activePanelItem, tileSlot.width * 0.5, 0);
+                dock.openContextMenu(appData, pt ? pt.x : 0);
+            } else {
+                dock.closeContextMenu();
+                itemFx.trigger(dock.dockLaunchAnim);
+                dock.triggerPanelPulse();
+                dock.activateApp(appData);
+            }
+        }
+    }
+}
