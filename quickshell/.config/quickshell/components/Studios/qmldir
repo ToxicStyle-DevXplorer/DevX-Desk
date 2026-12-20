@@ -1,0 +1,11 @@
+StudioShell 1.0 StudioShell.qml
+StudioDock 1.0 StudioDock.qml
+StudioDepCard 1.0 StudioDepCard.qml
+StudioPlaceholderView 1.0 StudioPlaceholderView.qml
+DataGridView 1.0 DataGridView.qml
+SchemaEditorView 1.0 SchemaEditorView.qml
+ArchiveStudioView 1.0 ArchiveStudioView.qml
+DiagramEditorView 1.0 DiagramEditorView.qml
+FormulaEditorView 1.0 FormulaEditorView.qml
+LogicEditorView 1.0 LogicEditorView.qml
+WidgetEditorView 1.0 WidgetEditorView.qml

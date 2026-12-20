@@ -216,6 +216,34 @@ import "../Shared"
                     }
                 }
 
+                readonly property var hoverRoute: modelData.isDir ? ({ defaultId: "", options: [] }) : StudioRouter.routeOptionsForFile(modelData.path, modelData.category, modelData.size || 0)
+                readonly property var hoverOpts: hoverRoute.options || []
+                property bool hoverPillVisible: false
+
+                HoverHandler {
+                    id: gridHover
+                    onHoveredChanged: {
+                        if (hovered && gridDelegate.hoverOpts.length > 0) {
+                            gridPillTimer.restart()
+                        } else {
+                            gridPillTimer.stop()
+                            gridDelegate.hoverPillVisible = false
+                        }
+                    }
+                }
+
+                Timer {
+                    id: gridPillTimer
+                    interval: 280
+                    repeat: false
+                    onTriggered: if (gridHover.hovered && gridDelegate.hoverOpts.length > 0) gridDelegate.hoverPillVisible = true
+                }
+
+                onModelDataChanged: {
+                    gridPillTimer.stop()
+                    hoverPillVisible = false
+                }
+
                 MouseArea {
                     id: gridMouse
                     anchors.fill: parent
@@ -230,6 +258,68 @@ import "../Shared"
                         host.focusMainKeys()
                     }
                     onDoubleClicked: host.activateItem(modelData)
+                }
+
+                // Компактный Hover Action Pill поверх карточки сетки (не ломает double-click и не двигает контент)
+                Rectangle {
+                    id: gridActionPill
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.topMargin: 5
+                    anchors.rightMargin: 5
+                    z: 20
+                    visible: opacity > 0.01
+                    opacity: gridDelegate.hoverPillVisible ? 1.0 : 0.0
+                    height: 22
+                    width: gridPillRow.implicitWidth + 6
+                    radius: host.r(7)
+                    color: host.isDark ? Qt.alpha(host.cBg, 0.94) : Qt.alpha(host.cSurface, 0.96)
+                    border.width: 1
+                    border.color: host.glass(host.accent, 0.55)
+
+                    Behavior on opacity { NumberAnimation { duration: host.dur(140); easing.type: Easing.OutCubic } }
+
+                    Row {
+                        id: gridPillRow
+                        anchors.centerIn: parent
+                        spacing: 3
+
+                        Repeater {
+                            model: gridDelegate.hoverOpts.slice(0, 2)
+                            delegate: Rectangle {
+                                required property var modelData
+                                height: 18
+                                width: gridDelegate.hoverOpts.length === 1 ? Math.min(gridDelegate.width - 18, gridOptLbl.implicitWidth + 14) : 22
+                                radius: host.r(5)
+                                color: gOptM.containsMouse ? host.accent : host.glass(host.accent, 0.16)
+                                Behavior on color { ColorAnimation { duration: 100 } }
+
+                                Text {
+                                    id: gridOptLbl
+                                    anchors.centerIn: parent
+                                    text: gridDelegate.hoverOpts.length === 1
+                                          ? ((modelData.icon || "") + " " + (modelData.label || "").replace("Editor", "").replace("Studio", ""))
+                                          : (modelData.icon || "\uf08e")
+                                    color: gOptM.containsMouse ? host.onAccent : host.accent
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: host.fs(10)
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                }
+
+                                MouseArea {
+                                    id: gOptM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        host.selectedIndex = gridDelegate.index
+                                        host.runHoverOption(modelData, gridDelegate.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

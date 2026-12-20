@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# DevX Studio Suite CLI wrapper (qstudio)
+# Usage:
+#   qstudio                               -> toggle StudioDock
+#   qstudio path/to/file                  -> auto-route file to matching Studio
+#   qstudio --studio DataGrid [file]      -> open specific Studio (optionally with file)
+#   qstudio -s SchemaEditor app.db        -> short form
+#   qstudio --data|--schema|--archive|--logic|--diagram|--formula|--widget [file]
+
+set -euo pipefail
+
+QS_BIN=""
+if command -v qs >/dev/null 2>&1; then
+    QS_BIN="qs"
+elif command -v quickshell >/dev/null 2>&1; then
+    QS_BIN="quickshell"
+else
+    echo "qstudio: quickshell / qs not found in PATH" >&2
+    exit 1
+fi
+
+resolve_path() {
+    local raw="$1"
+    if [[ -z "$raw" ]]; then
+        printf '%s' ""
+        return
+    fi
+    if [[ "$raw" == "~" ]]; then
+        raw="$HOME"
+    elif [[ "$raw" == "~/"* ]]; then
+        raw="$HOME/${raw:2}"
+    fi
+    realpath -m -- "$raw"
+}
+
+if [ $# -eq 0 ]; then
+    exec "$QS_BIN" ipc call studio toggleDock
+fi
+
+STUDIO=""
+TARGET_PATH=""
+
+case "$1" in
+    -h|--help)
+        cat <<'EOF'
+Usage:
+  qstudio                          Toggle StudioDock
+  qstudio <file>                   Auto-open file in the matching DevX Studio
+  qstudio -s <StudioId> [file]     Open a specific Studio (DataGrid, SchemaEditor,
+                                   ArchiveStudio, LogicEditor, DiagramEditor,
+                                   FormulaEditor, WidgetEditor)
+  qstudio --data [file]            Shorthand for -s DataGrid
+  qstudio --schema [file]          Shorthand for -s SchemaEditor
+  qstudio --archive [file]         Shorthand for -s ArchiveStudio
+  qstudio --logic [file]           Shorthand for -s LogicEditor
+  qstudio --diagram [file]         Shorthand for -s DiagramEditor
+  qstudio --formula [file]         Shorthand for -s FormulaEditor
+  qstudio --widget [file]          Shorthand for -s WidgetEditor
+EOF
+        exit 0
+        ;;
+    -s|--studio)
+        if [ $# -lt 2 ]; then
+            echo "qstudio: missing studio name after $1" >&2
+            exit 2
+        fi
+        STUDIO="$2"
+        TARGET_PATH="${3:-}"
+        ;;
+    --data)    STUDIO="DataGrid";      TARGET_PATH="${2:-}" ;;
+    --schema)  STUDIO="SchemaEditor";  TARGET_PATH="${2:-}" ;;
+    --archive) STUDIO="ArchiveStudio"; TARGET_PATH="${2:-}" ;;
+    --logic)   STUDIO="LogicEditor";   TARGET_PATH="${2:-}" ;;
+    --diagram) STUDIO="DiagramEditor"; TARGET_PATH="${2:-}" ;;
+    --formula) STUDIO="FormulaEditor"; TARGET_PATH="${2:-}" ;;
+    --widget)  STUDIO="WidgetEditor";  TARGET_PATH="${2:-}" ;;
+    *)
+        TARGET_PATH="$1"
+        ;;
+esac
+
+ABS_PATH="$(resolve_path "$TARGET_PATH")"
+
+if [ -n "$STUDIO" ]; then
+    exec "$QS_BIN" ipc call studio openWith "$STUDIO" "$ABS_PATH"
+else
+    exec "$QS_BIN" ipc call studio open "$ABS_PATH"
+fi

@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
+import "../../services"
 import "OneUI"
 import "MaterialYou"
 
@@ -91,11 +92,39 @@ Scope {
         scope.pickerOpen = true
     }
 
+    function widgetSourceQmlPath(wData) {
+        const base = Quickshell.env("HOME") + "/.config/quickshell/components/Widgets/"
+        if (!wData) return base + "DesktopWidgets.qml"
+        if (wData.type === "custom_qml" && wData.qmlPath) return wData.qmlPath
+        if (wData.type === "custom_json" && wData.specPath) return wData.specPath
+        const map = {
+            photo: "OneUI/PhotoWidget.qml", screentime: "OneUI/ScreenTimeWidget.qml",
+            month: "OneUI/MonthCalendarWidget.qml", today: "OneUI/TodayCalendarWidget.qml",
+            reminders: "OneUI/RemindersWidget.qml", activity: "OneUI/ActivityWidget.qml",
+            analog: "OneUI/AnalogClockWidget.qml", dualclock: "OneUI/DualClockWidget.qml",
+            dualanalog: "OneUI/DualAnalogWidget.qml", calpack: "OneUI/CalendarPackWidget.qml",
+            batpack: "OneUI/BatteryPackWidget.qml", clockpack: "OneUI/ClockPackWidget.qml",
+            digitalpack: "OneUI/DigitalClockPackWidget.qml", stpack: "OneUI/ScreenTimePackWidget.qml",
+            gamespack: "OneUI/GamesPackWidget.qml", musicpack: "OneUI/MusicPackWidget.qml",
+            weatherpack: "OneUI/WeatherPackWidget.qml", calcpack: "OneUI/CalculatorPackWidget.qml",
+            telpack: "OneUI/TelemetryPackWidget.qml", githubpack: "OneUI/GitHubPackWidget.qml",
+            skillspack: "OneUI/SkillsPackWidget.qml",
+            m3batpack: "MaterialYou/M3BatteryPackWidget.qml", m3calpack: "MaterialYou/M3CalendarPackWidget.qml",
+            m3musicpack: "MaterialYou/M3MusicPackWidget.qml", m3shapespack: "MaterialYou/M3ShapesPackWidget.qml",
+            m3stpack: "MaterialYou/M3ScreenTimePackWidget.qml", m3weatherpack: "MaterialYou/M3WeatherPackWidget.qml"
+        }
+        return base + (map[wData.type] || "OneUI/BatteryCirclesWidget.qml")
+    }
+
     Component.onCompleted: reloadAll()
 
     IpcHandler {
         target: "widgets"
         function reload(): void { scope.reloadAll() }
+        function toggleEdit(): void {
+            scope.editMode = !scope.editMode;
+            scope.persistWidgets();
+        }
     }
 
     Timer {
@@ -202,7 +231,10 @@ Scope {
                                     case "m3musicpack": return m3MusicPackComp;
                                     case "m3shapespack": return m3ShapesPackComp;
                                     case "m3stpack": return m3StPackComp;
-                                    case "m3weatherpack": return m3WeatherPackComp;default:           return batComp
+                                    case "m3weatherpack": return m3WeatherPackComp;
+                                    case "custom_json": return customJsonComp;
+                                    case "custom_qml": return customQmlComp;
+                                    default:           return batComp
                     }
                 }
             }
@@ -249,6 +281,8 @@ Scope {
             Component { id: m3ShapesPackComp; M3ShapesPackWidget { variant: modelData.size || "m3_shape_hexagon"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; imagePath: modelData.imagePath || "" } }
             Component { id: m3CalPackComp; M3CalendarPackWidget { variant: modelData.size || "m3_three_date"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
     Component { id: calPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders; onAddRequested: scope.addModalOpen = true } }
+            Component { id: customJsonComp; CustomWidgetRenderer { specPath: modelData.specPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+            Component { id: customQmlComp; CustomWidgetRenderer { qmlFilePath: modelData.qmlPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
 
             MouseArea {
                 anchors.fill: parent
@@ -331,7 +365,10 @@ Scope {
                             case "m3musicpack": return eM3MusicPackComp;
                             case "m3shapespack": return eM3ShapesPackComp;
                             case "m3stpack": return eM3StPackComp;
-                            case "m3weatherpack": return eM3WeatherPackComp;default:           return eBatComp
+                            case "m3weatherpack": return eM3WeatherPackComp;
+                            case "custom_json": return eCustomJsonComp;
+                            case "custom_qml": return eCustomQmlComp;
+                            default:           return eBatComp
                         }
                     }
                 }
@@ -363,6 +400,10 @@ Scope {
                 Component { id: eM3WeatherPackComp; M3WeatherPackWidget { variant: modelData.size || "m3_w_detailed"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
                 Component { id: eM3ShapesPackComp; M3ShapesPackWidget { variant: modelData.size || "m3_shape_hexagon"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; imagePath: modelData.imagePath || "" } }
                 Component { id: eM3CalPackComp; M3CalendarPackWidget { variant: modelData.size || "m3_three_date"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
+                Component { id: eCustomJsonComp; CustomWidgetRenderer { specPath: modelData.specPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+                Component { id: eCustomQmlComp; CustomWidgetRenderer { qmlFilePath: modelData.qmlPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+
+                HoverHandler { id: wEditHover }
 
                 MouseArea {
                     anchors.fill: parent
@@ -448,6 +489,70 @@ Scope {
                     color: "#ef4444"
                     Text { anchors.centerIn: parent; text: "×"; color: "#ffffff"; font.pixelSize: 14; font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: scope.removeWidget(modelData.id) }
+                }
+
+                // Hover mini-bar in Edit Widgets mode: [Править в WidgetEditor] [Код QML] [Скрыть]
+                Rectangle {
+                    id: editHoverBar
+                    anchors.bottom: parent.top
+                    anchors.bottomMargin: 8
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    z: 45
+                    visible: opacity > 0.01
+                    opacity: (wEditHover.hovered || barHover.hovered) ? 1.0 : 0.0
+                    height: 28
+                    width: ehRow.implicitWidth + 12
+                    radius: Theme.uiRad(8)
+                    color: Qt.alpha(Theme.uiBg, 0.94)
+                    border.width: 1
+                    border.color: Theme.uiAccent
+
+                    Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    HoverHandler { id: barHover }
+
+                    Row {
+                        id: ehRow
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Rectangle {
+                            height: 20; width: ehEdTxt.implicitWidth + 10; radius: Theme.uiRad(5)
+                            color: ehEdM.containsMouse ? Theme.uiAccent : Qt.alpha(Theme.uiAccent, 0.16)
+                            Text { id: ehEdTxt; anchors.centerIn: parent; text: "Править в WidgetEditor"; color: ehEdM.containsMouse ? Theme.uiOnAccent : Theme.uiAccent; font.family: Theme.uiFontDisplay; font.pixelSize: 10; font.bold: true }
+                            MouseArea {
+                                id: ehEdM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    scope.editMode = false;
+                                    scope.persistWidgets();
+                                    StudioRouter.openWith("WidgetEditor", dragItem.modelData.specPath || "");
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 20; width: ehCodeTxt.implicitWidth + 10; radius: Theme.uiRad(5)
+                            color: ehCodeM.containsMouse ? Theme.uiAccent : Qt.alpha(Theme.uiText, 0.08)
+                            Text { id: ehCodeTxt; anchors.centerIn: parent; text: "Код QML"; color: ehCodeM.containsMouse ? Theme.uiOnAccent : Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10 }
+                            MouseArea {
+                                id: ehCodeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    scope.editMode = false;
+                                    scope.persistWidgets();
+                                    EditorService.openFile(scope.widgetSourceQmlPath(dragItem.modelData), 0);
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 20; width: ehHideTxt.implicitWidth + 10; radius: Theme.uiRad(5)
+                            color: ehHideM.containsMouse ? Theme.uiDanger : Qt.alpha(Theme.uiDanger, 0.16)
+                            Text { id: ehHideTxt; anchors.centerIn: parent; text: "Скрыть"; color: ehHideM.containsMouse ? "#ffffff" : Theme.uiDanger; font.family: Theme.uiFontDisplay; font.pixelSize: 10; font.bold: true }
+                            MouseArea {
+                                id: ehHideM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: scope.removeWidget(dragItem.modelData.id)
+                            }
+                        }
+                    }
                 }
             }
         }

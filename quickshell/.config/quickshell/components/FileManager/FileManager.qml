@@ -401,6 +401,28 @@ PanelWindow {
         return true;
     }
 
+    function morphIntoStudio(studioId, item) {
+        if (!item || item.isDir || !studioId) return false;
+        if (studioId === "CodeEditor") return morphIntoEditor(item);
+        morphingToEditor = true;
+        StudioRouter.openStudioFromFileManager(studioId, item.path, currentWindowRect(), currentPath);
+        open = false;
+        return true;
+    }
+
+    function runHoverOption(opt, item) {
+        if (!opt || !item) return;
+        if (opt.action === "extract_here") {
+            triggerSfx("シュッ!", false);
+            showToast("Извлечение архива...", false);
+            StudioRouter.extractArchiveHere(item.path);
+        } else if (opt.action === "editor") {
+            morphIntoEditor(item);
+        } else if (opt.action === "studio") {
+            morphIntoStudio(opt.id, item);
+        }
+    }
+
     function restoreFromEditor(dirPath, filePath) {
         morphingToEditor = false;
         _pendingSelectFilePath = filePath || "";
@@ -437,6 +459,9 @@ PanelWindow {
     property var selectedPaths: []
     property string previewText: ""
     property bool previewLoading: false
+    property var studioPeekData: null
+    property bool studioPeekLoading: false
+    readonly property string studioPeekScript: homeDir + "/.config/quickshell/scripts/studio_peek.py"
 
     property var clipboardPaths: []
     property string clipboardMode: "" // "copy" | "cut"
@@ -759,28 +784,70 @@ PanelWindow {
         }
     }
 
+    function isStudioPeekable(item) {
+        if (!item || item.isDir) return false
+        const r = StudioRouter.routeOptionsForFile(item.path, item.category, item.size || 0)
+        for (let i = 0; i < r.options.length; i++) {
+            if (r.options[i].action === "studio") return true
+        }
+        return false
+    }
+
     function schedulePreview() {
         previewTimer.stop()
-        if (!selectedItem || (selectedItem.category !== "code" && selectedItem.category !== "text")) {
+        if (!selectedItem) {
             previewLoading = false
             previewText = ""
+            studioPeekLoading = false
+            studioPeekData = null
             return
         }
-        previewLoading = true
-        previewTimer.restart()
+        const wantsPeek = isStudioPeekable(selectedItem)
+        const wantsText = (selectedItem.category === "code" || selectedItem.category === "text")
+        if (!wantsPeek) {
+            studioPeekLoading = false
+            studioPeekData = null
+        } else {
+            studioPeekLoading = true
+        }
+        if (!wantsText) {
+            previewLoading = false
+            previewText = ""
+        } else {
+            previewLoading = true
+        }
+        if (wantsPeek || wantsText) previewTimer.restart()
     }
 
     function updatePreview() {
         previewTimer.stop()
-        if (!selectedItem || (selectedItem.category !== "code" && selectedItem.category !== "text")) {
+        if (!selectedItem) {
             previewLoading = false
             previewText = ""
+            studioPeekLoading = false
+            studioPeekData = null
             return
         }
-        previewLoading = true
-        previewProc.targetPath = selectedItem.path
-        previewProc.running = false
-        previewProc.running = true
+        const wantsPeek = isStudioPeekable(selectedItem)
+        const wantsText = (selectedItem.category === "code" || selectedItem.category === "text")
+        if (wantsPeek) {
+            studioPeekLoading = true
+            studioPeekProc.targetPath = selectedItem.path
+            studioPeekProc.running = false
+            studioPeekProc.running = true
+        } else {
+            studioPeekLoading = false
+            studioPeekData = null
+        }
+        if (wantsText) {
+            previewLoading = true
+            previewProc.targetPath = selectedItem.path
+            previewProc.running = false
+            previewProc.running = true
+        } else {
+            previewLoading = false
+            previewText = ""
+        }
     }
 
     function activateItem(item) {
@@ -788,7 +855,14 @@ PanelWindow {
         if (item.isDir) {
             searchQuery = ""
             loadDirectory(item.path, true, 1)
-        } else if (EditorService.isLikelyEditableFile(item.path, item.category)) {
+            return
+        }
+        if (StudioRouter.openSmartFromFileManager(item.path, item.category, item.size || 0, currentWindowRect(), currentPath)) {
+            morphingToEditor = true
+            open = false
+            return
+        }
+        if (EditorService.isLikelyEditableFile(item.path, item.category)) {
             morphIntoEditor(item)
         } else {
             triggerShuchusenImpact("ドン!!", false)
@@ -1060,6 +1134,33 @@ PanelWindow {
                     root.previewText = ""
                 }
             }
+        }
+    }
+
+    Process {
+        id: studioPeekProc
+        property string targetPath: ""
+        command: ["python3", root.studioPeekScript, "--peek", targetPath]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.studioPeekLoading = false
+                if (!root.selectedItem || root.selectedItem.path !== studioPeekProc.targetPath) return
+                try {
+                    const res = JSON.parse((this.text || "").trim() || "{}")
+                    root.studioPeekData = (res && res.ok) ? res : null
+                } catch (e) {
+                    root.studioPeekData = null
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: StudioRouter
+        function onStatusMessageEmitted(msg, isErr) {
+            if (!root.open) return
+            root.showToast(msg, isErr)
+            if (!isErr) root.loadDirectory(root.currentPath, false)
         }
     }
 

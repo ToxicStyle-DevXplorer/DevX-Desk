@@ -100,9 +100,200 @@ Rectangle {
                                     Item { Layout.fillWidth: true }
                                 }
 
+                                // Интерактивный Studio Peek (SQLite таблицы, дерево архива, CSV, Logic, Diagram, Formula, Widget)
+                                Rectangle {
+                                    readonly property bool hasPeek: host.selectedItem !== null && host.studioPeekData !== null && !!host.studioPeekData.ok
+                                    visible: hasPeek
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: host.r(14)
+                                    color: host.glass(host.cBg, 0.62)
+                                    border.width: 1
+                                    border.color: peekCardMouse.containsMouse ? host.accent : host.glass(host.accent, 0.35)
+                                    clip: true
+                                    Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                                    MouseArea {
+                                        id: peekCardMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (host.studioPeekData && host.studioPeekData.studioId) {
+                                                host.morphIntoStudio(host.studioPeekData.studioId, host.selectedItem)
+                                            }
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 8
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Rectangle {
+                                                width: peekBadgeTxt.implicitWidth + 12
+                                                height: 20
+                                                radius: host.r(6)
+                                                color: host.glass(host.accent, 0.18)
+                                                border.width: 1
+                                                border.color: host.glass(host.accent, 0.45)
+                                                Text {
+                                                    id: peekBadgeTxt
+                                                    anchors.centerIn: parent
+                                                    text: host.studioPeekData ? (host.studioPeekData.badge || "STUDIO") : ""
+                                                    color: host.accent
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: host.fs(9)
+                                                    font.bold: true
+                                                }
+                                            }
+                                            Item { Layout.fillWidth: true }
+                                            Text {
+                                                text: "PEEK ↗"
+                                                color: peekCardMouse.containsMouse ? host.accent : host.cTextDim
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: host.fs(9)
+                                                font.bold: true
+                                            }
+                                        }
+
+                                        // 3 компактные метрики (таблицы/строки/размер или файлы/сжатие)
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Repeater {
+                                                model: (host.studioPeekData && host.studioPeekData.stats) ? host.studioPeekData.stats : []
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 38
+                                                    radius: host.r(9)
+                                                    color: host.glass(host.cSurface, 0.72)
+                                                    border.width: 1
+                                                    border.color: host.glass(host.cText, 0.07)
+                                                    Column {
+                                                        anchors.centerIn: parent
+                                                        spacing: 1
+                                                        Text {
+                                                            anchors.horizontalCenter: parent.horizontalCenter
+                                                            text: modelData.v || "—"
+                                                            color: host.cText
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: host.fs(11)
+                                                            font.bold: true
+                                                        }
+                                                        Text {
+                                                            anchors.horizontalCenter: parent.horizontalCenter
+                                                            text: modelData.k || ""
+                                                            color: host.cTextDim
+                                                            font.family: host.fontUi
+                                                            font.pixelSize: host.fs(9)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Список таблиц / записей архива / строк схемы
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            radius: host.r(10)
+                                            color: host.glass(host.cSurface, 0.45)
+                                            border.width: 1
+                                            border.color: host.glass(host.cText, 0.06)
+                                            clip: true
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 4
+                                                Repeater {
+                                                    model: (host.studioPeekData && host.studioPeekData.lines) ? host.studioPeekData.lines : []
+                                                    delegate: Text {
+                                                        required property var modelData
+                                                        width: parent.width
+                                                        text: String(modelData || "")
+                                                        color: host.cText
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: host.fs(10)
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Кнопки быстрого открытия в Студии / Смежной студии
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 28
+                                                radius: host.r(9)
+                                                color: openPrimaryM.containsMouse ? Qt.lighter(host.accent, 1.08) : host.accent
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: host.studioPeekData ? ("Открыть в " + (host.studioPeekData.studioId || "Studio")) : ""
+                                                    color: host.onAccent
+                                                    font.family: host.fontUi
+                                                    font.pixelSize: host.fs(10)
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                MouseArea {
+                                                    id: openPrimaryM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (host.studioPeekData && host.studioPeekData.studioId) {
+                                                            host.morphIntoStudio(host.studioPeekData.studioId, host.selectedItem)
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                visible: host.studioPeekData !== null && !!host.studioPeekData.peerId
+                                                Layout.preferredWidth: peerBtnLbl.implicitWidth + 16
+                                                Layout.preferredHeight: 28
+                                                radius: host.r(9)
+                                                color: openPeerM.containsMouse ? host.glass(host.accent, 0.22) : host.glass(host.cSurface, 0.85)
+                                                border.width: 1
+                                                border.color: host.glass(host.accent, 0.45)
+                                                Text {
+                                                    id: peerBtnLbl
+                                                    anchors.centerIn: parent
+                                                    text: host.studioPeekData ? (host.studioPeekData.peerId || "") : ""
+                                                    color: host.accent
+                                                    font.family: host.fontUi
+                                                    font.pixelSize: host.fs(10)
+                                                    font.bold: true
+                                                }
+                                                MouseArea {
+                                                    id: openPeerM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (host.studioPeekData && host.studioPeekData.peerId) {
+                                                            host.morphIntoStudio(host.studioPeekData.peerId, host.selectedItem)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // Превью картинки
                                 Rectangle {
-                                    visible: host.selectedItem !== null && host.selectedItem.category === "image"
+                                    visible: host.selectedItem !== null && host.selectedItem.category === "image" && !(host.studioPeekData && host.studioPeekData.ok)
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     radius: host.r(14)
@@ -124,7 +315,7 @@ Rectangle {
 
                                 // Превью текста / кода
                                 ScrollView {
-                                    visible: host.selectedItem !== null && (host.selectedItem.category === "code" || host.selectedItem.category === "text")
+                                    visible: host.selectedItem !== null && (host.selectedItem.category === "code" || host.selectedItem.category === "text") && !(host.studioPeekData && host.studioPeekData.ok)
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     clip: true
@@ -145,7 +336,7 @@ Rectangle {
 
                                 // Карточка телеметрии для папок / медиа / архивов / PDF
                                 Rectangle {
-                                    visible: host.selectedItem !== null && host.selectedItem.category !== "image" && host.selectedItem.category !== "code" && host.selectedItem.category !== "text"
+                                    visible: host.selectedItem !== null && host.selectedItem.category !== "image" && host.selectedItem.category !== "code" && host.selectedItem.category !== "text" && !(host.studioPeekData && host.studioPeekData.ok)
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     radius: host.r(14)

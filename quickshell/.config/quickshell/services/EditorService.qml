@@ -64,6 +64,7 @@ Singleton {
     property string _pendingSavePath: ""
     property string _pendingSaveContent: ""
     property int _pendingSaveTabId: -1
+    property var _pendingArchiveCtx: null
 
     // --- Signals for Shell / FileManager / Overlay ---
     signal requestFileManagerCheckForToggle()
@@ -72,6 +73,7 @@ Singleton {
     signal morphCloseRequested()
     signal focusEditorRequested()
     signal promptPkexecSave(string filePath)
+    signal promptArchiveSync(var tabObj)
 
     // =========================================================================
     // IPC HANDLER (target: "editor" — explicit types on all arguments & returns)
@@ -511,6 +513,74 @@ Singleton {
     property string _probeTargetPath: ""
     property int _probeTargetLine: 0
 
+    function openArchiveEntry(tempPath, archivePath, innerPath, updatable, password) {
+        let absTemp = normalizePath(tempPath);
+        if (!absTemp) return;
+        let ctx = {
+            archivePath: normalizePath(archivePath),
+            innerPath: String(innerPath || ""),
+            updatable: !!updatable,
+            password: String(password || "")
+        };
+        let existing = findTabByPath(absTemp);
+        if (existing !== -1) {
+            _replaceTabAt(existing, { archiveContext: ctx });
+            activeTabIndex = existing;
+            visible = true;
+            morphOpenRequested();
+            bufferVersion++;
+            focusEditorRequested();
+            return;
+        }
+        _pendingArchiveCtx = ctx;
+        openFile(absTemp, 0);
+    }
+
+    function updateArchiveFromTab(tabObj) {
+        if (!tabObj || !tabObj.archiveContext || !tabObj.path) return;
+        let ctx = tabObj.archiveContext;
+        archiveSyncProc.command = [
+            "python3",
+            homeDir + "/.config/quickshell/scripts/studio_archive.py",
+            "--update-entry",
+            ctx.archivePath,
+            ctx.innerPath,
+            tabObj.path,
+            ctx.password || ""
+        ];
+        archiveSyncProc.running = false;
+        archiveSyncProc.running = true;
+    }
+
+    function saveArchiveCopyFromTab(tabObj) {
+        if (!tabObj || !tabObj.archiveContext || !tabObj.path) return;
+        let ctx = tabObj.archiveContext;
+        archiveSyncProc.command = [
+            "python3",
+            homeDir + "/.config/quickshell/scripts/studio_archive.py",
+            "--save-copy",
+            tabObj.path,
+            ctx.archivePath,
+            ctx.innerPath
+        ];
+        archiveSyncProc.running = false;
+        archiveSyncProc.running = true;
+    }
+
+    property Process archiveSyncProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    let res = JSON.parse((text || "").trim() || "{}");
+                    if (res.ok) root.setStatus(res.message || "Архив обновлён", false);
+                    else root.setStatus(res.error || "Ошибка обновления архива", true);
+                } catch (e) {
+                    root.setStatus("Ошибка обновления архива", true);
+                }
+            }
+        }
+    }
+
     function openFile(rawPath, lineNum) {
         let absPath = normalizePath(rawPath);
         if (!absPath) {
@@ -601,6 +671,8 @@ Singleton {
                 }
 
                 let tabId = root._nextTabId++;
+                let archCtx = root._pendingArchiveCtx;
+                root._pendingArchiveCtx = null;
                 let tab = {
                     id: tabId,
                     path: absPath,
@@ -617,7 +689,8 @@ Singleton {
                     fileSize: info.size || 0,
                     externalChanged: false,
                     blockedReason: blockedReason,
-                    blockedMime: info.mime || ""
+                    blockedMime: info.mime || "",
+                    archiveContext: archCtx || null
                 };
 
                 let next = root.tabs.slice();
@@ -717,6 +790,9 @@ Singleton {
                     externalChanged: false,
                     fileSize: root._pendingSaveContent.length
                 });
+                if (root.tabs[idx] && root.tabs[idx].archiveContext) {
+                    root.promptArchiveSync(root.tabs[idx]);
+                }
             }
             root.setStatus("Saved · " + root.baseName(root._pendingSavePath), false);
         }

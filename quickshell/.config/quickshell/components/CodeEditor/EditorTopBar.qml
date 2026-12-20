@@ -233,6 +233,26 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
             spacing: 5
 
+            // Archive Context Badge («ВНУТРИ АРХИВА»)
+            Rectangle {
+                visible: EditorService.activeTab !== null && !!EditorService.activeTab.archiveContext
+                height: 24
+                width: archBadgeTxt.implicitWidth + 14
+                radius: editor.rSmall
+                color: Qt.alpha(editor.cAccent, 0.20)
+                border.width: 1
+                border.color: editor.cAccent
+                Text {
+                    id: archBadgeTxt
+                    anchors.centerIn: parent
+                    text: "\uf1c6 ВНУТРИ АРХИВА"
+                    color: editor.cAccent
+                    font.family: Theme.uiFontMono
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+            }
+
             // RO Badge
             Rectangle {
                 visible: EditorService.activeTab !== null && !!EditorService.activeTab.isReadOnly

@@ -376,6 +376,7 @@ ShellRoot {
     readonly property string normQuery: searchQuery.trim().toLowerCase().replace(/ё/g, "е")
 
     property var editorRecentEntries: []
+    property var studioRecentMap: ({})
 
     FileView {
         id: editorStateFile
@@ -384,6 +385,17 @@ ShellRoot {
             try {
                 const d = JSON.parse((text() || "").trim() || "{}");
                 if (Array.isArray(d.recentFiles)) root.editorRecentEntries = d.recentFiles;
+            } catch (e) {}
+        }
+    }
+
+    FileView {
+        id: studioStateFile
+        path: Quickshell.env("HOME") + "/.config/quickshell/config/studio_state.json"
+        onLoaded: {
+            try {
+                const d = JSON.parse((text() || "").trim() || "{}");
+                if (d.recentByStudio && typeof d.recentByStudio === "object") root.studioRecentMap = d.recentByStudio;
             } catch (e) {}
         }
     }
@@ -434,6 +446,50 @@ ShellRoot {
                         comment: "CodeEditor · Config · " + sh,
                         terminal: false
                     });
+                }
+            }
+            return items;
+        }
+
+        // Быстрый доступ в DevX Studio Suite по префиксу "st " или "st"
+        if (activeTab === 0 && (lowTrim.startsWith("st ") || lowTrim === "st")) {
+            const subQ = (lowTrim.startsWith("st ") ? rawTrim.slice(3) : "").trim().toLowerCase();
+            const home = Quickshell.env("HOME") || "";
+            const studios = [
+                { id: "DataGrid",      name: "DataGrid",      desc: "SQLite, CSV, TSV & Tabular JSON", icon: "x-office-spreadsheet" },
+                { id: "SchemaEditor",  name: "SchemaEditor",  desc: "Visual SQLite Schema Designer",   icon: "network-workgroup" },
+                { id: "ArchiveStudio", name: "ArchiveStudio", desc: "Archive Manager (.zip/.tar/.7z)", icon: "package-x-generic" },
+                { id: "LogicEditor",   name: "LogicEditor",   desc: "Digital Logic Circuit Simulator", icon: "applications-engineering" },
+                { id: "DiagramEditor", name: "DiagramEditor", desc: "Mermaid, PlantUML & Graphviz",    icon: "applications-graphics" },
+                { id: "FormulaEditor", name: "FormulaEditor", desc: "LaTeX & Typst Formula Studio",    icon: "accessories-calculator" },
+                { id: "WidgetEditor",  name: "WidgetEditor",  desc: "Visual Desktop Widget Builder",   icon: "preferences-desktop-theme" }
+            ];
+            let items = [];
+            for (let i = 0; i < studios.length; i++) {
+                const st = studios[i];
+                if (!subQ || st.name.toLowerCase().indexOf(subQ) !== -1 || st.desc.toLowerCase().indexOf(subQ) !== -1) {
+                    items.push({
+                        name: st.name,
+                        exec: "quickshell ipc call studio openWith " + JSON.stringify(st.id) + " \"\"",
+                        icon: st.icon,
+                        comment: "DevX Studio · " + st.desc,
+                        terminal: false
+                    });
+                }
+                const recents = Array.isArray(studioRecentMap[st.id]) ? studioRecentMap[st.id] : [];
+                for (let j = 0; j < Math.min(3, recents.length); j++) {
+                    const r = recents[j];
+                    if (!r || !r.path) continue;
+                    const sh = r.path.startsWith(home + "/") ? ("~" + r.path.slice(home.length)) : r.path;
+                    if (!subQ || (r.name || "").toLowerCase().indexOf(subQ) !== -1 || sh.toLowerCase().indexOf(subQ) !== -1 || st.name.toLowerCase().indexOf(subQ) !== -1) {
+                        items.push({
+                            name: (r.name || sh) + "  [" + st.name + "]",
+                            exec: "quickshell ipc call studio openWith " + JSON.stringify(st.id) + " " + JSON.stringify(r.path),
+                            icon: st.icon,
+                            comment: st.name + " · Recent · " + sh,
+                            terminal: false
+                        });
+                    }
                 }
             }
             return items;
@@ -523,6 +579,7 @@ ShellRoot {
         stateFile.reload();
         colorsFile.reload();
         editorStateFile.reload();
+        studioStateFile.reload();
         scanAppsProc.running = true;
         Qt.callLater(() => {
             root.animShown = true;

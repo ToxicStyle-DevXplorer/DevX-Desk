@@ -47,6 +47,8 @@ PanelWindow {
     property string pkexecPromptPath: ""
     property bool dirtyPromptOpen: false
     property int dirtyPromptTabIdx: -1 // -2 means closing entire editor
+    property bool archiveSyncPromptOpen: false
+    property var archiveSyncTab: null
     property bool dropActive: false
 
     // --- Visual Style Preset Tokens (synchronized with Theme) ---
@@ -242,7 +244,11 @@ PanelWindow {
         NumberAnimation { target: editorWin; property: "contentScale"; to: 0.965; duration: Theme.uiPerfMode ? 70 : 190; easing.type: Easing.OutQuad }
         onFinished: {
             editorWin._morphAnimating = false;
+            let returnToStudio = !EditorService.openedFromFileManager && StudioRouter.navStack.length > 0;
             EditorService.completeMorphClose();
+            if (returnToStudio) {
+                StudioRouter.completeMorphClose();
+            }
         }
     }
 
@@ -293,6 +299,7 @@ PanelWindow {
     }
 
     function handleEscape() {
+        if (archiveSyncPromptOpen) { archiveSyncPromptOpen = false; editorCanvas.focusEdit(); return; }
         if (dirtyPromptOpen) { dirtyPromptOpen = false; editorCanvas.focusEdit(); return; }
         if (pkexecPromptOpen) { pkexecPromptOpen = false; editorCanvas.focusEdit(); return; }
         if (stylePickerOpen) { stylePickerOpen = false; editorCanvas.focusEdit(); return; }
@@ -320,6 +327,10 @@ PanelWindow {
         function onPromptPkexecSave(filePath) {
             editorWin.pkexecPromptPath = filePath;
             editorWin.pkexecPromptOpen = true;
+        }
+        function onPromptArchiveSync(tabObj) {
+            editorWin.archiveSyncTab = tabObj;
+            editorWin.archiveSyncPromptOpen = true;
         }
     }
 
@@ -413,6 +424,57 @@ PanelWindow {
                     // 1. Top Bar
                     EditorTopBar {
                         editor: editorWin
+                    }
+
+                    // 1b. Inline Banner: Update Inside Archive or Save Copy Beside Archive
+                    Rectangle {
+                        visible: editorWin.archiveSyncPromptOpen && editorWin.archiveSyncTab !== null && !!editorWin.archiveSyncTab.archiveContext
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
+                        color: Qt.alpha(editorWin.cAccent, editorWin.isDark ? 0.18 : 0.13)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 8
+
+                            Text {
+                                Layout.fillWidth: true
+                                readonly property var ctx: (editorWin.archiveSyncTab && editorWin.archiveSyncTab.archiveContext) ? editorWin.archiveSyncTab.archiveContext : null
+                                text: ctx
+                                      ? (ctx.updatable
+                                         ? ("Файл из архива («" + ctx.innerPath + "»): обновить внутри архива?")
+                                         : ("Архив только для чтения («" + ctx.innerPath + "»): сохранить копию рядом?"))
+                                      : ""
+                                color: editorWin.cText
+                                font.family: Theme.uiFontDisplay
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            BannerBtn {
+                                visible: editorWin.archiveSyncTab !== null && editorWin.archiveSyncTab.archiveContext && !!editorWin.archiveSyncTab.archiveContext.updatable
+                                label: "Обновить внутри архива"
+                                accentColor: editorWin.cAccent
+                                onTriggered: {
+                                    EditorService.updateArchiveFromTab(editorWin.archiveSyncTab);
+                                    editorWin.archiveSyncPromptOpen = false;
+                                }
+                            }
+                            BannerBtn {
+                                label: "Сохранить копию рядом"
+                                accentColor: Theme.uiSuccess
+                                onTriggered: {
+                                    EditorService.saveArchiveCopyFromTab(editorWin.archiveSyncTab);
+                                    editorWin.archiveSyncPromptOpen = false;
+                                }
+                            }
+                            BannerBtn {
+                                label: "Закрыть"
+                                onTriggered: editorWin.archiveSyncPromptOpen = false
+                            }
+                        }
                     }
 
                     // 2. Inline Banner: External File Modified on Disk

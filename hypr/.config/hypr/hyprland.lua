@@ -145,6 +145,8 @@ hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(terminal .. " -e " .. editor)
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("quickshell ipc call editor toggle"))
 hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("quickshell ipc call editor cycleSize"))
+hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("quickshell ipc call studio toggleDock"))
+hl.bind(mainMod .. " + SHIFT + B", hl.dsp.exec_cmd("quickshell ipc call studio cycleSize"))
 hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("quickshell ipc call player toggle"))
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
 hl.bind(mainMod .. " + Y",         hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))
@@ -281,7 +283,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-settings|devx-youtube)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube)$" },
     blur  = true,
     ignore_alpha = 0.25,
 })

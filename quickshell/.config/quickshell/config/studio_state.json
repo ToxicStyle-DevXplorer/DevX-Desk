@@ -1,0 +1,41 @@
+{
+  "sizeMode": "expanded",
+  "recentByStudio": {
+    "DataGrid": [
+      {
+        "path": "/tmp/devx_edge_8vr0mljz/Тестовая папка с пробелами/таблица данных 1.csv",
+        "name": "таблица данных 1.csv",
+        "ts": 1797778208222
+      },
+      {
+        "path": "/tmp/devx_edge_8vr0mljz/нет такого файла.db",
+        "name": "нет такого файла.db",
+        "ts": 1797778208170
+      }
+    ],
+    "SchemaEditor": [],
+    "ArchiveStudio": [
+      {
+        "path": "/home/noname/Desktop/apps/u2610293.zip",
+        "name": "u2610293.zip",
+        "ts": 1797787621738
+      }
+    ],
+    "DiagramEditor": [],
+    "FormulaEditor": [],
+    "LogicEditor": [
+      {
+        "path": "/tmp/devx_phase4_test_epl3rx66/half_adder.logic.json",
+        "name": "half_adder.logic.json",
+        "ts": 1797778054560
+      }
+    ],
+    "WidgetEditor": [
+      {
+        "path": "/tmp/devx_phase4_test_epl3rx66/smoke.widget.json",
+        "name": "smoke.widget.json",
+        "ts": 1797778055179
+      }
+    ]
+  }
+}

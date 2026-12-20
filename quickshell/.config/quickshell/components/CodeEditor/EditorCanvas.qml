@@ -19,6 +19,7 @@ Item {
     property int cursorCol: 1
     property int totalLines: 1
     property bool _syncingFromBuffer: false
+    property var contextBlock: null
 
     readonly property int monoSize: Math.max(9, Math.min(28, Math.round(EditorService.fontSize)))
     readonly property int gutterW: Math.max(44, String(totalLines).length * Math.round(monoSize * 0.68) + 22)
@@ -67,6 +68,121 @@ Item {
         }
         cursorLine = ln;
         cursorCol = pos - lastNl;
+        detectContextBlock();
+    }
+
+    // Detect fenced mermaid/plantuml/dot blocks or $$...$$ / $...$ math under cursor
+    function detectContextBlock() {
+        let txt = codeEdit.text || "";
+        let pos = Math.max(0, Math.min(txt.length, codeEdit.cursorPosition));
+        if (txt.length === 0) { contextBlock = null; return; }
+
+        // 1. Check fenced code block (```mermaid / ```plantuml / ```dot / ```graphviz)
+        let searchStart = Math.max(0, pos - 8000);
+        let before = txt.slice(searchStart, pos);
+        let fenceRe = /(?:^|\n)```(mermaid|plantuml|dot|graphviz)[ \t]*\n/gi;
+        let lastOpen = null;
+        let m;
+        while ((m = fenceRe.exec(before)) !== null) {
+            lastOpen = { lang: m[1].toLowerCase(), bodyStart: searchStart + m.index + m[0].length };
+        }
+        if (lastOpen !== null) {
+            let between = txt.slice(lastOpen.bodyStart, pos);
+            if (!/(?:^|\n)```(?:[ \t]*\n|[ \t]*$)/.test(between)) {
+                let after = txt.slice(pos, Math.min(txt.length, pos + 8000));
+                let closeM = /(?:^|\n)```(?=[ \t]*(?:\n|$))/.exec(after);
+                if (closeM) {
+                    let bodyEnd = pos + closeM.index;
+                    if (bodyEnd >= lastOpen.bodyStart) {
+                        contextBlock = {
+                            studioId: "DiagramEditor",
+                            label: "Открыть в DiagramEditor",
+                            icon: "\uf542",
+                            lang: lastOpen.lang,
+                            text: txt.slice(lastOpen.bodyStart, bodyEnd),
+                            startIdx: lastOpen.bodyStart,
+                            endIdx: bodyEnd
+                        };
+                        return;
+                    }
+                }
+            }
+        }
+
+        // 2. Check block math $$...$$
+        let mStart = Math.max(0, pos - 2000);
+        let mEnd = Math.min(txt.length, pos + 2000);
+        let win = txt.slice(mStart, mEnd);
+        let relPos = pos - mStart;
+        let ddRe = /\$\$([\s\S]*?)\$\$/g;
+        while ((m = ddRe.exec(win)) !== null) {
+            let s = m.index;
+            let e = m.index + m[0].length;
+            if (relPos >= s && relPos <= e && m[1].trim().length > 0) {
+                contextBlock = {
+                    studioId: "FormulaEditor",
+                    label: "Править в FormulaEditor",
+                    icon: "\uf661",
+                    lang: "latex",
+                    text: m[1].trim(),
+                    startIdx: mStart + s + 2,
+                    endIdx: mStart + e - 2
+                };
+                return;
+            }
+        }
+
+        // 3. Check inline math $...$ on the current line (no lookbehind for full QML V4 compatibility)
+        let lineStart = txt.lastIndexOf("\n", Math.max(0, pos - 1)) + 1;
+        let lineEnd = txt.indexOf("\n", pos);
+        if (lineEnd === -1) lineEnd = txt.length;
+        let line = txt.slice(lineStart, lineEnd);
+        let relLinePos = pos - lineStart;
+        let idx = 0;
+        while (idx < line.length) {
+            let openPos = line.indexOf("$", idx);
+            if (openPos === -1) break;
+            if (openPos > 0 && line.charAt(openPos - 1) === "\\") { idx = openPos + 1; continue; }
+            if (openPos + 1 < line.length && line.charAt(openPos + 1) === "$") { idx = openPos + 2; continue; }
+            let closePos = -1;
+            for (let k = openPos + 1; k < line.length && k - openPos <= 300; k++) {
+                if (line.charAt(k) === "$" && line.charAt(k - 1) !== "\\") {
+                    closePos = k;
+                    break;
+                }
+            }
+            if (closePos === -1) break;
+            if (relLinePos >= openPos && relLinePos <= closePos) {
+                let inner = line.slice(openPos + 1, closePos).trim();
+                if (inner.length > 0) {
+                    contextBlock = {
+                        studioId: "FormulaEditor",
+                        label: "Править в FormulaEditor",
+                        icon: "\uf661",
+                        lang: "latex",
+                        text: inner,
+                        startIdx: lineStart + openPos + 1,
+                        endIdx: lineStart + closePos
+                    };
+                    return;
+                }
+            }
+            idx = closePos + 1;
+        }
+
+        contextBlock = null;
+    }
+
+    function applyStudioBlockPatch(newText, startIdx, endIdx) {
+        let txt = codeEdit.text || "";
+        if (startIdx < 0 || endIdx < startIdx || endIdx > txt.length) return;
+        let savedY = flick.contentY;
+        let nextTxt = txt.slice(0, startIdx) + String(newText || "") + txt.slice(endIdx);
+        codeEdit.text = nextTxt;
+        codeEdit.cursorPosition = Math.min(nextTxt.length, startIdx + String(newText || "").length);
+        flick.contentY = savedY;
+        EditorService.updateActiveContent(nextTxt);
+        updateLineMetrics();
     }
 
     function gotoLine(lineNumber) {
@@ -468,6 +584,74 @@ Item {
                     editor.handleEscape();
                     ev.accepted = true;
                 }
+            }
+        }
+    }
+
+    Connections {
+        target: StudioRouter
+        function onApplyCodeEditorBlockRequested(newText, startIdx, endIdx) {
+            canvasRoot.applyStudioBlockPatch(newText, startIdx, endIdx);
+        }
+    }
+
+    // Floating Context Pill («Открыть в DiagramEditor» / «Править в FormulaEditor»)
+    Rectangle {
+        id: studioContextPill
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: 10
+        anchors.rightMargin: 18
+        z: 30
+        visible: opacity > 0.01
+        opacity: canvasRoot.contextBlock !== null ? 1.0 : 0.0
+        height: 28
+        width: ctxPillRow.implicitWidth + 18
+        radius: editor.rSmall
+        color: ctxPillM.containsMouse ? editor.cAccent : editor.cBarBg
+        border.width: 1
+        border.color: editor.cAccent
+
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: 110 } }
+
+        Row {
+            id: ctxPillRow
+            anchors.centerIn: parent
+            spacing: 6
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: canvasRoot.contextBlock ? (canvasRoot.contextBlock.icon || "\uf08e") : ""
+                color: ctxPillM.containsMouse ? Theme.uiOnAccent : editor.cAccent
+                font.family: Theme.uiFontMono
+                font.pixelSize: 11
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: canvasRoot.contextBlock ? (canvasRoot.contextBlock.label || "") : ""
+                color: ctxPillM.containsMouse ? Theme.uiOnAccent : editor.cText
+                font.family: Theme.uiFontDisplay
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+            }
+        }
+
+        MouseArea {
+            id: ctxPillM
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                let blk = canvasRoot.contextBlock;
+                if (!blk) return;
+                StudioRouter.openBlockFromCodeEditor(
+                    blk.studioId,
+                    blk.text,
+                    blk.lang,
+                    blk.startIdx,
+                    blk.endIdx,
+                    { x: editor.frameX, y: editor.frameY, width: editor.frameW, height: editor.frameH }
+                );
             }
         }
     }

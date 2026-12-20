@@ -202,6 +202,34 @@ import "../Shared"
                     }
                 }
 
+                readonly property var hoverRoute: modelData.isDir ? ({ defaultId: "", options: [] }) : StudioRouter.routeOptionsForFile(modelData.path, modelData.category, modelData.size || 0)
+                readonly property var hoverOpts: hoverRoute.options || []
+                property bool hoverPillVisible: false
+
+                HoverHandler {
+                    id: rowHover
+                    onHoveredChanged: {
+                        if (hovered && rowDelegate.hoverOpts.length > 0) {
+                            rowPillTimer.restart()
+                        } else {
+                            rowPillTimer.stop()
+                            rowDelegate.hoverPillVisible = false
+                        }
+                    }
+                }
+
+                Timer {
+                    id: rowPillTimer
+                    interval: 280
+                    repeat: false
+                    onTriggered: if (rowHover.hovered && rowDelegate.hoverOpts.length > 0) rowDelegate.hoverPillVisible = true
+                }
+
+                onModelDataChanged: {
+                    rowPillTimer.stop()
+                    hoverPillVisible = false
+                }
+
                 MouseArea {
                     id: rowMouse
                     anchors.fill: parent
@@ -216,6 +244,77 @@ import "../Shared"
                         host.focusMainKeys()
                     }
                     onDoubleClicked: host.activateItem(modelData)
+                }
+
+                // Hover Action Pill («Открыть в…») — появляется через ~280 мс без сдвига вёрстки
+                Rectangle {
+                    id: rowActionPill
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    z: 20
+                    visible: opacity > 0.01
+                    opacity: rowDelegate.hoverPillVisible ? 1.0 : 0.0
+                    height: 26
+                    width: rowPillRow.implicitWidth + 10
+                    radius: host.r(9)
+                    color: host.isDark ? Qt.alpha(host.cBg, 0.94) : Qt.alpha(host.cSurface, 0.96)
+                    border.width: 1
+                    border.color: host.glass(host.accent, 0.55)
+
+                    Behavior on opacity { NumberAnimation { duration: host.dur(140); easing.type: Easing.OutCubic } }
+
+                    Row {
+                        id: rowPillRow
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Repeater {
+                            model: rowDelegate.hoverOpts.slice(0, 3)
+                            delegate: Rectangle {
+                                required property var modelData
+                                height: 20
+                                width: optChipRow.implicitWidth + 10
+                                radius: host.r(6)
+                                color: optM.containsMouse ? host.accent : host.glass(host.accent, 0.14)
+                                border.width: 1
+                                border.color: optM.containsMouse ? host.accent : host.glass(host.accent, 0.35)
+                                Behavior on color { ColorAnimation { duration: 100 } }
+
+                                Row {
+                                    id: optChipRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.icon || "\uf08e"
+                                        color: optM.containsMouse ? host.onAccent : host.accent
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: host.fs(10)
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.label || ""
+                                        color: optM.containsMouse ? host.onAccent : host.cText
+                                        font.family: host.fontUi
+                                        font.pixelSize: host.fs(10)
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: optM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        host.selectedIndex = rowDelegate.index
+                                        host.runHoverOption(modelData, rowDelegate.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

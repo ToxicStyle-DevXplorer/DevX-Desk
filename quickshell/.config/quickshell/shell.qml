@@ -20,7 +20,7 @@ import "components/shortcuts"
 import "./components/Widgets"
 
 ShellRoot {
-    DesktopWidgets {}
+    DesktopWidgets { id: desktopWidgets }
     Bar {}
     MainIsland {}
     ShortcutsDock {}
@@ -33,6 +33,40 @@ ShellRoot {
         id: codeEditorLoader
         active: true
         source: Qt.resolvedUrl("components/CodeEditor/CodeEditorOverlay.qml")
+    }
+    // Встроенные студии DevX Studio Suite (StudioShell + правый StudioDock; hot-reload safe)
+    Loader {
+        id: studioShellLoader
+        active: true
+        source: Qt.resolvedUrl("components/Studios/StudioShell.qml")
+    }
+    Loader {
+        id: studioDockLoader
+        active: true
+        source: Qt.resolvedUrl("components/Studios/StudioDock.qml")
+    }
+
+    Connections {
+        target: StudioRouter
+        function onReturnToFileManagerRequested(dirPath, filePath) {
+            fmUnloadTimer.stop();
+            fileManagerLoader.pendingRestoreDir = dirPath || "";
+            fileManagerLoader.pendingRestoreFile = filePath || "";
+            if (!fileManagerLoader.active) {
+                fileManagerLoader.active = true;
+            }
+            if (fileManagerLoader.item) {
+                let d = fileManagerLoader.pendingRestoreDir;
+                let f = fileManagerLoader.pendingRestoreFile;
+                fileManagerLoader.pendingRestoreDir = "";
+                fileManagerLoader.pendingRestoreFile = "";
+                fileManagerLoader.item.restoreFromEditor(d, f);
+            }
+        }
+        function onToggleWidgetsEditModeRequested() {
+            desktopWidgets.editMode = !desktopWidgets.editMode;
+            desktopWidgets.persistWidgets();
+        }
     }
 
     Connections {
@@ -96,7 +130,7 @@ ShellRoot {
             function onOpenChanged() {
                 if (fileManagerLoader.item && fileManagerLoader.item.open) {
                     fmUnloadTimer.stop();
-                } else if (!(EditorService.openedFromFileManager && EditorService.visible)) {
+                } else if (!(EditorService.openedFromFileManager && EditorService.visible) && !(StudioRouter.visible && StudioRouter.navStack.length > 0)) {
                     fmUnloadTimer.restart();
                 }
             }
@@ -104,7 +138,7 @@ ShellRoot {
         Timer {
             id: fmUnloadTimer
             interval: 550
-            onTriggered: if ((!fileManagerLoader.item || !fileManagerLoader.item.open) && !(EditorService.openedFromFileManager && EditorService.visible)) fileManagerLoader.active = false
+            onTriggered: if ((!fileManagerLoader.item || !fileManagerLoader.item.open) && !(EditorService.openedFromFileManager && EditorService.visible) && !(StudioRouter.visible && StudioRouter.navStack.length > 0)) fileManagerLoader.active = false
         }
     }
 
