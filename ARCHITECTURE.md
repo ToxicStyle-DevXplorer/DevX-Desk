@@ -88,6 +88,7 @@ Inside `quickshell/.config/quickshell/components/<Module>/`:
 - **`island/`** — `MainIsland.qml` (Core), `IslandExpandedView_UI.qml`, `IslandNotificationToast_UI.qml`, `ClockFilter_UI.qml`, `FeedsFilter_UI.qml`, `NotifsFilter_UI.qml`, `DetachedPill_UX.qml`, plus domain subfolders (`Devx/`, `Media/`, `Network/`, `Pomo/`, `System/`, `Weather/`).
 - **`Widgets/`** — `DesktopWidgets.qml` + `OneUI/` and `MaterialYou/` desktop widgets.
 - **`Shared/`** — `MangaEditChrome_UI.qml`, `LiquidPillTrack_UX.qml`, and `WindowControls_UI.qml` (reusable left-side Red/Yellow/Green window controls with `showWindowControls` & `hiddenWindowControlsClasses` exclusion support).
+- **`CodeEditor/`** — Built-in surgical micro-editor (`Super + N`, seamless morph from `FileManager`): `CodeEditorOverlay.qml` (Core + morph engine), `EditorCanvas.qml` (TextEdit + virtualized gutter + optional `SyntaxHighlighterBridge_UX.qml`), `EditorTopBar.qml`, `EditorStatusBar.qml`, `EditorStylePicker.qml`, powered by `services/EditorService.qml` and CLI `~/.local/bin/qedit`.
 - **`shortcuts/`** — Bottom manga-edit app dock («Ярлыки приложений»): `ShortcutsDock.qml` (Core + Hyprland running/`special:minimized` tracker + `shortcuts.json`), `ShortcutsItem_UI.qml` (4 hover modes & state slashes), `ShortcutsFx_UX.qml` (4 launch animations + Static filter), `ShortcutsContextMenu_UI.qml` (RMB context menu).
 
 ---

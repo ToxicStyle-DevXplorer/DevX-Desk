@@ -1,0 +1,16 @@
+{
+  "stylePreset": "soft",
+  "syntaxTheme": "auto",
+  "fontFamily": "JetBrainsMono Nerd Font",
+  "fontSize": 13,
+  "tabWidth": 4,
+  "wordWrap": false,
+  "sizeMode": "expanded",
+  "recentFiles": [
+    {
+      "path": "/home/noname/Desktop/Lesson/main.qml",
+      "name": "main.qml",
+      "ts": 1797769885569
+    }
+  ]
+}

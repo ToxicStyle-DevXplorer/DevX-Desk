@@ -1,0 +1,6 @@
+CodeEditorOverlay 1.0 CodeEditorOverlay.qml
+EditorCanvas 1.0 EditorCanvas.qml
+EditorTopBar 1.0 EditorTopBar.qml
+EditorStatusBar 1.0 EditorStatusBar.qml
+EditorStylePicker 1.0 EditorStylePicker.qml
+SyntaxHighlighterBridge_UX 1.0 SyntaxHighlighterBridge_UX.qml

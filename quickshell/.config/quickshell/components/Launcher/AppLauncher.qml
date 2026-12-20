@@ -375,9 +375,71 @@ ShellRoot {
 
     readonly property string normQuery: searchQuery.trim().toLowerCase().replace(/ё/g, "е")
 
+    property var editorRecentEntries: []
+
+    FileView {
+        id: editorStateFile
+        path: Quickshell.env("HOME") + "/.config/quickshell/config/editor_state.json"
+        onLoaded: {
+            try {
+                const d = JSON.parse((text() || "").trim() || "{}");
+                if (Array.isArray(d.recentFiles)) root.editorRecentEntries = d.recentFiles;
+            } catch (e) {}
+        }
+    }
+
     readonly property var filteredApps: {
         if (isCharmTab) return [];
-        const q = searchQuery.trim().toLowerCase();
+        const rawTrim = searchQuery.trim();
+        const lowTrim = rawTrim.toLowerCase();
+
+        // Быстрый доступ в CodeEditor по префиксу "ed " или "e "
+        if (activeTab === 0 && (lowTrim.startsWith("ed ") || lowTrim === "ed" || lowTrim.startsWith("e "))) {
+            const subQ = (lowTrim.startsWith("ed ") ? rawTrim.slice(3) : (lowTrim === "ed" ? "" : rawTrim.slice(2))).trim().toLowerCase();
+            const home = Quickshell.env("HOME") || "";
+            let items = [];
+            let seen = {};
+            const quickCfgs = [
+                { name: "hyprland.lua", path: home + "/.config/hypr/hyprland.lua" },
+                { name: "shell.qml", path: home + "/.config/quickshell/shell.qml" },
+                { name: "Theme.qml", path: home + "/.config/quickshell/theme/Theme.qml" },
+                { name: "devx-ui.json", path: home + "/.config/quickshell/devx-ui.json" },
+                { name: "kitty.conf", path: home + "/.config/kitty/kitty.conf" }
+            ];
+            for (let i = 0; i < editorRecentEntries.length; i++) {
+                const r = editorRecentEntries[i];
+                if (!r || !r.path || seen[r.path]) continue;
+                seen[r.path] = true;
+                const sh = r.path.startsWith(home + "/") ? ("~" + r.path.slice(home.length)) : r.path;
+                if (!subQ || (r.name || "").toLowerCase().indexOf(subQ) !== -1 || sh.toLowerCase().indexOf(subQ) !== -1) {
+                    items.push({
+                        name: r.name || sh,
+                        exec: "quickshell ipc call editor open " + JSON.stringify(r.path),
+                        icon: "text-x-generic",
+                        comment: "CodeEditor · Recent · " + sh,
+                        terminal: false
+                    });
+                }
+            }
+            for (let j = 0; j < quickCfgs.length; j++) {
+                const c = quickCfgs[j];
+                if (seen[c.path]) continue;
+                seen[c.path] = true;
+                const sh = c.path.startsWith(home + "/") ? ("~" + c.path.slice(home.length)) : c.path;
+                if (!subQ || c.name.toLowerCase().indexOf(subQ) !== -1 || sh.toLowerCase().indexOf(subQ) !== -1) {
+                    items.push({
+                        name: c.name,
+                        exec: "quickshell ipc call editor open " + JSON.stringify(c.path),
+                        icon: "text-x-script",
+                        comment: "CodeEditor · Config · " + sh,
+                        terminal: false
+                    });
+                }
+            }
+            return items;
+        }
+
+        const q = lowTrim;
         const hasQ = q !== "";
         const wantTerm = activeTab === 1;
         let out = [];
@@ -460,6 +522,7 @@ ShellRoot {
         uiCfgFile.reload();
         stateFile.reload();
         colorsFile.reload();
+        editorStateFile.reload();
         scanAppsProc.running = true;
         Qt.callLater(() => {
             root.animShown = true;

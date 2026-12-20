@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# DevX-Desk Micro-Editor CLI wrapper (qedit)
+# Usage:
+#   qedit                  -> toggle CodeEditor overlay
+#   qedit path/to/file     -> open file (resolves relative paths & ~)
+#   qedit path/to/file:42  -> open file and jump smoothly to line 42
+
+set -euo pipefail
+
+QS_BIN=""
+if command -v qs >/dev/null 2>&1; then
+    QS_BIN="qs"
+elif command -v quickshell >/dev/null 2>&1; then
+    QS_BIN="quickshell"
+else
+    echo "qedit: quickshell / qs not found in PATH" >&2
+    exit 1
+fi
+
+if [ $# -eq 0 ]; then
+    exec "$QS_BIN" ipc call editor toggle
+fi
+
+RAW="$1"
+LINE=""
+
+# Parse trailing :LINE only when the literal path with colon doesn't exist
+if [[ "$RAW" =~ ^(.+):([0-9]+)$ ]] && [ ! -e "$RAW" ]; then
+    RAW="${BASH_REMATCH[1]}"
+    LINE="${BASH_REMATCH[2]}"
+fi
+
+# Expand leading ~ if passed quoted
+if [[ "$RAW" == "~" ]]; then
+    RAW="$HOME"
+elif [[ "$RAW" == "~/"* ]]; then
+    RAW="$HOME/${RAW:2}"
+fi
+
+ABS_PATH="$(realpath -m -- "$RAW")"
+
+if [ -n "$LINE" ]; then
+    exec "$QS_BIN" ipc call editor openAt "$ABS_PATH" "$LINE"
+else
+    exec "$QS_BIN" ipc call editor open "$ABS_PATH"
+fi

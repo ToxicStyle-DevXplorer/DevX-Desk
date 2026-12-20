@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
+import "../../services"
 import "../Shared"
 
 PanelWindow {
@@ -373,7 +374,46 @@ PanelWindow {
     property bool open: false
     property bool showWindowControls: true
     property bool winMaximized: false
+    property bool morphingToEditor: false
+    property string _pendingSelectFilePath: ""
     function toggleWinMaximize() { winMaximized = !winMaximized; }
+    function focusMainKeys() { keyScope.forceActiveFocus(); }
+
+    function currentWindowRect() {
+        const sw = root.screen ? root.screen.width : 1920;
+        const sh = root.screen ? root.screen.height : 1200;
+        const w = root.implicitWidth;
+        const h = root.implicitHeight;
+        return {
+            x: Math.round((sw - w) * 0.5),
+            y: Math.round((sh - h) * 0.5),
+            width: w,
+            height: h
+        };
+    }
+
+    function morphIntoEditor(item) {
+        if (!item || item.isDir) return false;
+        if (!EditorService.isLikelyEditableFile(item.path, item.category)) return false;
+        morphingToEditor = true;
+        EditorService.openFromFileManager(item.path, currentWindowRect(), currentPath);
+        open = false;
+        return true;
+    }
+
+    function restoreFromEditor(dirPath, filePath) {
+        morphingToEditor = false;
+        _pendingSelectFilePath = filePath || "";
+        open = true;
+        nowMs = Date.now();
+        uiCfgFile.reload();
+        if (dirPath && dirPath !== "" && dirPath !== currentPath) {
+            loadDirectory(dirPath, false);
+        } else {
+            loadDirectory(currentPath, false);
+        }
+        keyScope.forceActiveFocus();
+    }
     property string currentPath: Quickshell.env("HOME")
     property string parentPath: ""
     property bool showHidden: false
@@ -595,6 +635,7 @@ PanelWindow {
     }
 
     function toggle() {
+        morphingToEditor = false
         open = !open
         if (open) {
             nowMs = Date.now()
@@ -623,7 +664,17 @@ PanelWindow {
         } else {
             filteredItems = allItems.filter(item => item.name.toLowerCase().includes(q))
         }
-        selectedIndex = filteredItems.length > 0 ? 0 : -1
+        let nextSel = filteredItems.length > 0 ? 0 : -1
+        if (_pendingSelectFilePath !== "" && filteredItems.length > 0) {
+            for (let i = 0; i < filteredItems.length; i++) {
+                if (filteredItems[i].path === _pendingSelectFilePath) {
+                    nextSel = i
+                    break
+                }
+            }
+            _pendingSelectFilePath = ""
+        }
+        selectedIndex = nextSel
         schedulePreview()
         if (pendingReveal) {
             pendingReveal = false
@@ -737,6 +788,8 @@ PanelWindow {
         if (item.isDir) {
             searchQuery = ""
             loadDirectory(item.path, true, 1)
+        } else if (EditorService.isLikelyEditableFile(item.path, item.category)) {
+            morphIntoEditor(item)
         } else {
             triggerShuchusenImpact("ドン!!", false)
             Quickshell.execDetached(["xdg-open", item.path])
@@ -1166,13 +1219,13 @@ PanelWindow {
             clip: true
 
             opacity: root.open ? 1.0 : 0.0
-            scale: ((!root.animWindow || root.open) ? 1.0 : root.mot.openScale) * root.impactScale * root.portalZoom
+            scale: ((!root.animWindow || root.open || root.morphingToEditor) ? 1.0 : root.mot.openScale) * root.impactScale * root.portalZoom
             transform: Translate {
                 x: root.fxHeavy ? root.shakeX : 0
-                y: (!root.animWindow || root.open) ? 0 : root.mot.openY
+                y: (!root.animWindow || root.open || root.morphingToEditor) ? 0 : root.mot.openY
                 Behavior on y { NumberAnimation { duration: root.dur(300); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
             }
-            Behavior on opacity { NumberAnimation { duration: root.dur(210); easing.type: root.easeStd } }
+            Behavior on opacity { NumberAnimation { duration: root.morphingToEditor ? 110 : root.dur(210); easing.type: root.easeStd } }
             Behavior on scale {
                 enabled: !shuchusenImpactAnim.running && !portalLaunchAnim.running
                 NumberAnimation { duration: root.dur(320); easing.type: root.easeEmph; easing.overshoot: root.overshoot }

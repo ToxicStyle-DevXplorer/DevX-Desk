@@ -143,7 +143,9 @@ hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(terminal .. " -e " .. editor))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
-hl.bind(mainMod .. " + H",         hl.dsp.exec_cmd("quickshell ipc call player toggle"))
+hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("quickshell ipc call editor toggle"))
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("quickshell ipc call editor cycleSize"))
+hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("quickshell ipc call player toggle"))
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))
 hl.bind(mainMod .. " + Y",         hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
@@ -158,7 +160,7 @@ hl.bind("CTRL + SHIFT + grave", hl.dsp.exec_cmd("quickshell ipc call devx toggle
 hl.bind(mainMod .. " + C",         hl.dsp.window.close())
 hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized")) -- Свернуть окно (возврат кликом в доке «Ярлыки приложений»)
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.exec_cmd("hyprctl dispatch fullscreen 1"))                            -- Развернуть / вернуть размер (mode 1 с сохранением бара)
-hl.bind(mainMod .. " + P",         hl.dsp.window.pseudo())
+hl.bind(mainMod .. " + H", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J",         hl.dsp.layout("togglesplit"))
 hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))
 hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("quickshell ipc call devx lock"))
@@ -279,7 +281,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-settings|devx-youtube)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-settings|devx-youtube)$" },
     blur  = true,
     ignore_alpha = 0.25,
 })

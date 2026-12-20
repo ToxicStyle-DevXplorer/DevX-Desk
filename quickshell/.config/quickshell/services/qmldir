@@ -5,3 +5,4 @@ singleton AudioService 1.0 AudioService.qml
 singleton BatteryService 1.0 BatteryService.qml
 singleton NetworkService 1.0 NetworkService.qml
 singleton StatsService 1.0 StatsService.qml
+singleton EditorService 1.0 EditorService.qml

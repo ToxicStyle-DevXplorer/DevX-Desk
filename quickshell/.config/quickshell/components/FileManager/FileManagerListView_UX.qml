@@ -213,6 +213,7 @@ import "../Shared"
                         }
                         host.selectedIndex = index
                         host.schedulePreview()
+                        host.focusMainKeys()
                     }
                     onDoubleClicked: host.activateItem(modelData)
                 }

@@ -100,17 +100,6 @@
       "x": 258,
       "y": 513,
       "imagePath": ""
-    },
-    {
-      "type": "musicpack",
-      "size": "music_large",
-      "styleMode": "auto",
-      "opacity": 0.92,
-      "scale": 1,
-      "id": "w_1797698954626",
-      "x": 651,
-      "y": 110,
-      "imagePath": ""
     }
   ]
 }

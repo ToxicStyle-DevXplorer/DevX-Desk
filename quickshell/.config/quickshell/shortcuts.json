@@ -1,3 +1,82 @@
 {
-  "pinned": []
+  "pinned": [
+    {
+      "id": "zen",
+      "desktopId": "zen",
+      "name": "Zen Browser",
+      "genericName": "Web Browser",
+      "icon": "zen-browser",
+      "exec": "/opt/zen-browser-bin/zen-bin %u",
+      "command": [],
+      "workingDirectory": "",
+      "wmClass": "zen",
+      "startupClass": "zen",
+      "runInTerminal": false
+    },
+    {
+      "id": "kitty",
+      "desktopId": "kitty",
+      "name": "kitty",
+      "genericName": "Terminal emulator",
+      "icon": "kitty",
+      "exec": "kitty",
+      "command": [],
+      "workingDirectory": "",
+      "wmClass": "kitty",
+      "startupClass": "kitty",
+      "runInTerminal": false
+    },
+    {
+      "id": "thunar",
+      "desktopId": "thunar",
+      "name": "Thunar File Manager",
+      "genericName": "File Manager",
+      "icon": "org.xfce.thunar",
+      "exec": "thunar %U",
+      "command": [],
+      "workingDirectory": "",
+      "wmClass": "thunar",
+      "startupClass": "thunar",
+      "runInTerminal": false
+    },
+    {
+      "id": "com.microsoft.VSCode",
+      "desktopId": "com.microsoft.VSCode",
+      "name": "Visual Studio Code",
+      "genericName": "Text Editor",
+      "icon": "vscode",
+      "exec": "code %F",
+      "command": [],
+      "workingDirectory": "",
+      "wmClass": "com.microsoft.VSCode",
+      "startupClass": "com.microsoft.VSCode",
+      "runInTerminal": false
+    },
+    {
+      "id": "antigravity",
+      "desktopId": "antigravity",
+      "name": "Antigravity",
+      "genericName": "Agentic Platform",
+      "icon": "antigravity",
+      "exec": "/usr/bin/antigravity %U",
+      "command": [],
+      "workingDirectory": "",
+      "wmClass": "Antigravity",
+      "startupClass": "Antigravity",
+      "runInTerminal": false
+    },
+    {
+      "id": "obsidian",
+      "desktopId": "obsidian",
+      "name": "Obsidian",
+      "genericName": "",
+      "icon": "obsidian",
+      "exec": "/usr/bin/obsidian %U",
+      "command": [],
+      "workingDirectory": "",
+      "wmClass": "md.obsidian.Obsidian",
+      "startupClass": "md.obsidian.Obsidian",
+      "runInTerminal": false
+    }
+  ]
 }

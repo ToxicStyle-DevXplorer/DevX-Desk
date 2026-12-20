@@ -27,6 +27,41 @@ ShellRoot {
     // ControlCenter держим предзагруженным (в закрытом состоянии visible=false, 0% CPU),
     // чтобы открывался из BarDown_UI моментально за 1 кадр без фриза на компиляции 9 QML-файлов
     ControlCenter {}
+    // Встроенный микро-редактор кода (visible=false в покое, 0% CPU — 0мс для морф-перехода из FileManager)
+    // Загружается через Qt.resolvedUrl для безопасного hot-reload без перезапуска Quickshell
+    Loader {
+        id: codeEditorLoader
+        active: true
+        source: Qt.resolvedUrl("components/CodeEditor/CodeEditorOverlay.qml")
+    }
+
+    Connections {
+        target: EditorService
+        function onRequestFileManagerCheckForToggle() {
+            if (fileManagerLoader.active && fileManagerLoader.item && fileManagerLoader.item.open) {
+                let sel = fileManagerLoader.item.selectedItem;
+                if (sel && !sel.isDir && fileManagerLoader.item.morphIntoEditor(sel)) {
+                    return;
+                }
+            }
+            EditorService.finishSmartToggleNoFm();
+        }
+        function onReturnToFileManagerRequested(dirPath, filePath) {
+            fmUnloadTimer.stop();
+            fileManagerLoader.pendingRestoreDir = dirPath || "";
+            fileManagerLoader.pendingRestoreFile = filePath || "";
+            if (!fileManagerLoader.active) {
+                fileManagerLoader.active = true;
+            }
+            if (fileManagerLoader.item) {
+                let d = fileManagerLoader.pendingRestoreDir;
+                let f = fileManagerLoader.pendingRestoreFile;
+                fileManagerLoader.pendingRestoreDir = "";
+                fileManagerLoader.pendingRestoreFile = "";
+                fileManagerLoader.item.restoreFromEditor(d, f);
+            }
+        }
+    }
 
     // --- Ленивые оверлеи с выгрузкой из RAM после закрытия ---
     IpcHandler {
@@ -43,14 +78,25 @@ ShellRoot {
     Loader {
         id: fileManagerLoader
         active: false
+        property string pendingRestoreDir: ""
+        property string pendingRestoreFile: ""
         sourceComponent: FileManager {}
+        onLoaded: {
+            if (pendingRestoreDir !== "" || pendingRestoreFile !== "") {
+                let d = pendingRestoreDir;
+                let f = pendingRestoreFile;
+                pendingRestoreDir = "";
+                pendingRestoreFile = "";
+                if (item) item.restoreFromEditor(d, f);
+            }
+        }
         Connections {
             target: fileManagerLoader.item
             ignoreUnknownSignals: true
             function onOpenChanged() {
                 if (fileManagerLoader.item && fileManagerLoader.item.open) {
                     fmUnloadTimer.stop();
-                } else {
+                } else if (!(EditorService.openedFromFileManager && EditorService.visible)) {
                     fmUnloadTimer.restart();
                 }
             }
@@ -58,7 +104,7 @@ ShellRoot {
         Timer {
             id: fmUnloadTimer
             interval: 550
-            onTriggered: if (!fileManagerLoader.item || !fileManagerLoader.item.open) fileManagerLoader.active = false
+            onTriggered: if ((!fileManagerLoader.item || !fileManagerLoader.item.open) && !(EditorService.openedFromFileManager && EditorService.visible)) fileManagerLoader.active = false
         }
     }
 
