@@ -31,6 +31,7 @@ ANI = "https://graphql.anilist.co"
 SOCK = str(Path(os.getenv("XDG_RUNTIME_DIR", STATE)) / "denpa-mpv.sock")
 FIELDS = """id title { english romaji native } coverImage { large } bannerImage
 siteUrl seasonYear episodes nextAiringEpisode { episode airingAt }
+trailer { id site }
 streamingEpisodes { title url site thumbnail }"""
 CH = "id name chapterNumber sourceOrder isRead isBookmarked isDownloaded lastPageRead pageCount"
 EXT_FIELDS = "pkgName name iconUrl versionName versionCode lang isNsfw isInstalled hasUpdate isObsolete"
@@ -157,6 +158,78 @@ def card(kind, ident, title, url, **extra):
     return data
 
 
+VIDEO_EXTS = (".mp4", ".mkv", ".webm", ".m4v")
+
+
+def _norm_key(text):
+    return re.sub(r"[^a-z0-9а-яё]+", "", (text or "").casefold())
+
+
+def _natural_key(path):
+    return [
+        int(tok) if tok.isdigit() else tok.casefold()
+        for tok in re.split(r"(\d+)", path.stem)
+    ]
+
+
+def _index_local_anime():
+    if not MEDIA.is_dir():
+        return {}
+    index = {}
+    for entry in sorted(MEDIA.iterdir()):
+        if not entry.is_dir():
+            continue
+        files = sorted(
+            (f for f in entry.iterdir() if f.is_file() and f.suffix.lower() in VIDEO_EXTS),
+            key=_natural_key,
+        )
+        if not files:
+            continue
+        eps = [
+            {
+                "title": f"EP. {i + 1:02d} • {f.stem[:36]}",
+                "url": str(f.resolve()),
+                "isLocal": True,
+            }
+            for i, f in enumerate(files)
+        ]
+        index[_norm_key(entry.name)] = eps
+        if entry.name.isdigit():
+            index[entry.name] = eps
+    return index
+
+
+def _match_local_anime(local_index, ident, title_obj):
+    if not local_index:
+        return []
+    if ident in local_index:
+        return [dict(e) for e in local_index[ident]]
+    candidates = [
+        _norm_key(title_obj.get(k))
+        for k in ("english", "romaji", "native")
+        if title_obj.get(k)
+    ]
+    for c in candidates:
+        if c and c in local_index:
+            return [dict(e) for e in local_index[c]]
+    for c in candidates:
+        if len(c) < 6:
+            continue
+        for key, eps in local_index.items():
+            if len(key) >= 6 and (c in key or key in c):
+                return [dict(e) for e in eps]
+    return []
+
+
+def save_anime_sources(data):
+    CONFIG.mkdir(parents=True, exist_ok=True)
+    target = CONFIG / "denpa-anime.json"
+    with tempfile.NamedTemporaryFile("w", dir=CONFIG, delete=False) as out:
+        json.dump(data, out, ensure_ascii=False, indent=2)
+    os.replace(out.name, target)
+    return data
+
+
 def anime(query="", day=None):
     if day is not None:
         today = dt.date.today()
@@ -187,6 +260,7 @@ def anime(query="", day=None):
         rows = [{"media": m} for m in data["Page"]["media"]]
     items = []
     sources = read(CONFIG / "denpa-anime.json", {})
+    local_index = _index_local_anime()
     progress = load("progress", {})
     for row in rows:
         m = row["media"]
@@ -194,9 +268,21 @@ def anime(query="", day=None):
             continue
         ident = str(m["id"])
         title = m["title"]
-        links = list(sources.get(ident, [])) or [
-            e for e in m.get("streamingEpisodes") or [] if e.get("url")
-        ]
+        links = (
+            [dict(e) for e in sources.get(ident, []) if isinstance(e, dict)]
+            or _match_local_anime(local_index, ident, title)
+            or [dict(e) for e in (m.get("streamingEpisodes") or []) if e.get("url")]
+        )
+        if not links:
+            tr = m.get("trailer") or {}
+            if tr.get("site") == "youtube" and tr.get("id"):
+                links = [
+                    {
+                        "title": "TRAILER (YouTube)",
+                        "url": "https://www.youtube.com/watch?v=" + str(tr["id"]),
+                        "isTrailer": True,
+                    }
+                ]
         for i, e in enumerate(links):
             e.setdefault("title", "EP. " + str(i + 1))
         ep = row.get("episode")
@@ -913,6 +999,8 @@ def media(command, url, *args):
     else:
         web(url)
     if command == "stream-url":
+        if url.startswith("/"):
+            return {"streamUrl": Path(url).resolve().as_uri()}
         if urlsplit(url).path.lower().endswith((".mp4", ".webm", ".m3u8")):
             return {"streamUrl": url}
         last_err = None
@@ -1018,6 +1106,54 @@ def main(command, *args):
     if command == "anime-progress":
         update("progress", lambda old: {**old, arg: float(args[1])}, {})
         return {"ok": True}
+    if command == "anime-add-source":
+        if len(args) < 3:
+            raise ValueError("Usage: anime-add-source <anilist_id> <title> <url_or_path> [sub|dub|url]")
+        aid, ep_title, ep_url = str(args[0]).strip(), str(args[1]).strip(), str(args[2]).strip()
+        kind = str(args[3]).strip().lower() if len(args) > 3 else "url"
+        if kind not in ("url", "sub", "dub"):
+            raise ValueError("Track kind must be url, sub, or dub")
+        if ep_url.startswith("/"):
+            p_local = Path(ep_url).resolve()
+            if MEDIA.resolve() not in p_local.parents or not p_local.is_file():
+                raise ValueError("Local file must be inside " + str(MEDIA))
+            ep_url = str(p_local)
+        else:
+            web(ep_url)
+        data = read(CONFIG / "denpa-anime.json", {})
+        if not isinstance(data, dict):
+            data = {}
+        entries = list(data.get(aid, []))
+        existing = next((e for e in entries if isinstance(e, dict) and e.get("title") == ep_title), None)
+        if existing is not None:
+            existing[kind] = ep_url
+        else:
+            entries.append({"title": ep_title, kind: ep_url})
+        data[aid] = entries
+        save_anime_sources(data)
+        return {"ok": True, "episodes": entries}
+    if command == "anime-remove-source":
+        if not args:
+            raise ValueError("Usage: anime-remove-source <anilist_id> [index]")
+        aid = str(args[0]).strip()
+        data = read(CONFIG / "denpa-anime.json", {})
+        if aid in data:
+            if len(args) > 1:
+                idx = int(args[1])
+                entries = list(data.get(aid, []))
+                if 0 <= idx < len(entries):
+                    entries.pop(idx)
+                if entries:
+                    data[aid] = entries
+                else:
+                    data.pop(aid, None)
+            else:
+                data.pop(aid, None)
+            save_anime_sources(data)
+        return {"ok": True, "episodes": data.get(aid, [])}
+    if command == "anime-list-sources":
+        data = read(CONFIG / "denpa-anime.json", {})
+        return {"sources": data.get(arg, []) if arg else data}
     if command == "denpa-mix":
         return mix(arg)
     if command in ("download", "play", "stream-url"):

@@ -10,7 +10,12 @@
     {
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/scripts/yt_helper.py",
       "name": "yt_helper.py",
-      "ts": 1797886277825
+      "ts": 1797887599446
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/denpa-anime.example.json",
+      "name": "denpa-anime.example.json",
+      "ts": 1797887164965
     },
     {
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/Bar/Bar.qml",
@@ -81,11 +86,6 @@
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/FileManager/FileManagerSidebar_UI.qml",
       "name": "FileManagerSidebar_UI.qml",
       "ts": 1797850962932
-    },
-    {
-      "path": "/home/noname/Projects/DevX-Desk/README.md",
-      "name": "README.md",
-      "ts": 1797849280390
     }
   ]
 }
