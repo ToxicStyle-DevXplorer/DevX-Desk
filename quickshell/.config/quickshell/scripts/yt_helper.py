@@ -694,9 +694,25 @@ def suwa(action, *args):
     return {"ok": True}
 
 
-def yt(*args, timeout=30):
-    proc = subprocess.run(
-        [
+def cookie_spec():
+    browser = str(load("browser", "default") or "default").strip().lower()
+    if browser in ("", "default"):
+        return ""
+    if browser == "zen":
+        # Zen Browser is Firefox-based; yt-dlp reads it via firefox:<profile_dir>
+        for root in (HOME / ".zen", HOME / ".config/zen"):
+            if root.is_dir():
+                return "firefox:" + str(root)
+        return "firefox"
+    return browser
+
+
+def yt(*args, timeout=30, use_cookies=True):
+    spec = cookie_spec() if use_cookies else ""
+    attempts = [spec, ""] if spec else [""]
+    last_err = "yt-dlp failed"
+    for ck in attempts:
+        cmd = [
             "yt-dlp",
             "--ignore-config",
             "--no-warnings",
@@ -704,15 +720,20 @@ def yt(*args, timeout=30):
             "8",
             "--retries",
             "1",
-            *args,
-        ],
-        text=True,
-        capture_output=True,
-        timeout=timeout,
-    )
-    if proc.returncode and not proc.stdout.strip():
-        raise ValueError(proc.stderr.strip()[-260:] or "yt-dlp failed")
-    return proc.stdout.strip()
+        ]
+        if ck:
+            cmd += ["--cookies-from-browser", ck]
+        cmd += list(args)
+        proc = subprocess.run(
+            cmd,
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+        )
+        if not proc.returncode or proc.stdout.strip():
+            return proc.stdout.strip()
+        last_err = proc.stderr.strip()[-260:] or "yt-dlp failed"
+    raise ValueError(last_err)
 
 
 def web(url):
@@ -754,6 +775,54 @@ def youtube(target, count=25):
 
 
 def recommendations(refresh=False):
+    spec = cookie_spec()
+    if spec:
+        for feed_url in (
+            "https://www.youtube.com/feed/recommended",
+            "https://www.youtube.com/feed/subscriptions",
+        ):
+            try:
+                raw = yt(
+                    "--flat-playlist",
+                    "--playlist-end",
+                    "24",
+                    "-j",
+                    "--",
+                    feed_url,
+                    use_cookies=True,
+                )
+                items = []
+                for line in raw.splitlines():
+                    try:
+                        m = json.loads(line)
+                    except ValueError:
+                        continue
+                    ident = m.get("id")
+                    if not ident:
+                        continue
+                    base = "https://i.ytimg.com/vi/" + ident
+                    items.append(
+                        card(
+                            "youtube",
+                            ident,
+                            m.get("title"),
+                            "https://www.youtube.com/watch?v=" + ident,
+                            channel=m.get("channel") or m.get("uploader") or "YouTube",
+                            thumbnail=base + "/hqdefault.jpg",
+                            thumbAlt=base + "/mq2.jpg",
+                            duration=(
+                                clock(m["duration"])
+                                if m.get("duration")
+                                else "LIVE" if m.get("is_live") else ""
+                            ),
+                            published=m.get("upload_date") or "",
+                            badge="FOR YOU" if "recommended" in feed_url else "SUBS",
+                        )
+                    )
+                if items:
+                    return items
+            except Exception:
+                continue
     history = load("history")
     seed = next(
         (
@@ -846,15 +915,28 @@ def media(command, url, *args):
     if command == "stream-url":
         if urlsplit(url).path.lower().endswith((".mp4", ".webm", ".m3u8")):
             return {"streamUrl": url}
-        output = yt(
-            "--no-playlist",
-            "-f",
-            f"best[height<={height}][ext=mp4]/best[height<={height}]/best",
-            "-g",
-            "--",
-            url,
-        )
-        return {"streamUrl": web(output.splitlines()[0])}
+        last_err = None
+        for fmt_sel in (
+            f"best[height<={height}][ext=mp4]/best[ext=mp4]/best[height<={height}]/b/best",
+            "best[ext=mp4]/best/b*",
+            "bestaudio/best",
+        ):
+            try:
+                output = yt(
+                    "--no-playlist",
+                    "-f",
+                    fmt_sel,
+                    "-g",
+                    "--",
+                    url,
+                )
+                lines = [ln.strip() for ln in output.splitlines() if ln.strip()]
+                if lines:
+                    return {"streamUrl": web(lines[0])}
+            except Exception as exc:
+                last_err = exc
+                continue
+        raise ValueError(str(last_err) or "No playable stream format found")
     fmt = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]"
     if command == "download":
         MEDIA.mkdir(parents=True, exist_ok=True)
@@ -880,6 +962,9 @@ def media(command, url, *args):
         "--force-media-title=" + title,
         "--ytdl-format=" + fmt,
     ]
+    spec = cookie_spec()
+    if spec:
+        opts.append("--ytdl-raw-options=cookies-from-browser=" + spec)
     if mode == "pip":
         opts += ["--ontop", "--no-border", "--geometry=32%+20+20"]
     if mode == "audio":
@@ -953,9 +1038,12 @@ def main(command, *args):
         ipc(*cmd)
         return {"status": status()}
     if command == "recs":
+        browser = load("browser", "default")
+        items = recommendations("--refresh" in args)
         return {
-            "items": recommendations("--refresh" in args),
-            "browser": load("browser", "default"),
+            "items": items,
+            "browser": browser,
+            "personalized": browser != "default" and any(v.get("badge") in ("FOR YOU", "SUBS") for v in items),
         }
     if command in ("search", "channel"):
         count = min(50, int(args[1]) if len(args) > 1 else 25)
@@ -1017,6 +1105,9 @@ def main(command, *args):
         return {"subs": load("subs"), "browser": load("browser", "default")}
     if command == "feed":
         subs = load("subs")
+        if not subs and cookie_spec():
+            items = youtube("https://www.youtube.com/feed/subscriptions", 24)
+            return {"items": items, "subs": subs, "personalized": True}
         with futures.ThreadPoolExecutor(4) as pool:
             jobs = [pool.submit(youtube, s["url"], 5) for s in subs]
             items = [v for job in jobs if not job.exception() for v in job.result()]
