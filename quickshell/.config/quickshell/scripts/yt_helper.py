@@ -29,7 +29,7 @@ SUWAYOMI_USER = os.getenv("SUWAYOMI_USER", "").strip()
 SUWAYOMI_PASS = os.getenv("SUWAYOMI_PASS", "")
 ANI = "https://graphql.anilist.co"
 SOCK = str(Path(os.getenv("XDG_RUNTIME_DIR", STATE)) / "denpa-mpv.sock")
-FIELDS = """id title { english romaji native } coverImage { large } bannerImage
+FIELDS = """id status title { english romaji native } coverImage { large } bannerImage
 siteUrl seasonYear episodes nextAiringEpisode { episode airingAt }
 trailer { id site }
 streamingEpisodes { title url site thumbnail }"""
@@ -297,22 +297,41 @@ def anime(query="", day=None):
             if row.get("airingAt")
             else ""
         )
-        badge = (
-            "EP." + str(ep)
-            if ep
-            else (str(m["episodes"]) + " EP" if m.get("episodes") else "SERIES")
-        )
+        st = m.get("status") or ""
+        total_ep = m.get("episodes")
+        total_str = str(total_ep) if total_ep else "?"
+        nxt = m.get("nextAiringEpisode") or {}
+        if ep:
+            badge = f"EP.{ep} / {total_str}"
+        elif st == "NOT_YET_RELEASED":
+            badge = f"? / {total_str}"
+        elif st == "RELEASING":
+            nxt_ep = nxt.get("episode")
+            aired_str = str(max(0, int(nxt_ep) - 1)) if nxt_ep else "?"
+            badge = f"{aired_str} / {total_str}"
+        elif st == "FINISHED":
+            badge = f"{total_str} / {total_str}" if total_ep else "DONE"
+        else:
+            badge = f"? / {total_str}"
+        status_label = {
+            "NOT_YET_RELEASED": "Анонс",
+            "RELEASING": "Онгоинг",
+            "FINISHED": "Вышел",
+            "HIATUS": "Пауза",
+            "CANCELLED": "Отменён",
+        }.get(st, "AniList")
         items.append(
             card(
                 "anime",
                 ident,
                 title.get("english") or title.get("romaji") or title["native"],
                 m["siteUrl"],
-                channel=when or "AniList",
+                channel=when or status_label,
                 thumbnail=m["coverImage"]["large"],
                 thumbAlt=m.get("bannerImage") or "",
                 duration=badge,
                 badge=badge,
+                status=st,
                 published=str(m.get("seasonYear") or ""),
                 episodes=links,
                 progress=progress.get(ident, 0),
@@ -818,7 +837,12 @@ def yt(*args, timeout=30, use_cookies=True):
         )
         if not proc.returncode or proc.stdout.strip():
             return proc.stdout.strip()
-        last_err = proc.stderr.strip()[-260:] or "yt-dlp failed"
+        err = proc.stderr.strip()
+        if "[DRM]" in err or "DRM protection" in err:
+            raise ValueError(
+                "Источник защищён DRM (открой через Web или добавь локальный файл в ~/Videos/Denpa)"
+            )
+        last_err = err[-260:] or "yt-dlp failed"
     raise ValueError(last_err)
 
 
