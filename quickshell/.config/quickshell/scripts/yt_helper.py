@@ -27,6 +27,8 @@ SERVER = os.getenv("SUWAYOMI_URL", "http://127.0.0.1:4567").rstrip("/")
 SUWAYOMI_TOKEN = os.getenv("SUWAYOMI_TOKEN", "").strip()
 SUWAYOMI_USER = os.getenv("SUWAYOMI_USER", "").strip()
 SUWAYOMI_PASS = os.getenv("SUWAYOMI_PASS", "")
+JELLYFIN_CFG = CONFIG / "denpa-jellyfin.json"
+DRM_HOSTS = ("crunchyroll.com", "hidive.com", "hulu.com", "netflix.com", "funimation.com")
 ANI = "https://graphql.anilist.co"
 SOCK = str(Path(os.getenv("XDG_RUNTIME_DIR", STATE)) / "denpa-mpv.sock")
 FIELDS = """id status title { english romaji native } coverImage { large } bannerImage
@@ -221,6 +223,108 @@ def _match_local_anime(local_index, ident, title_obj):
     return []
 
 
+def jellyfin_cfg():
+    cfg = read(JELLYFIN_CFG, {})
+    url = (os.getenv("JELLYFIN_URL") or (cfg.get("url") if isinstance(cfg, dict) else "") or "").strip().rstrip("/")
+    key = (os.getenv("JELLYFIN_API_KEY") or (cfg.get("apiKey") if isinstance(cfg, dict) else "") or "").strip()
+    return url, key
+
+
+def jf_request(path):
+    url, key = jellyfin_cfg()
+    if not url or not key:
+        return None
+    req = Request(
+        url + path,
+        headers={
+            "Accept": "application/json",
+            "Authorization": f'MediaBrowser Client="DevX-Denpa", Device="Desktop", DeviceId="devx-denpa", Version="1.0", Token="{key}"',
+            "X-Emby-Token": key,
+            "User-Agent": "DevX-Denpa/1.0",
+        },
+    )
+    with urlopen(req, timeout=6) as resp:
+        return json.loads(resp.read() or b"{}")
+
+
+def _index_jellyfin_anime():
+    url, key = jellyfin_cfg()
+    if not url or not key:
+        return {}
+    try:
+        data = jf_request(
+            "/Items?IncludeItemTypes=Series&Recursive=true&Fields=ProviderIds,OriginalTitle"
+        )
+    except Exception:
+        return {}
+    index = {}
+    for s in (data or {}).get("Items") or []:
+        sid = s.get("Id")
+        if not sid:
+            continue
+        pids = s.get("ProviderIds") or {}
+        anilist_id = pids.get("AniList") or pids.get("Anilist") or pids.get("anilist")
+        if anilist_id:
+            index["id:" + str(anilist_id).strip()] = sid
+        for field in ("Name", "OriginalTitle"):
+            nk = _norm_key(s.get(field))
+            if nk:
+                index[nk] = sid
+    return index
+
+
+def _match_jellyfin_series(jf_index, ident, title_obj):
+    if not jf_index:
+        return None
+    if ("id:" + ident) in jf_index:
+        return jf_index["id:" + ident]
+    candidates = [
+        _norm_key(title_obj.get(k))
+        for k in ("english", "romaji", "native")
+        if title_obj.get(k)
+    ]
+    for c in candidates:
+        if c and c in jf_index:
+            return jf_index[c]
+    for c in candidates:
+        if len(c) < 6:
+            continue
+        for key, sid in jf_index.items():
+            if key.startswith("id:"):
+                continue
+            if len(key) >= 6 and (c in key or key in c):
+                return sid
+    return None
+
+
+def _jellyfin_episodes(series_id):
+    url, key = jellyfin_cfg()
+    if not url or not key or not series_id:
+        return []
+    try:
+        data = jf_request(
+            f"/Shows/{series_id}/Episodes?Fields=IndexNumber,ParentIndexNumber"
+        )
+    except Exception:
+        return []
+    eps = []
+    for i, ep in enumerate((data or {}).get("Items") or [], 1):
+        eid = ep.get("Id")
+        if not eid:
+            continue
+        num = ep.get("IndexNumber") or i
+        name = ep.get("Name") or ""
+        label = f"EP. {int(num):02d}" + (f" • {name[:36]}" if name else "")
+        stream_url = f"{url}/Videos/{eid}/stream?static=true&api_key={key}"
+        eps.append({"title": label, "url": stream_url, "source": "jellyfin"})
+    return eps
+
+
+def _is_drm_url(u):
+    host = (urlsplit(u or "").hostname or "").lower()
+    return any(host == d or host.endswith("." + d) for d in DRM_HOSTS)
+
+
 def save_anime_sources(data):
     CONFIG.mkdir(parents=True, exist_ok=True)
     target = CONFIG / "denpa-anime.json"
@@ -261,6 +365,8 @@ def anime(query="", day=None):
     items = []
     sources = read(CONFIG / "denpa-anime.json", {})
     local_index = _index_local_anime()
+    jf_index = _index_jellyfin_anime()
+    jf_cache = {}
     progress = load("progress", {})
     for row in rows:
         m = row["media"]
@@ -268,10 +374,22 @@ def anime(query="", day=None):
             continue
         ident = str(m["id"])
         title = m["title"]
+        jf_links = []
+        if not sources.get(ident) and jf_index:
+            sid = _match_jellyfin_series(jf_index, ident, title)
+            if sid:
+                if sid not in jf_cache:
+                    jf_cache[sid] = _jellyfin_episodes(sid)
+                jf_links = [dict(e) for e in jf_cache[sid]]
         links = (
             [dict(e) for e in sources.get(ident, []) if isinstance(e, dict)]
+            or jf_links
             or _match_local_anime(local_index, ident, title)
-            or [dict(e) for e in (m.get("streamingEpisodes") or []) if e.get("url")]
+            or [
+                dict(e)
+                for e in (m.get("streamingEpisodes") or [])
+                if e.get("url") and not _is_drm_url(e.get("url"))
+            ]
         )
         if not links:
             tr = m.get("trailer") or {}
@@ -1025,6 +1143,9 @@ def media(command, url, *args):
     if command == "stream-url":
         if url.startswith("/"):
             return {"streamUrl": Path(url).resolve().as_uri()}
+        jf_url, _ = jellyfin_cfg()
+        if jf_url and url.startswith(jf_url + "/Videos/"):
+            return {"streamUrl": url}
         if urlsplit(url).path.lower().endswith((".mp4", ".webm", ".m3u8")):
             return {"streamUrl": url}
         last_err = None
@@ -1178,6 +1299,35 @@ def main(command, *args):
     if command == "anime-list-sources":
         data = read(CONFIG / "denpa-anime.json", {})
         return {"sources": data.get(arg, []) if arg else data}
+    if command == "jellyfin-config":
+        if len(args) < 2:
+            raise ValueError("Usage: jellyfin-config <http://127.0.0.1:8096> <api_key>")
+        jf_u = web(str(args[0]).strip()).rstrip("/")
+        jf_k = str(args[1]).strip()
+        if not jf_k:
+            raise ValueError("API key cannot be empty")
+        CONFIG.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=CONFIG, delete=False) as out:
+            json.dump({"url": jf_u, "apiKey": jf_k}, out, ensure_ascii=False, indent=2)
+        os.replace(out.name, JELLYFIN_CFG)
+        return {"ok": True, "url": jf_u}
+    if command == "jellyfin-status":
+        jf_u, jf_k = jellyfin_cfg()
+        if not jf_u or not jf_k:
+            return {"configured": False, "online": False, "seriesCount": 0}
+        try:
+            info = jf_request("/System/Info")
+            series = jf_request("/Items?IncludeItemTypes=Series&Recursive=true&Limit=1")
+            return {
+                "configured": True,
+                "online": True,
+                "url": jf_u,
+                "serverName": (info or {}).get("ServerName") or "Jellyfin",
+                "version": (info or {}).get("Version") or "",
+                "seriesCount": int((series or {}).get("TotalRecordCount") or 0),
+            }
+        except Exception as exc:
+            return {"configured": True, "online": False, "url": jf_u, "error": str(exc)[:200]}
     if command == "denpa-mix":
         return mix(arg)
     if command in ("download", "play", "stream-url"):
