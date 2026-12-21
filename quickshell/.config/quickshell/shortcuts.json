@@ -14,6 +14,19 @@
       "runInTerminal": false
     },
     {
+      "id": "com.ayugram",
+      "desktopId": "com.ayugram",
+      "name": "AyuGram Desktop",
+      "genericName": "",
+      "icon": "com.ayugram.desktop",
+      "exec": "env DESKTOPINTEGRATION=1 AyuGram -- %U",
+      "command": [],
+      "workingDirectory": "",
+      "wmClass": "AyuGram",
+      "startupClass": "AyuGram",
+      "runInTerminal": false
+    },
+    {
       "id": "kitty",
       "desktopId": "kitty",
       "name": "kitty",

@@ -1,7 +1,12 @@
 {
-  "sizeMode": "expanded",
+  "sizeMode": "max",
   "recentByStudio": {
     "DataGrid": [
+      {
+        "path": "/home/noname/package.json",
+        "name": "package.json",
+        "ts": 1797800042251
+      },
       {
         "path": "/tmp/devx_edge_8vr0mljz/Тестовая папка с пробелами/таблица данных 1.csv",
         "name": "таблица данных 1.csv",
@@ -15,6 +20,11 @@
     ],
     "SchemaEditor": [],
     "ArchiveStudio": [
+      {
+        "path": "/home/noname/Desktop/SkillOrb.zip",
+        "name": "SkillOrb.zip",
+        "ts": 1797851116938
+      },
       {
         "path": "/home/noname/Desktop/apps/u2610293.zip",
         "name": "u2610293.zip",

@@ -1,5 +1,5 @@
 {
-  "stylePreset": "glass",
+  "stylePreset": "devx",
   "syntaxTheme": "auto",
   "fontFamily": "Monospace",
   "fontSize": 14,
@@ -10,7 +10,27 @@
     {
       "path": "/home/noname/Desktop/Lesson/main.qml",
       "name": "main.qml",
-      "ts": 1797787595600
+      "ts": 1797850990294
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/FileManager/FileManagerSidebar_UI.qml",
+      "name": "FileManagerSidebar_UI.qml",
+      "ts": 1797850962932
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/README.md",
+      "name": "README.md",
+      "ts": 1797849280390
+    },
+    {
+      "path": "/home/noname/package.json",
+      "name": "package.json",
+      "ts": 1797800051454
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/ARCHITECTURE.md",
+      "name": "ARCHITECTURE.md",
+      "ts": 1797796485739
     }
   ]
 }
