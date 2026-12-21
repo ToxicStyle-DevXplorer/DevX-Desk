@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """DevX DENPA bridge. One JSON response per invocation, no shell interpolation."""
 
+import base64
 import concurrent.futures as futures
 import datetime as dt
 import fcntl
@@ -16,18 +17,23 @@ import sys
 import tempfile
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
+import uuid
 
 HOME = Path.home()
 STATE = Path(os.getenv("XDG_STATE_HOME", HOME / ".local/state")) / "devx-denpa"
 CONFIG = Path(os.getenv("XDG_CONFIG_HOME", HOME / ".config")) / "quickshell"
 MEDIA = Path(os.getenv("DENPA_VIDEO_DIR", HOME / "Videos/Denpa"))
 SERVER = os.getenv("SUWAYOMI_URL", "http://127.0.0.1:4567").rstrip("/")
+SUWAYOMI_TOKEN = os.getenv("SUWAYOMI_TOKEN", "").strip()
+SUWAYOMI_USER = os.getenv("SUWAYOMI_USER", "").strip()
+SUWAYOMI_PASS = os.getenv("SUWAYOMI_PASS", "")
 ANI = "https://graphql.anilist.co"
 SOCK = str(Path(os.getenv("XDG_RUNTIME_DIR", STATE)) / "denpa-mpv.sock")
 FIELDS = """id title { english romaji native } coverImage { large } bannerImage
 siteUrl seasonYear episodes nextAiringEpisode { episode airingAt }
 streamingEpisodes { title url site thumbnail }"""
-CH = "id name chapterNumber sourceOrder isRead lastPageRead pageCount"
+CH = "id name chapterNumber sourceOrder isRead isBookmarked isDownloaded lastPageRead pageCount"
+EXT_FIELDS = "pkgName name iconUrl versionName versionCode lang isNsfw isInstalled hasUpdate isObsolete"
 
 
 def read(path, default):
@@ -52,20 +58,72 @@ def update(key, change, default=None):
         return data
 
 
+def auth_headers(url):
+    if not url.startswith(SERVER):
+        return {}
+    if SUWAYOMI_TOKEN:
+        return {"Authorization": "Bearer " + SUWAYOMI_TOKEN}
+    if SUWAYOMI_USER:
+        raw = f"{SUWAYOMI_USER}:{SUWAYOMI_PASS}".encode("utf-8")
+        return {"Authorization": "Basic " + base64.b64encode(raw).decode("ascii")}
+    return {}
+
+
 def request(url, body=None, method=None):
     payload = None if body is None else json.dumps(body).encode()
-    req = Request(
-        url,
-        payload,
-        {
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "DevX-Denpa/1.0",
-        },
-        method=method,
-    )
-    with urlopen(req, timeout=12) as resp:
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "DevX-Denpa/1.0",
+    }
+    headers.update(auth_headers(url))
+    req = Request(url, payload, headers, method=method)
+    with urlopen(req, timeout=15) as resp:
         return json.loads(resp.read() or b"{}")
+
+
+def gql_upload(url, query, variables, file_var, file_path):
+    """GraphQL multipart upload (spec 2.0) for Suwayomi installExternalExtension."""
+    boundary = "----DevXDenpa" + uuid.uuid4().hex
+    p = Path(file_path)
+    if not p.is_file():
+        raise ValueError("APK file not found: " + str(p))
+    file_bytes = p.read_bytes()
+    operations = json.dumps({"query": query, "variables": variables})
+    file_map = json.dumps({"0": [f"variables.{file_var}"]})
+
+    parts = []
+    for name, value in (("operations", operations), ("map", file_map)):
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n"
+            ).encode("utf-8")
+        )
+    parts.append(
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="0"; filename="{p.name}"\r\n'
+            f"Content-Type: application/vnd.android.package-archive\r\n\r\n"
+        ).encode("utf-8")
+    )
+    parts.append(file_bytes)
+    parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(parts)
+
+    headers = {
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+        "Accept": "application/json",
+        "User-Agent": "DevX-Denpa/1.0",
+    }
+    headers.update(auth_headers(url))
+    req = Request(url, body, headers, method="POST")
+    with urlopen(req, timeout=60) as resp:
+        result = json.loads(resp.read() or b"{}")
+    if result.get("errors"):
+        raise ValueError(result["errors"][0]["message"])
+    return result["data"]
 
 
 def gql(url, query, **variables):
@@ -199,6 +257,7 @@ def book(m):
     chapters = m.get("chapters") or {}
     total = int(m.get("chapterCount") or chapters.get("totalCount") or 0)
     unread = int(m.get("unreadCount", total))
+    downloaded = int(m.get("downloadCount") or 0)
     done = max(0, total - unread)
     kind = classification(m)
     return card(
@@ -215,14 +274,18 @@ def book(m):
         progress=done / total if total else 0,
         unread=unread,
         total=total,
+        status=m.get("status") or "",
+        downloadedCount=downloaded,
+        isDownloaded=downloaded > 0,
     )
 
 
 def suwa(action, *args):
     api = SERVER + "/api/v1"
+    gql_url = SERVER + "/api/graphql"
 
     def graph(query, **kw):
-        return gql(SERVER + "/api/graphql", query, **kw)
+        return gql(gql_url, query, **kw)
 
     def rows(obj):
         return (
@@ -240,13 +303,226 @@ def suwa(action, *args):
             for m in rows(rest(f"/category/{int(c['id'])}"))
         ]
 
+    def get_stores():
+        # Support both newer extensionStores and legacy extensionRepos
+        for field in ("extensionStores", "extensionRepos"):
+            try:
+                data = graph(f"query{{settings{{{field}}}}}")
+                vals = (data.get("settings") or {}).get(field)
+                if isinstance(vals, list):
+                    return field, [str(x) for x in vals if x]
+            except ValueError:
+                continue
+        return "extensionRepos", []
+
+    def set_stores(field, urls):
+        graph(
+            f"mutation($s:SetSettingsInput!){{setSettings(input:$s){{settings{{{field}}}}}}}",
+            s={"settings": {field: urls}},
+        )
+        return urls
+
+    def norm_ext(e):
+        return {
+            "pkgName": e.get("pkgName") or "",
+            "name": e.get("name") or e.get("pkgName") or "—",
+            "iconUrl": local_url(e.get("iconUrl") or "") if e.get("iconUrl") else "",
+            "versionName": e.get("versionName") or "",
+            "versionCode": e.get("versionCode") or 0,
+            "lang": e.get("lang") or "all",
+            "isNsfw": bool(e.get("isNsfw")),
+            "isInstalled": bool(e.get("isInstalled")),
+            "hasUpdate": bool(e.get("hasUpdate")),
+            "isObsolete": bool(e.get("isObsolete")),
+        }
+
+    # --- Extensions & Stores ---
+    if action == "extensions":
+        data = graph("query{extensions{nodes{" + EXT_FIELDS + "}}}")
+        exts = [norm_ext(e) for e in (data.get("extensions") or {}).get("nodes") or []]
+        _, stores = get_stores()
+        return {"items": exts, "stores": stores}
+
+    if action == "extensions-fetch":
+        data = graph("mutation{fetchExtensions(input:{}){extensions{" + EXT_FIELDS + "}}}")
+        exts = [
+            norm_ext(e)
+            for e in (data.get("fetchExtensions") or {}).get("extensions") or []
+        ]
+        _, stores = get_stores()
+        return {"ok": True, "items": exts, "stores": stores}
+
+    if action == "extension-action":
+        if len(args) < 2:
+            raise ValueError("Usage: suwayomi-extension-action <pkgName> <install|update|uninstall>")
+        pkg, op = str(args[0]), str(args[1]).lower()
+        patch_map = {
+            "install": {"install": True},
+            "update": {"update": True},
+            "uninstall": {"uninstall": True},
+        }
+        if op not in patch_map:
+            raise ValueError("Unknown extension action: " + op)
+        data = graph(
+            "mutation($in:UpdateExtensionInput!){updateExtension(input:$in){extension{"
+            + EXT_FIELDS
+            + "}}}",
+            **{"in": {"id": pkg, "patch": patch_map[op]}},
+        )
+        ext = (data.get("updateExtension") or {}).get("extension")
+        return {"ok": True, "extension": norm_ext(ext) if ext else None}
+
+    if action == "extensions-update-all":
+        data = graph("query{extensions{nodes{pkgName isInstalled hasUpdate}}}")
+        ids = [
+            e["pkgName"]
+            for e in (data.get("extensions") or {}).get("nodes") or []
+            if e.get("isInstalled") and e.get("hasUpdate")
+        ]
+        if not ids:
+            return {"ok": True, "updated": 0}
+        try:
+            graph(
+                "mutation($in:UpdateExtensionsInput!){updateExtensions(input:$in){extensions{pkgName}}}",
+                **{"in": {"ids": ids, "patch": {"update": True}}},
+            )
+        except ValueError:
+            for pkg in ids:
+                graph(
+                    "mutation($in:UpdateExtensionInput!){updateExtension(input:$in){extension{pkgName}}}",
+                    **{"in": {"id": pkg, "patch": {"update": True}}},
+                )
+        return {"ok": True, "updated": len(ids)}
+
+    if action == "extension-install-apk":
+        if not args:
+            raise ValueError("Usage: suwayomi-extension-install-apk <path>")
+        data = gql_upload(
+            gql_url,
+            "mutation($file:Upload!){installExternalExtension(input:{extensionFile:$file}){extension{"
+            + EXT_FIELDS
+            + "}}}",
+            {"file": None},
+            "file",
+            args[0],
+        )
+        ext = (data.get("installExternalExtension") or {}).get("extension")
+        return {"ok": True, "extension": norm_ext(ext) if ext else None}
+
+    if action == "store-add":
+        if not args or not str(args[0]).strip():
+            raise ValueError("Enter a valid repository URL")
+        url = str(args[0]).strip()
+        if urlsplit(url).scheme not in ("http", "https"):
+            raise ValueError("Repository URL must start with http:// or https://")
+        field, current = get_stores()
+        if url not in current:
+            current.append(url)
+            set_stores(field, current)
+        return {"ok": True, "stores": current}
+
+    if action == "store-remove":
+        if not args:
+            raise ValueError("Usage: suwayomi-store-remove <url>")
+        url = str(args[0]).strip()
+        field, current = get_stores()
+        updated = [x for x in current if x != url]
+        set_stores(field, updated)
+        return {"ok": True, "stores": updated}
+
+    # --- Categories, Downloads, Browse/Search ---
+    if action == "categories":
+        data = graph("query{categories{nodes{id name order mangas{nodes{id}}}}}")
+        cats = []
+        for c in (data.get("categories") or {}).get("nodes") or []:
+            manga_ids = [str(m["id"]) for m in (c.get("mangas") or {}).get("nodes") or []]
+            cats.append(
+                {
+                    "id": str(c.get("id")),
+                    "name": c.get("name") or "Default",
+                    "order": int(c.get("order") or 0),
+                    "mangaIds": manga_ids,
+                }
+            )
+        return {"items": sorted(cats, key=lambda x: x["order"])}
+
+    if action == "download-status":
+        data = graph("query{downloadStatus{state queue{state progress chapter{id name}}}}")
+        st = data.get("downloadStatus") or {}
+        queue = st.get("queue") or []
+        return {
+            "state": st.get("state") or "STOPPED",
+            "queueSize": len(queue),
+            "queue": queue,
+        }
+
+    if action == "download-enqueue":
+        if not args:
+            raise ValueError("Usage: suwayomi-download-enqueue <chapterId>...")
+        ids = [int(x) for x in args]
+        graph(
+            "mutation($ids:[Int!]!){enqueueChapterDownloads(input:{ids:$ids}){downloadStatus{state queue{chapter{id}}}}}",
+            ids=ids,
+        )
+        return {"ok": True, "queued": len(ids)}
+
+    if action == "source-list":
+        data = graph("query{sources{nodes{id name lang isNsfw iconUrl}}}")
+        items = [
+            {
+                "id": str(s.get("id")),
+                "title": s.get("name") or "Source",
+                "channel": (s.get("lang") or "all").upper(),
+                "thumbnail": local_url(s.get("iconUrl") or "") if s.get("iconUrl") else "",
+                "universe": "manga",
+                "badge": "SOURCE",
+                "isSource": True,
+                "isNsfw": bool(s.get("isNsfw")),
+            }
+            for s in (data.get("sources") or {}).get("nodes") or []
+        ]
+        return {"items": items}
+
+    if action == "source-search":
+        q = str(args[0]).strip() if args else ""
+        if not q:
+            return {"items": []}
+        src_data = graph("query{sources{nodes{id name lang isNsfw}}}")
+        sources = [
+            s
+            for s in (src_data.get("sources") or {}).get("nodes") or []
+            if str(s.get("id")) != "0" and not s.get("isNsfw")
+        ][:5]
+
+        def search_one(src):
+            res = graph(
+                """mutation($s:LongString!,$q:String!){
+                fetchSourceManga(input:{source:$s,type:SEARCH,query:$q,page:1}){
+                mangas{id title author genre source{name lang} thumbnailUrl status}}}""",
+                s=str(src["id"]),
+                q=q,
+            )
+            return (res.get("fetchSourceManga") or {}).get("mangas") or []
+
+        found = []
+        with futures.ThreadPoolExecutor(max_workers=max(1, len(sources))) as pool:
+            jobs = [pool.submit(search_one, s) for s in sources]
+            for job in jobs:
+                try:
+                    found.extend(job.result())
+                except Exception:
+                    continue
+        dedup = {m["id"]: m for m in found if m and "id" in m}.values()
+        return {"items": [book(m) for m in dedup]}
+
+    # --- Library ---
     if action == "library":
         try:
             raw = []
             while True:
                 page = graph(
                     """query($offset:Int!){mangas(first:100,offset:$offset,filter:{inLibrary:{equalTo:true}}){
-                nodes{id title author genre source{name lang} thumbnailUrl unreadCount chapters{totalCount}}}}""",
+                nodes{id title author genre status source{name lang} thumbnailUrl unreadCount downloadCount chapters{totalCount}}}}""",
                     offset=len(raw),
                 )["mangas"]["nodes"]
                 if raw and page and raw[-1]["id"] == page[-1]["id"]:
@@ -270,7 +546,82 @@ def suwa(action, *args):
         except OSError:
             raw = rest_library()
         return {"items": [book(m) for m in {m["id"]: m for m in raw}.values()]}
+
+    if not args:
+        raise ValueError(f"Unknown or incomplete Suwayomi action: {action}")
+
     ident = int(args[0])
+
+    if action == "manga-details":
+        data = graph(
+            """query($id:Int!){manga(id:$id){
+            id title author artist description status genre thumbnailUrl inLibrary
+            source{id name lang} unreadCount downloadCount chapters{totalCount}}}""",
+            id=ident,
+        )
+        m = data.get("manga") or {}
+        if m.get("thumbnailUrl"):
+            m["thumbnailUrl"] = local_url(m["thumbnailUrl"])
+        return {"manga": m}
+
+    if action == "manga-add":
+        graph(
+            "mutation($id:Int!){updateManga(input:{id:$id,patch:{inLibrary:true}}){manga{id inLibrary}}}",
+            id=ident,
+        )
+        return {"ok": True}
+
+    if action == "chapters-fetch":
+        raw = (
+            graph(
+                "mutation($id:Int!){fetchChapters(input:{mangaId:$id}){chapters{"
+                + CH
+                + "}}}",
+                id=ident,
+            ).get("fetchChapters")
+            or {}
+        ).get("chapters") or []
+        return {"ok": True, "count": len(raw)}
+
+    if action == "chapters-mark-below":
+        if len(args) < 2:
+            raise ValueError("Usage: suwayomi-chapters-mark-below <mangaId> <chapterIndex>")
+        cutoff = float(args[1])
+        data = graph(
+            "query($id:Int!){manga(id:$id){chapters{nodes{id sourceOrder isRead}}}}",
+            id=ident,
+        )
+        ids = [
+            int(ch["id"])
+            for ch in ((data.get("manga") or {}).get("chapters") or {}).get("nodes") or []
+            if float(ch.get("sourceOrder") or 0) <= cutoff and not ch.get("isRead")
+        ]
+        if ids:
+            graph(
+                "mutation($ids:[Int!]!){updateChapters(input:{ids:$ids,patch:{isRead:true}}){chapters{id}}}",
+                ids=ids,
+            )
+        return {"ok": True, "updated": len(ids)}
+
+    if action == "chapter-action":
+        if len(args) < 2:
+            raise ValueError("Usage: suwayomi-chapter-action <chapterId> <read|unread|bookmark|unbookmark|reset>")
+        op = str(args[1]).lower()
+        patch_map = {
+            "read": {"isRead": True},
+            "unread": {"isRead": False},
+            "bookmark": {"isBookmarked": True},
+            "unbookmark": {"isBookmarked": False},
+            "reset": {"isRead": False, "lastPageRead": 0},
+        }
+        if op not in patch_map:
+            raise ValueError("Unknown chapter action: " + op)
+        graph(
+            "mutation($input:UpdateChapterInput!){updateChapter(input:$input){chapter{id}}}",
+            input={"id": ident, "patch": patch_map[op]},
+        )
+        return {"ok": True}
+
     if action == "chapters":
         try:
             data = graph(
@@ -294,16 +645,20 @@ def suwa(action, *args):
             result.append(
                 dict(
                     id=cid,
+                    index=idx,
                     title=ch.get("name") or f"Chapter {idx}",
                     read=bool(ch.get("isRead", ch.get("read", False))),
+                    bookmarked=bool(ch.get("isBookmarked", ch.get("bookmarked", False))),
+                    isDownloaded=bool(ch.get("isDownloaded", ch.get("downloaded", False))),
                     order=float(ch.get("chapterNumber") or idx),
                     last=int(ch.get("lastPageRead") or 0),
                 )
             )
         update("chapters", lambda old: {**old, **mapping}, {})
         return {"items": sorted(result, key=lambda x: x["order"])}
+
     if action not in ("pages", "mark-read", "progress"):
-        raise ValueError("Unknown reader action")
+        raise ValueError("Unknown reader action: " + action)
     mark = action == "mark-read"
     page = max(0, int(args[1])) if len(args) > 1 else 0
     try:
@@ -592,6 +947,8 @@ def main(command, *args):
             "seek": ["seek", val, "relative"],
             "seek-abs": ["seek", val, "absolute"],
             "speed": ["set_property", "speed", val],
+            "volume": ["set_property", "volume", max(0, min(130, val))],
+            "mute": ["cycle", "mute"],
         }[arg]
         ipc(*cmd)
         return {"status": status()}

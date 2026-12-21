@@ -8,6 +8,16 @@
   "sizeMode": "expanded",
   "recentFiles": [
     {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/scripts/yt_helper.py",
+      "name": "yt_helper.py",
+      "ts": 1797886277825
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/Bar/Bar.qml",
+      "name": "Bar.qml",
+      "ts": 1797875207980
+    },
+    {
       "path": "/home/noname/.cache/devx-studio/archive-tmp/5a3716d8ce2b24c2/YouTubeSidebar_UI.qml",
       "name": "YouTubeSidebar_UI.qml",
       "ts": 1797873598665
@@ -76,16 +86,6 @@
       "path": "/home/noname/Projects/DevX-Desk/README.md",
       "name": "README.md",
       "ts": 1797849280390
-    },
-    {
-      "path": "/home/noname/package.json",
-      "name": "package.json",
-      "ts": 1797800051454
-    },
-    {
-      "path": "/home/noname/Projects/DevX-Desk/ARCHITECTURE.md",
-      "name": "ARCHITECTURE.md",
-      "ts": 1797796485739
     }
   ]
 }
