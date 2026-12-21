@@ -9,12 +9,18 @@ Rectangle {
     property bool strong: false
     signal clicked
 
+    activeFocusOnTab: true
     implicitHeight: 32
     implicitWidth: caption.implicitWidth + 20
     radius: rootRef.modeIndex === 2 ? 11 : rootRef.modeIndex === 3 ? 1 : 5
     color: tap.pressed ? Qt.alpha(rootRef.pop, 0.6) : paint
     opacity: enabled ? 1 : 0.45
-    border.color: hover.hovered ? rootRef.pop : Qt.alpha(rootRef.fg, 0.10)
+    border.width: activeFocus ? 2 : 1
+    border.color: (activeFocus || hover.hovered) ? rootRef.pop : Qt.alpha(rootRef.fg, 0.10)
+    Behavior on color { enabled: chip.rootRef.motion; ColorAnimation { duration: 130 } }
+    Behavior on border.color { enabled: chip.rootRef.motion; ColorAnimation { duration: 130 } }
+    Keys.onReturnPressed: chip.clicked()
+    Keys.onSpacePressed: chip.clicked()
 
     Rectangle {
         visible: chip.strong && !chip.rootRef.isAnime

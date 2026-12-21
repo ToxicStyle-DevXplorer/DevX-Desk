@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import QtQuick.Shapes
 import QtMultimedia
 import Quickshell
 import Quickshell.Wayland
@@ -630,16 +631,90 @@ PanelWindow {
         watchChanges: true
         onFileChanged: reload()
         onLoaded: {
-            watchChanges = false;
-            watchChanges = true;
             try {
                 root.applyUiCfg(JSON.parse(text().trim() || "{}"));
             } catch (e) {}
         }
     }
 
+    readonly property string denpaStatePath: Quickshell.env("HOME") + "/.config/quickshell/denpa-state.json"
+    property var readerModes: ({})
+    property var youtubeTags: ["#TECH", "#GAMING", "#MUSIC", "#DEV"]
+    property real readerNightDim: 0.0
+    property string readerFitMode: "width"
+    property bool autoNextEpisode: false
+    property bool zenReader: false
+    property bool extensionsOpen: false
+    property int extensionUpdatesCount: 0
+    readonly property bool isZen: showPreview && isReader && (zenReader || expanded)
+
+    function onExtensionsMutated() {
+        let next = Object.assign({}, modeCache);
+        delete next["manga"];
+        delete next["manhwa"];
+        modeCache = next;
+    }
+
+    function readerModeFor(book) {
+        if (!book)
+            return "rtl";
+        const saved = readerModes[String(book.id)];
+        if (saved === "strip" || saved === "rtl" || saved === "ltr" || saved === "double")
+            return saved;
+        return book.universe === "manhwa" ? "strip" : "rtl";
+    }
+
+    function setReaderModeFor(bookId, mode) {
+        if (!bookId)
+            return;
+        let next = Object.assign({}, readerModes);
+        next[String(bookId)] = mode;
+        readerModes = next;
+        saveDenpaState();
+    }
+
+    function applyDenpaState(raw) {
+        try {
+            const d = JSON.parse((raw || "").trim() || "{}");
+            if (d.readerModes && typeof d.readerModes === "object")
+                readerModes = d.readerModes;
+            if (Array.isArray(d.youtubeTags) && d.youtubeTags.length > 0)
+                youtubeTags = d.youtubeTags;
+            if (typeof d.readerNightDim === "number")
+                readerNightDim = Math.max(0, Math.min(0.5, d.readerNightDim));
+            if (d.readerFitMode === "width" || d.readerFitMode === "height")
+                readerFitMode = d.readerFitMode;
+            if (typeof d.autoNextEpisode === "boolean")
+                autoNextEpisode = d.autoNextEpisode;
+        } catch (e) {}
+    }
+
+    function saveDenpaState() {
+        const payload = JSON.stringify({
+            readerModes: readerModes,
+            youtubeTags: youtubeTags,
+            readerNightDim: readerNightDim,
+            readerFitMode: readerFitMode,
+            autoNextEpisode: autoNextEpisode
+        });
+        Quickshell.execDetached([
+            "sh", "-c",
+            "DIR=$(dirname \"$1\"); mkdir -p \"$DIR\" && TMP=\"${1}.tmp.$$\" && printf '%s' \"$2\" > \"$TMP\" && mv -f \"$TMP\" \"$1\"",
+            "sh", root.denpaStatePath, payload
+        ]);
+    }
+
+    FileView {
+        id: denpaStateFile
+        path: root.denpaStatePath
+        blockLoading: true
+        onLoaded: root.applyDenpaState(text())
+    }
+
     Component.onCompleted: {
         uiCfgFile.reload();
+        denpaStateFile.reload();
+        applyDenpaState(denpaStateFile.text());
         nowMs = Date.now();
     }
 
@@ -653,6 +728,7 @@ PanelWindow {
     property bool isPinned: false
     property bool keybindsOpen: false
     property string capturingAction: ""
+    property string keybindConflict: ""
 
     property string selectedChannelId: ""
     property string qualityPreset: "1080p"
@@ -741,6 +817,12 @@ PanelWindow {
             volume: root.inlineVolume
         }
         videoOutput: playerCtrlCard.inlineVideoOut
+        onMediaStatusChanged: {
+            if (mediaStatus === MediaPlayer.EndOfMedia && root.playingAnime !== "" && root.autoNextEpisode && root.episodeIndex + 1 < root.episodes.length) {
+                root.episodeIndex++;
+                root.playInline(root.selectedVideo);
+            }
+        }
         onErrorOccurred: (err, errStr) => {
             root.errorText = "Player: " + errStr;
         }
@@ -791,11 +873,10 @@ PanelWindow {
     onCurrentIndexChanged: if (currentIndex >= 0)
         Qt.callLater(() => feed.positionViewAtIndex(Math.floor(currentIndex / columns), ListView.Contain))
     Timer {
-        interval: 1200
+        interval: 60000
         running: root.overlayVisible
         repeat: true
         onTriggered: {
-            uiCfgFile.reload();
             root.nowMs = Date.now();
         }
     }
@@ -824,7 +905,102 @@ PanelWindow {
     property string heading: "Discover"
     property string notice: ""
     property var modeCache: ({})
+    property var modeCacheTs: ({})
     property bool tagMode: false
+    property string libraryFilter: "all" // "all" | "unread" | "inprogress" | "downloaded" | "browse"
+    property string selectedCategoryId: ""
+    property var suwayomiCategories: []
+    property int downloadQueueCount: 0
+    readonly property var continueItems: {
+        if (cardProgressRev < 0) return [];
+        return (videosList || []).filter(v => v && v.progress > 0 && v.progress < 1).slice(0, 5);
+    }
+
+    function loadSuwayomiMeta() {
+        request(["suwayomi-categories"], data => {
+            if (data && Array.isArray(data.items))
+                suwayomiCategories = data.items;
+            else if (data && Array.isArray(data.categories))
+                suwayomiCategories = data.categories;
+        });
+        request(["suwayomi-download-status"], data => {
+            if (data && typeof data.queueSize === "number")
+                downloadQueueCount = data.queueSize;
+            else if (data && Array.isArray(data.queue))
+                downloadQueueCount = data.queue.length;
+        });
+    }
+
+    function applyLibraryFilter(filterKey, label) {
+        libraryFilter = filterKey || "all";
+        selectedCategoryId = "";
+        heading = label || "Reading shelf";
+        if (libraryFilter === "browse") {
+            const q = searchInput.text.trim();
+            if (q !== "") {
+                runHelper(["suwayomi-source-search", q], data => {
+                    videosList = data.items || [];
+                    currentIndex = videosList.length ? 0 : -1;
+                    triggerFeedReveal();
+                });
+            } else {
+                runHelper(["suwayomi-source-list"], data => {
+                    videosList = data.items || [];
+                    currentIndex = videosList.length ? 0 : -1;
+                    if (!videosList.length)
+                        notice = "Type a query in Search to browse Suwayomi sources";
+                    triggerFeedReveal();
+                });
+            }
+            return;
+        }
+        const applyFrom = sourceList => {
+            let list = (sourceList || []).slice();
+            if (libraryFilter === "unread")
+                list = list.filter(v => (v.unread || 0) > 0);
+            else if (libraryFilter === "inprogress")
+                list = list.filter(v => (v.progress || 0) > 0 && (v.progress || 0) < 1);
+            else if (libraryFilter === "downloaded")
+                list = list.filter(v => Boolean(v.isDownloaded) || (v.downloadedCount || 0) > 0);
+            videosList = list;
+            currentIndex = list.length ? 0 : -1;
+        };
+        const cached = modeCache[mediaUniverse];
+        if (!cached || !cached.length || libraryFilter === "all") {
+            refresh("");
+        } else {
+            applyFrom(cached);
+        }
+    }
+
+    function applyCategoryFilter(cat) {
+        if (!cat)
+            return;
+        libraryFilter = "category";
+        selectedCategoryId = String(cat.id);
+        heading = cat.name || "Category";
+        const cached = modeCache[mediaUniverse] || [];
+        const ids = Array.isArray(cat.mangaIds) ? cat.mangaIds.map(String) : [];
+        if (ids.length > 0 && cached.length > 0) {
+            videosList = cached.filter(v => ids.includes(String(v.id)));
+            currentIndex = videosList.length ? 0 : -1;
+        } else {
+            refresh("");
+        }
+    }
+
+    function addMangaToLibrary(item) {
+        if (!item || !item.id)
+            return;
+        request(["suwayomi-manga-add", String(item.id)], data => {
+            if (data && data.error) {
+                errorText = data.error;
+                return;
+            }
+            notice = "Added to library: " + (item.title || item.id);
+            onExtensionsMutated();
+        });
+    }
     readonly property int columns: layoutMode === "row" || layoutMode === "magazine" ? 1 : (layoutMode === "dual" || layoutMode === "split" ? 2 : Math.max(1, Math.min(4, Math.floor(feed.width / 190))))
     onSelectedVideoChanged: {
         if (isResolvingStream) {
@@ -833,23 +1009,49 @@ PanelWindow {
         }
 
         episodeIndex = 0;
-        if (!isReader)
+        if (!isReader) {
             expanded = false;
+            zenReader = false;
+        }
         if (isReader) {
             inlinePlayer.stop();
             streamToken++;
             isResolvingStream = false;
         }
     }
-    function updateRead(id) {
-        const i = videosList.findIndex(v => v.id === id && v.universe === selectedVideo.universe);
-        if (i < 0)
-            return;
-        const v = videosList[i];
-        v.unread = Math.max(0, v.unread - 1);
-        v.progress = v.total ? (v.total - v.unread) / v.total : 1;
-        v.duration = "CH. " + (v.total - v.unread) + " / " + v.total;
-        progressChangedForCard(i);
+    property int cardProgressRev: 0
+    function setSearchText(val) {
+        searchInput.text = val || "";
+    }
+    function clearSearch() {
+        searchInput.clear();
+    }
+    function updateRead(id, universe, deltaUnread) {
+        const targetUni = universe || (selectedVideo ? selectedVideo.universe : "");
+        const step = deltaUnread !== undefined ? deltaUnread : -1;
+        const applyTo = list => {
+            if (!Array.isArray(list))
+                return -1;
+            const idx = list.findIndex(v => v && v.id === id && (!targetUni || v.universe === targetUni));
+            if (idx < 0)
+                return -1;
+            const v = list[idx];
+            const total = v.total || 0;
+            const nextUnread = Math.max(0, total > 0 ? Math.min(total, (v.unread || 0) + step) : Math.max(0, (v.unread || 0) + step));
+            v.unread = nextUnread;
+            v.progress = total ? (total - nextUnread) / total : 1;
+            v.duration = "CH. " + (total - nextUnread) + " / " + total;
+            return idx;
+        };
+        const i = applyTo(videosList);
+        if (targetUni && modeCache[targetUni] && modeCache[targetUni] !== videosList)
+            applyTo(modeCache[targetUni]);
+        cardProgressRev++;
+        if (i >= 0)
+            progressChangedForCard(i);
+        if ((mediaUniverse === "manga" || mediaUniverse === "manhwa") && (libraryFilter === "unread" || libraryFilter === "inprogress" || libraryFilter === "downloaded")) {
+            applyLibraryFilter(libraryFilter, heading);
+        }
     }
     signal progressChangedForCard(int idx)
     Component {
@@ -857,23 +1059,47 @@ PanelWindow {
         Process {
             id: job
             property var done
-            stdout: StdioCollector {
-                onStreamFinished: {
-                    let data;
+            property bool finished: false
+            property string outBuf: ""
+            property string errBuf: ""
+            function finish() {
+                if (finished)
+                    return;
+                finished = true;
+                let data;
+                const raw = (outBuf || "").trim();
+                if (raw !== "") {
                     try {
-                        data = JSON.parse(this.text);
+                        data = JSON.parse(raw);
                     } catch (e) {
                         data = {
-                            error: "No response from yt_helper.py"
+                            error: errBuf !== "" ? errBuf : ("Invalid JSON from yt_helper.py: " + raw.slice(0, 140))
                         };
                     }
-                    try {
+                } else {
+                    data = {
+                        error: errBuf !== "" ? errBuf : "No response from yt_helper.py"
+                    };
+                }
+                try {
+                    if (job.done)
                         job.done(data);
-                    } finally {
-                        job.destroy();
-                    }
+                } finally {
+                    job.destroy();
                 }
             }
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    job.outBuf = this.text || "";
+                    job.finish();
+                }
+            }
+            stderr: StdioCollector {
+                onStreamFinished: {
+                    job.errBuf = (this.text || "").trim();
+                }
+            }
+            onExited: Qt.callLater(job.finish)
         }
     }
     function request(args, callback) {
@@ -915,8 +1141,13 @@ PanelWindow {
         mediaUniverse = kind;
         weekday = -1;
         expanded = false;
+        extensionsOpen = false;
+        libraryFilter = "all";
+        selectedCategoryId = "";
         searchInput.clear();
         keyScope.forceActiveFocus();
+        if (kind === "manga" || kind === "manhwa")
+            loadSuwayomiMeta();
         const cached = modeCache[kind];
         if (cached && cached.length > 0) {
             videosList = cached;
@@ -925,6 +1156,10 @@ PanelWindow {
             selectedChannelId = "";
             heading = ["Daily shuffle", "Street picks", "Trending now", "Reading shelf", "[SYSTEM // NEW CHAPTER]"][modeIndex];
             triggerFeedReveal();
+            const ts = modeCacheTs[kind] || 0;
+            if ((Date.now() - ts) > 150000) {
+                refreshSilent(kind);
+            }
             return;
         }
         videosList = [];
@@ -945,17 +1180,49 @@ PanelWindow {
             args = q ? ["anime-search", q] : weekday >= 0 ? ["anime-schedule", String(weekday)] : ["anime-feed"];
             if (!q && weekday >= 0)
                 heading = "ON AIR  /  " + ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"][weekday];
-        } else
+        } else if (libraryFilter === "browse" && q !== "")
+            args = ["suwayomi-source-search", q];
+        else
             args = ["suwayomi-library"];
         runHelper(args, data => {
             let list = data.items || [];
-            if (kind === "manga" || kind === "manhwa")
+            if ((kind === "manga" || kind === "manhwa") && libraryFilter !== "browse") {
                 list = list.filter(v => v.universe === kind && v.title.toLowerCase().includes(q.toLowerCase()));
-            if (!q && weekday < 0)
+                if (!q && weekday < 0) {
+                    modeCache[kind] = list;
+                    modeCacheTs[kind] = Date.now();
+                }
+                if (libraryFilter === "unread")
+                    list = list.filter(v => (v.unread || 0) > 0);
+                else if (libraryFilter === "inprogress")
+                    list = list.filter(v => (v.progress || 0) > 0 && (v.progress || 0) < 1);
+                else if (libraryFilter === "downloaded")
+                    list = list.filter(v => Boolean(v.isDownloaded) || (v.downloadedCount || 0) > 0);
+            } else if (!q && weekday < 0) {
                 modeCache[kind] = list;
+                modeCacheTs[kind] = Date.now();
+            }
             videosList = list;
             currentIndex = list.length ? 0 : -1;
             triggerFeedReveal();
+        });
+    }
+    function refreshSilent(kind) {
+        let args = kind === "youtube" ? ["recs"] : (kind === "mix" ? ["denpa-mix"] : (kind === "anime" ? ["anime-feed"] : ["suwayomi-library"]));
+        request(args, data => {
+            if (!data || data.error || !Array.isArray(data.items))
+                return;
+            let list = data.items;
+            if (kind === "manga" || kind === "manhwa")
+                list = list.filter(v => v.universe === kind);
+            modeCache[kind] = list;
+            modeCacheTs[kind] = Date.now();
+            if (mediaUniverse === kind && activeTab === "recs" && libraryFilter === "all" && !searchInput.text.trim()) {
+                const prevId = selectedVideo ? selectedVideo.id : "";
+                videosList = list;
+                const keepIdx = prevId ? list.findIndex(v => v.id === prevId) : 0;
+                currentIndex = keepIdx >= 0 ? keepIdx : (list.length ? 0 : -1);
+            }
         });
     }
     function runSearch(query) {
@@ -1062,6 +1329,7 @@ PanelWindow {
             const idx = root.videosList.findIndex(v => v.universe === "anime" && v.id === root.playingAnime);
             if (idx >= 0) {
                 root.videosList[idx].progress = value;
+                root.cardProgressRev++;
                 root.progressChangedForCard(idx);
             }
         }
@@ -1162,7 +1430,7 @@ PanelWindow {
             return;
         runHelper(["add-sub", val], function (data) {
             subsList = data.subs || [];
-            addChannelInput.text = "";
+            if (sidebar && sidebar.addChannelInput) sidebar.addChannelInput.text = "";
             loadFeed();
         });
     }
@@ -1200,6 +1468,20 @@ PanelWindow {
             return "Return";
         if (event.key === Qt.Key_Space)
             return "Space";
+        if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
+            return String.fromCharCode(65 + (event.key - Qt.Key_A));
+        if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9)
+            return String.fromCharCode(48 + (event.key - Qt.Key_0));
+        if (event.key === Qt.Key_Slash)
+            return "/";
+        if (event.key === Qt.Key_BracketLeft)
+            return "[";
+        if (event.key === Qt.Key_BracketRight)
+            return "]";
+        if (event.key === Qt.Key_PageUp)
+            return "PageUp";
+        if (event.key === Qt.Key_PageDown)
+            return "PageDown";
         if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 33) {
             return event.text.toUpperCase();
         }
@@ -1216,7 +1498,7 @@ PanelWindow {
     Timer {
         interval: 1000
         repeat: true
-        running: root.overlayVisible
+        running: root.overlayVisible && !root.isReader
         onTriggered: root.pollMpvStatus()
     }
 
@@ -1366,6 +1648,15 @@ PanelWindow {
                 }
                 var kname = root.eventToKeyName(event);
                 if (kname !== "") {
+                    var conflictAction = "";
+                    var kbKeys = Object.keys(root.keybinds || {});
+                    for (var ci = 0; ci < kbKeys.length; ci++) {
+                        if (kbKeys[ci] !== root.capturingAction && String(root.keybinds[kbKeys[ci]] || "").toUpperCase() === kname.toUpperCase()) {
+                            conflictAction = kbKeys[ci];
+                            break;
+                        }
+                    }
+                    root.keybindConflict = conflictAction !== "" ? ("Conflict: '" + kname + "' is already assigned to '" + conflictAction + "'") : "";
                     var updated = Object.assign({}, root.keybinds);
                     updated[root.capturingAction] = kname;
                     root.saveKeybinds(updated);
@@ -1376,8 +1667,13 @@ PanelWindow {
             }
 
             if (event.key === Qt.Key_Escape) {
-                if (root.expanded)
+                if (root.zenReader) {
+                    root.zenReader = false;
                     root.expanded = false;
+                } else if (root.expanded)
+                    root.expanded = false;
+                else if (root.extensionsOpen)
+                    root.extensionsOpen = false;
                 else if (root.keybindsOpen)
                     root.keybindsOpen = false;
                 else
@@ -1386,17 +1682,99 @@ PanelWindow {
                 return;
             }
 
-            if (searchInput.activeFocus || addChannelInput.activeFocus || root.keybindsOpen)
+            if (searchInput.activeFocus || (sidebar && sidebar.addChannelInput && sidebar.addChannelInput.activeFocus) || root.keybindsOpen || reader.hasInputFocus || (extensionsPanel && extensionsPanel.hasInputFocus))
                 return;
-            if (root.showPreview && root.isReader) {
-                const delta = reader.vertical ? (event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1 : 0) : (event.key === Qt.Key_Left ? 1 : event.key === Qt.Key_Right ? -1 : 0);
-                if (delta) {
-                    reader.turn(delta);
+            // Переключение вселенных: Ctrl+Tab / Ctrl+Shift+Tab и 1–5
+            if (event.modifiers & Qt.ControlModifier) {
+                if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier))) {
+                    root.switchMode((root.modeIndex - 1 + root.modes.length) % root.modes.length);
+                    event.accepted = true;
+                    return;
+                }
+                if (event.key === Qt.Key_Tab) {
+                    root.switchMode((root.modeIndex + 1) % root.modes.length);
                     event.accepted = true;
                     return;
                 }
             }
-            if (event.key === Qt.Key_Space && (root.inlineHasMedia || root.mpvState.running)) {
+            if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier)) && !(root.showPreview && root.isReader && root.isZen)) {
+                if (event.key >= Qt.Key_1 && event.key <= Qt.Key_5) {
+                    root.switchMode(event.key - Qt.Key_1);
+                    event.accepted = true;
+                    return;
+                }
+            }
+            if (root.showPreview && root.isReader) {
+                const shift = Boolean(event.modifiers & Qt.ShiftModifier);
+                const ctrl = Boolean(event.modifiers & Qt.ControlModifier);
+                if (!ctrl) {
+                    if (event.key === Qt.Key_PageDown || (event.key === Qt.Key_Space && !shift)) {
+                        reader.turn(1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_PageUp || (event.key === Qt.Key_Space && shift)) {
+                        reader.turn(-1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_J) {
+                        reader.turn(1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_K) {
+                        reader.turn(-1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_H) {
+                        reader.turn(reader.isRtl ? 1 : -1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_L) {
+                        reader.turn(reader.isRtl ? -1 : 1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_BracketLeft) {
+                        reader.stepChapter(-1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_BracketRight) {
+                        reader.stepChapter(1);
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_F) {
+                        root.zenReader = !root.zenReader;
+                        root.expanded = root.zenReader;
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_M) {
+                        reader.toggleCurrentRead();
+                        event.accepted = true;
+                        return;
+                    }
+                    if (event.key === Qt.Key_0) {
+                        reader.resetZoom();
+                        event.accepted = true;
+                        return;
+                    }
+                    const delta = reader.vertical
+                        ? (event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1 : 0)
+                        : (event.key === Qt.Key_Left ? (reader.isRtl ? 1 : -1) : event.key === Qt.Key_Right ? (reader.isRtl ? -1 : 1) : 0);
+                    if (delta) {
+                        reader.turn(delta);
+                        event.accepted = true;
+                        return;
+                    }
+                }
+            }
+            if (!root.isReader && event.key === Qt.Key_Space && (root.inlineHasMedia || root.mpvState.running)) {
                 if (!root.inlineHasMedia && root.mpvState.running)
                     root.sendMpv("toggle-pause", "");
                 else if (inlinePlayer.playbackState === MediaPlayer.PlayingState)
@@ -1546,23 +1924,43 @@ PanelWindow {
                         id: grain
                         anchors.fill: parent
                         opacity: 0.11
-                        onVisibleChanged: if (visible)
-                            requestPaint()
+                        layer.enabled: true
+                        property bool dirty: true
+                        function repaintIfVisible() {
+                            if (layerBg.visible && visible && width > 0 && height > 0) {
+                                dirty = false;
+                                requestPaint();
+                            }
+                        }
+                        onVisibleChanged: if (visible && dirty)
+                            repaintIfVisible()
+                        onWidthChanged: {
+                            dirty = true;
+                            repaintIfVisible();
+                        }
+                        onHeightChanged: {
+                            dirty = true;
+                            repaintIfVisible();
+                        }
                         onPaint: {
+                            if (!layerBg.visible || width <= 0 || height <= 0)
+                                return;
+                            dirty = false;
                             const ctx = getContext("2d");
                             ctx.reset();
                             const n = layerBg.index;
                             if (n === 1) {
                                 ctx.fillStyle = root.isDark ? "white" : "black";
-                                for (let i = 0; i < width * height / 110; i++)
+                                const dots = Math.min(4500, Math.floor(width * height / 220));
+                                for (let i = 0; i < dots; i++)
                                     ctx.fillRect(Math.random() * width, Math.random() * height, 1, 2);
                                 ctx.font = "bold 128px sans-serif";
                                 ctx.rotate(-0.21);
                                 ctx.fillText("RAW! // 04", 60, 420);
                             } else if (n === 3) {
                                 ctx.fillStyle = root.isDark ? "white" : "black";
-                                for (let i = 0; i < width; i += 8)
-                                    for (let j = 0; j < height; j += 8)
+                                for (let i = 0; i < width; i += 10)
+                                    for (let j = 0; j < height; j += 10)
                                         ctx.fillRect(i, j, 2, 2);
                             } else if (n === 4) {
                                 ctx.fillStyle = "#7488ff";
@@ -1579,9 +1977,17 @@ PanelWindow {
                             }
                         }
                         Connections {
+                            target: layerBg
+                            function onVisibleChanged() {
+                                if (layerBg.visible && grain.dirty)
+                                    grain.repaintIfVisible();
+                            }
+                        }
+                        Connections {
                             target: root
                             function onIsDarkChanged() {
-                                grain.requestPaint();
+                                grain.dirty = true;
+                                grain.repaintIfVisible();
                             }
                         }
                     }
@@ -1589,35 +1995,44 @@ PanelWindow {
             }
             Repeater {
                 model: root.modeIndex === 2 && root.motion && root.overlayVisible ? 14 : 0
-                delegate: Canvas {
+                delegate: Shape {
+                    id: petal
                     required property int index
                     width: 20
                     height: 20
                     opacity: 0.46
                     x: (index * 173 % 997) / 997 * mainPanel.width + Math.sin(y / 65 + index) * 30
                     rotation: y * 0.42
-                    onPaint: {
-                        const c = getContext("2d");
-                        c.fillStyle = "#ff8fa3";
-                        c.beginPath();
-                        c.moveTo(2, 2);
-                        c.bezierCurveTo(16, 1, 18, 8, 15, 17);
-                        c.bezierCurveTo(6, 15, 2, 10, 2, 2);
-                        c.fill();
+                    ShapePath {
+                        strokeWidth: -1
+                        fillColor: "#ff8fa3"
+                        startX: 2
+                        startY: 2
+                        PathCubic {
+                            control1X: 16; control1Y: 1
+                            control2X: 18; control2Y: 8
+                            x: 15; y: 17
+                        }
+                        PathCubic {
+                            control1X: 6; control1Y: 15
+                            control2X: 2; control2Y: 10
+                            x: 2; y: 2
+                        }
                     }
                     NumberAnimation on y {
                         loops: Animation.Infinite
                         from: -20
                         to: mainPanel.height + 20
-                        duration: 6400 + parent.index * 830
+                        duration: 6400 + petal.index * 830
                     }
                 }
             }
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 18
-                spacing: 12
+                anchors.margins: root.isZen ? 0 : 18
+                spacing: root.isZen ? 0 : 12
                 RowLayout {
+                    visible: !root.isZen
                     Layout.fillWidth: true
                     spacing: 8
                     DenpaChip {
@@ -1704,6 +2119,7 @@ PanelWindow {
                 }
                 Rectangle {
                     id: tabs
+                    visible: !root.isZen
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
                     radius: 8
@@ -1758,9 +2174,16 @@ PanelWindow {
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     spacing: 15
-                    YouTubeSidebar_UI { host: root; mainPanelRef: mainPanel }
+                    YouTubeSidebar_UI { id: sidebar; host: root; mainPanelRef: mainPanel }
+                    DenpaExtensions {
+                        id: extensionsPanel
+                        host: root
+                        visible: root.extensionsOpen && !root.expanded
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                    }
                     ColumnLayout {
-                        visible: !root.expanded
+                        visible: !root.expanded && !root.extensionsOpen
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         RowLayout {
@@ -1775,10 +2198,59 @@ PanelWindow {
                                 font.family: root.modeIndex === 3 ? "serif" : root.fontUi
                             }
                             ComboBox {
-                                Layout.preferredWidth: 104
+                                id: layoutCombo
+                                Layout.preferredWidth: 108
                                 model: ["grid", "row", "dual", "split", "magazine"]
                                 currentIndex: model.indexOf(root.layoutMode)
                                 onActivated: root.layoutMode = currentText
+                                contentItem: Text {
+                                    leftPadding: 8
+                                    rightPadding: 20
+                                    text: layoutCombo.displayText
+                                    color: root.fg
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+                                background: Rectangle {
+                                    radius: 6
+                                    color: Qt.alpha(root.fg, 0.08)
+                                    border.width: 1
+                                    border.color: layoutCombo.activeFocus ? root.pop : Qt.alpha(root.fg, 0.16)
+                                }
+                                popup: Popup {
+                                    y: layoutCombo.height + 2
+                                    width: layoutCombo.width
+                                    implicitHeight: contentItem.implicitHeight + 8
+                                    padding: 4
+                                    background: Rectangle {
+                                        radius: 6
+                                        color: root.cBgCard
+                                        border.width: 1
+                                        border.color: Qt.alpha(root.pop, 0.45)
+                                    }
+                                    contentItem: ListView {
+                                        clip: true
+                                        implicitHeight: contentHeight
+                                        model: layoutCombo.popup.visible ? layoutCombo.delegateModel : null
+                                    }
+                                }
+                                delegate: ItemDelegate {
+                                    required property var modelData
+                                    required property int index
+                                    width: layoutCombo.width - 8
+                                    highlighted: layoutCombo.highlightedIndex === index
+                                    contentItem: Text {
+                                        text: modelData
+                                        color: highlighted ? root.onColor(root.pop) : root.fg
+                                        font.pixelSize: 11
+                                    }
+                                    background: Rectangle {
+                                        radius: 4
+                                        color: highlighted ? root.pop : "transparent"
+                                    }
+                                }
                             }
                         }
                         Row {
@@ -1805,6 +2277,48 @@ PanelWindow {
                                 }
                             }
                         }
+                        // Полка Continue в режиме DENPA MIX (3–5 последних начатых тайтлов)
+                        RowLayout {
+                            visible: root.modeIndex === 0 && root.continueItems.length > 0
+                            Layout.fillWidth: true
+                            spacing: 6
+                            DenpaTxt {
+                                rootRef: root
+                                text: "CONTINUE"
+                                font.pixelSize: 10
+                                font.bold: true
+                                font.letterSpacing: 1.2
+                                color: root.pop
+                            }
+                            Flickable {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 30
+                                contentWidth: contRow.implicitWidth
+                                contentHeight: height
+                                clip: true
+                                Row {
+                                    id: contRow
+                                    spacing: 6
+                                    Repeater {
+                                        model: root.continueItems
+                                        DenpaChip {
+                                            required property var modelData
+                                            rootRef: root
+                                            implicitHeight: 28
+                                            label: (modelData.title || "").slice(0, 22) + " • " + Math.round((modelData.progress || 0) * 100) + "%"
+                                            paint: Qt.alpha(root.pop, 0.16)
+                                            onClicked: {
+                                                const idx = root.videosList.findIndex(v => v && v.id === modelData.id && v.universe === modelData.universe);
+                                                if (idx >= 0) {
+                                                    root.currentIndex = idx;
+                                                    root.showPreview = true;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         ListView {
                             id: feed
                             Layout.fillWidth: true
@@ -1827,7 +2341,11 @@ PanelWindow {
                                 required property int index
                                 width: feed.width
                                 readonly property real cell: (width - 16) / root.columns
-                                readonly property bool poster: root.videosList.slice(index * root.columns, (index + 1) * root.columns).some(v => v.universe === "manhwa")
+                                readonly property bool poster: {
+                                    const slice = root.videosList.slice(index * root.columns, (index + 1) * root.columns);
+                                    if (!slice.length) return false;
+                                    return root.modeIndex === 4 || (root.modeIndex === 0 ? slice.every(v => v.universe === "manhwa") : slice.some(v => v.universe === "manhwa"));
+                                }
                                 height: root.layoutMode === "row" ? 137 : root.layoutMode === "magazine" ? 244 : poster ? cell * 1.5 + 60 : root.modeIndex === 3 ? cell * 1.09 + 80 : cell * 0.5625 + 88
                                 Row {
                                     x: 6
@@ -1860,10 +2378,11 @@ PanelWindow {
                     Rectangle {
                         visible: root.showPreview
                         Layout.fillHeight: true
-                        Layout.fillWidth: root.expanded
-                        Layout.preferredWidth: root.expanded ? mainPanel.width - 36 : Math.min(mainPanel.width * 0.42, 405)
-                        radius: root.modeIndex === 2 ? 16 : 7
-                        color: Qt.alpha(root.fg, 0.055)
+                        Layout.fillWidth: root.expanded || root.isZen
+                        Layout.preferredWidth: root.isZen ? mainPanel.width : (root.expanded ? mainPanel.width - 36 : Math.min(mainPanel.width * 0.42, 405))
+                        radius: root.isZen ? 0 : (root.modeIndex === 2 ? 16 : 7)
+                        color: root.isZen ? "#090a0e" : Qt.alpha(root.fg, 0.055)
+                        border.width: root.isZen ? 0 : 1
                         border.color: Qt.alpha(root.fg, 0.15)
                         DenpaReader {
                             id: reader
@@ -1871,7 +2390,7 @@ PanelWindow {
                             host: root
                             visible: root.isReader
                             anchors.fill: parent
-                            anchors.margins: 12
+                            anchors.margins: root.isZen ? 0 : 12
                         }
                         Flickable {
                             anchors.fill: parent
@@ -1886,6 +2405,7 @@ PanelWindow {
                 }
                 DenpaTxt {
                     rootRef: root
+                    visible: !root.isZen
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     font.pixelSize: 11

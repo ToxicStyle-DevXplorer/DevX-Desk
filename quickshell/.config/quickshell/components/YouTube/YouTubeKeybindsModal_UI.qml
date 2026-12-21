@@ -27,8 +27,8 @@ import "../Shared"
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 420
-                    height: 440
+                    width: 440
+                    height: 540
                     radius: host.r(18)
                     color: Qt.alpha(host.cBgCard, 0.85)
                     border.width: 1
@@ -97,6 +97,26 @@ import "../Shared"
                             }
                         }
 
+                        Rectangle {
+                            visible: host.keybindConflict !== ""
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: conflictTxt.implicitHeight + 10
+                            radius: host.r(8)
+                            color: Qt.alpha("#ef4444", 0.2)
+                            border.width: 1
+                            border.color: Qt.alpha("#ef4444", 0.65)
+                            Text {
+                                id: conflictTxt
+                                anchors.fill: parent
+                                anchors.margins: 5
+                                wrapMode: Text.Wrap
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: host.fs(10)
+                                color: "#ff97a1"
+                                text: host.keybindConflict
+                            }
+                        }
+
                         ListView {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -146,9 +166,19 @@ import "../Shared"
                                 radius: host.r(10)
                                 required property var modelData
                                 property bool isCap: host.capturingAction === modelData.key
-                                color: isCap ? Qt.alpha(host.cAccent, 0.22) : Qt.alpha(host.cBgBase, 0.45)
+                                property bool isDup: {
+                                    const cur = String(host.keybinds[modelData.key] || "").toUpperCase();
+                                    if (!cur) return false;
+                                    let hits = 0;
+                                    const keys = Object.keys(host.keybinds || {});
+                                    for (let i = 0; i < keys.length; i++) {
+                                        if (String(host.keybinds[keys[i]] || "").toUpperCase() === cur) hits++;
+                                    }
+                                    return hits > 1;
+                                }
+                                color: isCap ? Qt.alpha(host.cAccent, 0.22) : (isDup ? Qt.alpha("#ef4444", 0.16) : Qt.alpha(host.cBgBase, 0.45))
                                 border.width: 1
-                                border.color: isCap ? host.cAccent : Qt.alpha(host.cBorder, 0.35)
+                                border.color: isCap ? host.cAccent : (isDup ? "#ef4444" : Qt.alpha(host.cBorder, 0.35))
                                 RowLayout {
                                     anchors.fill: parent
                                     anchors.leftMargin: 12
@@ -180,6 +210,37 @@ import "../Shared"
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: host.capturingAction = modelData.key
+                                }
+                            }
+                        }
+
+                        // Секция хоткеев читалки и переключения вселенных
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: readerKbCol.implicitHeight + 12
+                            radius: host.r(10)
+                            color: Qt.alpha(host.cBgBase, 0.42)
+                            border.width: 1
+                            border.color: Qt.alpha(host.cBorder, 0.32)
+                            ColumnLayout {
+                                id: readerKbCol
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 3
+                                Text {
+                                    text: "READER & UNIVERSE SHORTCUTS"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: host.fs(9)
+                                    font.bold: true
+                                    color: host.cAccent
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: host.fs(9)
+                                    color: host.cSubtext
+                                    text: "1–5 / Ctrl+Tab: Switch universe  •  Space/PgDn/J: Next  •  Shift+Space/PgUp/K: Prev  •  H/L: Page  •  [/]: Chapter  •  F: Zen Fullscreen  •  M: Mark Read  •  0: Reset Zoom"
                                 }
                             }
                         }

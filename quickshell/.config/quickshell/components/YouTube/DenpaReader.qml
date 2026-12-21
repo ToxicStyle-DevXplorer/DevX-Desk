@@ -7,28 +7,282 @@ Item {
     id: r
     required property var host
     readonly property var book: host.selectedVideo
-    readonly property bool vertical: book?.universe === "manhwa"
+    property string readMode: "rtl" // "strip" | "rtl" | "ltr" | "double"
+    readonly property bool vertical: readMode === "strip"
+    readonly property bool isDouble: readMode === "double"
+    readonly property bool isRtl: readMode === "rtl" || readMode === "double"
+    readonly property bool hasInputFocus: chapterSearchInput.activeFocus
+
     property var chapters: []
+    property bool sortDesc: false
+    property string chapterFilter: ""
+    readonly property var visibleChapters: {
+        const q = chapterFilter.trim().toLowerCase();
+        let list = chapters.map((c, idx) => Object.assign({}, c, { _origIdx: idx }));
+        if (sortDesc)
+            list.reverse();
+        if (q !== "")
+            list = list.filter(c => (c.title || "").toLowerCase().includes(q));
+        return list;
+    }
+
     property var pages: []
+    property var nextChapterPages: []
+    property int prefetchedChapterId: -1
+    property var ratioByUrl: ({})
+    property var wideByUrl: ({})
+    property var retryCountByUrl: ({})
+    property int retryTick: 0
+
     property int chapter: -1
     property int page: 0
     property int generation: 0
     property string message: ""
     property bool ready: false
     property bool interacted: false
+    property bool restoringScroll: false
     property int lastSaved: -1
+
+    property real zoomLevel: 1.0
+    property bool showDetails: false
+    property var mangaDetails: null
+    property bool detailsLoading: false
+    property bool showChapterMenu: false
+    property bool zenControlsVisible: false
+
     readonly property var entry: chapters[chapter] || null
     readonly property bool shown: visible && host.overlayVisible && host.isReader
+    readonly property int nextChapterIdx: {
+        if (!chapters.length || chapter < 0)
+            return -1;
+        const firstNum = Number(chapters[0]?.index ?? chapters[0]?.chapterNumber ?? 0);
+        const lastNum = Number(chapters[chapters.length - 1]?.index ?? chapters[chapters.length - 1]?.chapterNumber ?? 0);
+        const desc = chapters.length > 1 && firstNum > lastNum;
+        const cand = desc ? chapter - 1 : chapter + 1;
+        return (cand >= 0 && cand < chapters.length) ? cand : -1;
+    }
+    readonly property int prevChapterIdx: {
+        if (!chapters.length || chapter < 0)
+            return -1;
+        const firstNum = Number(chapters[0]?.index ?? chapters[0]?.chapterNumber ?? 0);
+        const lastNum = Number(chapters[chapters.length - 1]?.index ?? chapters[chapters.length - 1]?.chapterNumber ?? 0);
+        const desc = chapters.length > 1 && firstNum > lastNum;
+        const cand = desc ? chapter + 1 : chapter - 1;
+        return (cand >= 0 && cand < chapters.length) ? cand : -1;
+    }
+    readonly property bool currentSpreadSingle: {
+        if (!isDouble || !pages.length)
+            return true;
+        const u1 = pages[page] || "";
+        const u2 = pages[page + 1] || "";
+        return !u2 || Boolean(wideByUrl[u1]) || Boolean(wideByUrl[u2]);
+    }
+
+    onShownChanged: if (!shown) flushProgress()
+
+    function pageSource(url) {
+        if (!url)
+            return "";
+        const n = (retryTick >= 0 && retryCountByUrl[url]) ? retryCountByUrl[url] : 0;
+        if (n <= 0)
+            return url;
+        return url + (url.indexOf("?") >= 0 ? "&" : "?") + "retry=" + n;
+    }
+
+    function retryPageUrl(url, manual) {
+        if (!url)
+            return;
+        const cur = retryCountByUrl[url] || 0;
+        if (!manual && cur >= 2)
+            return;
+        let next = Object.assign({}, retryCountByUrl);
+        next[url] = cur + 1;
+        retryCountByUrl = next;
+        retryTick++;
+    }
+
+    function setReadMode(m) {
+        if (readMode === m)
+            return;
+        readMode = m;
+        zoomLevel = 1.0;
+        if (book)
+            host.setReaderModeFor(book.id, m);
+        if (m === "strip" && ready && pages.length) {
+            restoringScroll = true;
+            Qt.callLater(() => {
+                strip.positionViewAtIndex(page, ListView.Beginning);
+                Qt.callLater(() => { restoringScroll = false; });
+            });
+        }
+    }
+
+    function cycleReadMode() {
+        const order = ["strip", "rtl", "ltr", "double"];
+        const idx = order.indexOf(readMode);
+        setReadMode(order[(idx + 1) % order.length]);
+    }
+
+    function resetZoom() {
+        zoomLevel = 1.0;
+    }
+
+    function stepChapter(dir) {
+        const target = dir > 0 ? nextChapterIdx : prevChapterIdx;
+        if (target >= 0) {
+            flushProgress();
+            openChapter(target);
+        }
+    }
+
+    function fetchDetails() {
+        if (!book)
+            return;
+        detailsLoading = true;
+        const bid = String(book.id);
+        host.request(["suwayomi-manga-details", bid], data => {
+            detailsLoading = false;
+            if (!book || String(book.id) !== bid)
+                return;
+            if (data && !data.error)
+                mangaDetails = data.manga || data;
+        });
+    }
+
+    function fetchNewChapters() {
+        if (!book)
+            return;
+        message = "Checking for new chapters...";
+        host.request(["suwayomi-chapters-fetch", String(book.id)], data => {
+            if (data && data.error) {
+                host.errorText = data.error;
+                message = "";
+                return;
+            }
+            host.notice = "Chapters synced";
+            load();
+        });
+    }
+
+    function toggleCurrentRead() {
+        if (!entry || !book)
+            return;
+        const nextRead = !entry.read;
+        const capId = entry.id;
+        const capIdx = chapter;
+        const capBookId = book.id;
+        const capUni = book.universe;
+        host.request(["suwayomi-chapter-action", String(capId), nextRead ? "read" : "unread"], data => {
+            if (data && data.error) {
+                host.errorText = data.error;
+                return;
+            }
+            if (chapters[capIdx] && chapters[capIdx].id === capId) {
+                const copy = chapters.slice();
+                copy[capIdx] = Object.assign({}, copy[capIdx], { read: nextRead });
+                chapters = copy;
+            }
+            host.updateRead(capBookId, capUni, nextRead ? -1 : 1);
+            host.notice = nextRead ? "Marked read" : "Marked unread";
+        });
+    }
+
+    function runChapterAction(action) {
+        if (!entry || !book)
+            return;
+        const capId = entry.id;
+        const capIdx = chapter;
+        if (action === "mark-below") {
+            const chIndex = entry.index !== undefined ? entry.index : capIdx;
+            host.request(["suwayomi-chapters-mark-below", String(book.id), String(chIndex)], data => {
+                if (data && data.error) {
+                    host.errorText = data.error;
+                    return;
+                }
+                host.notice = "Marked chapters below as read";
+                load();
+            });
+            return;
+        }
+        host.request(["suwayomi-chapter-action", String(capId), action], data => {
+            if (data && data.error) {
+                host.errorText = data.error;
+                return;
+            }
+            if (chapters[capIdx] && chapters[capIdx].id === capId) {
+                const copy = chapters.slice();
+                if (action === "bookmark" || action === "unbookmark")
+                    copy[capIdx] = Object.assign({}, copy[capIdx], { bookmarked: action === "bookmark" });
+                else if (action === "reset")
+                    copy[capIdx] = Object.assign({}, copy[capIdx], { read: false, last: 0 });
+                chapters = copy;
+            }
+            if (action === "reset") {
+                page = 0;
+                lastSaved = -1;
+            }
+            host.notice = "Chapter: " + action;
+        });
+    }
+
+    function downloadNextChapters(count) {
+        if (!chapters.length)
+            return;
+        let ids = [];
+        let cursor = chapter >= 0 ? chapter : 0;
+        const firstNum = Number(chapters[0]?.index ?? chapters[0]?.chapterNumber ?? 0);
+        const lastNum = Number(chapters[chapters.length - 1]?.index ?? chapters[chapters.length - 1]?.chapterNumber ?? 0);
+        const desc = chapters.length > 1 && firstNum > lastNum;
+        const step = desc ? -1 : 1;
+        for (let k = cursor; k >= 0 && k < chapters.length && ids.length < count; k += step) {
+            if (!chapters[k].isDownloaded)
+                ids.push(String(chapters[k].id));
+        }
+        if (!ids.length) {
+            host.notice = "Next chapters already downloaded";
+            return;
+        }
+        host.request(["suwayomi-download-enqueue"].concat(ids), data => {
+            if (data && data.error) {
+                host.errorText = data.error;
+                return;
+            }
+            host.notice = "Queued " + ids.length + " chapter(s) for download";
+        });
+    }
+
+    function maybePrefetchNextChapter() {
+        if (!pages.length || nextChapterIdx < 0)
+            return;
+        if (page < pages.length - 3)
+            return;
+        const nextEntry = chapters[nextChapterIdx];
+        if (!nextEntry || prefetchedChapterId === nextEntry.id)
+            return;
+        prefetchedChapterId = nextEntry.id;
+        host.request(["suwayomi-pages", String(nextEntry.id)], data => {
+            if (prefetchedChapterId !== nextEntry.id)
+                return;
+            nextChapterPages = (data && data.pages) ? data.pages.slice(0, 2) : [];
+        });
+    }
     function load() {
         const ticket = ++generation;
         chapters = [];
         pages = [];
+        nextChapterPages = [];
+        prefetchedChapterId = -1;
+        mangaDetails = null;
+        showDetails = false;
+        showChapterMenu = false;
+        zoomLevel = 1.0;
         chapter = -1;
         page = 0;
         ready = false;
         interacted = false;
         if (!host.isReader || !book)
             return;
+        readMode = host.readerModeFor(book);
         message = "Loading chapters...";
         host.request(["suwayomi-chapters", String(book.id)], data => {
             if (ticket !== generation)
@@ -38,17 +292,66 @@ Item {
                 message = data.error || (data.offline ? "Suwayomi offline" : "No chapters found");
                 return;
             }
-            const i = chapters.findIndex(e => !e.read);
-            openChapter(i < 0 ? 0 : i);
+            let unreadIdx = -1;
+            const firstNum = Number(chapters[0]?.index ?? chapters[0]?.chapterNumber ?? 0);
+            const lastNum = Number(chapters[chapters.length - 1]?.index ?? chapters[chapters.length - 1]?.chapterNumber ?? 0);
+            const descending = chapters.length > 1 && firstNum > lastNum;
+            if (descending) {
+                for (let k = chapters.length - 1; k >= 0; k--) {
+                    if (!chapters[k].read) {
+                        unreadIdx = k;
+                        break;
+                    }
+                }
+            } else {
+                unreadIdx = chapters.findIndex(e => !e.read);
+            }
+            openChapter(unreadIdx < 0 ? 0 : unreadIdx);
+        });
+    }
+    function flushProgress() {
+        save.stop();
+        if (!ready || !interacted || !entry || !pages.length || entry.read)
+            return;
+        const capEntryId = entry.id;
+        const capPage = page;
+        const capBookId = book ? book.id : "";
+        const capUniverse = book ? book.universe : "";
+        const complete = capPage === pages.length - 1 && (!vertical || strip.atYEnd);
+        const key = complete ? pages.length : capPage;
+        if (key === lastSaved)
+            return;
+        lastSaved = key;
+        const capChapterIdx = chapter;
+        const capTicket = generation;
+        host.request([complete ? "suwayomi-mark-read" : "suwayomi-progress", String(capEntryId), String(capPage)], data => {
+            if (!data.ok) {
+                if (capTicket === generation)
+                    lastSaved = -1;
+                return;
+            }
+            if (capTicket === generation && chapters[capChapterIdx] && chapters[capChapterIdx].id === capEntryId) {
+                chapters[capChapterIdx].last = capPage;
+                if (complete && !chapters[capChapterIdx].read) {
+                    const copy = chapters.slice();
+                    copy[capChapterIdx] = Object.assign({}, copy[capChapterIdx], { read: true });
+                    chapters = copy;
+                }
+            }
+            if (complete && capBookId !== "")
+                host.updateRead(capBookId, capUniverse, -1);
         });
     }
     function openChapter(i) {
         if (i < 0 || i >= chapters.length)
             return;
-        save.stop();
+        flushProgress();
         const ticket = ++generation;
         chapter = i;
         pages = [];
+        nextChapterPages = [];
+        prefetchedChapterId = -1;
+        zoomLevel = 1.0;
         page = 0;
         ready = false;
         interacted = false;
@@ -67,30 +370,64 @@ Item {
             Qt.callLater(() => {
                 if (ticket !== generation)
                     return;
+                restoringScroll = true;
                 if (vertical)
                     strip.positionViewAtIndex(page, ListView.Beginning);
                 ready = true;
+                Qt.callLater(() => {
+                    if (ticket === generation)
+                        restoringScroll = false;
+                });
             });
         });
+    }
+    NumberAnimation {
+        id: stripScrollAnim
+        target: strip
+        property: "contentY"
+        duration: (r.host.motion && !r.host.perfMode) ? r.host.dur(180) : 0
+        easing.type: Easing.OutCubic
+        onStopped: r.track()
     }
     function turn(delta) {
         if (!pages.length || !ready)
             return;
         interacted = true;
         if (vertical) {
-            strip.contentY = Math.min(Math.max(strip.originY, strip.originY + strip.contentHeight - strip.height), Math.max(strip.originY, strip.contentY + delta * strip.height * 0.82));
-            track();
+            const minY = strip.originY;
+            const maxY = Math.max(minY, strip.originY + strip.contentHeight - strip.height);
+            const targetY = Math.min(maxY, Math.max(minY, strip.contentY + delta * strip.height * 0.82));
+            if (host.motion && !host.perfMode) {
+                stripScrollAnim.stop();
+                stripScrollAnim.to = targetY;
+                stripScrollAnim.start();
+            } else {
+                strip.contentY = targetY;
+                track();
+            }
         } else {
-            page = Math.max(0, Math.min(pages.length - 1, page + delta));
+            let step = delta;
+            if (isDouble) {
+                if (delta > 0)
+                    step = currentSpreadSingle ? 1 : 2;
+                else if (delta < 0) {
+                    const prevUrl = pages[page - 1] || "";
+                    const prev2Url = pages[page - 2] || "";
+                    step = (page >= 2 && !wideByUrl[prevUrl] && !wideByUrl[prev2Url]) ? -2 : -1;
+                }
+            }
+            page = Math.max(0, Math.min(pages.length - 1, page + step));
+            maybePrefetchNextChapter();
             save.restart();
         }
     }
     function track() {
         if (!ready || !interacted || !vertical)
             return;
-        const i = strip.indexAt(strip.width / 2, strip.contentY + Math.min(strip.height - 1, strip.contentHeight - 1));
+        const i = strip.indexAt(strip.width / 2, strip.contentY + strip.height * 0.3);
         if (i >= 0)
             page = i;
+        maybePrefetchNextChapter();
         save.restart();
     }
     function persist(force) {
@@ -100,7 +437,7 @@ Item {
             const item = strip.itemAtIndex(page);
             if (!item || !item.loaded)
                 return;
-        } else if (single.status !== Image.Ready)
+        } else if (!isDouble && single.status !== Image.Ready)
             return;
         const complete = page === pages.length - 1 && (!vertical || strip.atYEnd);
         if (force && !complete)
@@ -125,7 +462,7 @@ Item {
                     read: true
                 });
                 chapters = copy;
-                host.updateRead(book.id);
+                host.updateRead(book.id, book.universe, -1);
             }
         });
     }
@@ -134,60 +471,398 @@ Item {
         interval: 650
         onTriggered: r.persist(false)
     }
-    onBookChanged: Qt.callLater(load)
+    onBookChanged: {
+        flushProgress();
+        Qt.callLater(load);
+    }
     Component.onCompleted: Qt.callLater(load)
+    // Скрытый предзагрузчик 2–3 соседних страниц + первых 2 страниц следующей главы
+    Repeater {
+        model: {
+            let urls = [];
+            if (r.pages.length) {
+                for (let k = 1; k <= 3; k++) {
+                    if (r.page + k < r.pages.length)
+                        urls.push(r.pages[r.page + k]);
+                }
+            }
+            for (let j = 0; j < r.nextChapterPages.length; j++)
+                urls.push(r.nextChapterPages[j]);
+            return urls;
+        }
+        delegate: Image {
+            required property string modelData
+            visible: false
+            width: 1
+            height: 1
+            asynchronous: true
+            cache: true
+            source: r.pageSource(modelData)
+            onStatusChanged: {
+                if (status === Image.Ready && sourceSize.width > 0 && sourceSize.height > 0) {
+                    if (sourceSize.width > sourceSize.height && !r.wideByUrl[modelData]) {
+                        let nextW = Object.assign({}, r.wideByUrl);
+                        nextW[modelData] = true;
+                        r.wideByUrl = nextW;
+                    }
+                }
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        spacing: 7
+        spacing: r.host.isZen ? 0 : 7
         RowLayout {
+            visible: !r.host.isZen || r.zenControlsVisible
             Layout.fillWidth: true
+            Layout.margins: r.host.isZen ? 8 : 0
+            spacing: 5
             Text {
                 Layout.fillWidth: true
                 text: r.book?.title || ""
-                color: r.host.fg
+                color: r.host.isZen ? "white" : r.host.fg
                 font.bold: true
                 elide: Text.ElideRight
             }
             DenpaKey {
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                text: r.readMode.toUpperCase()
+                onClicked: r.cycleReadMode()
+            }
+            DenpaKey {
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                text: r.host.readerFitMode === "width" ? "Fit W" : "Fit H"
+                onClicked: {
+                    r.host.readerFitMode = r.host.readerFitMode === "width" ? "height" : "width";
+                    r.host.saveDenpaState();
+                }
+            }
+            DenpaKey {
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                text: r.showDetails ? "Info −" : "Info"
+                onClicked: {
+                    r.showDetails = !r.showDetails;
+                    if (r.showDetails && !r.mangaDetails)
+                        r.fetchDetails();
+                }
+            }
+            DenpaKey {
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                text: r.host.isZen ? "Exit Zen" : "Zen"
+                onClicked: {
+                    r.host.zenReader = !r.host.zenReader;
+                    r.host.expanded = r.host.zenReader;
+                }
+            }
+            DenpaKey {
+                visible: !r.host.isZen
                 fgColor: r.host.fg
                 text: r.host.expanded ? "Collapse" : "Expand"
                 onClicked: r.host.expanded = !r.host.expanded
             }
         }
+        // Компактная карточка метаданных тайтла
+        Rectangle {
+            visible: r.showDetails && (!r.host.isZen || r.zenControlsVisible)
+            Layout.fillWidth: true
+            Layout.preferredHeight: detailsCol.implicitHeight + 16
+            radius: 7
+            color: Qt.alpha(r.host.fg, 0.08)
+            border.width: 1
+            border.color: Qt.alpha(r.host.fg, 0.16)
+            ColumnLayout {
+                id: detailsCol
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 4
+                Text {
+                    Layout.fillWidth: true
+                    color: r.host.fg
+                    font.pixelSize: 11
+                    font.bold: true
+                    elide: Text.ElideRight
+                    text: r.detailsLoading ? "Loading metadata..." : [
+                        r.mangaDetails?.status || "",
+                        r.mangaDetails?.author ? ("By " + r.mangaDetails.author) : "",
+                        r.mangaDetails?.artist && r.mangaDetails.artist !== r.mangaDetails.author ? ("Art: " + r.mangaDetails.artist) : "",
+                        r.mangaDetails?.downloadedCount !== undefined ? ("⬇ " + r.mangaDetails.downloadedCount) : ""
+                    ].filter(s => s !== "").join("  •  ") || "No extra metadata"
+                }
+                Text {
+                    visible: !!(r.mangaDetails?.genres && r.mangaDetails.genres.length)
+                    Layout.fillWidth: true
+                    color: r.host.pop
+                    font.pixelSize: 10
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    text: (r.mangaDetails?.genres || []).join("  /  ")
+                }
+                Text {
+                    visible: !!(r.mangaDetails?.description)
+                    Layout.fillWidth: true
+                    color: Qt.alpha(r.host.fg, 0.8)
+                    font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    text: r.mangaDetails?.description || ""
+                }
+                Text {
+                    visible: !!(r.mangaDetails?.trackRecords && r.mangaDetails.trackRecords.length)
+                    Layout.fillWidth: true
+                    color: Qt.alpha(r.host.fg, 0.72)
+                    font.pixelSize: 10
+                    elide: Text.ElideRight
+                    text: "Track: " + (r.mangaDetails?.trackRecords || []).map(tr => (tr.tracker || "Tracker") + " " + (tr.lastChapterRead || 0) + (tr.score ? (" ★" + tr.score) : "")).join("  •  ")
+                }
+            }
+        }
+        // Панель выбора глав + поиск + сортировка + действия
         RowLayout {
+            visible: !r.host.isZen || r.zenControlsVisible
+            Layout.fillWidth: true
+            Layout.leftMargin: r.host.isZen ? 8 : 0
+            Layout.rightMargin: r.host.isZen ? 8 : 0
+            spacing: 5
             ComboBox {
                 id: choice
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                model: r.chapters.map(c => (c.read ? "✓  " : "") + c.title)
-                currentIndex: r.chapter
-                onActivated: i => r.openChapter(i)
+                model: r.visibleChapters.map(c => (c.isDownloaded ? "⬇ " : "") + (c.bookmarked ? "★ " : "") + (c.read ? "✓ " : "") + c.title)
+                currentIndex: r.visibleChapters.findIndex(c => c._origIdx === r.chapter)
+                onActivated: i => {
+                    const picked = r.visibleChapters[i];
+                    if (picked)
+                        r.openChapter(picked._origIdx);
+                }
+                contentItem: Text {
+                    leftPadding: 8
+                    rightPadding: 22
+                    text: choice.displayText
+                    color: r.host.fg
+                    font.pixelSize: 12
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+                background: Rectangle {
+                    radius: 5
+                    color: Qt.alpha(r.host.fg, 0.08)
+                    border.width: 1
+                    border.color: choice.activeFocus ? r.host.pop : Qt.alpha(r.host.fg, 0.16)
+                }
+                popup: Popup {
+                    y: choice.height + 2
+                    width: choice.width
+                    implicitHeight: Math.min(260, contentItem.implicitHeight + 8)
+                    padding: 4
+                    background: Rectangle {
+                        radius: 6
+                        color: r.host.cBgCard
+                        border.width: 1
+                        border.color: Qt.alpha(r.host.pop, 0.45)
+                    }
+                    contentItem: ListView {
+                        clip: true
+                        implicitHeight: contentHeight
+                        model: choice.popup.visible ? choice.delegateModel : null
+                        ScrollBar.vertical: ScrollBar {}
+                    }
+                }
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: choice.width - 8
+                    highlighted: choice.highlightedIndex === index
+                    contentItem: Text {
+                        text: modelData
+                        color: highlighted ? r.host.onColor(r.host.pop) : r.host.fg
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: highlighted ? r.host.pop : "transparent"
+                    }
+                }
+            }
+            TextField {
+                id: chapterSearchInput
+                Layout.preferredWidth: 84
+                placeholderText: "Ch..."
+                color: r.host.fg
+                placeholderTextColor: Qt.alpha(r.host.fg, 0.45)
+                font.pixelSize: 11
+                text: r.chapterFilter
+                onTextChanged: r.chapterFilter = text
+                background: Rectangle {
+                    radius: 5
+                    color: Qt.alpha(r.host.fg, 0.07)
+                    border.width: 1
+                    border.color: chapterSearchInput.activeFocus ? r.host.pop : Qt.alpha(r.host.fg, 0.14)
+                }
+            }
+            DenpaKey {
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                text: r.sortDesc ? "Desc" : "Asc"
+                onClicked: r.sortDesc = !r.sortDesc
+            }
+            DenpaKey {
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                text: "⋯"
+                onClicked: r.showChapterMenu = !r.showChapterMenu
+            }
+            DenpaKey {
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                text: "↻"
+                onClicked: r.fetchNewChapters()
+            }
+        }
+        // Контекстные действия для главы + ночной фильтр + загрузка
+        RowLayout {
+            visible: r.showChapterMenu && (!r.host.isZen || r.zenControlsVisible)
+            Layout.fillWidth: true
+            Layout.leftMargin: r.host.isZen ? 8 : 0
+            Layout.rightMargin: r.host.isZen ? 8 : 0
+            spacing: 4
+            DenpaKey {
+                fgColor: r.host.fg
+                text: r.entry?.read ? "Unread" : "Mark Read"
+                onClicked: r.toggleCurrentRead()
             }
             DenpaKey {
                 fgColor: r.host.fg
-                text: "↻"
-                onClicked: r.load()
+                text: "Below ✓"
+                onClicked: r.runChapterAction("mark-below")
+            }
+            DenpaKey {
+                fgColor: r.host.fg
+                text: r.entry?.bookmarked ? "★ Unbm" : "☆ Bm"
+                onClicked: r.runChapterAction(r.entry?.bookmarked ? "unbookmark" : "bookmark")
+            }
+            DenpaKey {
+                fgColor: r.host.fg
+                text: "Reset"
+                onClicked: r.runChapterAction("reset")
+            }
+            DenpaKey {
+                fgColor: r.host.fg
+                text: "⬇ +3"
+                onClicked: r.downloadNextChapters(3)
+            }
+            DenpaKey {
+                fgColor: r.host.fg
+                text: "Dim " + Math.round(r.host.readerNightDim * 100) + "%"
+                onClicked: {
+                    const steps = [0.0, 0.15, 0.30, 0.45];
+                    const next = steps.find(s => s > r.host.readerNightDim + 0.01);
+                    r.host.readerNightDim = next !== undefined ? next : 0.0;
+                    r.host.saveDenpaState();
+                }
             }
         }
         Rectangle {
+            id: viewport
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: "#090a0e"
             clip: true
-            Image {
-                id: single
+
+            // Одиночная страница (RTL / LTR) с зумом и ретраем
+            Flickable {
+                id: singleFlick
                 anchors.fill: parent
-                visible: !r.vertical
-                asynchronous: true
-                cache: false
-                fillMode: Image.PreserveAspectFit
-                source: visible && r.pages.length ? r.pages[r.page] || "" : ""
-                onStatusChanged: if (status === Image.Ready && r.interacted)
-                    save.restart()
-                TapHandler {
-                    onTapped: point => r.turn(point.position.x < single.width / 2 ? 1 : -1)
+                visible: !r.vertical && !r.isDouble
+                contentWidth: single.width
+                contentHeight: single.height
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                Image {
+                    id: single
+                    width: r.host.readerFitMode === "width" ? singleFlick.width * r.zoomLevel : (sourceSize.height > 0 ? Math.max(singleFlick.width, singleFlick.height * sourceSize.width / sourceSize.height) * r.zoomLevel : singleFlick.width * r.zoomLevel)
+                    height: r.host.readerFitMode === "height" ? singleFlick.height * r.zoomLevel : (sourceSize.width > 0 ? Math.max(singleFlick.height, singleFlick.width * sourceSize.height / sourceSize.width) * r.zoomLevel : singleFlick.height * r.zoomLevel)
+                    asynchronous: true
+                    cache: true
+                    fillMode: Image.PreserveAspectFit
+                    readonly property string rawUrl: (singleFlick.visible && r.pages.length) ? (r.pages[r.page] || "") : ""
+                    source: r.pageSource(rawUrl)
+                    onStatusChanged: {
+                        if (status === Image.Ready) {
+                            if (r.interacted)
+                                save.restart();
+                        } else if (status === Image.Error && rawUrl !== "") {
+                            r.retryPageUrl(rawUrl, false);
+                        }
+                    }
+                    TapHandler {
+                        onTapped: point => {
+                            const leftHalf = point.position.x < single.width / 2;
+                            r.turn(r.isRtl ? (leftHalf ? 1 : -1) : (leftHalf ? -1 : 1));
+                        }
+                        onDoubleTapped: r.zoomLevel = r.zoomLevel > 1.1 ? 1.0 : 2.0
+                    }
                 }
             }
+
+            // Разворот из 2 страниц (Double) с автоопределением широких страниц
+            Item {
+                id: doubleWrap
+                anchors.fill: parent
+                visible: r.isDouble
+                Row {
+                    anchors.centerIn: parent
+                    width: parent.width * r.zoomLevel
+                    height: parent.height * r.zoomLevel
+                    layoutDirection: Qt.RightToLeft
+                    spacing: 2
+                    Image {
+                        id: doubleFirst
+                        width: r.currentSpreadSingle ? parent.width : (parent.width - 2) / 2
+                        height: parent.height
+                        asynchronous: true
+                        cache: true
+                        fillMode: Image.PreserveAspectFit
+                        readonly property string rawUrl: (doubleWrap.visible && r.pages.length) ? (r.pages[r.page] || "") : ""
+                        source: r.pageSource(rawUrl)
+                        onStatusChanged: {
+                            if (status === Image.Ready && sourceSize.width > sourceSize.height && rawUrl !== "" && !r.wideByUrl[rawUrl]) {
+                                let nextW = Object.assign({}, r.wideByUrl);
+                                nextW[rawUrl] = true;
+                                r.wideByUrl = nextW;
+                            } else if (status === Image.Error && rawUrl !== "") {
+                                r.retryPageUrl(rawUrl, false);
+                            }
+                        }
+                    }
+                    Image {
+                        id: doubleSecond
+                        visible: !r.currentSpreadSingle
+                        width: (parent.width - 2) / 2
+                        height: parent.height
+                        asynchronous: true
+                        cache: true
+                        fillMode: Image.PreserveAspectFit
+                        readonly property string rawUrl: (doubleWrap.visible && !r.currentSpreadSingle && r.page + 1 < r.pages.length) ? (r.pages[r.page + 1] || "") : ""
+                        source: r.pageSource(rawUrl)
+                        onStatusChanged: {
+                            if (status === Image.Ready && sourceSize.width > sourceSize.height && rawUrl !== "" && !r.wideByUrl[rawUrl]) {
+                                let nextW = Object.assign({}, r.wideByUrl);
+                                nextW[rawUrl] = true;
+                                r.wideByUrl = nextW;
+                            } else if (status === Image.Error && rawUrl !== "") {
+                                r.retryPageUrl(rawUrl, false);
+                            }
+                        }
+                    }
+                }
+                TapHandler {
+                    onTapped: point => r.turn(point.position.x < doubleWrap.width / 2 ? 1 : -1)
+                    onDoubleTapped: r.zoomLevel = r.zoomLevel > 1.1 ? 1.0 : 2.0
+                }
+            }
+
+            // Вебтун-лента (Strip) с запоминанием соотношения сторон и футером следующей главы
             ListView {
                 id: strip
                 anchors.fill: parent
@@ -197,75 +872,224 @@ Item {
                 clip: true
                 cacheBuffer: height * 2
                 boundsBehavior: Flickable.StopAtBounds
-                onMovementStarted: r.interacted = true
-                onContentYChanged: if (moving)
-                    r.track()
+                onMovementStarted: {
+                    stripScrollAnim.stop();
+                    r.interacted = true;
+                }
+                onContentYChanged: if (r.ready && !r.restoringScroll) {
+                    r.interacted = true;
+                    r.track();
+                }
                 onMovementEnded: r.track()
                 ScrollBar.vertical: ScrollBar {}
+                footer: Item {
+                    width: strip.width
+                    height: r.pages.length > 0 ? 74 : 0
+                    visible: r.pages.length > 0
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width - 24, 280)
+                        height: 46
+                        radius: 8
+                        color: r.nextChapterIdx >= 0 ? Qt.alpha(r.host.pop, 0.22) : Qt.alpha(r.host.fg, 0.08)
+                        border.width: 1
+                        border.color: r.nextChapterIdx >= 0 ? r.host.pop : Qt.alpha(r.host.fg, 0.2)
+                        Text {
+                            anchors.centerIn: parent
+                            color: "white"
+                            font.bold: true
+                            font.pixelSize: 12
+                            text: r.nextChapterIdx >= 0 ? ("Next: " + (r.chapters[r.nextChapterIdx]?.title || "Next chapter") + "  →") : "End of series"
+                        }
+                        HoverHandler {
+                            cursorShape: r.nextChapterIdx >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        }
+                        TapHandler {
+                            onTapped: if (r.nextChapterIdx >= 0) r.stepChapter(1)
+                        }
+                    }
+                }
                 delegate: Item {
                     id: part
                     required property string modelData
+                    required property int index
                     width: strip.width
                     readonly property bool loaded: tile.status === Image.Ready
-                    height: loaded ? Math.round(width * tile.sourceSize.height / Math.max(1, tile.sourceSize.width)) : width * 1.45
+                    readonly property real cachedRatio: r.ratioByUrl[modelData] || 1.45
+                    height: Math.round((r.host.readerFitMode === "height" ? strip.height : width) * (loaded ? (tile.sourceSize.height / Math.max(1, tile.sourceSize.width)) : cachedRatio) * r.zoomLevel)
                     Image {
                         id: tile
-                        anchors.fill: parent
-                        source: part.modelData
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width * r.zoomLevel, parent.width)
+                        height: parent.height
+                        source: r.pageSource(part.modelData)
                         asynchronous: true
-                        cache: false
-                        fillMode: Image.Stretch
-                        onStatusChanged: if (status === Image.Ready && r.interacted)
-                            Qt.callLater(r.track)
+                        cache: true
+                        fillMode: Image.PreserveAspectFit
+                        onStatusChanged: {
+                            if (status === Image.Ready && sourceSize.width > 0 && sourceSize.height > 0) {
+                                const ratio = sourceSize.height / sourceSize.width;
+                                if (!r.ratioByUrl[part.modelData]) {
+                                    let nextR = Object.assign({}, r.ratioByUrl);
+                                    nextR[part.modelData] = ratio;
+                                    r.ratioByUrl = nextR;
+                                }
+                                if (r.interacted)
+                                    Qt.callLater(r.track);
+                            } else if (status === Image.Error) {
+                                r.retryPageUrl(part.modelData, false);
+                            }
+                        }
                     }
-                    Text {
+                    Rectangle {
                         anchors.centerIn: parent
                         visible: tile.status === Image.Error
-                        color: "white"
-                        text: "Page error • click ↻"
+                        width: retryTileTxt.implicitWidth + 20
+                        height: 30
+                        radius: 6
+                        color: Qt.alpha("#000000", 0.72)
+                        border.width: 1
+                        border.color: r.host.pop
+                        Text {
+                            id: retryTileTxt
+                            anchors.centerIn: parent
+                            color: "white"
+                            font.pixelSize: 11
+                            text: "Page error • Retry ↻"
+                        }
+                        TapHandler {
+                            onTapped: r.retryPageUrl(part.modelData, true)
+                        }
                     }
                 }
             }
+
+            // Ночной фильтр затемнения (0–50%)
+            Rectangle {
+                anchors.fill: parent
+                visible: r.host.readerNightDim > 0.005
+                color: "#000000"
+                opacity: r.host.readerNightDim
+                z: 8
+            }
+
+            // Кнопка ретрая битой страницы в одиночном режиме (без r.load())
+            Rectangle {
+                anchors.centerIn: parent
+                z: 10
+                visible: !r.vertical && !r.isDouble && single.status === Image.Error
+                width: singleErrTxt.implicitWidth + 24
+                height: 34
+                radius: 7
+                color: Qt.alpha("#000000", 0.8)
+                border.width: 1
+                border.color: r.host.pop
+                Text {
+                    id: singleErrTxt
+                    anchors.centerIn: parent
+                    color: "white"
+                    font.bold: true
+                    text: "Page error • Retry ↻"
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                TapHandler {
+                    onTapped: r.retryPageUrl(r.pages[r.page] || "", true)
+                }
+            }
+
             Text {
                 anchors.centerIn: parent
+                z: 9
                 width: parent.width - 20
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
                 color: "white"
-                text: !r.vertical && single.status === Image.Error ? "Page error • click ↻" : r.message
+                visible: r.message !== ""
+                text: r.message
+            }
+
+            // Зона наведения в Zen-режиме для показа/скрытия панелей
+            HoverHandler {
+                enabled: r.host.isZen
+                onPointChanged: {
+                    const py = point.position.y;
+                    r.zenControlsVisible = py < 64 || py > viewport.height - 64;
+                }
+            }
+        }
+        // Слайдер страниц (Scrubber)
+        RowLayout {
+            visible: r.pages.length > 1 && (!r.host.isZen || r.zenControlsVisible)
+            Layout.fillWidth: true
+            Layout.leftMargin: r.host.isZen ? 10 : 0
+            Layout.rightMargin: r.host.isZen ? 10 : 0
+            spacing: 8
+            Slider {
+                id: pageScrubber
+                Layout.fillWidth: true
+                from: 0
+                to: Math.max(0, r.pages.length - 1)
+                stepSize: 1
+                value: r.page
+                onMoved: {
+                    const target = Math.round(value);
+                    r.interacted = true;
+                    r.page = target;
+                    if (r.vertical) {
+                        r.restoringScroll = true;
+                        strip.positionViewAtIndex(target, ListView.Beginning);
+                        Qt.callLater(() => { r.restoringScroll = false; });
+                    }
+                    r.maybePrefetchNextChapter();
+                    save.restart();
+                }
+            }
+            Text {
+                color: r.host.isZen ? "white" : r.host.fg
+                font.pixelSize: 11
+                font.bold: true
+                text: (r.page + 1) + "/" + r.pages.length
             }
         }
         RowLayout {
+            visible: !r.host.isZen || r.zenControlsVisible
+            Layout.fillWidth: true
+            Layout.margins: r.host.isZen ? 8 : 0
+            spacing: 4
             DenpaKey {
-                fgColor: r.host.fg
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                enabled: r.prevChapterIdx >= 0
+                text: "Ch. -"
+                onClicked: r.stepChapter(-1)
+            }
+            DenpaKey {
+                fgColor: r.host.isZen ? "white" : r.host.fg
                 text: r.vertical ? "↑" : "←"
-                onClicked: r.turn(r.vertical ? -1 : 1)
+                onClicked: r.turn(r.vertical ? -1 : (r.isRtl ? 1 : -1))
             }
             Text {
                 Layout.fillWidth: true
-                text: (r.vertical ? "STRIP" : "RTL") + "   " + (r.pages.length ? r.page + 1 : 0) + " / " + r.pages.length
-                color: r.host.fg
+                text: r.readMode.toUpperCase() + (r.zoomLevel > 1.05 ? (" " + r.zoomLevel.toFixed(1) + "×") : "") + "   " + (r.pages.length ? r.page + 1 : 0) + " / " + r.pages.length
+                color: r.host.isZen ? "white" : r.host.fg
+                font.pixelSize: 11
                 horizontalAlignment: Text.AlignHCenter
             }
             DenpaKey {
-                fgColor: r.host.fg
-                visible: r.pages.length > 0 && r.page === r.pages.length - 1 && (!r.vertical || strip.atYEnd)
-                text: r.entry?.read ? "✓" : "Read"
-                onClicked: r.persist(true)
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                visible: r.entry !== null
+                text: r.entry?.read ? "✓ Read" : "Mark ✓"
+                onClicked: r.toggleCurrentRead()
             }
             DenpaKey {
-                fgColor: r.host.fg
+                fgColor: r.host.isZen ? "white" : r.host.fg
                 text: r.vertical ? "↓" : "→"
-                onClicked: r.turn(r.vertical ? 1 : -1)
+                onClicked: r.turn(r.vertical ? 1 : (r.isRtl ? -1 : 1))
             }
             DenpaKey {
-                fgColor: r.host.fg
-                enabled: r.chapter + 1 < r.chapters.length
+                fgColor: r.host.isZen ? "white" : r.host.fg
+                enabled: r.nextChapterIdx >= 0
                 text: "Ch. +"
-                onClicked: {
-                    r.persist(true);
-                    r.openChapter(r.chapter + 1);
-                }
+                onClicked: r.stepChapter(1)
             }
         }
     }

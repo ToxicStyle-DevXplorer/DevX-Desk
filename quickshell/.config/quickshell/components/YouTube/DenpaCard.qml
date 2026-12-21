@@ -18,17 +18,8 @@ Item {
     readonly property color ink: jp && !host.isDark ? "#18151a" : "#fffaf4"
     readonly property bool wide: host.layoutMode === "row" || host.layoutMode === "magazine"
     property real entrance: 1
-    property real amount: dataItem?.progress || 0
-    property string lengthText: dataItem?.duration || ""
-    Connections {
-        target: c.host
-        function onProgressChangedForCard(idx) {
-            if (idx === c.idx) {
-                c.amount = c.dataItem.progress;
-                c.lengthText = c.dataItem.duration;
-            }
-        }
-    }
+    readonly property real amount: (host.cardProgressRev >= 0 && dataItem) ? (dataItem.progress || 0) : 0
+    readonly property string lengthText: (host.cardProgressRev >= 0 && dataItem) ? (dataItem.duration || "") : ""
     Component.onCompleted: if (host.motion) {
         entrance = 0;
         rise.start();
@@ -206,7 +197,7 @@ Item {
                 width: parent.width - 8
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
-                text: c.kr ? ["신작", "웹툰", "인기"][c.idx % 3] : c.dataItem?.badge || c.kind
+                text: c.kr ? (c.amount >= 0.99 ? "DONE" : ((c.dataItem?.unread || 0) > 0 ? (c.dataItem.unread + " NEW") : (c.dataItem?.badge || "WEBTOON"))) : (c.dataItem?.badge || c.kind)
                 color: c.host.onColor(c.tone)
                 font.bold: true
                 font.pixelSize: 10
