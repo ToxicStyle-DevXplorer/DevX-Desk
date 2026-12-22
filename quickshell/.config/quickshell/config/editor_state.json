@@ -8,6 +8,41 @@
   "sizeMode": "expanded",
   "recentFiles": [
     {
+      "path": "/home/noname/Projects/DevX-Desk/ARCHITECTURE.md",
+      "name": "ARCHITECTURE.md",
+      "ts": 1797927791831
+    },
+    {
+      "path": "/home/noname/.cache/devx-studio/archive-tmp/0e7dbb45b8c00bef/CodeEditorOverlay.qml",
+      "name": "CodeEditorOverlay.qml",
+      "ts": 1797921354554
+    },
+    {
+      "path": "/home/noname/.cache/devx-studio/archive-tmp/7789d933a3ba54ba/EditorCanvas.qml",
+      "name": "EditorCanvas.qml",
+      "ts": 1797921343217
+    },
+    {
+      "path": "/home/noname/.cache/devx-studio/archive-tmp/259a1e785c5d7522/SyntaxHighlighterBridge_UX.qml",
+      "name": "SyntaxHighlighterBridge_UX.qml",
+      "ts": 1797921295768
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/CodeEditor/EditorTopBar.qml",
+      "name": "EditorTopBar.qml",
+      "ts": 1797920383028
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/CodeEditor/SyntaxHighlighterBridge_UX.qml",
+      "name": "SyntaxHighlighterBridge_UX.qml",
+      "ts": 1797920338084
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/CodeEditor/CodeEditorOverlay.qml",
+      "name": "CodeEditorOverlay.qml",
+      "ts": 1797920245664
+    },
+    {
       "path": "/home/noname/.cache/devx-studio/archive-tmp/166cfc68bbf42df1/hyprland.lua",
       "name": "hyprland.lua",
       "ts": 1797910685736
@@ -51,41 +86,6 @@
       "path": "/home/noname/.cache/devx-studio/archive-tmp/5a3716d8ce2b24c2/YouTubeSidebar_UI.qml",
       "name": "YouTubeSidebar_UI.qml",
       "ts": 1797873598665
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/63ff5dc73c80a84f/YouTubePlayerCard_UX.qml",
-      "name": "YouTubePlayerCard_UX.qml",
-      "ts": 1797873574911
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/788e9ed0b63eefc6/YouTubeOverlay.qml",
-      "name": "YouTubeOverlay.qml",
-      "ts": 1797873554006
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/e5203a68b91ddd9e/YouTubeKeybindsModal_UI.qml",
-      "name": "YouTubeKeybindsModal_UI.qml",
-      "ts": 1797873512075
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/d4e6428e94f60001/DenpaReader.qml",
-      "name": "DenpaReader.qml",
-      "ts": 1797873494693
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/a3821600ba646607/DenpaKey.qml",
-      "name": "DenpaKey.qml",
-      "ts": 1797873480395
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/f36421ce01164497/DenpaExtensions.qml",
-      "name": "DenpaExtensions.qml",
-      "ts": 1797873401290
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/14972dd0d2ffed46/DenpaChip.qml",
-      "name": "DenpaChip.qml",
-      "ts": 1797873386214
     }
   ]
 }

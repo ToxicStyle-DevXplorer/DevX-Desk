@@ -38,6 +38,8 @@ PanelWindow {
 
     // --- UI Popups & Inline Banner State ---
     property bool stylePickerOpen: false
+    property bool _stylePickerLoadedOnce: false
+    onStylePickerOpenChanged: if (stylePickerOpen) _stylePickerLoadedOnce = true
     property bool searchOpen: false
     property bool gotoOpen: false
     property string searchQuery: ""
@@ -48,7 +50,7 @@ PanelWindow {
     property bool dirtyPromptOpen: false
     property int dirtyPromptTabIdx: -1 // -2 means closing entire editor
     property bool archiveSyncPromptOpen: false
-    property var archiveSyncTab: null
+    property var archiveSyncTab: nuёll
     property bool dropActive: false
 
     // --- Visual Style Preset Tokens (synchronized with Theme) ---
@@ -144,13 +146,16 @@ PanelWindow {
         return { x: x, y: y, width: w, height: h };
     }
 
-    // Animated morph state properties
+    // GPU-composited morph state properties (zero per-frame TextEdit relayout!)
     property real frameX: 120
     property real frameY: 80
     property real frameW: 960
     property real frameH: 640
     property real frameOpacity: 0.0
-    property real contentScale: 1.0
+    property real morphOffsetX: 0.0
+    property real morphOffsetY: 0.0
+    property real morphScaleX: 1.0
+    property real morphScaleY: 1.0
     property bool _morphAnimating: false
 
     function startMorphOpen() {
@@ -161,40 +166,54 @@ PanelWindow {
         morphCloseAnim.stop();
         morphOpenAnim.stop();
 
+        // Set final geometry ONCE so TextEdit/ColumnLayout lays out only once
+        frameX = tgt.x;
+        frameY = tgt.y;
+        frameW = tgt.width;
+        frameH = tgt.height;
+
         if (fromFm) {
-            // Start 1-to-1 on exact FileManager geometry on the very same millisecond!
-            frameX = sr.x;
-            frameY = sr.y;
-            frameW = sr.width;
-            frameH = sr.height;
-            frameOpacity = 0.25;
-            contentScale = 0.965;
+            let srCx = sr.x + sr.width * 0.5;
+            let srCy = sr.y + sr.height * 0.5;
+            let tgtCx = tgt.x + tgt.width * 0.5;
+            let tgtCy = tgt.y + tgt.height * 0.5;
+            morphOffsetX = srCx - tgtCx;
+            morphOffsetY = srCy - tgtCy;
+            morphScaleX = Math.max(0.45, Math.min(1.4, sr.width / Math.max(1, tgt.width)));
+            morphScaleY = Math.max(0.45, Math.min(1.4, sr.height / Math.max(1, tgt.height)));
+            frameOpacity = 0.28;
         } else {
-            frameX = tgt.x + Math.round(tgt.width * 0.03);
-            frameY = tgt.y + Math.round(tgt.height * 0.03);
-            frameW = Math.round(tgt.width * 0.94);
-            frameH = Math.round(tgt.height * 0.94);
+            morphOffsetX = 0;
+            morphOffsetY = 10;
+            morphScaleX = 0.955;
+            morphScaleY = 0.955;
             frameOpacity = 0.0;
-            contentScale = 0.97;
         }
 
-        openXAnim.to = tgt.x;
-        openYAnim.to = tgt.y;
-        openWAnim.to = tgt.width;
-        openHAnim.to = tgt.height;
         _morphAnimating = true;
         morphOpenAnim.restart();
     }
 
     function startMorphResize() {
         if (!EditorService.visible) return;
+        let oldCx = frameX + frameW * 0.5;
+        let oldCy = frameY + frameH * 0.5;
+        let oldW = Math.max(1, frameW);
+        let oldH = Math.max(1, frameH);
         let tgt = computeTargetRect();
+
         morphCloseAnim.stop();
         morphOpenAnim.stop();
-        openXAnim.to = tgt.x;
-        openYAnim.to = tgt.y;
-        openWAnim.to = tgt.width;
-        openHAnim.to = tgt.height;
+
+        frameX = tgt.x;
+        frameY = tgt.y;
+        frameW = tgt.width;
+        frameH = tgt.height;
+
+        morphOffsetX = oldCx - (tgt.x + tgt.width * 0.5);
+        morphOffsetY = oldCy - (tgt.y + tgt.height * 0.5);
+        morphScaleX = Math.max(0.55, Math.min(1.45, oldW / Math.max(1, tgt.width)));
+        morphScaleY = Math.max(0.55, Math.min(1.45, oldH / Math.max(1, tgt.height)));
         _morphAnimating = true;
         morphOpenAnim.restart();
     }
@@ -206,15 +225,19 @@ PanelWindow {
         morphCloseAnim.stop();
 
         if (toFm) {
-            closeXAnim.to = sr.x;
-            closeYAnim.to = sr.y;
-            closeWAnim.to = sr.width;
-            closeHAnim.to = sr.height;
+            let srCx = sr.x + sr.width * 0.5;
+            let srCy = sr.y + sr.height * 0.5;
+            let curCx = frameX + frameW * 0.5;
+            let curCy = frameY + frameH * 0.5;
+            closeOffXAnim.to = srCx - curCx;
+            closeOffYAnim.to = srCy - curCy;
+            closeScaleXAnim.to = Math.max(0.45, Math.min(1.4, sr.width / Math.max(1, frameW)));
+            closeScaleYAnim.to = Math.max(0.45, Math.min(1.4, sr.height / Math.max(1, frameH)));
         } else {
-            closeXAnim.to = frameX + Math.round(frameW * 0.025);
-            closeYAnim.to = frameY + Math.round(frameH * 0.025);
-            closeWAnim.to = Math.round(frameW * 0.95);
-            closeHAnim.to = Math.round(frameH * 0.95);
+            closeOffXAnim.to = 0;
+            closeOffYAnim.to = 8;
+            closeScaleXAnim.to = 0.955;
+            closeScaleYAnim.to = 0.955;
         }
         _morphAnimating = true;
         morphCloseAnim.restart();
@@ -222,12 +245,11 @@ PanelWindow {
 
     ParallelAnimation {
         id: morphOpenAnim
-        NumberAnimation { id: openXAnim; target: editorWin; property: "frameX"; duration: Theme.uiPerfMode ? 90 : 255; easing.type: Easing.OutExpo }
-        NumberAnimation { id: openYAnim; target: editorWin; property: "frameY"; duration: Theme.uiPerfMode ? 90 : 255; easing.type: Easing.OutExpo }
-        NumberAnimation { id: openWAnim; target: editorWin; property: "frameW"; duration: Theme.uiPerfMode ? 90 : 255; easing.type: Easing.OutExpo }
-        NumberAnimation { id: openHAnim; target: editorWin; property: "frameH"; duration: Theme.uiPerfMode ? 90 : 255; easing.type: Easing.OutExpo }
-        NumberAnimation { target: editorWin; property: "frameOpacity"; to: 1.0; duration: Theme.uiPerfMode ? 70 : 185; easing.type: Easing.OutCubic }
-        NumberAnimation { target: editorWin; property: "contentScale"; to: 1.0; duration: Theme.uiPerfMode ? 70 : 240; easing.type: Easing.OutCubic }
+        NumberAnimation { target: editorWin; property: "morphOffsetX"; to: 0.0; duration: Theme.uiPerfMode ? 85 : 220; easing.type: Easing.OutExpo }
+        NumberAnimation { target: editorWin; property: "morphOffsetY"; to: 0.0; duration: Theme.uiPerfMode ? 85 : 220; easing.type: Easing.OutExpo }
+        NumberAnimation { target: editorWin; property: "morphScaleX"; to: 1.0; duration: Theme.uiPerfMode ? 85 : 220; easing.type: Easing.OutExpo }
+        NumberAnimation { target: editorWin; property: "morphScaleY"; to: 1.0; duration: Theme.uiPerfMode ? 85 : 220; easing.type: Easing.OutExpo }
+        NumberAnimation { target: editorWin; property: "frameOpacity"; to: 1.0; duration: Theme.uiPerfMode ? 70 : 165; easing.type: Easing.OutCubic }
         onFinished: {
             editorWin._morphAnimating = false;
             editorCanvas.focusEdit();
@@ -236,14 +258,17 @@ PanelWindow {
 
     ParallelAnimation {
         id: morphCloseAnim
-        NumberAnimation { id: closeXAnim; target: editorWin; property: "frameX"; duration: Theme.uiPerfMode ? 80 : 210; easing.type: Easing.OutCubic }
-        NumberAnimation { id: closeYAnim; target: editorWin; property: "frameY"; duration: Theme.uiPerfMode ? 80 : 210; easing.type: Easing.OutCubic }
-        NumberAnimation { id: closeWAnim; target: editorWin; property: "frameW"; duration: Theme.uiPerfMode ? 80 : 210; easing.type: Easing.OutCubic }
-        NumberAnimation { id: closeHAnim; target: editorWin; property: "frameH"; duration: Theme.uiPerfMode ? 80 : 210; easing.type: Easing.OutCubic }
-        NumberAnimation { target: editorWin; property: "frameOpacity"; to: 0.0; duration: Theme.uiPerfMode ? 70 : 180; easing.type: Easing.OutQuad }
-        NumberAnimation { target: editorWin; property: "contentScale"; to: 0.965; duration: Theme.uiPerfMode ? 70 : 190; easing.type: Easing.OutQuad }
+        NumberAnimation { id: closeOffXAnim; target: editorWin; property: "morphOffsetX"; duration: Theme.uiPerfMode ? 75 : 185; easing.type: Easing.OutCubic }
+        NumberAnimation { id: closeOffYAnim; target: editorWin; property: "morphOffsetY"; duration: Theme.uiPerfMode ? 75 : 185; easing.type: Easing.OutCubic }
+        NumberAnimation { id: closeScaleXAnim; target: editorWin; property: "morphScaleX"; duration: Theme.uiPerfMode ? 75 : 185; easing.type: Easing.OutCubic }
+        NumberAnimation { id: closeScaleYAnim; target: editorWin; property: "morphScaleY"; duration: Theme.uiPerfMode ? 75 : 185; easing.type: Easing.OutCubic }
+        NumberAnimation { target: editorWin; property: "frameOpacity"; to: 0.0; duration: Theme.uiPerfMode ? 65 : 160; easing.type: Easing.OutQuad }
         onFinished: {
             editorWin._morphAnimating = false;
+            editorWin.morphOffsetX = 0;
+            editorWin.morphOffsetY = 0;
+            editorWin.morphScaleX = 1.0;
+            editorWin.morphScaleY = 1.0;
             let returnToStudio = !EditorService.openedFromFileManager && StudioRouter.navStack.length > 0;
             EditorService.completeMorphClose();
             if (returnToStudio) {
@@ -267,6 +292,46 @@ PanelWindow {
             gotoField.forceActiveFocus();
             gotoField.selectAll();
         });
+    }
+
+    function saveTabAt(idx) {
+        if (idx < 0 || idx >= EditorService.tabs.length) return;
+        if (typeof EditorService.saveTab === "function") {
+            EditorService.saveTab(idx);
+            return;
+        }
+        if (idx === EditorService.activeTabIndex) {
+            EditorService.saveActiveTab();
+            return;
+        }
+        let prev = EditorService.activeTabIndex;
+        if (typeof EditorService.switchTab === "function") EditorService.switchTab(idx);
+        else if (typeof EditorService.selectTab === "function") EditorService.selectTab(idx);
+        else EditorService.activeTabIndex = idx;
+
+        EditorService.saveActiveTab();
+
+        if (typeof EditorService.switchTab === "function") EditorService.switchTab(prev);
+        else if (typeof EditorService.selectTab === "function") EditorService.selectTab(prev);
+        else EditorService.activeTabIndex = prev;
+    }
+
+    function saveAllDirtyTabs() {
+        if (typeof EditorService.saveAllTabs === "function") {
+            EditorService.saveAllTabs();
+        } else {
+            let prev = EditorService.activeTabIndex;
+            for (let i = 0; i < EditorService.tabs.length; i++) {
+                let t = EditorService.tabs[i];
+                if (t && t.isDirty) saveTabAt(i);
+            }
+            if (prev >= 0 && prev < EditorService.tabs.length && EditorService.activeTabIndex !== prev) {
+                if (typeof EditorService.switchTab === "function") EditorService.switchTab(prev);
+                else if (typeof EditorService.selectTab === "function") EditorService.selectTab(prev);
+                else EditorService.activeTabIndex = prev;
+            }
+        }
+        dirtyPromptOpen = false;
     }
 
     function requestCloseTab(idx) {
@@ -344,6 +409,20 @@ PanelWindow {
         width: editorWin.frameW
         height: editorWin.frameH
         opacity: editorWin.frameOpacity
+        layer.enabled: editorWin._morphAnimating
+        layer.smooth: true
+        transform: [
+            Scale {
+                origin.x: editorFrame.width * 0.5
+                origin.y: editorFrame.height * 0.5
+                xScale: editorWin.morphScaleX
+                yScale: editorWin.morphScaleY
+            },
+            Translate {
+                x: editorWin.morphOffsetX
+                y: editorWin.morphOffsetY
+            }
+        ]
 
         // Crisp hard offset drop shadow
         Rectangle {
@@ -371,8 +450,8 @@ PanelWindow {
                 accent: editorWin.cAccent
                 radius: editorWin.rOuter
                 isDark: editorWin.isDark
-                perfMode: Theme.uiPerfMode
-                fxEnabled: !Theme.uiPerfMode
+                perfMode: Theme.uiPerfMode || editorWin._morphAnimating
+                fxEnabled: !Theme.uiPerfMode && !editorWin._morphAnimating
                 showHalftone: editorWin.preset === "devx"
                 showBrackets: editorWin.preset === "hud"
                 showBeams: editorWin.preset === "hud" || editorWin.preset === "devx"
@@ -384,8 +463,6 @@ PanelWindow {
             FocusScope {
                 id: editorKeyScope
                 anchors.fill: parent
-                scale: editorWin.contentScale
-                transformOrigin: Item.Center
                 focus: true
 
                 Keys.onPressed: (ev) => {
@@ -398,16 +475,16 @@ PanelWindow {
                         if (ev.key === Qt.Key_F11) EditorService.toggleMaxMode();
                         else EditorService.cycleSizeMode();
                         ev.accepted = true;
-                    } else if (ctrl && ev.key === Qt.Key_S) {
-                        EditorService.saveActiveTab();
+                    } else if (ctrl && (ev.key === Qt.Key_S || ev.key === 0x044b || ev.key === 0x042b)) {
+                        editorWin.saveAllDirtyTabs();
                         ev.accepted = true;
-                    } else if (ctrl && ev.key === Qt.Key_F) {
+                    } else if (ctrl && (ev.key === Qt.Key_F || ev.key === 0x0430 || ev.key === 0x0410)) {
                         editorWin.openSearchBar();
                         ev.accepted = true;
-                    } else if (ctrl && ev.key === Qt.Key_G) {
+                    } else if (ctrl && (ev.key === Qt.Key_G || ev.key === 0x043f || ev.key === 0x041f)) {
                         editorWin.openGotoBar();
                         ev.accepted = true;
-                    } else if (ctrl && ev.key === Qt.Key_W && EditorService.activeTab) {
+                    } else if (ctrl && (ev.key === Qt.Key_W || ev.key === 0x0446 || ev.key === 0x0426) && EditorService.activeTab) {
                         editorWin.requestCloseTab(EditorService.activeTabIndex);
                         ev.accepted = true;
                     } else if (ctrl && ev.key === Qt.Key_Tab) {
@@ -575,13 +652,14 @@ PanelWindow {
                                 label: "Сохранить"
                                 accentColor: Theme.uiSuccess
                                 onTriggered: {
-                                    EditorService.saveActiveTab();
                                     let idx = editorWin.dirtyPromptTabIdx;
                                     editorWin.dirtyPromptOpen = false;
                                     if (idx === -2) {
+                                        editorWin.saveAllDirtyTabs();
                                         if (EditorService.openedFromFileManager) EditorService.returnToFileManager();
                                         else editorWin.startMorphClose();
                                     } else if (idx >= 0) {
+                                        editorWin.saveTabAt(idx);
                                         EditorService.closeTabForce(idx);
                                     }
                                 }
@@ -955,13 +1033,22 @@ PanelWindow {
                 }
             }
 
-            // Floating Style & Syntax Theme Picker
-            EditorStylePicker {
-                editor: editorWin
+            // Floating Style & Syntax Theme Picker (lazy-loaded on first open)
+            Loader {
+                id: stylePickerLoader
+                active: editorWin._stylePickerLoadedOnce || editorWin.stylePickerOpen
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.topMargin: 46
                 anchors.rightMargin: 10
+                width: 348
+                height: surfaceCard.height
+                z: 80
+                sourceComponent: Component {
+                    EditorStylePicker {
+                        editor: editorWin
+                    }
+                }
             }
 
             // Drag & Drop Area (supports file:// with spaces & Cyrillic via decodeURIComponent)

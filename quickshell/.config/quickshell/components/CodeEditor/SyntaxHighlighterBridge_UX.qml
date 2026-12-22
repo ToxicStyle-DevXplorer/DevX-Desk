@@ -57,7 +57,7 @@ Item {
 
         let dNames = [];
         try {
-            let ds = Repository.definitions;
+            let ds = Repository.definitions;    
             for (let i = 0; i < ds.length; i++) {
                 if (ds[i] && ds[i].name) dNames.push(ds[i].name);
             }

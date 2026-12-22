@@ -19,7 +19,26 @@ Item {
     property int cursorCol: 1
     property int totalLines: 1
     property bool _syncingFromBuffer: false
+    property bool _syntaxLoadedOnce: false
     property var contextBlock: null
+
+    Timer {
+        id: ctxDetectTimer
+        interval: 180
+        repeat: false
+        onTriggered: canvasRoot.detectContextBlock()
+    }
+
+    Timer {
+        id: cursorStateTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            if (!canvasRoot._syncingFromBuffer) {
+                EditorService.updateActiveCursorState(codeEdit.cursorPosition, flick.contentY);
+            }
+        }
+    }
 
     readonly property int monoSize: Math.max(9, Math.min(28, Math.round(EditorService.fontSize)))
     readonly property int gutterW: Math.max(44, String(totalLines).length * Math.round(monoSize * 0.68) + 22)
@@ -44,18 +63,27 @@ Item {
         codeEdit.text = t.content || "";
         let clampedPos = Math.max(0, Math.min(codeEdit.text.length, t.cursorPos || 0));
         codeEdit.cursorPosition = clampedPos;
-        updateLineMetrics();
-        flick.contentY = Math.max(0, Math.min(Math.max(0, flick.contentHeight - flick.height), t.scrollY || 0));
+        updateLineMetrics(true);
+        let targetY = t.scrollY || 0;
+        let targetTab = t;
+        Qt.callLater(() => {
+            if (EditorService.activeTab !== targetTab) return;
+            _syncingFromBuffer = true;
+            flick.contentY = Math.max(0, Math.min(Math.max(0, flick.contentHeight - flick.height), targetY));
+            _syncingFromBuffer = false;
+        });
         _syncingFromBuffer = false;
     }
 
-    function updateLineMetrics() {
+    function updateLineMetrics(recountTotal) {
         let txt = codeEdit.text || "";
-        let lines = 1;
-        for (let i = 0; i < txt.length; i++) {
-            if (txt.charCodeAt(i) === 10) lines++;
+        if (recountTotal !== false) {
+            let lines = 1;
+            for (let i = 0; i < txt.length; i++) {
+                if (txt.charCodeAt(i) === 10) lines++;
+            }
+            totalLines = Math.max(1, lines);
         }
-        totalLines = Math.max(1, lines);
 
         let pos = Math.max(0, Math.min(txt.length, codeEdit.cursorPosition));
         let ln = 1;
@@ -68,7 +96,7 @@ Item {
         }
         cursorLine = ln;
         cursorCol = pos - lastNl;
-        detectContextBlock();
+        ctxDetectTimer.restart();
     }
 
     // Detect fenced mermaid/plantuml/dot blocks or $$...$$ / $...$ math under cursor
@@ -410,21 +438,22 @@ Item {
             color: editor.cBorder
         }
 
-        // Synchronized line numbers container
+        // Synchronized line numbers container (fixed pool, zero delegate churn)
         Item {
             readonly property real lh: Math.max(14, codeEdit.cursorRectangle.height > 6 ? codeEdit.cursorRectangle.height : canvasRoot.approxLineH)
             readonly property int firstVis: Math.max(0, Math.floor((flick.contentY - 12) / lh) - 2)
-            readonly property int visCount: Math.min(canvasRoot.totalLines - firstVis, Math.ceil(gutterBg.height / lh) + 6)
+            readonly property int poolCount: Math.max(0, Math.ceil(gutterBg.height / lh) + 6)
 
             anchors.fill: parent
             clip: true
 
             Repeater {
-                model: Math.max(0, parent.visCount)
+                model: parent.poolCount
                 delegate: Text {
                     required property int index
                     readonly property int lineNum: parent.firstVis + index + 1
                     readonly property bool isCur: lineNum === canvasRoot.cursorLine
+                    visible: lineNum <= canvasRoot.totalLines
                     x: 4
                     y: Math.round(12 + (lineNum - 1) * parent.lh - flick.contentY)
                     width: gutterBg.width - 14
@@ -459,7 +488,7 @@ Item {
 
         onContentYChanged: {
             if (!canvasRoot._syncingFromBuffer) {
-                EditorService.updateActiveCursorState(codeEdit.cursorPosition, contentY);
+                cursorStateTimer.restart();
             }
         }
 
@@ -504,13 +533,13 @@ Item {
             onTextChanged: {
                 if (canvasRoot._syncingFromBuffer) return;
                 EditorService.updateActiveContent(text);
-                canvasRoot.updateLineMetrics();
+                canvasRoot.updateLineMetrics(true);
             }
 
             onCursorPositionChanged: {
                 if (canvasRoot._syncingFromBuffer) return;
-                canvasRoot.updateLineMetrics();
-                EditorService.updateActiveCursorState(cursorPosition, flick.contentY);
+                canvasRoot.updateLineMetrics(false);
+                cursorStateTimer.restart();
             }
 
             onCursorRectangleChanged: {
@@ -548,16 +577,16 @@ Item {
                 } else if (ctrl && ev.key === Qt.Key_Slash) {
                     canvasRoot.toggleComment();
                     ev.accepted = true;
-                } else if (ctrl && ev.key === Qt.Key_S) {
-                    EditorService.saveActiveTab();
+                } else if (ctrl && (ev.key === Qt.Key_S || ev.key === 0x044b || ev.key === 0x042b)) {
+                    editor.saveAllDirtyTabs();
                     ev.accepted = true;
-                } else if (ctrl && ev.key === Qt.Key_F) {
+                } else if (ctrl && (ev.key === Qt.Key_F || ev.key === 0x0430 || ev.key === 0x0410)) {
                     editor.openSearchBar();
                     ev.accepted = true;
-                } else if (ctrl && ev.key === Qt.Key_G) {
+                } else if (ctrl && (ev.key === Qt.Key_G || ev.key === 0x043f || ev.key === 0x041f)) {
                     editor.openGotoBar();
                     ev.accepted = true;
-                } else if (ctrl && ev.key === Qt.Key_W) {
+                } else if (ctrl && (ev.key === Qt.Key_W || ev.key === 0x0446 || ev.key === 0x0426)) {
                     editor.requestCloseTab(EditorService.activeTabIndex);
                     ev.accepted = true;
                 } else if (ctrl && ev.key === Qt.Key_Tab) {
@@ -657,9 +686,20 @@ Item {
     }
 
     // --- Safe Dynamic Syntax Highlighter Loader (org.kde.syntaxhighlighting) ---
+    // Kept alive after first async load so reopening the editor is instantaneous.
+    Connections {
+        target: EditorService
+        function onVisibleChanged() {
+            if (EditorService.visible && !canvasRoot._syntaxLoadedOnce) {
+                canvasRoot._syntaxLoadedOnce = true;
+            }
+        }
+    }
+
     Loader {
         id: syntaxLoader
-        active: EditorService.visible
+        asynchronous: true
+        active: canvasRoot._syntaxLoadedOnce || EditorService.visible
         source: Qt.resolvedUrl("SyntaxHighlighterBridge_UX.qml")
         onStatusChanged: {
             if (status === Loader.Error) {

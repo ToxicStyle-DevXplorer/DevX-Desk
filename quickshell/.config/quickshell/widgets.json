@@ -1,5 +1,5 @@
 {
-  "editMode": false,
+  "editMode": true,
   "widgets": [
     {
       "type": "digitalpack",
@@ -53,8 +53,8 @@
       "opacity": 1,
       "scale": 1,
       "id": "w_1797536203163",
-      "x": 448,
-      "y": 207,
+      "x": 449,
+      "y": 205,
       "imagePath": ""
     },
     {

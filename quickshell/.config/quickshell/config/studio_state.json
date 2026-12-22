@@ -3,6 +3,11 @@
   "recentByStudio": {
     "DataGrid": [
       {
+        "path": "/home/noname/Documents/new_database.db",
+        "name": "new_database.db",
+        "ts": 1797922387666
+      },
+      {
         "path": "/home/noname/package.json",
         "name": "package.json",
         "ts": 1797800042251
@@ -18,8 +23,19 @@
         "ts": 1797778208170
       }
     ],
-    "SchemaEditor": [],
+    "SchemaEditor": [
+      {
+        "path": "/home/noname/Documents/new_database.db",
+        "name": "new_database.db",
+        "ts": 1797922387666
+      }
+    ],
     "ArchiveStudio": [
+      {
+        "path": "/home/noname/Downloads/codeeditor_optimized.zip",
+        "name": "codeeditor_optimized.zip",
+        "ts": 1797921384807
+      },
       {
         "path": "/home/noname/Downloads/blueteeth_bundle.zip",
         "name": "blueteeth_bundle.zip",
