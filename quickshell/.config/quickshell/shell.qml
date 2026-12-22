@@ -6,6 +6,7 @@ import "components/FileManager"
 import "components/Player"
 import "components/Settings"
 import "components/YouTube"
+import "components/Blueteeth"
 import "theme"
 import "services"
 import "components/Bar"
@@ -235,6 +236,43 @@ ShellRoot {
             id: ytUnloadTimer
             interval: 550
             onTriggered: if (!youtubeLoader.item || !youtubeLoader.item.overlayVisible) youtubeLoader.active = false
+        }
+    }
+
+    // --- Меню Bluetooth + переключение вывода звука (Super + B) ---
+    IpcHandler {
+        target: "blueteeth"
+        function _ensure(): var {
+            if (!blueteethLoader.active) {
+                btUnloadTimer.stop();
+                blueteethLoader.active = true;
+            }
+            return blueteethLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (blueteethLoader.item) blueteethLoader.item.close(); }
+    }
+
+    Loader {
+        id: blueteethLoader
+        active: false
+        sourceComponent: Blueteeth {}
+        Connections {
+            target: blueteethLoader.item
+            ignoreUnknownSignals: true
+            function onOverlayVisibleChanged() {
+                if (blueteethLoader.item && blueteethLoader.item.overlayVisible) {
+                    btUnloadTimer.stop();
+                } else {
+                    btUnloadTimer.restart();
+                }
+            }
+        }
+        Timer {
+            id: btUnloadTimer
+            interval: 550
+            onTriggered: if (!blueteethLoader.item || !blueteethLoader.item.overlayVisible) blueteethLoader.active = false
         }
     }
 

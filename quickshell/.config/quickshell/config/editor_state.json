@@ -8,6 +8,31 @@
   "sizeMode": "expanded",
   "recentFiles": [
     {
+      "path": "/home/noname/.cache/devx-studio/archive-tmp/166cfc68bbf42df1/hyprland.lua",
+      "name": "hyprland.lua",
+      "ts": 1797910685736
+    },
+    {
+      "path": "/home/noname/.cache/devx-studio/archive-tmp/f596e53b7eb8eca5/shell.qml",
+      "name": "shell.qml",
+      "ts": 1797910670718
+    },
+    {
+      "path": "/home/noname/.cache/devx-studio/archive-tmp/66484f4db6484eb1/components/Blueteeth/Blueteeth.qml",
+      "name": "Blueteeth.qml",
+      "ts": 1797910644831
+    },
+    {
+      "path": "/home/noname/.cache/devx-studio/archive-tmp/ef0dd9d2795fe4e4/scripts/blueteeth_helper.py",
+      "name": "blueteeth_helper.py",
+      "ts": 1797910588857
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/scripts/.local/share/applications/qedit.desktop",
+      "name": "qedit.desktop",
+      "ts": 1797910155730
+    },
+    {
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/scripts/yt_helper.py",
       "name": "yt_helper.py",
       "ts": 1797887599446
@@ -61,31 +86,6 @@
       "path": "/home/noname/.cache/devx-studio/archive-tmp/14972dd0d2ffed46/DenpaChip.qml",
       "name": "DenpaChip.qml",
       "ts": 1797873386214
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/09a976efed26bf2c/DenpaCard.qml",
-      "name": "DenpaCard.qml",
-      "ts": 1797873352760
-    },
-    {
-      "path": "/home/noname/Downloads/AyuGram Desktop/QuickConfig (2).qml",
-      "name": "QuickConfig (2).qml",
-      "ts": 1797873337644
-    },
-    {
-      "path": "/home/noname/Downloads/AyuGram Desktop/Ha nahuy true vibecode.qml",
-      "name": "Ha nahuy true vibecode.qml",
-      "ts": 1797873264676
-    },
-    {
-      "path": "/home/noname/Desktop/Lesson/main.qml",
-      "name": "main.qml",
-      "ts": 1797850990294
-    },
-    {
-      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/FileManager/FileManagerSidebar_UI.qml",
-      "name": "FileManagerSidebar_UI.qml",
-      "ts": 1797850962932
     }
   ]
 }
