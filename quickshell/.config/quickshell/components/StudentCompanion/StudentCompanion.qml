@@ -1,79 +1,296 @@
 // =========================================================================
 // [Core] DEVX STUDENT COMPANION OVERLAY (Super + D)
-// Monochrome Ink Cut shonen spread inside Quickshell PanelWindow.
+// Built on the exact DevX-Desk Settings.qml architecture & SettingsKit_UI:
+// - Full 12 OS/phone style presets + live devx-ui.json & Matugen sync
+// - 4 clean chapters: Расписание, Конспекты, Таймер, Журнал (no simulation tab)
+// - Clean Hero class card with inset rounded progress bar (zero speedlines)
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
 import "../../services"
+import "../Shared"
+import "../Settings"
 
 PanelWindow {
-    id: win
+    id: root
 
-    WlrLayershell.namespace: "devx-student-companion"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.keyboardFocus: StudentService.visible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    // --- Window state & animations (mirrors Settings.qml) ---
+    property bool open: false
+    property bool animShown: false
+    property int currentTab: 0
+    property int tabDir: 1
+    property real tabReveal: 1.0
+    property string statusMsg: ""
+    property real slashProg: -1.0
+    property bool windowAnimating: false
+    property bool winMaximized: false
+    property real _savedWinScale: 1.0
+    property real nowMs: Date.now()
 
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
+    // --- Full devx-ui.json Style Engine (1:1 with Settings.qml) ---
+    readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
+    property string stylePreset: "oneui"
+    property string colorMode: "dark"
+    property int autoDarkFrom: 19
+    property int autoDarkTo: 7
+    property string accentMode: "preset"
+    property color customAccent: "#3e91ff"
+    property bool dynamicColor: false
+    property real radiusOverride: -1
+    property real opacityOverride: -1
+    property real fontScale: 1.0
+    property string density: "normal"
+    property string iconStyle: "preset"
+    property string selStyle: "preset"
+    property string switchStyle: "preset"
+    property string fontOverride: ""
+    property real winScale: 1.0
+    property bool solidSurfaces: false
+    property bool showWindowControls: true
+
+    property string animProfile: "auto"
+    property real animSpeed: 1.0
+    property real overshootMul: 1.0
+    property bool reduceMotion: false
+    property bool animWindow: true
+    property bool animTabs: true
+    property bool animHover: true
+    property string tabAnimOverride: "auto"
+    property bool perfMode: false
+
+    readonly property var stylePresets: [
+        { id: "system",   name: "DevX System",  sub: "Soft Editorial Manga",        accent: "",        r: 0.48, op: 0.96, card: 1.0,  font: "sans-serif",
+          icon: "manga",    sel: "manga",     sw: "manga",  anim: "manga",   border: 1, title: 24, dyn: false,
+          dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
+          light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
+        { id: "oneui",    name: "One UI 8",     sub: "Samsung Galaxy",              accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",
+          icon: "circle",   sel: "tint",      sw: "oneui",  anim: "oneui",   border: 0, title: 26, dyn: false,
+          dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
+          light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
+        { id: "material", name: "Material You", sub: "Android 16 · M3 Expressive",  accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",
+          icon: "plain",    sel: "fill",      sw: "m3",     anim: "m3",      border: 0, title: 26, dyn: true,
+          dark:  { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" },
+          light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
+        { id: "coloros",  name: "ColorOS 17",   sub: "OPPO · Aqua Dynamics",        accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",
+          icon: "squircle", sel: "tint",      sw: "oneui",  anim: "coloros", border: 0, title: 26, dyn: false,
+          dark:  { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" },
+          light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
+        { id: "hyperos",  name: "HyperOS 3",    sub: "Xiaomi",                      accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",
+          icon: "squircle", sel: "fill",      sw: "ios",    anim: "hyperos", border: 0, title: 26, dyn: false,
+          dark:  { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" },
+          light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
+        { id: "ios",      name: "iOS 26",       sub: "Liquid Glass",                accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",
+          icon: "squircle", sel: "fill",      sw: "ios",    anim: "ios",     border: 1, title: 28, dyn: false,
+          dark:  { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" },
+          light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
+        { id: "nothing",  name: "Nothing OS 3", sub: "Monochrome · Dot",            accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",
+          icon: "plain",    sel: "outline",   sw: "m3",     anim: "minimal", border: 1, title: 26, dyn: false,
+          dark:  { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" },
+          light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
+        { id: "fluent",   name: "Windows 11",   sub: "Fluent · Mica",               accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text",
+          icon: "plain",    sel: "indicator", sw: "fluent", anim: "fluent",  border: 1, title: 22, dyn: false,
+          dark:  { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" },
+          light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
+        { id: "macos",    name: "macOS Tahoe",  sub: "Apple · Glass",               accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",
+          icon: "squircle", sel: "fill",      sw: "ios",    anim: "macos",   border: 1, title: 22, dyn: false,
+          dark:  { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" },
+          light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
+        { id: "gnome",    name: "GNOME 49",     sub: "libadwaita",                  accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",
+          icon: "plain",    sel: "tint",      sw: "ios",    anim: "gnome",   border: 0, title: 22, dyn: false,
+          dark:  { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" },
+          light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
+        { id: "kde",      name: "KDE Plasma 6", sub: "Breeze",                      accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",
+          icon: "plain",    sel: "fill",      sw: "fluent", anim: "kde",     border: 1, title: 21, dyn: false,
+          dark:  { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" },
+          light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
+        { id: "lite",     name: "Lite",         sub: "Max FPS · any PC",            accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",
+          icon: "square",   sel: "tint",      sw: "fluent", anim: "off",     border: 1, title: 22, dyn: false,
+          dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
+          light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
+    ]
+
+    readonly property var animProfiles: [
+        { id: "manga",   mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.08, tab: "slideX",  openScale: 0.96, openY: 0 },
+        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
+        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.7,  tab: "slideX",  openScale: 0.86, openY: 0 },
+        { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  tab: "zoom",    openScale: 0.88, openY: 0 },
+        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  tab: "slideUp", openScale: 0.9,  openY: 0 },
+        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3,  tab: "slideX",  openScale: 0.96, openY: 40 },
+        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  tab: "slideUp", openScale: 0.98, openY: 24 },
+        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  tab: "fade",    openScale: 0.97, openY: 0 },
+        { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  tab: "slideX",  openScale: 0.95, openY: 0 },
+        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 0.96, openY: 0 },
+        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.4,  tab: "zoom",    openScale: 0.7,  openY: 0 },
+        { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 1.0,  openY: 0 },
+        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0 }
+    ]
+
+    readonly property var dayShortRu: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+
+    // Computed design tokens (exact match with Settings.qml + SettingsKit_UI)
+    readonly property var sty: findById(stylePresets, stylePreset, 1)
+    readonly property bool isManga: stylePreset === "system"
+    readonly property var mot: findById(animProfiles, (reduceMotion || StudentService.fxOverrideOff) ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
+    readonly property int nowHour: new Date(nowMs).getHours()
+    readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
+    readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? Theme.accentPrimary
+                                       : (accentMode === "custom" ? customAccent : sty.accent)
+    readonly property color accent: {
+        const c = baseAccent;
+        const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
+        if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1);
+        if (sty.id === "system" && accentMode !== "custom") return c;
+        if (!isDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1);
+        if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1);
+        return c;
+    }
+    readonly property var pal: {
+        if (dynamicColor) {
+            const h = Math.max(0, baseAccent.hslHue);
+            return isDark
+                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
+                : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
+        }
+        if (sty.id === "system" && isDark) {
+            return { bg: Theme.bgBase, surface: Theme.bgCard, text: Theme.textPrimary, dim: Theme.textSecondary };
+        }
+        return isDark ? sty.dark : sty.light;
     }
 
-    color: "transparent"
-    visible: StudentService.visible || openProg > 0.01
+    readonly property color cBg: pal.bg
+    readonly property color cSurface: pal.surface
+    readonly property color cText: pal.text
+    readonly property color cTextDim: pal.dim
+    readonly property color onAccent: onColor(accent)
+    readonly property color cDanger: isDark ? "#fb7185" : "#dc2626"
+    readonly property color cSuccess: isDark ? "#34d399" : "#15803d"
+    readonly property color cWarning: isDark ? "#fbbf24" : "#b45309"
+    readonly property color cInfo: isDark ? "#38bdf8" : "#0284c7"
 
-    readonly property color bgBase: "#0E0E0F"
-    readonly property color bgInk: "#050505"
-    readonly property color bgCard: "#121214"
-    readonly property color bgElevated: "#18181B"
-    readonly property color paperWhite: "#F2F2F0"
-    readonly property color borderDefault: "#F2F2F0"
-    readonly property color borderActive: "#FFFFFF"
-    readonly property color borderMuted: "#3A3A3E"
-    readonly property color textPrimary: "#F2F2F0"
-    readonly property color textSecondary: "#A3A3A8"
-    readonly property color matrixOff: "#232326"
+    readonly property color inkBorder: isManga ? Qt.alpha(cText, 0.16) : glass(cText, 0.07)
+    readonly property color inkBorderActive: isManga ? Qt.alpha(accent, 0.55) : accent
+    readonly property color hardShadow: isManga ? Qt.alpha(cText, 0.07) : "transparent"
+    readonly property color hardShadowActive: isManga ? Qt.alpha(accent, 0.16) : "transparent"
 
-    readonly property real designW: 960
-    readonly property real designH: 640
-    readonly property real fitScale: Math.min(1.0, Math.min((width - 36) / designW, (height - 36) / designH))
+    readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
+    readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
+    readonly property bool solid: solidSurfaces || perfMode
+    readonly property real panelAlpha: solid ? 1.0 : (opacityOverride >= 0 ? opacityOverride : sty.op)
+    readonly property real densK: density === "compact" ? 0.86 : (density === "comfy" ? 1.14 : 1.0)
+    readonly property string iconKind: iconStyle !== "preset" ? iconStyle : sty.icon
+    readonly property string selKind: selStyle !== "preset" ? selStyle : sty.sel
+    readonly property string switchKind: switchStyle !== "preset" ? switchStyle : sty.sw
+    readonly property color cardColor: solid ? cSurface : Qt.alpha(cSurface, isManga ? Math.max(0.12, Math.min(0.96, panelAlpha * 0.88)) : Math.max(0.10, Math.min(0.90, 0.55 * sty.card * panelAlpha)))
+    readonly property int cardBorderW: sty.border
 
-    property real openProg: StudentService.visible ? 1.0 : 0.0
-    Behavior on openProg {
-        NumberAnimation {
-            duration: StudentService.reduceMotion ? 0 : 180
-            easing.type: Easing.OutCubic
+    readonly property real durMul: mot.mul * animSpeed * (perfMode ? 0.6 : 1.0)
+    readonly property int easeStd: mot.std
+    readonly property int easeEmph: perfMode ? mot.std : mot.emph
+    readonly property real overshoot: mot.ov * overshootMul
+    readonly property string tabAnim: (!animTabs || durMul === 0) ? "none" : (tabAnimOverride !== "auto" ? tabAnimOverride : mot.tab)
+    readonly property bool hoverFx: animHover && !perfMode && durMul > 0
+
+    // --- Style helpers ---
+    function findById(list, id, fallbackIdx) {
+        for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+        return list[fallbackIdx];
+    }
+    function inRange(h, from, to) {
+        if (from === to) return false;
+        return from < to ? (h >= from && h < to) : (h >= from || h < to);
+    }
+    function onColor(c) {
+        const col = Qt.lighter(c, 1.0);
+        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#101114" : "#ffffff";
+    }
+    function r(n) { return Math.max(0, Math.round(n * rMul)); }
+    function fs(n) { return Math.max(8, Math.round(n * fontScale)); }
+    function dur(ms) { return Math.round(ms * durMul); }
+    function pad2(n) { return (n < 10 ? "0" : "") + n; }
+    function glass(c, alpha) { return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card))); }
+
+    function triggerSlash() {
+        if (isManga && !reduceMotion && !perfMode && !StudentService.fxOverrideOff) {
+            slashAnim.restart();
         }
     }
 
-    property bool debugPanelOpen: true
-    property int activeTab: 0
-    property int speedSeed: 0
-    property string debugClassId: ""
-    property bool debugClassMenuOpen: false
-
-    readonly property string selectedDebugClassId: {
-        if (win.debugClassId && StudentService.findClass(win.debugClassId)) return win.debugClassId;
-        if (StudentService.scheduleList.length > 0) return StudentService.scheduleList[0].id;
-        return "";
+    function notify(msg) {
+        statusMsg = msg;
+        statusClearTimer.restart();
+        triggerSlash();
     }
 
-    readonly property string selectedDebugClassLabel: {
-        const cls = StudentService.findClass(win.selectedDebugClassId);
-        return cls ? cls.subject : "Нет пар";
+    function switchTab(idx) {
+        if (idx < 0 || idx >= navItems.length || currentTab === idx) return;
+        tabDir = idx > currentTab ? 1 : -1;
+        currentTab = idx;
+        tabReveal = 0.0;
+        tabRevealAnim.restart();
+        triggerSlash();
     }
 
-    readonly property bool endMomentActive: StudentService.bannerVisible
-                                            && StudentService.bannerTitle === "Пара закончилась"
-                                            && StudentService.statusState !== "in_class"
+    function toggleWinMaximize() {
+        if (winMaximized) {
+            winMaximized = false;
+            winScale = _savedWinScale > 0.5 ? _savedWinScale : 1.0;
+        } else {
+            _savedWinScale = winScale;
+            winMaximized = true;
+        }
+    }
 
+    function applyUiCfg(d) {
+        if (!d) return;
+        const keys = [
+            "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
+            "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle", "switchStyle",
+            "fontOverride", "winScale", "solidSurfaces", "animProfile", "animSpeed", "overshootMul",
+            "reduceMotion", "animWindow", "animTabs", "animHover", "tabAnimOverride", "perfMode"
+        ];
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (d[k] !== undefined && d[k] !== null) root[k] = d[k];
+        }
+    }
+
+    Timer {
+        id: uiCfgReloadDebounce
+        interval: 40
+        onTriggered: uiCfgFile.reload()
+    }
+
+    FileView {
+        id: uiCfgFile
+        path: root.uiCfgPath
+        blockLoading: false
+        watchChanges: true
+        onFileChanged: uiCfgReloadDebounce.restart()
+        onLoaded: {
+            try {
+                const raw = (text() || "").trim();
+                if (raw !== "") root.applyUiCfg(JSON.parse(raw));
+            } catch (e) {
+                console.warn("[StudentCompanion] devx-ui.json parse error:", e);
+            }
+        }
+    }
+
+    // --- 4 Clean Navigation Chapters (Simulation removed) ---
+    readonly property var navItems: [
+        { title: "Расписание",  sub: "Пары по дням недели",  icon: "\uf073", badge: "#3b82f6" },
+        { title: "Конспекты",   sub: "Obsidian Markdown",    icon: "\uf249", badge: "#10b981" },
+        { title: "Таймер",      sub: "Песочные часы",        icon: "\uf252", badge: "#8b5cf6" },
+        { title: "Журнал",      sub: "Алерты и Auto-DND",    icon: "\uf0f3", badge: "#f59e0b" }
+    ]
+
+    // --- Derived class tension / progress ---
     readonly property int tensionLevel: {
-        if (win.endMomentActive) return 3;
         if (StudentService.statusState !== "in_class") return 0;
         if (StudentService.countdownSeconds <= 300) return 3;
         if (StudentService.countdownSeconds <= 600) return 2;
@@ -82,688 +299,417 @@ PanelWindow {
     }
 
     readonly property string tensionBadgeText: {
-        if (win.endMomentActive) return "END";
-        if (win.tensionLevel === 3) return "T-05 // ФИНАЛ";
-        if (win.tensionLevel === 2) return "T-10";
-        if (win.tensionLevel === 1) return "T-15";
+        if (root.tensionLevel === 3) return "Осталось ≤ 5 мин";
+        if (root.tensionLevel === 2) return "Осталось ≤ 10 мин";
+        if (root.tensionLevel === 1) return "Осталось ≤ 15 мин";
         return "";
     }
 
-    readonly property real finalProgressFrac: {
-        if (win.endMomentActive) return 1.0;
-        if (win.tensionLevel >= 2) return Math.max(0.0, Math.min(1.0, 1.0 - (StudentService.countdownSeconds / 600.0)));
-        return 0.0;
+    readonly property color heroAccent: {
+        if (root.tensionLevel >= 3) return root.cDanger;
+        if (root.tensionLevel === 2) return root.cWarning;
+        if (StudentService.statusState === "in_class") return root.cSuccess;
+        if (StudentService.statusState === "upcoming") return root.accent;
+        return root.cTextDim;
     }
 
-    readonly property string dndCornerStamp: {
-        if (!StudentService.dndActive) return "";
-        return StudentService.dryRunDnd ? "DND // DRY-RUN" : "DND // INK LOCK";
+    readonly property string hourglassMiniText: {
+        const totalSec = Math.max(0, Math.ceil(StudentService.hourglassRemainingMs / 1000));
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        return h > 0 ? (h + ":" + pad2(m) + ":" + pad2(s)) : (pad2(m) + ":" + pad2(s));
     }
 
-    readonly property string dndShortText: {
-        if (StudentService.dryRunDnd) return StudentService.dndActive ? "DND [DRY] ON" : "DND [DRY] OFF";
-        return StudentService.dndActive ? "DND ON" : "DND OFF";
+    readonly property bool hourglassPaused: !StudentService.hourglassRunning
+                                            && !StudentService.hourglassFinished
+                                            && StudentService.hourglassRemainingMs < StudentService.hourglassTotalMs
+
+    // --- Window geometry & Wayland layer (identical to Settings.qml) ---
+    readonly property int designW: 1180
+    readonly property int designH: 780
+    readonly property real fitScale: {
+        const sw = root.screen ? root.screen.width : 1920;
+        const sh = root.screen ? root.screen.height : 1200;
+        if (root.winMaximized) {
+            return Math.max(0.42, Math.min((sw * 0.96) / designW, (sh * 0.95) / designH));
+        }
+        return Math.max(0.42, Math.min((sw * 0.90) / designW, (sh * 0.90) / designH, root.winScale));
+    }
+
+    visible: open || StudentService.visible || container.opacity > 0.01
+    color: "transparent"
+    implicitWidth: Math.round(designW * fitScale)
+    implicitHeight: Math.round(designH * fitScale)
+
+    WlrLayershell.namespace: "devx-student-companion"
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+    Component.onCompleted: {
+        if (StudentService.visible) {
+            Qt.callLater(() => {
+                if (StudentService.visible) root.open = true;
+            });
+        }
     }
 
     Connections {
         target: StudentService
-        function onClockTextChanged() {
-            if (win.visible && win.tensionLevel === 3 && !StudentService.reduceMotion) {
-                win.speedSeed = (win.speedSeed + 1) % 97;
-            }
-        }
         function onVisibleChanged() {
-            if (StudentService.visible) {
-                keyCatcher.forceActiveFocus();
+            root.open = StudentService.visible;
+        }
+        function onClockTextChanged() {
+            root.nowMs = Date.now();
+        }
+        function onObsidianPushFinished(ok, savedPath, action, errorMsg) {
+            if (ok) root.notify("Конспект сохранён в Obsidian");
+            else root.notify("Ошибка сохранения конспекта");
+        }
+        function onHourglassCompleted() {
+            root.notify("Таймер песочных часов завершён");
+        }
+    }
+
+    onOpenChanged: {
+        root.windowAnimating = root.animWindow && !root.perfMode && root.durMul > 0;
+        if (root.windowAnimating) windowAnimTimer.restart();
+        else windowAnimTimer.stop();
+        if (open) {
+            root.nowMs = Date.now();
+            root.animShown = true;
+            keyScope.forceActiveFocus();
+        } else {
+            root.animShown = false;
+        }
+    }
+
+    Timer { id: statusClearTimer; interval: 2800; onTriggered: root.statusMsg = "" }
+    Timer { id: windowAnimTimer; interval: Math.max(180, root.dur(310)); repeat: false; onTriggered: root.windowAnimating = false }
+    NumberAnimation { id: tabRevealAnim; target: root; property: "tabReveal"; from: 0.0; to: 1.0; duration: root.dur(260); easing.type: root.easeStd }
+    NumberAnimation {
+        id: slashAnim
+        target: root
+        property: "slashProg"
+        from: 0.0
+        to: 1.0
+        duration: 210
+        easing.type: Easing.OutExpo
+        onStopped: root.slashProg = -1.0
+    }
+
+    // =========================================================================
+    // MAIN FOCUS SCOPE & SETTINGS-PARITY WINDOW CONTAINER
+    // =========================================================================
+    FocusScope {
+        id: keyScope
+        anchors.centerIn: parent
+        width: root.designW
+        height: root.designH
+        scale: root.fitScale
+        transformOrigin: Item.Center
+        focus: true
+
+        Keys.onPressed: (event) => {
+            if (event.key === Qt.Key_Escape) {
+                StudentService.close();
+                event.accepted = true;
+            } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_4) {
+                root.switchTab(event.key - Qt.Key_1);
+                event.accepted = true;
+            } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Tab) {
+                root.switchTab((root.currentTab + ((event.modifiers & Qt.ShiftModifier) ? root.navItems.length - 1 : 1)) % root.navItems.length);
+                event.accepted = true;
             }
         }
-    }
 
-    // Subtle backdrop click closes overlay
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.58 * win.openProg)
-        MouseArea {
-            anchors.fill: parent
-            onClicked: StudentService.close()
-        }
-    }
-
-    Item {
-        id: keyCatcher
-        anchors.centerIn: parent
-        width: Math.round(win.designW * win.fitScale)
-        height: Math.round(win.designH * win.fitScale)
-        focus: true
-        Keys.onEscapePressed: StudentService.close()
-
-        // Main sharp Monochrome Ink Cut frame
         Rectangle {
-            id: mainFrame
-            width: win.designW
-            height: win.designH
-            anchors.centerIn: parent
-            scale: win.fitScale * (StudentService.reduceMotion ? 1.0 : (0.96 + 0.04 * win.openProg))
-            opacity: win.openProg
-            color: win.bgBase
-            radius: 0
-            border.width: StudentService.dndActive ? 3 : 2
-            border.color: StudentService.dndActive ? win.borderActive : win.borderDefault
+            id: container
+            anchors.fill: parent
+            radius: root.isManga ? root.r(24) : root.r(32)
+            color: Qt.alpha(root.cBg, root.panelAlpha)
+            border.width: StudentService.dndActive ? 1.5 : 1
+            border.color: StudentService.dndActive ? Qt.alpha(root.cDanger, 0.65) : (root.isManga ? root.inkBorder : root.glass(root.cText, 0.07))
             clip: true
 
-            // Swallow clicks inside the window frame
-            MouseArea { anchors.fill: parent }
-
-            // Static corner halftone screentone (suppressed under DND ink wedges)
-            StudentInkFx_UI {
-                anchors.fill: parent
-                z: 0
-                mode: "screentone"
-                corner: "allCorners"
-                inkColor: win.paperWhite
-                baseOpacity: 0.18
-                step: 8
-                spreadFactor: 0.34
-                suppressed: StudentService.dndActive
-            }
-
-            // Static DND black corner wedges with white diagonal edge
-            StudentInkFx_UI {
-                anchors.fill: parent
-                z: 20
-                mode: "dndWedges"
-                inkColor: win.paperWhite
-                wedgeLeg: 44
-                suppressed: !StudentService.dndActive
-            }
-
-            // Editorial crop brackets (hidden under DND wedges)
-            Item {
-                anchors.fill: parent
-                anchors.margins: 6
-                z: 22
-                visible: !StudentService.dndActive
-                Rectangle { x: 0; y: 0; width: 12; height: 2; color: win.borderActive }
-                Rectangle { x: 0; y: 0; width: 2; height: 12; color: win.borderActive }
-                Rectangle { anchors.right: parent.right; y: 0; width: 12; height: 2; color: win.borderActive }
-                Rectangle { anchors.right: parent.right; y: 0; width: 2; height: 12; color: win.borderActive }
-                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 12; height: 2; color: win.borderActive }
-                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 2; height: 12; color: win.borderActive }
-                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 12; height: 2; color: win.borderActive }
-                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 2; height: 12; color: win.borderActive }
-            }
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                anchors.topMargin: 10
-                anchors.bottomMargin: 8
-                spacing: 8
-                z: 5
-
-                // --- Top Bar ---
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 42
-                    radius: 0
-                    color: win.bgCard
-                    border.width: 2
-                    border.color: win.borderDefault
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        spacing: 7
-
-                        Text {
-                            text: "STUDENT // COMPANION"
-                            color: win.textPrimary
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 12
-                            font.bold: true
-                            font.letterSpacing: 1.1
-                        }
-
-                        Rectangle {
-                            radius: 0
-                            color: StudentService.debugMode ? win.paperWhite : win.bgBase
-                            border.width: 2
-                            border.color: StudentService.debugMode ? win.borderActive : win.borderMuted
-                            implicitWidth: clockTxt.implicitWidth + 12
-                            implicitHeight: 24
-                            Text {
-                                id: clockTxt
-                                anchors.centerIn: parent
-                                text: StudentService.clockText + (StudentService.debugMode ? " [SIM]" : "")
-                                color: StudentService.debugMode ? win.bgBase : win.textPrimary
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                            }
-                        }
-
-                        Rectangle {
-                            radius: 0
-                            color: StudentService.dndActive ? win.paperWhite : win.bgBase
-                            border.width: StudentService.dndActive ? 2 : 1
-                            border.color: StudentService.dndActive ? win.borderActive : win.borderMuted
-                            implicitWidth: dndTxt.implicitWidth + 10
-                            implicitHeight: 24
-                            Text {
-                                id: dndTxt
-                                anchors.centerIn: parent
-                                text: win.dndShortText
-                                color: StudentService.dndActive ? win.bgBase : win.textSecondary
-                                font.family: Theme.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                font.letterSpacing: 0.5
-                            }
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        // Flat square switches: AUTO | DRY | FX
-                        RowLayout {
-                            spacing: 4
-                            Text { text: "AUTO"; color: win.textSecondary; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true }
-                            Rectangle {
-                                implicitWidth: 34
-                                implicitHeight: 18
-                                radius: 0
-                                color: StudentService.autoDnd ? win.paperWhite : win.matrixOff
-                                border.width: 2
-                                border.color: win.borderDefault
-                                Rectangle {
-                                    x: StudentService.autoDnd ? parent.width - width - 2 : 2
-                                    y: 2
-                                    width: 12
-                                    height: 14
-                                    color: StudentService.autoDnd ? win.bgBase : win.textSecondary
-                                    Behavior on x { NumberAnimation { duration: 70 } }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: StudentService.setAutoDnd(!StudentService.autoDnd)
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            spacing: 4
-                            Text { text: "DRY"; color: win.textSecondary; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true }
-                            Rectangle {
-                                implicitWidth: 34
-                                implicitHeight: 18
-                                radius: 0
-                                color: StudentService.dryRunDnd ? win.paperWhite : win.matrixOff
-                                border.width: 2
-                                border.color: win.borderDefault
-                                Rectangle {
-                                    x: StudentService.dryRunDnd ? parent.width - width - 2 : 2
-                                    y: 2
-                                    width: 12
-                                    height: 14
-                                    color: StudentService.dryRunDnd ? win.bgBase : win.textSecondary
-                                    Behavior on x { NumberAnimation { duration: 70 } }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: StudentService.setDryRunDnd(!StudentService.dryRunDnd)
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            spacing: 4
-                            Text { text: "FX"; color: win.textSecondary; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true }
-                            Rectangle {
-                                readonly property bool fxOn: !StudentService.reduceMotion
-                                implicitWidth: 34
-                                implicitHeight: 18
-                                radius: 0
-                                color: fxOn ? win.paperWhite : win.matrixOff
-                                border.width: 2
-                                border.color: win.borderDefault
-                                Rectangle {
-                                    x: parent.fxOn ? parent.width - width - 2 : 2
-                                    y: 2
-                                    width: 12
-                                    height: 14
-                                    color: parent.fxOn ? win.bgBase : win.textSecondary
-                                    Behavior on x { NumberAnimation { duration: 70 } }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: StudentService.setFxEnabled(StudentService.fxOverrideOff)
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            implicitWidth: testLbl.implicitWidth + 16
-                            implicitHeight: 26
-                            radius: 0
-                            color: win.debugPanelOpen ? win.paperWhite : (testMouse.containsMouse ? win.bgElevated : win.bgBase)
-                            border.width: 2
-                            border.color: win.borderDefault
-                            Behavior on color { ColorAnimation { duration: 70 } }
-                            Text {
-                                id: testLbl
-                                anchors.centerIn: parent
-                                text: win.debugPanelOpen ? "ТЕСТ ▾" : "ТЕСТ ▸"
-                                color: win.debugPanelOpen ? win.bgBase : win.textPrimary
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                            }
-                            MouseArea {
-                                id: testMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: win.debugPanelOpen = !win.debugPanelOpen
-                            }
-                        }
-
-                        Rectangle {
-                            implicitWidth: 28
-                            implicitHeight: 26
-                            radius: 0
-                            color: closeMouse.containsMouse ? win.paperWhite : win.bgBase
-                            border.width: 2
-                            border.color: win.borderDefault
-                            Behavior on color { ColorAnimation { duration: 60 } }
-                            Text {
-                                anchors.centerIn: parent
-                                text: "×"
-                                color: closeMouse.containsMouse ? win.bgBase : win.textPrimary
-                                font.family: Theme.fontMono
-                                font.pixelSize: 14
-                                font.bold: true
-                            }
-                            MouseArea {
-                                id: closeMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: StudentService.close()
-                            }
-                        }
+            layer.enabled: root.windowAnimating
+            layer.smooth: true
+            readonly property bool shown: root.animShown
+            opacity: shown ? 1.0 : 0.0
+            scale: (shown || !root.animWindow) ? 1.0 : root.mot.openScale
+            transform: Translate {
+                y: (container.shown || !root.animWindow) ? 0 : root.mot.openY
+                Behavior on y {
+                    enabled: root.durMul > 0
+                    NumberAnimation {
+                        duration: root.animWindow ? root.dur(270) : 0
+                        easing.type: root.open ? root.easeEmph : root.easeStd
+                        easing.overshoot: root.open ? root.overshoot : 0
                     }
                 }
+            }
+            Behavior on opacity { NumberAnimation { duration: root.animWindow ? root.dur(root.open ? 200 : 150) : 0; easing.type: root.easeStd } }
+            Behavior on scale {
+                enabled: root.durMul > 0
+                NumberAnimation {
+                    duration: root.animWindow ? root.dur(root.open ? 285 : 165) : 0
+                    easing.type: root.open ? root.easeEmph : root.easeStd
+                    easing.overshoot: root.open ? root.overshoot : 0
+                }
+            }
+            Behavior on color { ColorAnimation { duration: root.dur(300) } }
 
-                // --- Hero Class Card with Shuchusen Speedlines ---
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 82
-                    radius: 0
-                    color: win.bgCard
-                    border.width: win.tensionLevel >= 3 ? 3 : 2
-                    border.color: win.tensionLevel >= 2 ? win.borderActive : win.borderDefault
-                    clip: true
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 16
 
-                    StudentInkFx_UI {
-                        anchors.fill: parent
-                        mode: "screentone"
-                        corner: "topRight"
-                        inkColor: win.paperWhite
-                        baseOpacity: 0.14
-                        step: 8
-                        spreadFactor: 0.45
-                        suppressed: win.tensionLevel >= 3
-                    }
+                // =============================================================
+                // LEFT SIDEBAR (Exact Settings.qml design)
+                // =============================================================
+                Item {
+                    Layout.preferredWidth: Math.round(256 * root.densK)
+                    Layout.fillHeight: true
 
-                    StudentInkFx_UI {
-                        anchors.fill: parent
-                        z: 2
-                        mode: "speedlines"
-                        inkColor: win.paperWhite
-                        level: win.tensionLevel
-                        safeMarginX: Math.min(180, Math.round(parent.width * 0.16))
-                        safeMarginY: 16
-                        tickSeed: win.speedSeed
+                    Rectangle {
+                        visible: root.isManga
+                        x: 2; y: 2
+                        width: parent.width; height: parent.height
+                        radius: root.r(20)
+                        color: root.hardShadow
                     }
 
                     Rectangle {
-                        visible: win.tensionLevel >= 2
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 4
-                        color: win.matrixOff
-                        z: 4
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            width: Math.round(parent.width * win.finalProgressFrac)
-                            color: win.paperWhite
-                        }
-                    }
-
-                    Rectangle {
-                        visible: win.tensionBadgeText !== ""
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.rightMargin: 10
-                        anchors.topMargin: 6
-                        radius: 0
-                        color: win.tensionLevel >= 3 ? win.paperWhite : win.bgBase
-                        border.width: win.tensionLevel >= 3 ? 2 : 1
-                        border.color: win.borderActive
-                        implicitWidth: tLbl.implicitWidth + 12
-                        implicitHeight: 18
-                        z: 6
-                        Text {
-                            id: tLbl
-                            anchors.centerIn: parent
-                            text: win.tensionBadgeText
-                            color: win.tensionLevel >= 3 ? win.bgBase : win.textPrimary
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            font.letterSpacing: 1.0
-                        }
-                    }
-
-                    Item {
                         anchors.fill: parent
-                        anchors.leftMargin: 28
-                        anchors.rightMargin: 28
-                        anchors.topMargin: 8
-                        anchors.bottomMargin: 8
-                        z: 5
+                        radius: root.isManga ? root.r(20) : root.r(26)
+                        color: root.cardColor
+                        border.width: root.isManga ? 1 : root.cardBorderW
+                        border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.06)
 
-                        RowLayout {
+                        ColumnLayout {
                             anchors.fill: parent
-                            spacing: 14
+                            anchors.margins: 14
+                            spacing: 12
 
+                            // WindowControls_UI + Header Title
                             ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
+                                Layout.leftMargin: 8
+                                Layout.topMargin: 6
+                                Layout.bottomMargin: 6
+                                spacing: 4
 
-                                RowLayout {
-                                    spacing: 8
-                                    Rectangle {
-                                        radius: 0
-                                        color: StudentService.statusState === "in_class" ? win.paperWhite : "transparent"
-                                        border.width: 2
-                                        border.color: win.borderDefault
-                                        implicitWidth: heroTag.implicitWidth + 12
-                                        implicitHeight: 19
-                                        Text {
-                                            id: heroTag
-                                            anchors.centerIn: parent
-                                            text: StudentService.statusLabel.toUpperCase()
-                                            color: StudentService.statusState === "in_class" ? win.bgBase : win.textPrimary
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 9
-                                            font.bold: true
-                                            font.letterSpacing: 0.9
-                                        }
-                                    }
-
-                                    Text {
-                                        visible: StudentService.activeTimeRange !== ""
-                                        text: StudentService.activeTimeRange
-                                        color: win.textSecondary
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                    }
-
-                                    Text {
-                                        visible: StudentService.dndActive
-                                        text: "// " + win.dndCornerStamp
-                                        color: win.textPrimary
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
-                                        font.bold: true
-                                    }
+                                WindowControls_UI {
+                                    showWindowControls: root.showWindowControls
+                                    windowClass: "devx-student-companion"
+                                    windowTitle: "Student Companion"
+                                    isMaximized: root.winMaximized
+                                    onCloseRequested: StudentService.close()
+                                    onMinimizeRequested: StudentService.close()
+                                    onMaximizeToggled: root.toggleWinMaximize()
                                 }
 
                                 Text {
-                                    text: StudentService.activeSubject
-                                    color: win.textPrimary
-                                    font.family: Theme.fontDisplay
-                                    font.pixelSize: 18
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
-
-                                Text {
-                                    text: StudentService.activeRoom + (StudentService.activeTeacher !== "" ? " // " + StudentService.activeTeacher : "")
-                                    color: win.textSecondary
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 11
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.alignment: Qt.AlignBottom | Qt.AlignRight
-                                spacing: 0
-                                Text {
-                                    Layout.alignment: Qt.AlignRight
-                                    text: StudentService.statusState === "in_class" ? "ОСТАЛОСЬ" : (StudentService.statusState === "upcoming" ? "ДО НАЧАЛА" : "СТАТУС")
-                                    color: win.textSecondary
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.letterSpacing: 1.0
-                                }
-                                Text {
-                                    Layout.alignment: Qt.AlignRight
-                                    text: StudentService.countdownText
-                                    color: win.textPrimary
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 28
-                                    font.bold: true
-                                    font.letterSpacing: 1.5
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // --- Live Alert Banner ---
-                Rectangle {
-                    visible: StudentService.bannerVisible
-                    Layout.fillWidth: true
-                    implicitHeight: 34
-                    radius: 0
-                    color: StudentService.bannerUrgency === "critical" ? win.paperWhite : win.bgElevated
-                    border.width: 2
-                    border.color: win.borderActive
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 6
-                        spacing: 8
-
-                        Text {
-                            text: "[" + (StudentService.bannerUrgency === "critical" ? "!" : "i") + "] " + StudentService.bannerTitle.toUpperCase()
-                            color: StudentService.bannerUrgency === "critical" ? win.bgBase : win.textPrimary
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            font.letterSpacing: 0.7
-                        }
-
-                        Text {
-                            text: StudentService.bannerBody
-                            color: StudentService.bannerUrgency === "critical" ? win.bgInk : win.textSecondary
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-
-                        Rectangle {
-                            implicitWidth: 24
-                            implicitHeight: 22
-                            color: "transparent"
-                            border.width: disMouse.containsMouse ? 1 : 0
-                            border.color: StudentService.bannerUrgency === "critical" ? win.bgBase : win.borderDefault
-                            Text {
-                                anchors.centerIn: parent
-                                text: "×"
-                                color: StudentService.bannerUrgency === "critical" ? win.bgBase : win.textPrimary
-                                font.family: Theme.fontMono
-                                font.pixelSize: 13
-                                font.bold: true
-                            }
-                            MouseArea {
-                                id: disMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: StudentService.dismissBanner()
-                            }
-                        }
-                    }
-                }
-
-                // --- Collapsible Time Debug Strip ---
-                Rectangle {
-                    visible: win.debugPanelOpen
-                    Layout.fillWidth: true
-                    implicitHeight: dbgCol.implicitHeight + 12
-                    radius: 0
-                    color: win.bgCard
-                    border.width: 2
-                    border.color: win.borderDefault
-                    z: 15
-
-                    ColumnLayout {
-                        id: dbgCol
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 5
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            Rectangle {
-                                implicitWidth: 78
-                                implicitHeight: 22
-                                color: !StudentService.debugMode ? win.paperWhite : win.bgBase
-                                border.width: !StudentService.debugMode ? 2 : 1
-                                border.color: win.borderDefault
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "РЕАЛЬНОЕ"
-                                    color: !StudentService.debugMode ? win.bgBase : win.textSecondary
-                                    font.family: Theme.fontMono
+                                    visible: root.isManga
+                                    text: "VOL. 01 // STUDENT DESK"
+                                    color: root.cTextDim
+                                    opacity: 0.55
+                                    font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 9
                                     font.bold: true
+                                    font.letterSpacing: 1.8
                                 }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: StudentService.setDebugMode(false)
-                                }
-                            }
 
-                            Rectangle {
-                                implicitWidth: 84
-                                implicitHeight: 22
-                                color: StudentService.debugMode ? win.paperWhite : win.bgBase
-                                border.width: StudentService.debugMode ? 2 : 1
-                                border.color: win.borderDefault
                                 Text {
-                                    anchors.centerIn: parent
-                                    text: "СИМУЛЯЦИЯ"
-                                    color: StudentService.debugMode ? win.bgBase : win.textSecondary
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
+                                    text: "Student"
+                                    color: root.cText
+                                    font.family: root.fontUi
+                                    font.pixelSize: root.fs(root.sty.title)
                                     font.bold: true
                                 }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: StudentService.setDebugMode(true)
+
+                                Text {
+                                    text: "DevX · " + root.sty.name
+                                    color: root.cTextDim
+                                    font.family: root.fontUi
+                                    font.pixelSize: root.fs(12)
                                 }
                             }
 
-                            Text { text: "ЦЕЛЬ:"; color: win.textSecondary; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true }
-
+                            // Navigation Menu (4 chapters)
                             Rectangle {
                                 Layout.fillWidth: true
-                                implicitHeight: 22
-                                color: win.bgBase
-                                border.width: 1
-                                border.color: win.debugClassMenuOpen ? win.borderActive : win.borderMuted
+                                Layout.preferredHeight: navCol.implicitHeight + 12
+                                Layout.minimumHeight: 120
+                                radius: root.r(20)
+                                color: root.isManga ? "transparent" : root.glass(root.cBg, 0.55)
+                                clip: true
 
-                                RowLayout {
+                                Flickable {
+                                    id: navFlick
                                     anchors.fill: parent
-                                    anchors.leftMargin: 6
-                                    anchors.rightMargin: 6
-                                    Text {
-                                        text: win.selectedDebugClassLabel
-                                        color: win.textPrimary
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                    }
-                                    Text { text: win.debugClassMenuOpen ? "▴" : "▾"; color: win.textPrimary; font.family: Theme.fontMono; font.pixelSize: 10 }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.debugClassMenuOpen = !win.debugClassMenuOpen
-                                }
+                                    anchors.margins: root.isManga ? 2 : 6
+                                    contentHeight: navCol.implicitHeight
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    interactive: contentHeight > height
 
-                                Rectangle {
-                                    visible: win.debugClassMenuOpen
-                                    anchors.top: parent.bottom
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    height: Math.min(130, StudentService.scheduleList.length * 24 + 4)
-                                    color: win.bgBase
-                                    border.width: 2
-                                    border.color: win.borderActive
-                                    z: 45
+                                    Column {
+                                        id: navCol
+                                        width: navFlick.width
+                                        spacing: root.isManga ? 5 : 2
 
-                                    ListView {
-                                        anchors.fill: parent
-                                        anchors.margins: 2
-                                        clip: true
-                                        model: StudentService.scheduleList
-                                        delegate: Rectangle {
-                                            id: dbgOpt
-                                            required property var modelData
-                                            width: ListView.view.width
-                                            height: 24
-                                            color: dbgOptM.containsMouse ? win.paperWhite : win.bgBase
-                                            Text {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 6
-                                                anchors.rightMargin: 6
-                                                verticalAlignment: Text.AlignVCenter
-                                                text: dbgOpt.modelData.subject || ""
-                                                color: dbgOptM.containsMouse ? win.bgBase : win.textPrimary
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 10
-                                                elide: Text.ElideRight
-                                            }
-                                            MouseArea {
-                                                id: dbgOptM
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    win.debugClassId = dbgOpt.modelData.id;
-                                                    win.debugClassMenuOpen = false;
+                                        Repeater {
+                                            model: root.navItems
+                                            delegate: Item {
+                                                id: navDel
+                                                required property var modelData
+                                                required property int index
+                                                width: navCol.width
+                                                height: Math.round(56 * root.densK)
+                                                readonly property bool isSel: index === root.currentTab
+                                                readonly property bool mangaPanel: root.isManga
+                                                readonly property bool mangaSel: root.selKind === "manga"
+
+                                                scale: (!mangaPanel && navM.pressed && root.hoverFx) ? 0.97 : 1.0
+                                                Behavior on scale { NumberAnimation { duration: root.dur(200); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+
+                                                Rectangle {
+                                                    visible: navDel.mangaPanel
+                                                    x: 2; y: 2
+                                                    width: parent.width - 2; height: parent.height - 2
+                                                    radius: root.r(18)
+                                                    color: navDel.isSel ? root.hardShadowActive : root.hardShadow
+                                                }
+
+                                                Rectangle {
+                                                    id: navFace
+                                                    x: (navDel.mangaPanel && navM.pressed) ? 1 : 0
+                                                    y: (navDel.mangaPanel && navM.pressed) ? 1 : 0
+                                                    width: navDel.mangaPanel ? parent.width - 2 : parent.width
+                                                    height: navDel.mangaPanel ? parent.height - 2 : parent.height
+                                                    radius: root.r(18)
+                                                    clip: true
+                                                    color: navDel.isSel
+                                                        ? (navDel.mangaSel ? Qt.alpha(root.accent, 0.13)
+                                                           : (root.selKind === "fill" ? root.glass(root.accent, 0.3)
+                                                              : ((root.selKind === "indicator" || root.selKind === "outline") ? root.glass(root.cText, 0.07) : root.glass(root.accent, 0.16))))
+                                                        : (navM.containsMouse ? root.glass(root.cText, 0.05) : (navDel.mangaPanel ? Qt.alpha(root.cBg, root.solid ? 1.0 : Math.max(0.12, root.panelAlpha * 0.72)) : "transparent"))
+                                                    border.width: navDel.mangaPanel ? 1 : ((navDel.isSel && root.selKind === "outline") ? 1.5 : 0)
+                                                    border.color: navDel.mangaPanel ? (navDel.isSel ? Qt.alpha(root.accent, 0.45) : root.inkBorder) : root.accent
+                                                    Behavior on color { ColorAnimation { duration: root.dur(150) } }
+
+                                                    Rectangle {
+                                                        visible: root.selKind === "indicator" || navDel.mangaSel
+                                                        width: 3; radius: 1.5
+                                                        height: navDel.isSel ? parent.height * 0.46 : 0
+                                                        anchors.left: parent.left; anchors.leftMargin: 3
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        color: root.accent
+                                                        Behavior on height { NumberAnimation { duration: root.dur(280); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
+                                                    }
+
+                                                    RowLayout {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: (navDel.mangaSel || root.selKind === "indicator") ? 12 : 10
+                                                        anchors.rightMargin: 10
+                                                        spacing: 8
+
+                                                        Text {
+                                                            visible: navDel.mangaPanel
+                                                            text: "CH.0" + (navDel.index + 1)
+                                                            color: navDel.isSel ? root.accent : root.cTextDim
+                                                            opacity: navDel.isSel ? 0.9 : 0.55
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 10
+                                                            font.bold: true
+                                                        }
+
+                                                        Rectangle {
+                                                            readonly property string k: root.iconKind
+                                                            Layout.preferredWidth: 32; Layout.preferredHeight: 32
+                                                            radius: k === "circle" ? 16 : (k === "squircle" ? 10 : (k === "square" ? 4 : (k === "manga" ? 7 : 0)))
+                                                            color: k === "plain" ? "transparent" : (k === "manga" ? Qt.alpha(navDel.isSel ? root.accent : navDel.modelData.badge, navDel.isSel ? 0.18 : 0.14) : navDel.modelData.badge)
+                                                            border.width: k === "manga" ? 1 : 0
+                                                            border.color: navDel.isSel ? Qt.alpha(root.accent, 0.45) : root.inkBorder
+                                                            rotation: (navDel.mangaSel || k === "manga") && navDel.isSel ? -4 : 0
+                                                            Behavior on rotation { NumberAnimation { duration: root.dur(260); easing.type: Easing.OutBack; easing.overshoot: 1.08 } }
+
+                                                            Text {
+                                                                anchors.centerIn: parent
+                                                                text: navDel.modelData.icon
+                                                                color: parent.k === "plain" ? (navDel.isSel ? root.accent : root.cTextDim)
+                                                                       : (parent.k === "manga" ? (navDel.isSel ? root.accent : navDel.modelData.badge) : "#ffffff")
+                                                                font.family: "JetBrainsMono Nerd Font"
+                                                                font.pixelSize: parent.k === "plain" ? 17 : 14
+                                                            }
+                                                        }
+
+                                                        ColumnLayout {
+                                                            Layout.fillWidth: true
+                                                            spacing: 1
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                text: navDel.modelData.title
+                                                                color: navDel.isSel ? ((navDel.mangaSel || root.selKind === "fill") ? root.cText : root.accent) : root.cText
+                                                                font.family: root.fontUi
+                                                                font.pixelSize: root.fs(14)
+                                                                font.bold: navDel.isSel
+                                                                elide: Text.ElideRight
+                                                            }
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                visible: root.density !== "compact"
+                                                                text: navDel.modelData.sub
+                                                                color: root.cTextDim
+                                                                font.family: root.fontUi
+                                                                font.pixelSize: root.fs(11)
+                                                                elide: Text.ElideRight
+                                                            }
+                                                        }
+
+                                                        // Live Hourglass badge on Tab 2
+                                                        Rectangle {
+                                                            visible: navDel.index === 2 && (StudentService.hourglassRunning || root.hourglassPaused)
+                                                            Layout.preferredHeight: 22
+                                                            Layout.preferredWidth: hgNavBadge.implicitWidth + 12
+                                                            radius: navDel.mangaPanel ? 6 : 11
+                                                            color: Qt.alpha(StudentService.hourglassRunning ? root.accent : root.cWarning, 0.18)
+                                                            Text {
+                                                                id: hgNavBadge
+                                                                anchors.centerIn: parent
+                                                                text: root.hourglassMiniText
+                                                                color: StudentService.hourglassRunning ? root.accent : root.cWarning
+                                                                font.family: "JetBrainsMono Nerd Font"
+                                                                font.pixelSize: 10
+                                                                font.bold: true
+                                                            }
+                                                        }
+
+                                                        // Alert log count badge on Tab 3
+                                                        Rectangle {
+                                                            visible: navDel.index === 3 && StudentService.alertLog.length > 0
+                                                            Layout.preferredHeight: 20
+                                                            Layout.preferredWidth: Math.max(20, logNavBadge.implicitWidth + 10)
+                                                            radius: navDel.mangaPanel ? 6 : 10
+                                                            color: Qt.alpha(root.accent, 0.16)
+                                                            Text {
+                                                                id: logNavBadge
+                                                                anchors.centerIn: parent
+                                                                text: String(StudentService.alertLog.length)
+                                                                color: root.accent
+                                                                font.family: "JetBrainsMono Nerd Font"
+                                                                font.pixelSize: 10
+                                                                font.bold: true
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: navM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: root.switchTab(navDel.index)
                                                 }
                                             }
                                         }
@@ -771,68 +717,98 @@ PanelWindow {
                                 }
                             }
 
+                            Item { Layout.fillHeight: true }
+
+                            // Bottom Live Clock & Auto-DND Quick Card
                             Rectangle {
-                                implicitWidth: rstAlertLbl.implicitWidth + 12
-                                implicitHeight: 22
-                                color: rstAlertM.containsMouse ? win.paperWhite : win.bgBase
-                                border.width: 1
-                                border.color: win.borderMuted
-                                Text {
-                                    id: rstAlertLbl
-                                    anchors.centerIn: parent
-                                    text: "СБРОС АЛЕРТОВ"
-                                    color: rstAlertM.containsMouse ? win.bgBase : win.textSecondary
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                }
-                                MouseArea {
-                                    id: rstAlertM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: StudentService.resetAlertDedup()
-                                }
-                            }
-                        }
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: sysCol.implicitHeight + 20
+                                radius: root.r(20)
+                                color: Qt.alpha(root.cBg, root.solid ? 1.0 : Math.max(0.12, root.panelAlpha * 0.72))
+                                border.width: root.isManga ? 1 : 0
+                                border.color: root.inkBorder
 
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 4
+                                ColumnLayout {
+                                    id: sysCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 10
+                                    spacing: 8
 
-                            Repeater {
-                                model: [
-                                    { key: "before_start_16", label: "-16 мин до начала" },
-                                    { key: "before_start_5", label: "-5 мин до начала" },
-                                    { key: "class_start", label: "Начало пары" },
-                                    { key: "before_end_15", label: "15 мин до конца" },
-                                    { key: "before_end_10", label: "10 мин до конца" },
-                                    { key: "before_end_5", label: "5 мин до конца" },
-                                    { key: "class_end", label: "Конец пары" }
-                                ]
-                                delegate: Rectangle {
-                                    id: jumpBtn
-                                    required property var modelData
-                                    implicitWidth: jumpTxt.implicitWidth + 14
-                                    implicitHeight: 22
-                                    color: jumpM.containsMouse ? win.paperWhite : win.bgBase
-                                    border.width: 1
-                                    border.color: jumpM.containsMouse ? win.borderActive : win.borderDefault
-                                    Behavior on color { ColorAnimation { duration: 60 } }
-                                    Text {
-                                        id: jumpTxt
-                                        anchors.centerIn: parent
-                                        text: jumpBtn.modelData.label
-                                        color: jumpM.containsMouse ? win.bgBase : win.textPrimary
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        ColumnLayout {
+                                            spacing: 0
+                                            Text {
+                                                text: StudentService.clockText
+                                                color: root.cText
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: root.fs(15)
+                                                font.bold: true
+                                            }
+                                            Text {
+                                                text: root.dayShortRu[StudentService.currentWeekday] + " · " + StudentService.todayDateText
+                                                color: root.cTextDim
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: root.fs(10)
+                                            }
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Rectangle {
+                                            implicitHeight: 22
+                                            implicitWidth: dndMiniLbl.implicitWidth + 12
+                                            radius: root.r(10)
+                                            color: StudentService.dndActive
+                                                   ? Qt.alpha(StudentService.dryRunDnd ? root.cWarning : root.cDanger, 0.20)
+                                                   : root.glass(root.cText, 0.08)
+                                            Text {
+                                                id: dndMiniLbl
+                                                anchors.centerIn: parent
+                                                text: StudentService.dndActive ? (StudentService.dryRunDnd ? "DND DRY" : "DND ON") : "DND OFF"
+                                                color: StudentService.dndActive
+                                                       ? (StudentService.dryRunDnd ? root.cWarning : root.cDanger)
+                                                       : root.cTextDim
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                            }
+                                        }
                                     }
-                                    MouseArea {
-                                        id: jumpM
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: StudentService.jumpToPreset(win.selectedDebugClassId, jumpBtn.modelData.key)
+
+                                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: root.glass(root.cText, 0.06) }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Auto-DND на паре"
+                                            color: root.cText
+                                            font.family: root.fontUi
+                                            font.pixelSize: root.fs(12)
+                                        }
+                                        SettingsKit_UI.SToggle {
+                                            ui: root
+                                            checked: StudentService.autoDnd
+                                            onToggled: (v) => StudentService.setAutoDnd(v)
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Безопасный Dry-Run"
+                                            color: root.cTextDim
+                                            font.family: root.fontUi
+                                            font.pixelSize: root.fs(11)
+                                        }
+                                        SettingsKit_UI.SToggle {
+                                            ui: root
+                                            checked: StudentService.dryRunDnd
+                                            onToggled: (v) => StudentService.setDryRunDnd(v)
+                                        }
                                     }
                                 }
                             }
@@ -840,114 +816,470 @@ PanelWindow {
                     }
                 }
 
-                // --- Main Two-Column Editorial Spread ---
-                RowLayout {
+                // =============================================================
+                // RIGHT CONTENT AREA (Exact Settings.qml design)
+                // =============================================================
+                ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 10
+                    spacing: 12
 
-                    ColumnLayout {
+                    // Top Header Bar
+                    Item {
+                        id: headerBar
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        spacing: 7
+                        Layout.preferredHeight: 40
+                        Layout.leftMargin: 6
+                        Layout.rightMargin: 4
+                        Layout.topMargin: 4
+                        clip: true
+
+                        Item {
+                            visible: root.isManga && root.slashProg >= 0.0
+                            y: -14
+                            x: -50 + root.slashProg * (headerBar.width + 100)
+                            width: 28
+                            height: headerBar.height + 28
+                            rotation: -18
+                            z: 20
+                            Rectangle {
+                                anchors.fill: parent
+                                color: Qt.alpha(root.accent, 0.28)
+                            }
+                        }
 
                         RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 5
+                            anchors.fill: parent
+                            spacing: 10
 
-                            Repeater {
-                                model: [
-                                    "CH.01 РАСПИСАНИЕ",
-                                    "CH.02 КОНСПЕКТЫ",
-                                    "CH.03 ЖУРНАЛ (" + StudentService.alertLog.length + ")"
-                                ]
-                                delegate: Rectangle {
-                                    id: tabBtn
-                                    required property string modelData
-                                    required property int index
-                                    readonly property bool sel: win.activeTab === tabBtn.index
-                                    implicitWidth: tabTxt.implicitWidth + 20
-                                    implicitHeight: 28
-                                    color: tabBtn.sel ? win.paperWhite : (tabM.containsMouse ? win.bgElevated : win.bgBase)
-                                    border.width: 2
-                                    border.color: tabBtn.sel ? win.borderActive : win.borderDefault
-                                    Behavior on color { ColorAnimation { duration: 70 } }
-                                    Text {
-                                        id: tabTxt
-                                        anchors.centerIn: parent
-                                        text: tabBtn.modelData
-                                        color: tabBtn.sel ? win.bgBase : win.textPrimary
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        font.letterSpacing: 0.7
+                            Text {
+                                visible: root.isManga
+                                text: "CH.0" + (root.currentTab + 1) + " //"
+                                color: root.accent
+                                opacity: 0.72
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: root.fs(13)
+                                font.bold: true
+                            }
+
+                            Text {
+                                text: root.navItems[root.currentTab].title
+                                color: root.cText
+                                font.family: root.fontUi
+                                font.pixelSize: root.fs(22)
+                                font.bold: true
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Rectangle {
+                                visible: StudentService.hourglassRunning || root.hourglassPaused
+                                implicitHeight: 30
+                                implicitWidth: hgHdrRow.implicitWidth + 22
+                                radius: root.r(15)
+                                color: Qt.alpha(StudentService.hourglassRunning ? root.accent : root.cWarning, 0.16)
+                                border.width: root.isManga ? 1 : 0
+                                border.color: Qt.alpha(StudentService.hourglassRunning ? root.accent : root.cWarning, 0.35)
+                                Row {
+                                    id: hgHdrRow
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Text { text: "\uf252"; color: StudentService.hourglassRunning ? root.accent : root.cWarning; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                    Text { text: root.hourglassMiniText; color: StudentService.hourglassRunning ? root.accent : root.cWarning; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
+                                }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.switchTab(2) }
+                            }
+
+                            Rectangle {
+                                visible: StudentService.dndActive
+                                implicitHeight: 30
+                                implicitWidth: dndHdrTxt.implicitWidth + 22
+                                radius: root.r(15)
+                                color: Qt.alpha(StudentService.dryRunDnd ? root.cWarning : root.cDanger, 0.16)
+                                border.width: root.isManga ? 1 : 0
+                                border.color: Qt.alpha(StudentService.dryRunDnd ? root.cWarning : root.cDanger, 0.40)
+                                Text {
+                                    id: dndHdrTxt
+                                    anchors.centerIn: parent
+                                    text: StudentService.dryRunDnd ? "DND · Dry-Run" : "Не беспокоить"
+                                    color: StudentService.dryRunDnd ? root.cWarning : root.cDanger
+                                    font.family: root.fontUi
+                                    font.pixelSize: root.fs(11)
+                                    font.bold: true
+                                }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.switchTab(3) }
+                            }
+
+                            Rectangle {
+                                visible: root.statusMsg !== ""
+                                implicitHeight: 30
+                                implicitWidth: stText.implicitWidth + 24
+                                radius: root.r(15)
+                                color: root.isManga ? root.accent : root.glass(root.accent, 0.16)
+                                border.width: root.isManga ? 1 : 0
+                                border.color: Qt.alpha(root.accent, 0.6)
+                                Text {
+                                    id: stText
+                                    anchors.centerIn: parent
+                                    text: root.statusMsg
+                                    color: root.isManga ? root.onAccent : root.accent
+                                    font.family: root.fontUi
+                                    font.pixelSize: root.fs(12)
+                                    font.bold: true
+                                }
+                            }
+                        }
+                    }
+
+                    // --- Clean Live Hero Class Card (inset rounded progress bar, zero speedlines) ---
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: heroInnerCol.implicitHeight + 24
+
+                        Rectangle {
+                            visible: root.isManga
+                            x: 2; y: 2
+                            width: parent.width; height: parent.height
+                            radius: root.r(20)
+                            color: root.tensionLevel >= 2 ? root.hardShadowActive : root.hardShadow
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: root.isManga ? root.r(20) : root.r(26)
+                            color: root.cardColor
+                            border.width: root.tensionLevel >= 2 ? 1.5 : (root.isManga ? 1 : root.cardBorderW)
+                            border.color: root.tensionLevel >= 2 ? Qt.alpha(root.heroAccent, 0.65) : (root.isManga ? root.inkBorder : root.glass(root.cText, 0.07))
+                            clip: true
+
+                            // Soft ambient tint
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: Qt.alpha(root.heroAccent, root.isDark ? 0.11 : 0.07) }
+                                    GradientStop { position: 0.65; color: "transparent" }
+                                    GradientStop { position: 1.0; color: Qt.alpha(root.accent, root.isDark ? 0.06 : 0.04) }
+                                }
+                            }
+
+                            ColumnLayout {
+                                id: heroInnerCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 20
+                                anchors.rightMargin: 20
+                                spacing: 10
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 14
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 3
+
+                                        RowLayout {
+                                            spacing: 8
+                                            Rectangle {
+                                                radius: root.r(10)
+                                                color: StudentService.statusState === "in_class"
+                                                       ? root.cSuccess
+                                                       : Qt.alpha(root.heroAccent, root.isDark ? 0.20 : 0.14)
+                                                implicitWidth: heroStatusLbl.implicitWidth + 14
+                                                implicitHeight: 20
+                                                Text {
+                                                    id: heroStatusLbl
+                                                    anchors.centerIn: parent
+                                                    text: StudentService.statusLabel
+                                                    color: StudentService.statusState === "in_class" ? root.onColor(root.cSuccess) : root.heroAccent
+                                                    font.family: root.fontUi
+                                                    font.pixelSize: root.fs(10)
+                                                    font.bold: true
+                                                }
+                                            }
+
+                                            Text {
+                                                visible: StudentService.activeTimeRange !== ""
+                                                text: StudentService.activeTimeRange
+                                                color: root.cTextDim
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: root.fs(11)
+                                            }
+
+                                            Rectangle {
+                                                visible: StudentService.activeType !== ""
+                                                radius: root.r(8)
+                                                color: root.glass(root.cText, 0.08)
+                                                implicitWidth: heroSecLbl.implicitWidth + 10
+                                                implicitHeight: 19
+                                                Text {
+                                                    id: heroSecLbl
+                                                    anchors.centerIn: parent
+                                                    text: StudentService.activeType
+                                                    color: root.cTextDim
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 9
+                                                    font.bold: true
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                visible: root.tensionBadgeText !== ""
+                                                radius: root.r(9)
+                                                color: root.tensionLevel >= 3 ? root.cDanger : Qt.alpha(root.heroAccent, 0.18)
+                                                implicitWidth: tBadgeTxt.implicitWidth + 12
+                                                implicitHeight: 19
+                                                Text {
+                                                    id: tBadgeTxt
+                                                    anchors.centerIn: parent
+                                                    text: root.tensionBadgeText
+                                                    color: root.tensionLevel >= 3 ? root.onColor(root.cDanger) : root.heroAccent
+                                                    font.family: root.fontUi
+                                                    font.pixelSize: root.fs(10)
+                                                    font.bold: true
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: StudentService.activeSubject
+                                            color: root.cText
+                                            font.family: root.fontUi
+                                            font.pixelSize: root.fs(18)
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Text {
+                                            text: (StudentService.activeRoom !== "—" ? ("Ауд. " + StudentService.activeRoom) : "—")
+                                                  + (StudentService.activeTeacher !== "" ? " · " + StudentService.activeTeacher : "")
+                                            color: root.cTextDim
+                                            font.family: root.fontUi
+                                            font.pixelSize: root.fs(12)
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
                                     }
-                                    MouseArea {
-                                        id: tabM
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: win.activeTab = tabBtn.index
+
+                                    ColumnLayout {
+                                        Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                        spacing: 1
+                                        Text {
+                                            Layout.alignment: Qt.AlignRight
+                                            text: StudentService.statusState === "in_class" ? "До конца пары" : (StudentService.statusState === "upcoming" ? "До начала пары" : "Статус")
+                                            color: root.cTextDim
+                                            font.family: root.fontUi
+                                            font.pixelSize: root.fs(10)
+                                        }
+                                        Text {
+                                            Layout.alignment: Qt.AlignRight
+                                            text: StudentService.countdownText
+                                            color: root.tensionLevel >= 3 ? root.cDanger : root.cText
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: root.fs(28)
+                                            font.bold: true
+                                        }
+                                    }
+                                }
+
+                                // Inset rounded class progress bar (neatly inside card margins)
+                                Rectangle {
+                                    visible: StudentService.statusState === "in_class"
+                                    Layout.fillWidth: true
+                                    implicitHeight: 6
+                                    radius: 3
+                                    color: root.glass(root.cText, 0.10)
+                                    clip: true
+
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        width: Math.max(radius * 2, Math.round(parent.width * StudentService.activeProgress))
+                                        radius: 3
+                                        color: root.tensionLevel >= 3
+                                               ? root.cDanger
+                                               : (root.tensionLevel >= 2 ? root.cWarning : root.cSuccess)
+                                        Behavior on width {
+                                            enabled: !StudentService.reduceMotion
+                                            NumberAnimation { duration: root.dur(300); easing.type: root.easeStd }
+                                        }
+                                        Behavior on color { ColorAnimation { duration: root.dur(200) } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // --- Live Alert Banner ---
+                    Rectangle {
+                        visible: StudentService.bannerVisible
+                        Layout.fillWidth: true
+                        implicitHeight: 38
+                        radius: root.r(16)
+                        color: StudentService.bannerUrgency === "critical"
+                               ? root.cDanger
+                               : Qt.alpha(root.accent, root.isDark ? 0.20 : 0.14)
+                        border.width: 1
+                        border.color: StudentService.bannerUrgency === "critical" ? root.cDanger : Qt.alpha(root.accent, 0.45)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Text {
+                                text: StudentService.bannerTitle
+                                color: StudentService.bannerUrgency === "critical" ? root.onColor(root.cDanger) : root.accent
+                                font.family: root.fontUi
+                                font.pixelSize: root.fs(12)
+                                font.bold: true
+                            }
+
+                            Text {
+                                text: "· " + StudentService.bannerBody
+                                color: StudentService.bannerUrgency === "critical" ? Qt.alpha(root.onColor(root.cDanger), 0.92) : root.cText
+                                font.family: root.fontUi
+                                font.pixelSize: root.fs(12)
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+
+                            Rectangle {
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                radius: root.r(12)
+                                color: disM.containsMouse ? Qt.alpha(root.cText, 0.16) : "transparent"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "×"
+                                    color: StudentService.bannerUrgency === "critical" ? root.onColor(root.cDanger) : root.cText
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    id: disM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: StudentService.dismissBanner()
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // ANIMATED TAB HOST (4 clean full-width tabs)
+                    // =========================================================
+                    Item {
+                        id: tabHost
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        readonly property real k: 1.0 - root.tabReveal
+                        scale: root.tabAnim === "zoom" ? 1.0 - 0.05 * k : 1.0
+                        transform: Translate {
+                            x: root.tabAnim === "slideX" ? tabHost.k * 42 * root.tabDir : 0
+                            y: root.tabAnim === "slideUp" ? tabHost.k * 26 : 0
+                        }
+
+                        // TAB 0: FULL-WIDTH WEEKLY UNIVERSITY SCHEDULE
+                        StudentSchedule_UI {
+                            ui: root
+                            visible: root.currentTab === 0
+                            anchors.fill: parent
+                            opacity: root.tabReveal
+                        }
+
+                        // TAB 1: OBSIDIAN NOTES STUDIO
+                        StudentNotes_UI {
+                            ui: root
+                            visible: root.currentTab === 1
+                            anchors.fill: parent
+                            opacity: root.tabReveal
+                        }
+
+                        // TAB 2: FULL HOURGLASS STUDIO
+                        StudentHourglass_UI {
+                            ui: root
+                            compactMode: false
+                            visible: root.currentTab === 2
+                            anchors.fill: parent
+                            opacity: root.tabReveal
+                        }
+
+                        // TAB 3: ALERTS & AUTO-DND LOG
+                        ColumnLayout {
+                            visible: root.currentTab === 3
+                            anchors.fill: parent
+                            spacing: 12
+                            opacity: root.tabReveal
+
+                            SettingsKit_UI.SCard {
+                                ui: root
+                                title: "Режим фокуса и Auto-DND"
+                                subtitle: "Автоматическое отключение уведомлений во время идущей пары через NotifService"
+                                icon: "\uf186"
+                                stamp: "[ FOCUS // DND ]"
+
+                                SettingsKit_UI.SRow {
+                                    ui: root
+                                    title: "Автоматический «Не беспокоить»"
+                                    subtitle: "Включается при старте пары и отключается после окончания"
+                                    SettingsKit_UI.SToggle {
+                                        ui: root
+                                        checked: StudentService.autoDnd
+                                        onToggled: (v) => { StudentService.setAutoDnd(v); root.notify(v ? "Auto-DND включён" : "Auto-DND выключен"); }
+                                    }
+                                }
+
+                                SettingsKit_UI.SRow {
+                                    ui: root
+                                    title: "Безопасный режим Dry-Run"
+                                    subtitle: "Записывает переключения DND в журнал без изменения системного DND"
+                                    SettingsKit_UI.SToggle {
+                                        ui: root
+                                        checked: StudentService.dryRunDnd
+                                        onToggled: (v) => { StudentService.setDryRunDnd(v); root.notify(v ? "Dry-Run активен" : "Реальный DND активен"); }
                                     }
                                 }
                             }
 
-                            Item { Layout.fillWidth: true }
-                        }
-
-                        StackLayout {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            currentIndex: win.activeTab
-
-                            StudentSchedule_UI {}
-
-                            StudentNotes_UI {}
-
                             Rectangle {
-                                color: win.bgCard
-                                radius: 0
-                                border.width: 2
-                                border.color: win.borderDefault
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: root.isManga ? root.r(20) : root.r(26)
+                                color: root.cardColor
+                                border.width: root.isManga ? 1 : root.cardBorderW
+                                border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.07)
                                 clip: true
 
                                 ColumnLayout {
                                     anchors.fill: parent
-                                    anchors.margins: 10
-                                    spacing: 7
+                                    anchors.margins: 16
+                                    spacing: 10
 
                                     RowLayout {
                                         Layout.fillWidth: true
                                         Text {
-                                            text: "ALERT // DND LOG"
-                                            color: win.textPrimary
-                                            font.family: Theme.fontDisplay
-                                            font.pixelSize: 12
+                                            text: "Журнал уведомлений и DND (" + StudentService.alertLog.length + ")"
+                                            color: root.cText
+                                            font.family: root.fontUi
+                                            font.pixelSize: root.fs(15)
                                             font.bold: true
-                                            font.letterSpacing: 1.0
                                             Layout.fillWidth: true
                                         }
-                                        Rectangle {
-                                            implicitWidth: 74
-                                            implicitHeight: 24
-                                            color: clrLogM.containsMouse ? win.paperWhite : win.bgBase
-                                            border.width: 1
-                                            border.color: win.borderMuted
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: "ОЧИСТИТЬ"
-                                                color: clrLogM.containsMouse ? win.bgBase : win.textSecondary
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 9
-                                                font.bold: true
-                                            }
-                                            MouseArea {
-                                                id: clrLogM
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: StudentService.clearAlertLog()
-                                            }
+                                        SettingsKit_UI.SButton {
+                                            ui: root
+                                            primary: false
+                                            implicitHeight: 32
+                                            text: "Очистить"
+                                            onClicked: { StudentService.clearAlertLog(); root.notify("Журнал очищен"); }
                                         }
                                     }
 
@@ -955,19 +1287,25 @@ PanelWindow {
                                         id: logList
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
+                                        Layout.rightMargin: -10
                                         clip: true
-                                        spacing: 5
+                                        spacing: 8
                                         model: StudentService.alertLog
+                                        ScrollBar.vertical: SScrollBar { ui: root }
 
                                         delegate: Rectangle {
                                             id: logRow
                                             required property var modelData
                                             readonly property bool isCrit: logRow.modelData.urgency === "critical"
-                                            width: logList.width
-                                            implicitHeight: logCol.implicitHeight + 10
-                                            color: logRow.isCrit ? win.bgElevated : win.bgBase
-                                            border.width: logRow.isCrit ? 2 : 1
-                                            border.color: logRow.isCrit ? win.borderActive : win.borderMuted
+                                            width: logList.width - 28
+                                            implicitHeight: logCol.implicitHeight + 16
+                                            radius: root.r(16)
+                                            color: logRow.isCrit
+                                                   ? Qt.alpha(root.cDanger, root.isDark ? 0.14 : 0.09)
+                                                   : (root.isManga ? root.cSurface : root.glass(root.cBg, 0.55))
+                                            border.width: logRow.isCrit ? 1 : (root.isManga ? 1 : 0)
+                                            border.color: logRow.isCrit ? Qt.alpha(root.cDanger, 0.55) : root.inkBorder
+                                            clip: true
 
                                             Rectangle {
                                                 visible: logRow.isCrit
@@ -975,27 +1313,32 @@ PanelWindow {
                                                 anchors.top: parent.top
                                                 anchors.bottom: parent.bottom
                                                 width: 4
-                                                color: win.paperWhite
+                                                color: root.cDanger
                                             }
 
                                             ColumnLayout {
                                                 id: logCol
                                                 anchors.fill: parent
-                                                anchors.leftMargin: logRow.isCrit ? 10 : 6
-                                                anchors.rightMargin: 6
-                                                anchors.topMargin: 5
-                                                anchors.bottomMargin: 5
+                                                anchors.leftMargin: logRow.isCrit ? 14 : 12
+                                                anchors.rightMargin: 12
+                                                anchors.topMargin: 8
+                                                anchors.bottomMargin: 8
                                                 spacing: 2
 
                                                 RowLayout {
                                                     Layout.fillWidth: true
-                                                    spacing: 6
-                                                    Text { text: logRow.modelData.time || ""; color: win.textSecondary; font.family: Theme.fontMono; font.pixelSize: 9 }
+                                                    spacing: 8
+                                                    Text {
+                                                        text: logRow.modelData.time || ""
+                                                        color: root.cTextDim
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: root.fs(10)
+                                                    }
                                                     Text {
                                                         text: logRow.modelData.title || ""
-                                                        color: win.textPrimary
-                                                        font.family: Theme.fontMono
-                                                        font.pixelSize: 11
+                                                        color: logRow.isCrit ? root.cDanger : root.cText
+                                                        font.family: root.fontUi
+                                                        font.pixelSize: root.fs(13)
                                                         font.bold: true
                                                         Layout.fillWidth: true
                                                         elide: Text.ElideRight
@@ -1003,9 +1346,9 @@ PanelWindow {
                                                 }
                                                 Text {
                                                     text: logRow.modelData.body || ""
-                                                    color: win.textSecondary
-                                                    font.family: Theme.fontMono
-                                                    font.pixelSize: 10
+                                                    color: root.cTextDim
+                                                    font.family: root.fontUi
+                                                    font.pixelSize: root.fs(11)
                                                     wrapMode: Text.WrapAnywhere
                                                     Layout.fillWidth: true
                                                 }
@@ -1015,121 +1358,15 @@ PanelWindow {
                                         Text {
                                             visible: logList.count === 0
                                             anchors.centerIn: parent
-                                            text: "EMPTY // ПОПРОБУЙТЕ «ТЕСТ ВРЕМЕНИ»"
-                                            color: win.textSecondary
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 10
+                                            text: "Событий пока нет — здесь появятся уведомления о парах и Auto-DND"
+                                            color: root.cTextDim
+                                            font.family: root.fontUi
+                                            font.pixelSize: root.fs(13)
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-
-                    // Right column: Hourglass + compact feed
-                    ColumnLayout {
-                        Layout.preferredWidth: 268
-                        Layout.fillHeight: true
-                        spacing: 8
-
-                        StudentHourglass_UI {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 396
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            color: win.bgCard
-                            border.width: 2
-                            border.color: win.borderDefault
-                            clip: true
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 4
-
-                                Text {
-                                    text: "FEED // LATEST"
-                                    color: win.textSecondary
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                    font.letterSpacing: 1.0
-                                }
-                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.borderMuted }
-
-                                ListView {
-                                    id: miniLog
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    clip: true
-                                    spacing: 3
-                                    model: StudentService.alertLog.slice(0, 4)
-
-                                    delegate: RowLayout {
-                                        id: miniRow
-                                        required property var modelData
-                                        width: miniLog.width
-                                        spacing: 5
-                                        Text { text: miniRow.modelData.time || ""; color: win.textSecondary; font.family: Theme.fontMono; font.pixelSize: 9 }
-                                        Text {
-                                            text: miniRow.modelData.title || ""
-                                            color: win.textPrimary
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 9
-                                            font.bold: miniRow.modelData.urgency === "critical"
-                                            elide: Text.ElideRight
-                                            Layout.fillWidth: true
-                                        }
-                                    }
-
-                                    Text {
-                                        visible: miniLog.count === 0
-                                        anchors.centerIn: parent
-                                        text: "NO EVENTS"
-                                        color: win.textSecondary
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // --- Editorial Footer ---
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Text {
-                        text: "VOL.01 // STUDENT INK CUT"
-                        color: win.textSecondary
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        font.letterSpacing: 1.2
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Text {
-                        visible: StudentService.dndActive
-                        text: win.dndCornerStamp
-                        color: win.textPrimary
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        font.bold: true
-                        font.letterSpacing: 1.0
-                    }
-
-                    Text {
-                        text: "BACKEND: NOTIFSERVICE // FX: " + (StudentService.reduceMotion ? "OFF" : "ON")
-                        color: win.textSecondary
-                        font.family: Theme.fontMono
-                        font.pixelSize: 9
-                        font.letterSpacing: 0.8
                     }
                 }
             }

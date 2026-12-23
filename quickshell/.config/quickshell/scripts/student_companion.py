@@ -26,45 +26,36 @@ VALID_PUSH_MODES = ("create_only", "append_or_create", "overwrite")
 DEFAULT_CONFIG: dict[str, Any] = {
     "vaultPath": "~/Documents/ObsidianVault/University",
     "autoDnd": True,
-    "dryRunDnd": True,
+    "dryRunDnd": False,
     "obsidianMode": "separate_per_class",
     "pushMode": "append_or_create",
 }
 
 DEFAULT_SCHEDULE: list[dict[str, Any]] = [
-    {
-        "id": "cls_1",
-        "subject": "Математический анализ",
-        "room": "Ауд. 305",
-        "start": "09:00",
-        "end": "10:30",
-        "teacher": "Иванов А.П.",
-        "weekday": None,
-    },
-    {
-        "id": "cls_2",
-        "subject": "Алгоритмы и структуры данных",
-        "room": "Ауд. 412",
-        "start": "11:00",
-        "end": "12:30",
-        "teacher": "Петрова Е.В.",
-        "weekday": None,
-    },
-    {
-        "id": "cls_3",
-        "subject": "Операционные системы",
-        "room": "Лаб. 208",
-        "start": "13:30",
-        "end": "15:00",
-        "teacher": "Сидоров Д.К.",
-        "weekday": None,
-    },
+    # Monday (0)
+    {"id": "mon_1", "weekday": 0, "start": "13:30", "end": "15:00", "subject": "CAL1", "room": "B202", "type": "SEC005", "teacher": "Safarov Utkir"},
+    {"id": "mon_2", "weekday": 0, "start": "17:00", "end": "18:30", "subject": "P1", "room": "A606", "type": "SEC005", "teacher": "Tashkhodjayev Rustam"},
+    # Tuesday (1)
+    {"id": "tue_1", "weekday": 1, "start": "08:00", "end": "09:30", "subject": "INTRO IT", "room": "A203", "type": "SEC005", "teacher": "Abdullaev Sarvar"},
+    {"id": "tue_2", "weekday": 1, "start": "11:00", "end": "13:00", "subject": "AER", "room": "A614", "type": "SEC009", "teacher": "Neyaskulova Rano"},
+    {"id": "tue_3", "weekday": 1, "start": "13:30", "end": "15:00", "subject": "AE1", "room": "A706", "type": "SEC009", "teacher": "Ergasheva Nazima"},
+    # Wednesday (2)
+    {"id": "wed_1", "weekday": 2, "start": "08:00", "end": "09:30", "subject": "P1", "room": "A606", "type": "SEC005", "teacher": "Tashkhodjayev Rustam"},
+    {"id": "wed_2", "weekday": 2, "start": "11:00", "end": "12:30", "subject": "OOP1", "room": "B103 PC LAB", "type": "SEC005", "teacher": "Suvanov Sharof"},
+    {"id": "wed_3", "weekday": 2, "start": "12:30", "end": "14:00", "subject": "CAL1", "room": "B209", "type": "SEC005", "teacher": "Safarov Utkir"},
+    # Thursday (3)
+    {"id": "thu_1", "weekday": 3, "start": "11:00", "end": "12:00", "subject": "MENTAL EDUCATION", "room": "B304 CONF", "type": "SEC001", "teacher": ""},
+    {"id": "thu_2", "weekday": 3, "start": "12:00", "end": "14:00", "subject": "PE1", "room": "A502/A504", "type": "SEC010", "teacher": "Tashkhodjayev Rustam"},
+    # Friday (4)
+    {"id": "fri_1", "weekday": 4, "start": "08:00", "end": "09:30", "subject": "INTRO IT", "room": "B103 PC LAB", "type": "SEC005", "teacher": "Anvarov Akobirkhuja"},
+    {"id": "fri_2", "weekday": 4, "start": "09:30", "end": "11:00", "subject": "OOP1", "room": "B103 PC LAB", "type": "SEC005", "teacher": "Suvanov Sharof"},
+    {"id": "fri_3", "weekday": 4, "start": "11:30", "end": "13:00", "subject": "AE1", "room": "A705", "type": "SEC009", "teacher": "Ergasheva Nazima"},
 ]
 
 
 def default_state() -> dict[str, Any]:
     return {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "config": dict(DEFAULT_CONFIG),
         "schedule": [dict(item) for item in DEFAULT_SCHEDULE],
         "tasks": [],
@@ -103,11 +94,12 @@ def _parse_hhmm(value: str) -> int | None:
 def _normalize_class(entry: Any) -> dict[str, Any] | None:
     if not isinstance(entry, dict):
         return None
-    subject = str(entry.get("subject", "")).strip()
+    subject = str(entry.get("subject") or entry.get("title") or "").strip()
     room = str(entry.get("room", "")).strip()
     start_raw = str(entry.get("start", "")).strip()
     end_raw = str(entry.get("end", "")).strip()
     teacher = str(entry.get("teacher", "")).strip()
+    cls_type = str(entry.get("type", "")).strip()
 
     if not subject or not room:
         return None
@@ -134,6 +126,7 @@ def _normalize_class(entry: Any) -> dict[str, Any] | None:
         "id": cid,
         "subject": subject,
         "room": room,
+        "type": cls_type,
         "start": f"{s_min // 60:02d}:{s_min % 60:02d}",
         "end": f"{e_min // 60:02d}:{e_min % 60:02d}",
         "teacher": teacher,
@@ -168,7 +161,7 @@ def _normalize_state(raw: Any) -> dict[str, Any]:
             norm = _normalize_class(entry)
             if norm is not None:
                 items.append(norm)
-        items.sort(key=lambda c: (c["start"], c["end"], c["subject"]))
+        items.sort(key=lambda c: (-1 if c["weekday"] is None else c["weekday"], c["start"], c["end"], c["subject"]))
         state["schedule"] = items
 
     tasks_in = raw.get("tasks")
@@ -238,6 +231,8 @@ def cmd_push_obsidian(json_str: str) -> dict[str, Any]:
     time_start = str(payload.get("time_start", "")).strip()
     time_end = str(payload.get("time_end", "")).strip()
     room = str(payload.get("room", "")).strip()
+    cls_type = str(payload.get("type", "")).strip()
+    teacher = str(payload.get("teacher", "")).strip()
     time_now = str(payload.get("time_now", "")).strip() or now_dt.strftime("%H:%M:%S")
 
     safe_subject = sanitize_filename(subject)
@@ -250,16 +245,21 @@ def cmd_push_obsidian(json_str: str) -> dict[str, Any]:
         return {"ok": False, "error": f"Не удалось создать каталог Vault ({vault_raw}): {exc}"}
 
     target_file = vault_dir / filename
-    frontmatter = (
-        "---\n"
-        f"subject: {_yaml_quote(subject)}\n"
-        f"date: {date_str}\n"
-        f"time_start: {_yaml_quote(time_start)}\n"
-        f"time_end: {_yaml_quote(time_end)}\n"
-        f"room: {_yaml_quote(room)}\n"
-        "tags: [lecture, university]\n"
-        "---\n\n"
-    )
+    fm_lines = [
+        "---",
+        f"subject: {_yaml_quote(subject)}",
+        f"date: {date_str}",
+        f"time_start: {_yaml_quote(time_start)}",
+        f"time_end: {_yaml_quote(time_end)}",
+        f"room: {_yaml_quote(room)}",
+    ]
+    if cls_type:
+        fm_lines.append(f"section: {_yaml_quote(cls_type)}")
+    if teacher:
+        fm_lines.append(f"teacher: {_yaml_quote(teacher)}")
+    fm_lines.append("tags: [lecture, university]")
+    fm_lines.append("---")
+    frontmatter = "\n".join(fm_lines) + "\n\n"
 
     try:
         if target_file.exists():

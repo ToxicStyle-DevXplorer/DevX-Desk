@@ -19,6 +19,7 @@ import "components/Overview"
 import "components/Shared"
 import "components/shortcuts"
 import "./components/Widgets"
+import "components/StudentCompanion"
 
 ShellRoot {
     DesktopWidgets { id: desktopWidgets }
@@ -379,7 +380,9 @@ ShellRoot {
     Loader {
         id: studentLoader
         active: false
-        source: Qt.resolvedUrl("components/StudentCompanion/StudentCompanion.qml")
+        sourceComponent: Component {
+            StudentCompanion {}
+        }
         Component.onCompleted: if (StudentService.visible) active = true
         Connections {
             target: StudentService

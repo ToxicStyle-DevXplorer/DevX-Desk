@@ -15,60 +15,64 @@ QtObject {
     readonly property string scriptPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/student_companion.py"
     readonly property string statePath: Quickshell.env("HOME") + "/.config/quickshell/config/student_state.json"
 
-    // Overlay visibility & extensible state schema (schemaVersion: 1)
     property bool visible: false
-    property int schemaVersion: 1
+    property int schemaVersion: 2
     property bool stateLoaded: false
 
+    readonly property var dayKeys: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
     property var scheduleList: [
-        { id: "cls_1", subject: "Математический анализ", room: "Ауд. 305", start: "09:00", end: "10:30", teacher: "Иванов А.П.", weekday: null },
-        { id: "cls_2", subject: "Алгоритмы и структуры данных", room: "Ауд. 412", start: "11:00", end: "12:30", teacher: "Петрова Е.В.", weekday: null },
-        { id: "cls_3", subject: "Операционные системы", room: "Лаб. 208", start: "13:30", end: "15:00", teacher: "Сидоров Д.К.", weekday: null }
+        // Monday (0)
+        { id: "mon_1", weekday: 0, start: "13:30", end: "15:00", subject: "CAL1", room: "B202", type: "SEC005", teacher: "Safarov Utkir" },
+        { id: "mon_2", weekday: 0, start: "17:00", end: "18:30", subject: "P1", room: "A606", type: "SEC005", teacher: "Tashkhodjayev Rustam" },
+        // Tuesday (1)
+        { id: "tue_1", weekday: 1, start: "08:00", end: "09:30", subject: "INTRO IT", room: "A203", type: "SEC005", teacher: "Abdullaev Sarvar" },
+        { id: "tue_2", weekday: 1, start: "11:00", end: "13:00", subject: "AER", room: "A614", type: "SEC009", teacher: "Neyaskulova Rano" },
+        { id: "tue_3", weekday: 1, start: "13:30", end: "15:00", subject: "AE1", room: "A706", type: "SEC009", teacher: "Ergasheva Nazima" },
+        // Wednesday (2)
+        { id: "wed_1", weekday: 2, start: "08:00", end: "09:30", subject: "P1", room: "A606", type: "SEC005", teacher: "Tashkhodjayev Rustam" },
+        { id: "wed_2", weekday: 2, start: "11:00", end: "12:30", subject: "OOP1", room: "B103 PC LAB", type: "SEC005", teacher: "Suvanov Sharof" },
+        { id: "wed_3", weekday: 2, start: "12:30", end: "14:00", subject: "CAL1", room: "B209", type: "SEC005", teacher: "Safarov Utkir" },
+        // Thursday (3)
+        { id: "thu_1", weekday: 3, start: "11:00", end: "12:00", subject: "MENTAL EDUCATION", room: "B304 CONF", type: "SEC001", teacher: "" },
+        { id: "thu_2", weekday: 3, start: "12:00", end: "14:00", subject: "PE1", room: "A502/A504", type: "SEC010", teacher: "Tashkhodjayev Rustam" },
+        // Friday (4)
+        { id: "fri_1", weekday: 4, start: "08:00", end: "09:30", subject: "INTRO IT", room: "B103 PC LAB", type: "SEC005", teacher: "Anvarov Akobirkhuja" },
+        { id: "fri_2", weekday: 4, start: "09:30", end: "11:00", subject: "OOP1", room: "B103 PC LAB", type: "SEC005", teacher: "Suvanov Sharof" },
+        { id: "fri_3", weekday: 4, start: "11:30", end: "13:00", subject: "AE1", room: "A705", type: "SEC009", teacher: "Ergasheva Nazima" }
     ]
     property var tasksList: []
 
     property string vaultPath: "~/Documents/ObsidianVault/University"
     property bool autoDnd: true
-    property bool dryRunDnd: true
+    property bool dryRunDnd: false
     property string obsidianMode: "separate_per_class"
     property string pushMode: "append_or_create"
     property bool fxOverrideOff: false
 
     readonly property bool reduceMotion: Theme.uiPerfMode || Theme.uiReduceMotion || root.fxOverrideOff
 
-    // Live evaluated status
+    // Live evaluated status (strictly real-time system clock)
     property string statusState: "finished" // "in_class" | "upcoming" | "finished"
     property string statusLabel: "Пары закончились"
     property string activeSubject: "Свободное время"
     property string activeRoom: "—"
+    property string activeType: ""
     property string activeTeacher: ""
     property string activeTimeRange: ""
     property string activeClassId: ""
+    property real activeProgress: 0.0
     property int countdownSeconds: 0
     property string countdownText: "00:00:00"
     property string clockText: "00:00:00"
     property string todayDateText: ""
-
-    // Virtual (debug) clock state
-    property bool debugMode: false
-    property double _simBaseEpochMs: 0
-    property double _simAnchorEpochMs: 0
+    property int currentWeekday: 0 // 0=Mon..6=Sun
 
     // Auto-DND state machine
     property bool _dndManaged: false
     property bool _dndPrevState: false
     property bool _dryRunDndState: false
     property bool dndActive: false
-    readonly property string dndStatusText: {
-        if (root.dryRunDnd) {
-            if (root.dndActive && root._dndManaged) return "DND [DRY-RUN] · вкл (авто)";
-            if (root.dndActive) return "DND [DRY-RUN] · вкл (вручную)";
-            return "DND [DRY-RUN] · выкл";
-        }
-        if (root.dndActive && root._dndManaged) return "DND вкл (авто)";
-        if (root.dndActive) return "DND вкл (вручную)";
-        return "DND выкл";
-    }
 
     // Alerts & banner
     property var _sentAlerts: ({})
@@ -100,16 +104,6 @@ QtObject {
         { key: "class_end",       anchor: "end",   offsetSec: 0,    urgency: "critical", title: "Пара закончилась",       tpl: "start" }
     ]
 
-    readonly property var _jumpPresets: ({
-        "before_start_16": { anchor: "start", offsetMin: -16 },
-        "before_start_5":  { anchor: "start", offsetMin: -5  },
-        "class_start":     { anchor: "start", offsetMin: 0   },
-        "before_end_15":   { anchor: "end",   offsetMin: -15 },
-        "before_end_10":   { anchor: "end",   offsetMin: -10 },
-        "before_end_5":    { anchor: "end",   offsetMin: -5  },
-        "class_end":       { anchor: "end",   offsetMin: 0   }
-    })
-
     // --- IPC Interface ---
     property IpcHandler ipc: IpcHandler {
         target: "student"
@@ -123,15 +117,19 @@ QtObject {
                 label: root.statusLabel,
                 subject: root.activeSubject,
                 room: root.activeRoom,
+                type: root.activeType,
                 timeRange: root.activeTimeRange,
                 countdown: root.countdownText,
+                progress: root.activeProgress,
                 dndActive: root.dndActive,
                 dryRunDnd: root.dryRunDnd,
-                debugMode: root.debugMode
+                weekday: root.currentWeekday,
+                scheduleCount: root.scheduleList.length
             });
         }
-        function jump(classId: string, presetKey: string): void {
-            root.jumpToPreset(classId, presetKey);
+        function reload(): void {
+            loadStateProc.running = false;
+            loadStateProc.running = true;
         }
     }
 
@@ -166,15 +164,10 @@ QtObject {
     }
 
     function _jsWeekdayToIso0(d) {
-        // JS getDay(): 0=Sun..6=Sat -> 0=Mon..6=Sun
         return (d.getDay() + 6) % 7;
     }
 
     function currentDateTime() {
-        if (root.debugMode && root._simBaseEpochMs > 0) {
-            const elapsed = Math.max(0, Date.now() - root._simAnchorEpochMs);
-            return new Date(root._simBaseEpochMs + elapsed);
-        }
         return new Date();
     }
 
@@ -186,9 +179,28 @@ QtObject {
         return null;
     }
 
+    function classesForDay(weekdayIdx) {
+        if (weekdayIdx === -1) return root.scheduleList;
+        const out = [];
+        for (let i = 0; i < root.scheduleList.length; i++) {
+            const c = root.scheduleList[i];
+            if (c.weekday === null || c.weekday === undefined || Number(c.weekday) === weekdayIdx) {
+                out.push(c);
+            }
+        }
+        return out;
+    }
+
+    function countForDay(weekdayIdx) {
+        return classesForDay(weekdayIdx).length;
+    }
+
     function _sortSchedule(arr) {
         const copy = arr.slice();
         copy.sort((a, b) => {
+            const wa = (a.weekday === null || a.weekday === undefined) ? -1 : Number(a.weekday);
+            const wb = (b.weekday === null || b.weekday === undefined) ? -1 : Number(b.weekday);
+            if (wa !== wb) return wa - wb;
             if (a.start !== b.start) return a.start < b.start ? -1 : 1;
             if (a.end !== b.end) return a.end < b.end ? -1 : 1;
             return String(a.subject).localeCompare(String(b.subject));
@@ -196,12 +208,13 @@ QtObject {
         return copy;
     }
 
-    function validateClass(subject, room, start, end, teacher, weekday) {
+    function validateClass(subject, room, start, end, teacher, weekday, clsType) {
         const subj = String(subject || "").trim();
         const rm = String(room || "").trim();
         const sMin = _parseHHMM(start);
         const eMin = _parseHHMM(end);
         const tch = String(teacher || "").trim();
+        const tp = String(clsType || "").trim();
 
         if (!subj) return { ok: false, error: "Укажите название предмета." };
         if (!rm) return { ok: false, error: "Укажите кабинет / аудиторию." };
@@ -222,6 +235,7 @@ QtObject {
             item: {
                 subject: subj,
                 room: rm,
+                type: tp,
                 start: _pad2(Math.floor(sMin / 60)) + ":" + _pad2(sMin % 60),
                 end: _pad2(Math.floor(eMin / 60)) + ":" + _pad2(eMin % 60),
                 teacher: tch,
@@ -231,8 +245,8 @@ QtObject {
     }
 
     // --- Schedule CRUD ---
-    function addClass(subject, room, start, end, teacher, weekday) {
-        const res = validateClass(subject, room, start, end, teacher, weekday);
+    function addClass(subject, room, start, end, teacher, weekday, clsType) {
+        const res = validateClass(subject, room, start, end, teacher, weekday, clsType);
         if (!res.ok) return res;
         const item = res.item;
         item.id = "cls_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1000);
@@ -244,13 +258,13 @@ QtObject {
         return { ok: true, item: item };
     }
 
-    function updateClass(classId, subject, room, start, end, teacher, weekday) {
+    function updateClass(classId, subject, room, start, end, teacher, weekday, clsType) {
         let idx = -1;
         for (let i = 0; i < root.scheduleList.length; i++) {
             if (root.scheduleList[i].id === classId) { idx = i; break; }
         }
         if (idx < 0) return { ok: false, error: "Пара не найдена." };
-        const res = validateClass(subject, room, start, end, teacher, weekday);
+        const res = validateClass(subject, room, start, end, teacher, weekday, clsType);
         if (!res.ok) return res;
         const item = res.item;
         item.id = classId;
@@ -269,6 +283,78 @@ QtObject {
         scheduleSaveState();
         evaluate();
         return { ok: true };
+    }
+
+    // --- Weekly JSON Import / Export ({ "mon": [...], "tue": [...], ... }) ---
+    function exportWeeklyJson() {
+        const obj = { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] };
+        for (let i = 0; i < root.scheduleList.length; i++) {
+            const c = root.scheduleList[i];
+            const entry = {
+                start: c.start || "",
+                end: c.end || "",
+                title: c.subject || "",
+                room: c.room || "",
+                type: c.type || "",
+                teacher: c.teacher || ""
+            };
+            if (c.weekday === null || c.weekday === undefined) {
+                for (let d = 0; d < 7; d++) obj[root.dayKeys[d]].push(entry);
+            } else {
+                const k = root.dayKeys[Number(c.weekday)];
+                if (k) obj[k].push(entry);
+            }
+        }
+        return JSON.stringify(obj, null, 2);
+    }
+
+    function importWeeklyJson(rawText) {
+        let parsed;
+        try {
+            parsed = JSON.parse(String(rawText || "").trim());
+        } catch (err) {
+            return { ok: false, error: "Неверный формат JSON: " + err };
+        }
+
+        const built = [];
+        let seq = 1;
+
+        if (Array.isArray(parsed)) {
+            for (let i = 0; i < parsed.length; i++) {
+                const raw = parsed[i];
+                const v = validateClass(raw.subject || raw.title, raw.room, raw.start, raw.end, raw.teacher, raw.weekday, raw.type);
+                if (!v.ok) return { ok: false, error: "Запись #" + (i + 1) + ": " + v.error };
+                const item = v.item;
+                item.id = raw.id || ("cls_" + seq++);
+                built.push(item);
+            }
+        } else if (parsed && typeof parsed === "object") {
+            let foundAnyDay = false;
+            for (let d = 0; d < root.dayKeys.length; d++) {
+                const key = root.dayKeys[d];
+                if (!Array.isArray(parsed[key])) continue;
+                foundAnyDay = true;
+                const list = parsed[key];
+                for (let i = 0; i < list.length; i++) {
+                    const raw = list[i];
+                    const v = validateClass(raw.title || raw.subject, raw.room, raw.start, raw.end, raw.teacher, d, raw.type);
+                    if (!v.ok) return { ok: false, error: key.toUpperCase() + " #" + (i + 1) + ": " + v.error };
+                    const item = v.item;
+                    item.id = key + "_" + (i + 1) + "_" + seq++;
+                    built.push(item);
+                }
+            }
+            if (!foundAnyDay) {
+                return { ok: false, error: "Ожидается объект с ключами mon, tue, wed, thu, fri, sat, sun." };
+            }
+        } else {
+            return { ok: false, error: "JSON должен быть объектом по дням недели или массивом пар." };
+        }
+
+        root.scheduleList = _sortSchedule(built);
+        scheduleSaveState();
+        evaluate();
+        return { ok: true, count: built.length };
     }
 
     // --- Settings ---
@@ -291,7 +377,7 @@ QtObject {
         _recordLog(
             currentDateTime(),
             "Режим DND изменён",
-            nextVal ? "dryRunDnd включён [DRY-RUN]" : "dryRunDnd выключен (NotifService)",
+            nextVal ? "Dry-Run включён (тестовый DND)" : "Реальный системный DND (NotifService)",
             "low",
             "dnd_mode",
             "",
@@ -318,66 +404,6 @@ QtObject {
         root.fxOverrideOff = !enabled;
     }
 
-    // --- Time simulation ---
-    function setDebugMode(enabled) {
-        const flag = !!enabled;
-        if (flag && !root.debugMode) {
-            const nowMs = Date.now();
-            root._simBaseEpochMs = nowMs;
-            root._simAnchorEpochMs = nowMs;
-        }
-        root.debugMode = flag;
-        if (!flag) {
-            root._simBaseEpochMs = 0;
-        }
-        evaluate();
-    }
-
-    function jumpToPreset(classId, presetKey) {
-        const preset = root._jumpPresets[presetKey];
-        if (!preset) return { ok: false, error: "Неизвестный пресет: " + presetKey };
-        const cls = findClass(classId) || (root.scheduleList.length > 0 ? root.scheduleList[0] : null);
-        if (!cls) return { ok: false, error: "Расписание пусто." };
-
-        const nowDt = currentDateTime();
-        const targetDate = new Date(nowDt.getFullYear(), nowDt.getMonth(), nowDt.getDate(), 0, 0, 0, 0);
-        if (cls.weekday !== null && cls.weekday !== undefined) {
-            const deltaDays = (Number(cls.weekday) - _jsWeekdayToIso0(targetDate) + 7) % 7;
-            targetDate.setDate(targetDate.getDate() + deltaDays);
-        }
-
-        const anchorMin = _parseHHMM(preset.anchor === "start" ? cls.start : cls.end);
-        if (anchorMin < 0) return { ok: false, error: "Некорректное время пары." };
-        const anchorMs = new Date(
-            targetDate.getFullYear(),
-            targetDate.getMonth(),
-            targetDate.getDate(),
-            Math.floor(anchorMin / 60),
-            anchorMin % 60,
-            0,
-            0
-        ).getTime();
-
-        root.debugMode = true;
-        root._simBaseEpochMs = anchorMs + preset.offsetMin * 60000;
-        root._simAnchorEpochMs = Date.now();
-        evaluate();
-        return { ok: true };
-    }
-
-    function resetAlertDedup() {
-        root._sentAlerts = ({});
-        _recordLog(
-            currentDateTime(),
-            "Сброс дедупликации",
-            "История отправленных порогов очищена — алерты сработают повторно.",
-            "low",
-            "dedup_reset",
-            "",
-            false
-        );
-    }
-
     function dismissBanner() {
         root.bannerVisible = false;
     }
@@ -402,7 +428,7 @@ QtObject {
         if (updated.length > 100) updated.length = 100;
         root.alertLog = updated;
 
-        if (threshold !== "dnd_event" && threshold !== "dnd_mode" && threshold !== "dedup_reset") {
+        if (threshold !== "dnd_event" && threshold !== "dnd_mode") {
             root.bannerTitle = title;
             root.bannerBody = body;
             root.bannerUrgency = urgency;
@@ -410,7 +436,6 @@ QtObject {
         }
 
         if (sendSystem) {
-            // notify-send -u critical maps to urgency=2, bypassing NotifService DND automatically
             Quickshell.execDetached(["notify-send", "-u", urgency, "-a", "Student Companion", title, body]);
         }
     }
@@ -472,16 +497,12 @@ QtObject {
 
         root.clockText = _formatTimeStr(nowDt);
         root.todayDateText = dateKey;
+        root.currentWeekday = isoWd;
 
-        const todayClasses = [];
-        for (let i = 0; i < root.scheduleList.length; i++) {
-            const c = root.scheduleList[i];
-            if (c.weekday === null || c.weekday === undefined || Number(c.weekday) === isoWd) {
-                todayClasses.push(c);
-            }
-        }
+        const todayClasses = classesForDay(isoWd);
 
         let activeCls = null;
+        let activeStartMs = 0;
         let activeEndMs = 0;
         let nextCls = null;
         let nextStartMs = 0;
@@ -496,13 +517,14 @@ QtObject {
 
             if (sMs <= nowMs && nowMs < eMs) {
                 activeCls = c;
+                activeStartMs = sMs;
                 activeEndMs = eMs;
             } else if (sMs > nowMs && nextCls === null) {
                 nextCls = c;
                 nextStartMs = sMs;
             }
 
-            // Threshold alerts with strict dedup and 60s forward window (no retroactive spam)
+            // Threshold alerts with strict dedup and 60s forward window
             for (let j = 0; j < root._alertSpecs.length; j++) {
                 const sp = root._alertSpecs[j];
                 const anchorMs = sp.anchor === "start" ? sMs : eMs;
@@ -525,13 +547,16 @@ QtObject {
 
         if (activeCls !== null) {
             const rem = Math.max(0, Math.floor((activeEndMs - nowMs) / 1000));
+            const durMs = Math.max(1000, activeEndMs - activeStartMs);
             root.statusState = "in_class";
             root.statusLabel = "Идёт пара";
             root.activeSubject = activeCls.subject;
             root.activeRoom = activeCls.room;
+            root.activeType = activeCls.type || "";
             root.activeTeacher = activeCls.teacher || "";
             root.activeTimeRange = activeCls.start + "–" + activeCls.end;
             root.activeClassId = activeCls.id;
+            root.activeProgress = Math.max(0.0, Math.min(1.0, (nowMs - activeStartMs) / durMs));
             root.countdownSeconds = rem;
             root.countdownText = _formatCountdown(rem);
         } else if (nextCls !== null) {
@@ -540,19 +565,23 @@ QtObject {
             root.statusLabel = "Скоро пара";
             root.activeSubject = nextCls.subject;
             root.activeRoom = nextCls.room;
+            root.activeType = nextCls.type || "";
             root.activeTeacher = nextCls.teacher || "";
             root.activeTimeRange = nextCls.start + "–" + nextCls.end;
             root.activeClassId = nextCls.id;
+            root.activeProgress = 0.0;
             root.countdownSeconds = rem;
             root.countdownText = _formatCountdown(rem);
         } else {
             root.statusState = "finished";
-            root.statusLabel = "Пары закончились";
+            root.statusLabel = todayClasses.length === 0 ? "Сегодня выходной" : "Пары закончились";
             root.activeSubject = "Свободное время";
             root.activeRoom = "—";
+            root.activeType = "";
             root.activeTeacher = "";
             root.activeTimeRange = "";
             root.activeClassId = "";
+            root.activeProgress = 0.0;
             root.countdownSeconds = 0;
             root.countdownText = "00:00:00";
         }
@@ -605,9 +634,7 @@ QtObject {
         if (root.pushBusy) return;
         const vPath = String(vaultArg !== undefined ? vaultArg : root.vaultPath).trim();
         const pMode = String(modeArg !== undefined ? modeArg : root.pushMode).trim();
-        if (vPath && vPath !== root.vaultPath) {
-            root.vaultPath = vPath;
-        }
+        if (vPath && vPath !== root.vaultPath) root.vaultPath = vPath;
         if ((pMode === "create_only" || pMode === "append_or_create" || pMode === "overwrite") && pMode !== root.pushMode) {
             root.pushMode = pMode;
         }
@@ -622,6 +649,8 @@ QtObject {
             time_start: selected ? selected.start : (_pad2(nowDt.getHours()) + ":" + _pad2(nowDt.getMinutes())),
             time_end: selected ? selected.end : "",
             room: selected ? selected.room : "",
+            type: selected ? (selected.type || "") : "",
+            teacher: selected ? (selected.teacher || "") : "",
             vault_path: vPath,
             push_mode: pMode,
             time_now: _formatTimeStr(nowDt)

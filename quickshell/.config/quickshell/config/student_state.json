@@ -1,39 +1,142 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "config": {
-    "vaultPath": "~/Documents/ObsidianVault/University",
+    "vaultPath": "/home/noname/Documents/Obsidian/Obsidian_Vault/Study areas/",
     "autoDnd": true,
     "dryRunDnd": true,
     "obsidianMode": "separate_per_class",
-    "pushMode": "append_or_create"
+    "pushMode": "create_only"
   },
   "schedule": [
     {
-      "id": "cls_1",
-      "subject": "Математический анализ",
-      "room": "Ауд. 305",
-      "start": "09:00",
-      "end": "10:30",
-      "teacher": "Иванов А.П.",
-      "weekday": null
-    },
-    {
-      "id": "cls_2",
-      "subject": "Алгоритмы и структуры данных",
-      "room": "Ауд. 412",
-      "start": "11:00",
-      "end": "12:30",
-      "teacher": "Петрова Е.В.",
-      "weekday": null
-    },
-    {
-      "id": "cls_3",
-      "subject": "Операционные системы",
-      "room": "Лаб. 208",
+      "id": "mon_1",
+      "subject": "CAL1",
+      "room": "B202",
+      "type": "SEC005",
       "start": "13:30",
       "end": "15:00",
-      "teacher": "Сидоров Д.К.",
-      "weekday": null
+      "teacher": "Safarov Utkir",
+      "weekday": 0
+    },
+    {
+      "id": "mon_2",
+      "subject": "P1",
+      "room": "A606",
+      "type": "SEC005",
+      "start": "17:00",
+      "end": "18:30",
+      "teacher": "Tashkhodjayev Rustam",
+      "weekday": 0
+    },
+    {
+      "id": "tue_1",
+      "subject": "INTRO IT",
+      "room": "A203",
+      "type": "SEC005",
+      "start": "08:00",
+      "end": "09:30",
+      "teacher": "Abdullaev Sarvar",
+      "weekday": 1
+    },
+    {
+      "id": "tue_2",
+      "subject": "AER",
+      "room": "A614",
+      "type": "SEC009",
+      "start": "11:00",
+      "end": "13:00",
+      "teacher": "Neyaskulova Rano",
+      "weekday": 1
+    },
+    {
+      "id": "tue_3",
+      "subject": "AE1",
+      "room": "A706",
+      "type": "SEC009",
+      "start": "13:30",
+      "end": "15:00",
+      "teacher": "Ergasheva Nazima",
+      "weekday": 1
+    },
+    {
+      "id": "wed_1",
+      "subject": "P1",
+      "room": "A606",
+      "type": "SEC005",
+      "start": "08:00",
+      "end": "09:30",
+      "teacher": "Tashkhodjayev Rustam",
+      "weekday": 2
+    },
+    {
+      "id": "wed_2",
+      "subject": "OOP1",
+      "room": "B103 PC LAB",
+      "type": "SEC005",
+      "start": "11:00",
+      "end": "12:30",
+      "teacher": "Suvanov Sharof",
+      "weekday": 2
+    },
+    {
+      "id": "wed_3",
+      "subject": "CAL1",
+      "room": "B209",
+      "type": "SEC005",
+      "start": "12:30",
+      "end": "14:00",
+      "teacher": "Safarov Utkir",
+      "weekday": 2
+    },
+    {
+      "id": "thu_1",
+      "subject": "MENTAL EDUCATION",
+      "room": "B304 CONF",
+      "type": "SEC001",
+      "start": "11:00",
+      "end": "12:00",
+      "teacher": "",
+      "weekday": 3
+    },
+    {
+      "id": "thu_2",
+      "subject": "PE1",
+      "room": "A502/A504",
+      "type": "SEC010",
+      "start": "12:00",
+      "end": "14:00",
+      "teacher": "Tashkhodjayev Rustam",
+      "weekday": 3
+    },
+    {
+      "id": "fri_1",
+      "subject": "INTRO IT",
+      "room": "B103 PC LAB",
+      "type": "SEC005",
+      "start": "08:00",
+      "end": "09:30",
+      "teacher": "Anvarov Akobirkhuja",
+      "weekday": 4
+    },
+    {
+      "id": "fri_2",
+      "subject": "OOP1",
+      "room": "B103 PC LAB",
+      "type": "SEC005",
+      "start": "09:30",
+      "end": "11:00",
+      "teacher": "Suvanov Sharof",
+      "weekday": 4
+    },
+    {
+      "id": "fri_3",
+      "subject": "AE1",
+      "room": "A705",
+      "type": "SEC009",
+      "start": "11:30",
+      "end": "13:00",
+      "teacher": "Ergasheva Nazima",
+      "weekday": 4
     }
   ],
   "tasks": []

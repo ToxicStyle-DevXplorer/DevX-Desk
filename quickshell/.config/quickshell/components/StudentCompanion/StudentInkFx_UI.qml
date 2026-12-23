@@ -1,7 +1,7 @@
 // =========================================================================
-// [FX] STUDENT COMPANION — Monochrome Ink Cut Canvas Layer
+// [FX] STUDENT COMPANION — Theme-Adaptive Canvas Accent Layer
 // Modes: "screentone" (static 45° halftone), "speedlines" (Shuchusen rays),
-//        "dndWedges" (static black corner wedges with white diagonal edge).
+//        "dndWedges" (theme-aware corner accent wedges with crisp diagonal edge).
 // Zero Timers, zero layer.samples, repaints only on explicit state changes.
 // =========================================================================
 import QtQuick
@@ -10,11 +10,12 @@ Canvas {
     id: fx
 
     property string mode: "screentone" // "screentone" | "speedlines" | "dndWedges"
-    property color inkColor: "#F2F2F0"
+    property color inkColor: "#cba6f7"
+    property color fillColor: "#141418"
     property string corner: "allCorners"
-    property real baseOpacity: 0.18
+    property real baseOpacity: 0.14
     property int step: 8
-    property real spreadFactor: 0.36
+    property real spreadFactor: 0.34
     property bool suppressed: false
 
     // Speedlines parameters
@@ -24,12 +25,13 @@ Canvas {
     property int tickSeed: 0
 
     // DND corner wedge parameters
-    property int wedgeLeg: 44
+    property int wedgeLeg: 36
 
     visible: (mode === "speedlines") ? (level > 0 && !suppressed) : !suppressed
 
     onModeChanged: if (width > 0 && height > 0) requestPaint()
     onInkColorChanged: if (visible && width > 0 && height > 0) requestPaint()
+    onFillColorChanged: if (visible && width > 0 && height > 0) requestPaint()
     onCornerChanged: if (visible && width > 0 && height > 0) requestPaint()
     onBaseOpacityChanged: if (visible && width > 0 && height > 0) requestPaint()
     onStepChanged: if (visible && width > 0 && height > 0) requestPaint()
@@ -38,9 +40,9 @@ Canvas {
     onLevelChanged: if (width > 0 && height > 0) requestPaint()
     onTickSeedChanged: if (visible && width > 0 && height > 0) requestPaint()
     onWedgeLegChanged: if (visible && width > 0 && height > 0) requestPaint()
-    onWidthChanged: if (visible && width > 0 && height > 0) requestPaint()
-    onHeightChanged: if (visible && width > 0 && height > 0) requestPaint()
-    onVisibleChanged: if (visible && width > 0 && height > 0) requestPaint()
+    onWidthChanged: if (width > 0 && height > 0) requestPaint()
+    onHeightChanged: if (width > 0 && height > 0) requestPaint()
+    onVisibleChanged: if (width > 0 && height > 0) requestPaint()
 
     function _rand(idx, salt) {
         const x = Math.sin((idx + 1) * 12.9898 + (salt + 1) * 78.233) * 43758.5453;
@@ -75,8 +77,8 @@ Canvas {
                     if (d < minDist) minDist = d;
                 }
                 const k = Math.max(0.0, 1.0 - (minDist / maxDist));
-                if (k <= 0.10) continue;
-                const rad = 0.85 + 1.35 * k;
+                if (k <= 0.12) continue;
+                const rad = 0.8 + 1.25 * k;
                 ctx.globalAlpha = Math.max(0.0, Math.min(1.0, baseOpacity * (0.28 + 0.72 * k)));
                 ctx.beginPath();
                 ctx.arc(x, y, rad, 0, Math.PI * 2);
@@ -111,8 +113,8 @@ Canvas {
         ctx.closePath();
         ctx.clip();
 
-        const rayCount = level === 1 ? 24 : (level === 2 ? 40 : 68);
-        const alpha = level === 1 ? 0.25 : (level === 2 ? 0.45 : 0.82);
+        const rayCount = level === 1 ? 22 : (level === 2 ? 36 : 60);
+        const alpha = level === 1 ? 0.22 : (level === 2 ? 0.36 : 0.64);
         ctx.fillStyle = inkColor;
 
         for (let i = 0; i < rayCount; i++) {
@@ -126,12 +128,12 @@ Canvas {
                 if (cornerness < (level === 1 ? 0.28 : 0.16)) continue;
             }
 
-            const angle = baseAngle + (r1 - 0.5) * (level === 3 ? 0.045 : 0.03);
-            const half = level === 3 ? (0.004 + r2 * 0.011) : (0.003 + r2 * 0.006);
-            const innerFactor = level === 1 ? (0.80 + r3 * 0.12) : (level === 2 ? (0.66 + r3 * 0.18) : (0.42 + r3 * 0.30));
+            const angle = baseAngle + (r1 - 0.5) * (level === 3 ? 0.042 : 0.028);
+            const half = level === 3 ? (0.004 + r2 * 0.010) : (0.003 + r2 * 0.006);
+            const innerFactor = level === 1 ? (0.80 + r3 * 0.12) : (level === 2 ? (0.68 + r3 * 0.16) : (0.46 + r3 * 0.28));
             const innerR = outerR * innerFactor;
 
-            ctx.globalAlpha = level === 3 ? Math.max(0.55, Math.min(0.95, alpha * (0.78 + 0.26 * r2))) : alpha;
+            ctx.globalAlpha = level === 3 ? Math.max(0.35, Math.min(0.75, alpha * (0.76 + 0.28 * r2))) : alpha;
             ctx.beginPath();
             ctx.moveTo(cx + Math.cos(angle - half) * outerR, cy + Math.sin(angle - half) * outerR);
             ctx.lineTo(cx + Math.cos(angle + half) * outerR, cy + Math.sin(angle + half) * outerR);
@@ -143,9 +145,11 @@ Canvas {
     }
 
     function _paintDndWedges(ctx) {
-        const leg = Math.max(20, wedgeLeg);
+        const leg = Math.max(18, wedgeLeg);
         const drawCorner = (x0, y0, x1, y1, x2, y2) => {
-            ctx.fillStyle = "#000000";
+            ctx.save();
+            ctx.fillStyle = fillColor;
+            ctx.globalAlpha = 0.22;
             ctx.beginPath();
             ctx.moveTo(x0, y0);
             ctx.lineTo(x1, y1);
@@ -154,11 +158,13 @@ Canvas {
             ctx.fill();
 
             ctx.strokeStyle = inkColor;
-            ctx.lineWidth = 2.5;
+            ctx.globalAlpha = 0.85;
+            ctx.lineWidth = 2.0;
             ctx.beginPath();
             ctx.moveTo(x1, y1);
             ctx.lineTo(x2, y2);
             ctx.stroke();
+            ctx.restore();
         };
 
         drawCorner(0, 0, leg, 0, 0, leg);
