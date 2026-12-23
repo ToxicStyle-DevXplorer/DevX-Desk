@@ -1,466 +1,482 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../theme"
-import "../../services"
 
 ColumnLayout {
     id: watchView
     required property var power
     visible: power.centerTab === 0
-    spacing: 10
+    spacing: 0
 
-    // 1. ЧТО СДЕЛАТЬ ПРИ СРАБАТЫВАНИИ (СКОЛЬЗЯЩИЙ ИНДИКАТОР КАК В ШАПКЕ)
-    RowLayout {
+    readonly property bool isTargetShutdown: power.watcherTargetAction === "poweroff"
+
+    // 1. Single-line live telemetry row
+    Item {
         Layout.fillWidth: true
-        spacing: 8
+        Layout.preferredHeight: 36
+
         Text {
-            text: "Action:"
-            font.family: power.fontUi
-            font.pixelSize: power.fs(12)
-            font.bold: true
-            color: power.cTextDim
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            text: "↓ " + watchView.power.formatSpeed(watchView.power.currentRxKBs)
+                  + " · ↑ " + watchView.power.formatSpeed(watchView.power.currentTxKBs)
+                  + " · Wi-Fi: " + (watchView.power.wifiConnected ? (watchView.power.wifiSsid || "OK") : "Disconnected")
+                  + " · " + (watchView.power.watcherArmed ? watchView.power.watcherStatusText : watchView.power.activeDownloadsList)
+            font.family: watchView.power.fontMono
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            color: watchView.power.watcherArmed ? watchView.power.kInk : watchView.power.kMuted
         }
 
         Rectangle {
-            id: actTrack
-            Layout.fillWidth: true
-            height: 36
-            radius: power.r(12)
-            color: power.cElevated
-            border.width: 1
-            border.color: power.cBorder
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: watchView.power.kHairline
+        }
 
-            // Скользящая цветная плашка выбранного действия
-            Rectangle {
-                id: actSlider
-                readonly property int selIdx: {
-                    for (let i = 0; i < power.automationActions.length; i++) {
-                        if (power.automationActions[i].id === power.watcherTargetAction) return i;
-                    }
-                    return 0;
-                }
-                readonly property Item targetBtn: actRep.count > selIdx ? actRep.itemAt(selIdx) : null
-                readonly property color targetTint: power.automationActions[selIdx] ? power.automationActions[selIdx].tint : power.cAccent
-                visible: targetBtn !== null
-                x: targetBtn ? (4 + targetBtn.x) : 4
-                y: 4
-                width: targetBtn ? targetBtn.width : 0
-                height: 28
-                radius: power.r(9)
-                color: targetTint
+        // Sharp 2px progress hairline while armed and counting
+        Rectangle {
+            visible: watchView.power.watcherArmed && watchView.power.watcherProgress > 0
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            height: 2
+            width: parent.width * watchView.power.watcherProgress
+            radius: 0
+            color: watchView.isTargetShutdown ? watchView.power.kCrimson : watchView.power.kInk
+            Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+        }
+    }
 
-                Behavior on x {
-                    enabled: power.animTabs && power.dur(220) > 0
-                    NumberAnimation {
-                        duration: power.dur(260)
-                        easing.type: power.easeEmph
-                        easing.overshoot: power.overshoot * 0.85
-                    }
+    // 2. Row 1: Torrent trigger (toggle + 30s/1m/3m)
+    Item {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 46
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Item {
+                implicitWidth: torLbl.implicitWidth
+                implicitHeight: 24
+
+                Text {
+                    id: torLbl
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Torrent  " + (watchView.power.triggerTorrentEnabled ? "[ON]" : "[OFF]")
+                    font.family: watchView.power.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: watchView.power.triggerTorrentEnabled || torTogMa.containsMouse ? watchView.power.kInk : watchView.power.kMuted
+                    Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
                 }
-                Behavior on width {
-                    enabled: power.animTabs && power.dur(220) > 0
-                    NumberAnimation {
-                        duration: power.dur(220)
-                        easing.type: power.easeStd
+
+                MouseArea {
+                    id: torTogMa
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        watchView.power.triggerTorrentEnabled = !watchView.power.triggerTorrentEnabled;
+                        watchView.power.watcherMode = "torrent";
+                        watchView.power.idleHoldElapsedSec = 0;
+                        watchView.power.savePowerCfg();
                     }
-                }
-                Behavior on color {
-                    ColorAnimation { duration: power.dur(180) }
                 }
             }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 4
-                spacing: 4
-                Repeater {
-                    id: actRep
-                    model: power.automationActions
-                    delegate: Item {
-                        required property var modelData
-                        readonly property bool sel: power.watcherTargetAction === modelData.id
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        scale: actBtnMa.pressed ? 0.95 : ((power.hoverFx && actBtnMa.containsMouse && !sel) ? 1.02 : 1.0)
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: power.dur(160)
-                                easing.type: power.easeEmph
-                                easing.overshoot: power.overshoot
-                            }
-                        }
+            Item { Layout.fillWidth: true }
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            font.family: power.fontUi
-                            font.pixelSize: power.fs(11)
-                            font.bold: sel
-                            color: sel ? "#ffffff" : (actBtnMa.containsMouse ? power.cText : power.cTextDim)
-                            Behavior on color { ColorAnimation { duration: power.dur(150) } }
-                        }
+            Row {
+                spacing: 12
+                opacity: watchView.power.triggerTorrentEnabled ? 1.0 : 0.45
+                Behavior on opacity { NumberAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
+
+                Repeater {
+                    model: [
+                        { value: 30,  label: "30s" },
+                        { value: 60,  label: "1m"  },
+                        { value: 180, label: "3m"  }
+                    ]
+                    delegate: Text {
+                        id: torOpt
+                        required property var modelData
+                        readonly property bool isSel: watchView.power.torrentHoldSec === modelData.value
+                        text: modelData.label
+                        font.family: watchView.power.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        font.underline: watchView.power.triggerTorrentEnabled && isSel
+                        color: (watchView.power.triggerTorrentEnabled && isSel) || torOptMa.containsMouse ? watchView.power.kInk : watchView.power.kMuted
+                        Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
 
                         MouseArea {
-                            id: actBtnMa
+                            id: torOptMa
                             anchors.fill: parent
+                            anchors.margins: -4
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: power.watcherTargetAction = modelData.id
+                            onClicked: {
+                                watchView.power.triggerTorrentEnabled = true;
+                                watchView.power.watcherMode = "torrent";
+                                watchView.power.torrentHoldSec = torOpt.modelData.value;
+                                watchView.power.idleHoldElapsedSec = 0;
+                                watchView.power.savePowerCfg();
+                            }
                         }
                     }
                 }
             }
         }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: watchView.power.kHairline
+        }
     }
 
-    // 2. ЖИВОЙ МОНИТОР СЕТИ, WI-FI И ТОРРЕНТОВ
-    Rectangle {
+    // 3. Row 2: Wi-Fi Drop trigger (toggle + 5m/10m/15m/30m)
+    Item {
         Layout.fillWidth: true
-        implicitHeight: monCol.implicitHeight + 20
-        radius: power.r(14)
-        color: power.watcherArmed ? Qt.alpha(power.cAccent, 0.10) : power.cElevated
-        border.width: 1
-        border.color: power.watcherArmed ? power.cAccent : power.cBorder
+        Layout.preferredHeight: 46
 
-        ColumnLayout {
-            id: monCol
+        RowLayout {
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 6
+            spacing: 10
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-                Text {
-                    text: "↓ " + power.formatSpeed(power.currentRxKBs) + "   ↑ " + power.formatSpeed(power.currentTxKBs)
-                    font.family: power.fontMono
-                    font.pixelSize: 11
-                    font.bold: true
-                    color: power.cInfo
-                }
-                Rectangle {
-                    height: 20; width: wfT.implicitWidth + 12; radius: power.r(6)
-                    color: Qt.alpha(power.wifiConnected ? power.cSuccess : power.cDanger, 0.14)
-                    Text {
-                        id: wfT
-                        anchors.centerIn: parent
-                        text: power.wifiConnected ? ("Wi-Fi: " + (power.wifiSsid || "OK")) : "Wi-Fi: Disconnected"
-                        font.family: power.fontUi; font.pixelSize: 10; font.bold: true
-                        color: power.wifiConnected ? power.cSuccess : power.cDanger
-                    }
-                }
-                Item { Layout.fillWidth: true }
-                Text {
-                    text: power.torrentClientBusy ? "Download active" : "No downloads"
-                    font.family: power.fontUi
-                    font.pixelSize: 11
-                    font.bold: true
-                    color: power.torrentClientBusy ? power.cWarning : power.cSuccess
-                }
-            }
-
-            Text {
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                text: power.watcherArmed
-                      ? power.watcherStatusText
-                      : ("Processes: " + power.activeDownloadsList)
-                font.family: power.fontUi
-                font.pixelSize: power.fs(11)
-                font.bold: power.watcherArmed
-                color: power.watcherArmed ? power.cAccent : power.cTextDim
-            }
-
-            // Прогресс-бар ожидания, когда триггер уже запущен
-            Rectangle {
-                visible: power.watcherArmed && power.watcherProgress > 0
-                Layout.fillWidth: true
-                height: 4
-                radius: 2
-                color: Qt.alpha(power.cText, 0.12)
-                Rectangle {
-                    width: parent.width * power.watcherProgress
-                    height: parent.height
-                    radius: 2
-                    color: power.cAccent
-                    Behavior on width { NumberAnimation { duration: 300 } }
-                }
-            }
-        }
-    }
-
-    // 3. ЧЕТЫРЕ ПОНЯТНЫХ УМНЫХ СЦЕНАРИЯ (СЕТКА 2×2 — КОМПАКТНО И ЧИСТО!)
-    GridLayout {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        columns: 2
-        rowSpacing: 10
-        columnSpacing: 10
-
-        // СЦЕНАРИЙ 1: ТОРРЕНТ / ЗАГРУЗКА ЗАВЕРШЕНА
-        Rectangle {
-            id: cardTor
-            readonly property bool sel: power.watcherMode === "torrent"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: power.r(15)
-            color: sel ? Qt.alpha(power.cAccent, 0.11) : power.cElevated
-            border.width: sel ? 1.5 : 1
-            border.color: sel ? power.cAccent : power.cBorder
-            scale: torMa.pressed ? 0.97 : ((power.hoverFx && torMa.containsMouse && !sel) ? 1.015 : 1.0)
-            Behavior on scale { NumberAnimation { duration: power.dur(170); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-            Behavior on border.color { ColorAnimation { duration: power.dur(150) } }
-            Behavior on color { ColorAnimation { duration: power.dur(150) } }
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 6
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text { text: "󰇚"; font.family: power.fontMono; font.pixelSize: 16; color: cardTor.sel ? power.cAccent : power.cTextDim }
-                    Text { text: "Torrent Finished"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
-                }
+            Item {
+                implicitWidth: wfLbl.implicitWidth
+                implicitHeight: 24
 
                 Text {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: "Waits for qBittorrent, Transmission, Steam or Aria2 to finish, then runs action"
-                    font.family: power.fontUi
-                    font.pixelSize: power.fs(10)
-                    color: power.cTextDim
+                    id: wfLbl
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Wi-Fi Drop  " + (watchView.power.triggerWifiEnabled ? "[ON]" : "[OFF]")
+                    font.family: watchView.power.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: watchView.power.triggerWifiEnabled || wfTogMa.containsMouse ? watchView.power.kInk : watchView.power.kMuted
+                    Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
                 }
 
-                Item { Layout.fillHeight: true }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    Text { text: "Grace:"; font.family: power.fontUi; font.pixelSize: 10; color: power.cTextDim }
-                    PowerSegmentedTrack_UX {
-                        power: watchView.power
-                        trackHeight: 28
-                        active: cardTor.sel
-                        currentValue: power.torrentHoldSec
-                        items: [
-                            { value: 30,  label: "30s" },
-                            { value: 60,  label: "1m" },
-                            { value: 180, label: "3m" }
-                        ]
-                        onSelected: (v) => {
-                            power.watcherMode = "torrent";
-                            power.torrentHoldSec = v;
-                            power.savePowerCfg();
-                        }
+                MouseArea {
+                    id: wfTogMa
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        watchView.power.triggerWifiEnabled = !watchView.power.triggerWifiEnabled;
+                        watchView.power.watcherMode = "wifi_stop";
+                        watchView.power.zeroTrafficElapsedSec = 0;
+                        watchView.power.savePowerCfg();
                     }
                 }
             }
-            MouseArea { id: torMa; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.watcherMode = "torrent" }
-        }
 
-        // СЦЕНАРИЙ 2: WI-FI / СЕТЬ ПОЛНОСТЬЮ ОСТАНОВИЛАСЬ (ИМЕННО НОЛЬ ТРАФИКА!)
-        Rectangle {
-            id: cardWifi
-            readonly property bool sel: power.watcherMode === "wifi_stop"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: power.r(15)
-            color: sel ? Qt.alpha(power.cInfo, 0.11) : power.cElevated
-            border.width: sel ? 1.5 : 1
-            border.color: sel ? power.cInfo : power.cBorder
-            scale: wifiMa.pressed ? 0.97 : ((power.hoverFx && wifiMa.containsMouse && !sel) ? 1.015 : 1.0)
-            Behavior on scale { NumberAnimation { duration: power.dur(170); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-            Behavior on border.color { ColorAnimation { duration: power.dur(150) } }
-            Behavior on color { ColorAnimation { duration: power.dur(150) } }
+            Item { Layout.fillWidth: true }
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 6
+            Row {
+                spacing: 12
+                opacity: watchView.power.triggerWifiEnabled ? 1.0 : 0.45
+                Behavior on opacity { NumberAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text { text: "󰤮"; font.family: power.fontMono; font.pixelSize: 16; color: cardWifi.sel ? power.cInfo : power.cTextDim }
-                    Text { text: "Wi-Fi Stopped"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: "Triggers only when traffic stays at 0 KB/s or Wi-Fi drops for the full window"
-                    font.family: power.fontUi
-                    font.pixelSize: power.fs(10)
-                    color: power.cTextDim
-                }
-
-                Item { Layout.fillHeight: true }
-
-                PowerSegmentedTrack_UX {
-                    power: watchView.power
-                    trackHeight: 28
-                    active: cardWifi.sel
-                    pillColor: power.cInfo
-                    pillTextColor: "#ffffff"
-                    currentValue: power.wifiStopMinutes
-                    items: [
-                        { value: 5,  label: "5m" },
+                Repeater {
+                    model: [
+                        { value: 5,  label: "5m"  },
                         { value: 10, label: "10m" },
                         { value: 15, label: "15m" },
                         { value: 30, label: "30m" }
                     ]
-                    onSelected: (v) => {
-                        power.watcherMode = "wifi_stop";
-                        power.wifiStopMinutes = v;
-                        power.savePowerCfg();
+                    delegate: Text {
+                        id: wfOpt
+                        required property var modelData
+                        readonly property bool isSel: watchView.power.wifiStopMinutes === modelData.value
+                        text: modelData.label
+                        font.family: watchView.power.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        font.underline: watchView.power.triggerWifiEnabled && isSel
+                        color: (watchView.power.triggerWifiEnabled && isSel) || wfOptMa.containsMouse ? watchView.power.kInk : watchView.power.kMuted
+                        Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
+
+                        MouseArea {
+                            id: wfOptMa
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                watchView.power.triggerWifiEnabled = true;
+                                watchView.power.watcherMode = "wifi_stop";
+                                watchView.power.wifiStopMinutes = wfOpt.modelData.value;
+                                watchView.power.zeroTrafficElapsedSec = 0;
+                                watchView.power.savePowerCfg();
+                            }
+                        }
                     }
                 }
             }
-            MouseArea { id: wifiMa; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.watcherMode = "wifi_stop" }
         }
 
-        // СЦЕНАРИЙ 3: ЗАВЕРШЕНИЕ ПРОЦЕССА (ОБНОВЛЕНИЕ / РЕНДЕР)
         Rectangle {
-            id: cardProc
-            readonly property bool sel: power.watcherMode === "process"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: power.r(15)
-            color: sel ? Qt.alpha(power.cWarning, 0.11) : power.cElevated
-            border.width: sel ? 1.5 : 1
-            border.color: sel ? power.cWarning : power.cBorder
-            scale: procMa.pressed ? 0.97 : ((power.hoverFx && procMa.containsMouse && !sel) ? 1.015 : 1.0)
-            Behavior on scale { NumberAnimation { duration: power.dur(170); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-            Behavior on border.color { ColorAnimation { duration: power.dur(150) } }
-            Behavior on color { ColorAnimation { duration: power.dur(150) } }
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: watchView.power.kHairline
+        }
+    }
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 6
+    // 4. Row 3: Process trigger (toggle + individual selectable chips)
+    Item {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 46
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text { text: "󰆍"; font.family: power.fontMono; font.pixelSize: 16; color: cardProc.sel ? power.cWarning : power.cTextDim }
-                    Text { text: "Process Exited"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
-                }
+        RowLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Item {
+                implicitWidth: prcLbl.implicitWidth
+                implicitHeight: 24
 
                 Text {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: "Monitors updates, video renders, or copies and triggers once the process exits"
-                    font.family: power.fontUi
-                    font.pixelSize: power.fs(10)
-                    color: power.cTextDim
+                    id: prcLbl
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Process  " + (watchView.power.triggerProcessEnabled ? "[ON]" : "[OFF]")
+                    font.family: watchView.power.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: watchView.power.triggerProcessEnabled || prcTogMa.containsMouse ? watchView.power.kInk : watchView.power.kMuted
+                    Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
                 }
 
-                Item { Layout.fillHeight: true }
-
-                PowerSegmentedTrack_UX {
-                    power: watchView.power
-                    trackHeight: 28
-                    active: cardProc.sel
-                    pillColor: power.cWarning
-                    pillTextColor: "#111216"
-                    fontFamily: power.fontMono
-                    fontSize: 9
-                    currentValue: power.watchedProcessName
-                    items: [
-                        { value: "pacman", label: "pacman" },
-                        { value: "yay",    label: "yay" },
-                        { value: "ffmpeg", label: "ffmpeg" },
-                        { value: "steam",  label: "steam" },
-                        { value: "rsync",  label: "rsync" }
-                    ]
-                    onSelected: (v) => {
-                        power.watcherMode = "process";
-                        power.watchedProcessName = v;
+                MouseArea {
+                    id: prcTogMa
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        watchView.power.triggerProcessEnabled = !watchView.power.triggerProcessEnabled;
+                        watchView.power.watcherMode = "process";
+                        watchView.power.procHoldElapsedSec = 0;
+                        watchView.power.savePowerCfg();
                     }
                 }
             }
-            MouseArea { id: procMa; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.watcherMode = "process" }
+
+            Item { Layout.fillWidth: true }
+
+            Row {
+                spacing: 12
+                opacity: watchView.power.triggerProcessEnabled ? 1.0 : 0.55
+                Behavior on opacity { NumberAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
+
+                Repeater {
+                    model: watchView.power.processPresets
+                    delegate: Item {
+                        id: procChip
+                        required property string modelData
+                        readonly property bool isSel: watchView.power.isProcessWatched(modelData)
+                        readonly property bool isAlive: watchView.power.isProcessRunning(modelData)
+                        width: chipRow.implicitWidth
+                        height: 24
+
+                        Row {
+                            id: chipRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+
+                            Rectangle {
+                                visible: procChip.isAlive
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 4
+                                height: 4
+                                radius: 0
+                                color: procChip.isSel ? watchView.power.kInk : watchView.power.kMuted
+                            }
+
+                            Text {
+                                text: procChip.modelData
+                                font.family: watchView.power.fontMono
+                                font.pixelSize: 11
+                                font.weight: procChip.isAlive ? Font.Bold : Font.Medium
+                                font.underline: procChip.isSel
+                                color: (procChip.isSel && watchView.power.triggerProcessEnabled) || procChipMa.containsMouse
+                                       ? watchView.power.kInk
+                                       : watchView.power.kMuted
+                                Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
+                            }
+                        }
+
+                        MouseArea {
+                            id: procChipMa
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: watchView.power.toggleWatchedProcess(procChip.modelData)
+                        }
+                    }
+                }
+            }
         }
 
-        // СЦЕНАРИЙ 4: ЗАЩИТА ПО НИЗКОМУ ЗАРЯДУ БАТАРЕИ
         Rectangle {
-            id: cardBat
-            readonly property bool sel: power.watcherMode === "battery"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: power.r(15)
-            color: sel ? Qt.alpha(power.cSuccess, 0.11) : power.cElevated
-            border.width: sel ? 1.5 : 1
-            border.color: sel ? power.cSuccess : power.cBorder
-            scale: batMa.pressed ? 0.97 : ((power.hoverFx && batMa.containsMouse && !sel) ? 1.015 : 1.0)
-            Behavior on scale { NumberAnimation { duration: power.dur(170); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-            Behavior on border.color { ColorAnimation { duration: power.dur(150) } }
-            Behavior on color { ColorAnimation { duration: power.dur(150) } }
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: watchView.power.kHairline
+        }
+    }
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 6
+    // 5. Row 4: Battery trigger (toggle + 10%/15%/20%/30%)
+    Item {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 46
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text { text: "󰁺"; font.family: power.fontMono; font.pixelSize: 16; color: cardBat.sel ? power.cSuccess : power.cTextDim }
-                    Text { text: "Low Battery"; font.family: power.fontUi; font.pixelSize: power.fs(13); font.bold: true; color: power.cText; Layout.fillWidth: true; elide: Text.ElideRight }
-                }
+        RowLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Item {
+                implicitWidth: batLbl.implicitWidth
+                implicitHeight: 24
 
                 Text {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: "Safely suspends or shuts down when battery drops below threshold"
-                    font.family: power.fontUi
-                    font.pixelSize: power.fs(10)
-                    color: power.cTextDim
+                    id: batLbl
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Battery  " + (watchView.power.triggerBatteryEnabled ? "[ON]" : "[OFF]")
+                    font.family: watchView.power.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: watchView.power.triggerBatteryEnabled || batTogMa.containsMouse ? watchView.power.kInk : watchView.power.kMuted
+                    Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
                 }
 
-                Item { Layout.fillHeight: true }
+                MouseArea {
+                    id: batTogMa
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        watchView.power.triggerBatteryEnabled = !watchView.power.triggerBatteryEnabled;
+                        watchView.power.watcherMode = "battery";
+                        watchView.power.savePowerCfg();
+                    }
+                }
+            }
 
-                PowerSegmentedTrack_UX {
-                    power: watchView.power
-                    trackHeight: 28
-                    active: cardBat.sel
-                    pillColor: power.cSuccess
-                    pillTextColor: "#ffffff"
-                    fontFamily: power.fontMono
-                    currentValue: power.batteryThresholdPct
-                    items: [
+            Item { Layout.fillWidth: true }
+
+            Row {
+                spacing: 12
+                opacity: watchView.power.triggerBatteryEnabled ? 1.0 : 0.45
+                Behavior on opacity { NumberAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
+
+                Repeater {
+                    model: [
                         { value: 10, label: "10%" },
                         { value: 15, label: "15%" },
                         { value: 20, label: "20%" },
                         { value: 30, label: "30%" }
                     ]
-                    onSelected: (v) => {
-                        power.watcherMode = "battery";
-                        power.batteryThresholdPct = v;
+                    delegate: Text {
+                        id: batOpt
+                        required property var modelData
+                        readonly property bool isSel: watchView.power.batteryThresholdPct === modelData.value
+                        text: modelData.label
+                        font.family: watchView.power.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        font.underline: watchView.power.triggerBatteryEnabled && isSel
+                        color: (watchView.power.triggerBatteryEnabled && isSel) || batOptMa.containsMouse ? watchView.power.kInk : watchView.power.kMuted
+                        Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
+
+                        MouseArea {
+                            id: batOptMa
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                watchView.power.triggerBatteryEnabled = true;
+                                watchView.power.watcherMode = "battery";
+                                watchView.power.batteryThresholdPct = batOpt.modelData.value;
+                                watchView.power.savePowerCfg();
+                            }
+                        }
                     }
                 }
             }
-            MouseArea { id: batMa; anchors.fill: parent; z: -1; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.watcherMode = "battery" }
+        }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: watchView.power.kHairline
         }
     }
 
-    // 4. ГЛАВНАЯ КНОПКА ЗАПУСКА / ОСТАНОВКИ НАБЛЮДЕНИЯ
+    Item { Layout.fillHeight: true; Layout.minimumHeight: 16 }
+
+    // 6. Full-width sharp primary ARM / DISARM strip
     Rectangle {
         Layout.fillWidth: true
-        height: 42
-        radius: power.r(12)
-        color: power.watcherArmed ? power.cDanger : power.cAccent
-        scale: armMa.pressed ? 0.97 : ((power.hoverFx && armMa.containsMouse) ? 1.015 : 1.0)
-        Behavior on scale { NumberAnimation { duration: power.dur(160); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-        Behavior on color { ColorAnimation { duration: power.dur(160) } }
+        Layout.preferredHeight: 40
+        Layout.bottomMargin: 16
+        radius: 0
+        color: {
+            if (watchView.power.watcherArmed) {
+                return armMa.containsMouse ? watchView.power.kInk : watchView.power.kCrimson;
+            }
+            if (watchView.isTargetShutdown) {
+                return armMa.containsMouse ? watchView.power.kInk : watchView.power.kCrimson;
+            }
+            return armMa.containsMouse ? watchView.power.kMuted : watchView.power.kInk;
+        }
+        Behavior on color { ColorAnimation { duration: watchView.power.animMs; easing.type: Easing.OutCubic } }
 
-        Text {
-            anchors.centerIn: parent
-            text: power.watcherArmed
-                  ? "Stop Watcher"
-                  : ("Arm Trigger → " + power.actionLabel(power.watcherTargetAction))
-            font.family: power.fontUi
-            font.pixelSize: power.fs(12)
-            font.bold: true
-            color: power.watcherArmed ? "#ffffff" : power.onAccent
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+
+            Text {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: watchView.power.watcherArmed
+                      ? ("DISARM · " + watchView.power.activeTriggerSummary().toUpperCase())
+                      : ("ARM → " + watchView.power.actionLabel(watchView.power.watcherTargetAction).toUpperCase())
+                font.family: watchView.power.fontMono
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                font.letterSpacing: 1
+                color: "#FFFFFF"
+            }
+
+            Text {
+                text: watchView.power.watcherArmed
+                      ? "[ARMED]"
+                      : (watchView.power.anyTriggerEnabled ? "[READY]" : "[NO TRIGGER]")
+                font.family: watchView.power.fontMono
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                color: Qt.rgba(1, 1, 1, 0.90)
+            }
         }
 
         MouseArea {
@@ -468,13 +484,7 @@ ColumnLayout {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                power.watcherArmed = !power.watcherArmed;
-                power.idleHoldElapsedSec = 0;
-                power.zeroTrafficElapsedSec = 0;
-                power.torrentWasBusy = false;
-                power.flashStatus(power.watcherArmed ? "Smart trigger armed" : "Trigger disarmed");
-            }
+            onClicked: watchView.power.toggleTriggerArm()
         }
     }
 }

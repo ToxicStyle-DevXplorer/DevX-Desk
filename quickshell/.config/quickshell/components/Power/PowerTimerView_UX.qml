@@ -1,378 +1,409 @@
 import QtQuick
 import QtQuick.Layouts
-import "../../theme"
-import "../../services"
 
 ColumnLayout {
     id: timerView
     required property var power
     visible: power.centerTab === 2
-    spacing: 10
+    spacing: 0
 
-    // Выбор целевого действия (со скользящей плашкой как в шапке)
-    RowLayout {
+    readonly property bool isTargetShutdown: power.timerTargetAction === "poweroff"
+
+    // 1. Schedule mode row
+    Item {
         Layout.fillWidth: true
-        spacing: 8
-        Text { text: "Action:"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: power.cTextDim }
+        Layout.preferredHeight: 40
 
-        Rectangle {
-            Layout.fillWidth: true
-            height: 36
-            radius: power.r(12)
-            color: power.cElevated
-            border.width: 1
-            border.color: power.cBorder
+        RowLayout {
+            anchors.fill: parent
+            spacing: 10
 
-            Rectangle {
-                readonly property int selIdx: {
-                    for (let i = 0; i < power.automationActions.length; i++) {
-                        if (power.automationActions[i].id === power.timerTargetAction) return i;
-                    }
-                    return 0;
-                }
-                readonly property Item targetBtn: tActRep.count > selIdx ? tActRep.itemAt(selIdx) : null
-                readonly property color targetTint: power.automationActions[selIdx] ? power.automationActions[selIdx].tint : power.cAccent
-                visible: targetBtn !== null
-                x: targetBtn ? (4 + targetBtn.x) : 4
-                y: 4
-                width: targetBtn ? targetBtn.width : 0
-                height: 28
-                radius: power.r(9)
-                color: targetTint
-
-                Behavior on x {
-                    enabled: power.animTabs && power.dur(220) > 0
-                    NumberAnimation {
-                        duration: power.dur(260)
-                        easing.type: power.easeEmph
-                        easing.overshoot: power.overshoot * 0.85
-                    }
-                }
-                Behavior on width {
-                    enabled: power.animTabs && power.dur(220) > 0
-                    NumberAnimation {
-                        duration: power.dur(220)
-                        easing.type: power.easeStd
-                    }
-                }
-                Behavior on color { ColorAnimation { duration: power.dur(180) } }
+            Text {
+                text: "Schedule Mode"
+                font.family: timerView.power.fontSans
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: timerView.power.kInk
             }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 4
-                spacing: 4
-                Repeater {
-                    id: tActRep
-                    model: power.automationActions
-                    delegate: Item {
-                        required property var modelData
-                        readonly property bool sel: power.timerTargetAction === modelData.id
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        scale: tActMa.pressed ? 0.95 : ((power.hoverFx && tActMa.containsMouse && !sel) ? 1.02 : 1.0)
-                        Behavior on scale { NumberAnimation { duration: power.dur(160); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            font.family: power.fontUi
-                            font.pixelSize: power.fs(11)
-                            font.bold: sel
-                            color: sel ? "#ffffff" : (tActMa.containsMouse ? power.cText : power.cTextDim)
-                            Behavior on color { ColorAnimation { duration: power.dur(150) } }
-                        }
-                        MouseArea { id: tActMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: power.timerTargetAction = modelData.id }
-                    }
-                }
-            }
-        }
-    }
-
-    // Режим: Через время / В точное время (со скользящим индикатором)
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 8
-        Text { text: "Schedule Mode"; font.family: power.fontUi; font.pixelSize: power.fs(12); color: power.cTextDim }
-        Item { Layout.fillWidth: true }
-
-        Rectangle {
-            height: 34
-            width: tmModeRow.implicitWidth + 8
-            radius: power.r(11)
-            color: power.cElevated
-            border.width: 1
-            border.color: power.cBorder
-
-            Rectangle {
-                readonly property int selIdx: power.timerMode === "at" ? 1 : 0
-                readonly property Item targetBtn: tmModeRep.count > selIdx ? tmModeRep.itemAt(selIdx) : null
-                visible: targetBtn !== null
-                x: targetBtn ? (4 + targetBtn.x) : 4
-                y: 4
-                width: targetBtn ? targetBtn.width : 0
-                height: 26
-                radius: power.r(8)
-                color: power.cAccent
-
-                Behavior on x {
-                    enabled: power.animTabs && power.dur(220) > 0
-                    NumberAnimation {
-                        duration: power.dur(240)
-                        easing.type: power.easeEmph
-                        easing.overshoot: power.overshoot * 0.75
-                    }
-                }
-                Behavior on width {
-                    enabled: power.animTabs && power.dur(220) > 0
-                    NumberAnimation {
-                        duration: power.dur(220)
-                        easing.type: power.easeStd
-                    }
-                }
-            }
+            Item { Layout.fillWidth: true }
 
             Row {
-                id: tmModeRow
-                anchors.centerIn: parent
-                spacing: 4
+                spacing: 14
                 Repeater {
-                    id: tmModeRep
-                    model: [ { id: "in", label: "Countdown" }, { id: "at", label: "Exact Time" } ]
-                    delegate: Item {
+                    model: [
+                        { id: "in", label: "Countdown"  },
+                        { id: "at", label: "Exact Time" }
+                    ]
+                    delegate: Text {
+                        id: tmModeOpt
                         required property var modelData
-                        readonly property bool sel: power.timerMode === modelData.id
-                        height: 26
-                        width: tmModeLbl.implicitWidth + 20
-                        Text {
-                            id: tmModeLbl
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            font.family: power.fontUi
-                            font.pixelSize: power.fs(11)
-                            font.bold: sel
-                            color: sel ? power.onAccent : power.cTextDim
-                            Behavior on color { ColorAnimation { duration: power.dur(140) } }
+                        readonly property bool isSel: timerView.power.timerMode === modelData.id
+                        text: modelData.label
+                        font.family: timerView.power.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        font.underline: isSel
+                        color: isSel || tmModeMa.containsMouse ? timerView.power.kInk : timerView.power.kMuted
+                        Behavior on color { ColorAnimation { duration: timerView.power.animMs; easing.type: Easing.OutCubic } }
+
+                        MouseArea {
+                            id: tmModeMa
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: timerView.power.timerMode = tmModeOpt.modelData.id
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: power.timerMode = modelData.id }
                     }
                 }
             }
         }
+
+        Rectangle {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: 1; color: timerView.power.kHairline
+        }
     }
 
-    // Сцена таймера с кольцом прогресса
-    Rectangle {
+    // 2. Open typographic countdown stage
+    Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        radius: power.r(16)
-        color: power.cElevated
-        border.width: 1
-        border.color: power.timerRunning ? power.cAccent : power.cBorder
+        Layout.minimumHeight: 118
 
-        ColumnLayout {
+        Column {
             anchors.centerIn: parent
-            width: parent.width - 28
-            spacing: 12
+            spacing: 4
 
-            Item {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 170
-                Layout.preferredHeight: 170
-
-                Canvas {
-                    anchors.fill: parent
-                    antialiasing: true
-                    property real prog: power.timerProgress
-                    property color cAcc: power.cAccent
-                    property color cTrk: Qt.alpha(power.cText, 0.12)
-                    onProgChanged: requestPaint()
-                    onCAccChanged: requestPaint()
-                    onCTrkChanged: requestPaint()
-                    Component.onCompleted: requestPaint()
-                    onPaint: {
-                        let ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        let cx = width / 2, cy = height / 2, rr = Math.min(width, height) / 2 - 10;
-                        ctx.lineWidth = 9;
-                        ctx.lineCap = "round";
-                        ctx.strokeStyle = cTrk;
-                        ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
-
-                        let sweep = power.timerRunning ? (1.0 - prog) : 1.0;
-                        if (sweep > 0.005) {
-                            ctx.strokeStyle = cAcc;
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sweep);
-                            ctx.stroke();
-                        }
-                    }
-                }
-
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 2
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: power.timerRunning ? "COUNTING DOWN" : "READY"
-                        font.family: power.fontUi
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: power.timerRunning ? power.cAccent : power.cTextDim
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: power.timerMode === "at" && !power.timerRunning
-                              ? (power.pad2(power.timerAtH) + ":" + power.pad2(power.timerAtM))
-                              : power.formatDuration(power.timerRemainingSec)
-                        font.family: power.fontMono
-                        font.pixelSize: 26
-                        font.bold: true
-                        color: power.cText
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: power.actionLabel(power.timerTargetAction) + (power.timerMode === "at" && !power.timerRunning ? "" : (" at " + power.formatEta(power.timerRemainingSec)))
-                        font.family: power.fontUi
-                        font.pixelSize: 10
-                        color: power.cTextDim
-                    }
-                }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: timerView.power.timerRunning ? "COUNTING DOWN" : "READY"
+                font.family: timerView.power.fontMono
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                font.letterSpacing: 1
+                color: timerView.power.timerRunning
+                       ? (timerView.isTargetShutdown ? timerView.power.kCrimson : timerView.power.kInk)
+                       : timerView.power.kMuted
             }
 
-            RowLayout {
-                visible: power.timerMode === "in" || power.timerRunning
-                Layout.fillWidth: true
-                spacing: 6
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: timerView.power.timerMode === "at" && !timerView.power.timerRunning
+                      ? (timerView.power.pad2(timerView.power.timerAtH) + ":" + timerView.power.pad2(timerView.power.timerAtM))
+                      : timerView.power.formatDuration(timerView.power.timerRemainingSec)
+                font.family: timerView.power.fontMono
+                font.pixelSize: 40
+                font.weight: Font.Bold
+                color: timerView.power.timerRunning && timerView.isTargetShutdown
+                       ? timerView.power.kCrimson
+                       : timerView.power.kInk
+            }
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: timerView.power.actionLabel(timerView.power.timerTargetAction)
+                      + " · "
+                      + (timerView.power.timerMode === "at" && !timerView.power.timerRunning
+                         ? "Scheduled"
+                         : ("at " + timerView.power.formatEta(timerView.power.timerRemainingSec)))
+                font.family: timerView.power.fontMono
+                font.pixelSize: 11
+                color: timerView.power.kMuted
+            }
+        }
+
+        Rectangle {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: 1; color: timerView.power.kHairline
+        }
+
+        Rectangle {
+            visible: timerView.power.timerRunning
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            height: 2
+            width: parent.width * (1.0 - timerView.power.timerProgress)
+            radius: 0
+            color: timerView.isTargetShutdown ? timerView.power.kCrimson : timerView.power.kInk
+            Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+        }
+    }
+
+    // 3a. Countdown presets row
+    Item {
+        visible: timerView.power.timerMode === "in"
+        Layout.fillWidth: true
+        Layout.preferredHeight: 40
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Text {
+                text: "Presets"
+                font.family: timerView.power.fontSans
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: timerView.power.kInk
+            }
+            Item { Layout.fillWidth: true }
+
+            Row {
+                spacing: 12
                 Repeater {
                     model: [
-                        { "label": "-15m", "delta": -900 },
-                        { "label": "-5m",  "delta": -300 },
-                        { "label": "-1m",  "delta": -60 },
-                        { "label": "+1m",  "delta": 60 },
-                        { "label": "+5m",  "delta": 300 },
-                        { "label": "+15m", "delta": 900 }
+                        { value: 900,   label: "15m" },
+                        { value: 1800,  label: "30m" },
+                        { value: 2700,  label: "45m" },
+                        { value: 3600,  label: "1h"  },
+                        { value: 7200,  label: "2h"  },
+                        { value: 10800, label: "3h"  }
                     ]
-                    delegate: Rectangle {
+                    delegate: Text {
+                        id: preOpt
                         required property var modelData
-                        Layout.fillWidth: true
-                        height: 28
-                        radius: power.r(8)
-                        color: stepM.containsMouse ? power.cCard : Qt.alpha(power.cBg, 0.5)
-                        border.width: 1
-                        border.color: stepM.containsMouse ? power.cBorderActive : power.cBorder
-                        scale: stepM.pressed ? 0.92 : ((power.hoverFx && stepM.containsMouse) ? 1.04 : 1.0)
-                        Behavior on scale { NumberAnimation { duration: power.dur(150); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-                        Behavior on color { ColorAnimation { duration: power.dur(140) } }
-                        Behavior on border.color { ColorAnimation { duration: power.dur(140) } }
-                        Text { anchors.centerIn: parent; text: modelData.label; font.family: power.fontUi; font.pixelSize: 10; font.bold: true; color: power.cText }
+                        readonly property bool isSel: !timerView.power.timerRunning && timerView.power.timerDurationSec === modelData.value
+                        text: modelData.label
+                        font.family: timerView.power.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        font.underline: isSel
+                        color: isSel || preMa.containsMouse ? timerView.power.kInk : timerView.power.kMuted
                         MouseArea {
-                            id: stepM
+                            id: preMa
                             anchors.fill: parent
+                            anchors.margins: -4
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                let next = Math.max(60, power.timerRemainingSec + modelData.delta);
-                                power.timerRemainingSec = next;
-                                if (!power.timerRunning) power.timerDurationSec = next;
+                                timerView.power.timerRunning = false;
+                                timerView.power.timerDurationSec = preOpt.modelData.value;
+                                timerView.power.timerRemainingSec = preOpt.modelData.value;
                             }
                         }
                     }
                 }
             }
+        }
 
-            RowLayout {
-                visible: power.timerMode === "at" && !power.timerRunning
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 10
-                Rectangle {
-                    height: 34; width: 96; radius: power.r(10); color: power.cCard; border.width: 1; border.color: power.cBorder
-                    RowLayout {
-                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
-                        Text { text: "-"; color: power.cTextDim; font.pixelSize: 15; font.bold: true; MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: power.timerAtH = (power.timerAtH + 23) % 24 } }
-                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: power.pad2(power.timerAtH) + " h"; color: power.cText; font.family: power.fontMono; font.pixelSize: 12; font.bold: true }
-                        Text { text: "+"; color: power.cTextDim; font.pixelSize: 15; font.bold: true; MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: power.timerAtH = (power.timerAtH + 1) % 24 } }
-                    }
-                }
-                Text { text: ":"; color: power.cTextDim; font.pixelSize: 18; font.bold: true }
-                Rectangle {
-                    height: 34; width: 96; radius: power.r(10); color: power.cCard; border.width: 1; border.color: power.cBorder
-                    RowLayout {
-                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
-                        Text { text: "-"; color: power.cTextDim; font.pixelSize: 15; font.bold: true; MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: power.timerAtM = (power.timerAtM + 55) % 60 } }
-                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: power.pad2(power.timerAtM) + " m"; color: power.cText; font.family: power.fontMono; font.pixelSize: 12; font.bold: true }
-                        Text { text: "+"; color: power.cTextDim; font.pixelSize: 15; font.bold: true; MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: power.timerAtM = (power.timerAtM + 5) % 60 } }
+        Rectangle {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: 1; color: timerView.power.kHairline
+        }
+    }
+
+    // 3b. Adjust deltas row
+    Item {
+        visible: timerView.power.timerMode === "in" || timerView.power.timerRunning
+        Layout.fillWidth: true
+        Layout.preferredHeight: 40
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Text {
+                text: "Adjust"
+                font.family: timerView.power.fontSans
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: timerView.power.kInk
+            }
+            Item { Layout.fillWidth: true }
+
+            Row {
+                spacing: 12
+                Repeater {
+                    model: [
+                        { label: "-15m", delta: -900 },
+                        { label: "-5m",  delta: -300 },
+                        { label: "-1m",  delta: -60  },
+                        { label: "+1m",  delta: 60   },
+                        { label: "+5m",  delta: 300  },
+                        { label: "+15m", delta: 900  }
+                    ]
+                    delegate: Text {
+                        id: adjOpt
+                        required property var modelData
+                        text: modelData.label
+                        font.family: timerView.power.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: adjMa.containsMouse ? timerView.power.kInk : timerView.power.kMuted
+                        MouseArea {
+                            id: adjMa
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                let next = Math.max(60, timerView.power.timerRemainingSec + adjOpt.modelData.delta);
+                                timerView.power.timerRemainingSec = next;
+                                if (!timerView.power.timerRunning) timerView.power.timerDurationSec = next;
+                            }
+                        }
                     }
                 }
             }
         }
-    }
 
-    // Пресеты длительности (со скользящим индикатором)
-    PowerSegmentedTrack_UX {
-        visible: power.timerMode === "in"
-        power: timerView.power
-        trackHeight: 32
-        active: !power.timerRunning
-        currentValue: power.timerDurationSec
-        items: [
-            { value: 900,   label: "15m" },
-            { value: 1800,  label: "30m" },
-            { value: 2700,  label: "45m" },
-            { value: 3600,  label: "1h" },
-            { value: 7200,  label: "2h" },
-            { value: 10800, label: "3h" }
-        ]
-        onSelected: (v) => {
-            power.timerRunning = false;
-            power.timerDurationSec = v;
-            power.timerRemainingSec = v;
+        Rectangle {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: 1; color: timerView.power.kHairline
         }
     }
 
-    // Кнопки управления
+    // 3c. Exact Time centered hairline steppers
+    Item {
+        visible: timerView.power.timerMode === "at" && !timerView.power.timerRunning
+        Layout.fillWidth: true
+        Layout.preferredHeight: 52
+
+        Row {
+            anchors.centerIn: parent
+            spacing: 18
+
+            Row {
+                spacing: 10
+                Text {
+                    text: "-"
+                    font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted
+                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: timerView.power.timerAtH = (timerView.power.timerAtH + 23) % 24 }
+                }
+                Text {
+                    text: timerView.power.pad2(timerView.power.timerAtH) + " h"
+                    font.family: timerView.power.fontMono; font.pixelSize: 13; font.weight: Font.Medium; color: timerView.power.kInk
+                }
+                Text {
+                    text: "+"
+                    font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted
+                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: timerView.power.timerAtH = (timerView.power.timerAtH + 1) % 24 }
+                }
+            }
+
+            Text { text: ":"; font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted }
+
+            Row {
+                spacing: 10
+                Text {
+                    text: "-"
+                    font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted
+                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: timerView.power.timerAtM = (timerView.power.timerAtM + 55) % 60 }
+                }
+                Text {
+                    text: timerView.power.pad2(timerView.power.timerAtM) + " m"
+                    font.family: timerView.power.fontMono; font.pixelSize: 13; font.weight: Font.Medium; color: timerView.power.kInk
+                }
+                Text {
+                    text: "+"
+                    font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted
+                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: timerView.power.timerAtM = (timerView.power.timerAtM + 5) % 60 }
+                }
+            }
+        }
+
+        Rectangle {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: 1; color: timerView.power.kHairline
+        }
+    }
+
+    // 4. Bottom sharp action row (RESET + START/PAUSE primary strip)
     RowLayout {
         Layout.fillWidth: true
+        Layout.topMargin: 16
+        Layout.bottomMargin: 16
         spacing: 8
 
         Rectangle {
-            Layout.preferredWidth: 96
-            height: 40
-            radius: power.r(12)
-            color: rstMa.containsMouse ? Qt.alpha(power.cText, 0.06) : power.cElevated
+            Layout.preferredWidth: 86
+            Layout.preferredHeight: 40
+            radius: 0
+            color: rstMa.containsMouse ? Qt.alpha(timerView.power.kInk, 0.06) : "transparent"
             border.width: 1
-            border.color: rstMa.containsMouse ? power.cBorderActive : power.cBorder
-            scale: rstMa.pressed ? 0.94 : ((power.hoverFx && rstMa.containsMouse) ? 1.03 : 1.0)
-            Behavior on scale { NumberAnimation { duration: power.dur(160); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-            Behavior on color { ColorAnimation { duration: power.dur(140) } }
-            Text { anchors.centerIn: parent; text: "Reset"; font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true; color: rstMa.containsMouse ? power.cText : power.cTextDim }
+            border.color: rstMa.containsMouse ? timerView.power.kInk : timerView.power.kOutline
+            Behavior on color { ColorAnimation { duration: timerView.power.animMs; easing.type: Easing.OutCubic } }
+            Behavior on border.color { ColorAnimation { duration: timerView.power.animMs; easing.type: Easing.OutCubic } }
+
+            Text {
+                anchors.centerIn: parent
+                text: "RESET"
+                font.family: timerView.power.fontMono
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                font.letterSpacing: 1
+                color: rstMa.containsMouse ? timerView.power.kInk : timerView.power.kMuted
+            }
+
             MouseArea {
                 id: rstMa
-                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                onClicked: { power.timerRunning = false; power.timerRemainingSec = power.timerDurationSec; power.flashStatus("Timer reset"); }
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    timerView.power.timerRunning = false;
+                    timerView.power.timerRemainingSec = timerView.power.timerDurationSec;
+                    timerView.power.flashStatus("Timer reset");
+                }
             }
         }
 
         Rectangle {
             Layout.fillWidth: true
-            height: 40
-            radius: power.r(12)
-            color: power.timerRunning ? power.cWarning : power.cAccent
-            scale: startMa.pressed ? 0.96 : ((power.hoverFx && startMa.containsMouse) ? 1.015 : 1.0)
-            Behavior on scale { NumberAnimation { duration: power.dur(160); easing.type: power.easeEmph; easing.overshoot: power.overshoot } }
-            Behavior on color { ColorAnimation { duration: power.dur(160) } }
-            Text {
-                anchors.centerIn: parent
-                text: power.timerRunning ? "Pause" : (power.timerMode === "at" ? "Schedule " + power.pad2(power.timerAtH) + ":" + power.pad2(power.timerAtM) : "Запустить таймер")
-                font.family: power.fontUi; font.pixelSize: power.fs(12); font.bold: true
-                color: power.timerRunning ? "#111216" : power.onAccent
+            Layout.preferredHeight: 40
+            radius: 0
+            color: (timerView.isTargetShutdown || timerView.power.timerRunning)
+                   ? (startMa.containsMouse ? timerView.power.kInk : timerView.power.kCrimson)
+                   : (startMa.containsMouse ? timerView.power.kMuted : timerView.power.kInk)
+            Behavior on color { ColorAnimation { duration: timerView.power.animMs; easing.type: Easing.OutCubic } }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+
+                Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: timerView.power.timerRunning
+                          ? "PAUSE TIMER"
+                          : (timerView.power.timerMode === "at"
+                             ? ("SCHEDULE " + timerView.power.pad2(timerView.power.timerAtH) + ":" + timerView.power.pad2(timerView.power.timerAtM) + " → " + timerView.power.actionLabel(timerView.power.timerTargetAction).toUpperCase())
+                             : ("START → " + timerView.power.actionLabel(timerView.power.timerTargetAction).toUpperCase()))
+                    font.family: timerView.power.fontMono
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    font.letterSpacing: 1
+                    color: "#FFFFFF"
+                }
+
+                Text {
+                    text: timerView.power.timerRunning ? "[ACTIVE]" : "[READY]"
+                    font.family: timerView.power.fontMono
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: Qt.rgba(1, 1, 1, 0.90)
+                }
             }
+
             MouseArea {
                 id: startMa
-                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    if (power.timerRunning) { power.timerRunning = false; power.flashStatus("Таймер на паузе"); }
-                    else if (power.timerMode === "at") power.startTimerAtTarget();
-                    else { if (power.timerRemainingSec <= 0) power.timerRemainingSec = power.timerDurationSec; power.timerRunning = true; power.flashStatus("Таймер запущен"); }
+                    if (timerView.power.timerRunning) {
+                        timerView.power.timerRunning = false;
+                        timerView.power.flashStatus("Timer paused");
+                    } else if (timerView.power.timerMode === "at") {
+                        timerView.power.startTimerAtTarget();
+                    } else {
+                        if (timerView.power.timerRemainingSec <= 0) timerView.power.timerRemainingSec = timerView.power.timerDurationSec;
+                        timerView.power.timerRunning = true;
+                        timerView.power.flashStatus("Timer started");
+                    }
                 }
             }
         }
