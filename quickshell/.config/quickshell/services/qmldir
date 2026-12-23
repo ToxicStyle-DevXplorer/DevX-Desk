@@ -8,3 +8,4 @@ singleton StatsService 1.0 StatsService.qml
 singleton EditorService 1.0 EditorService.qml
 singleton StudioDepsService 1.0 StudioDepsService.qml
 singleton StudioRouter 1.0 StudioRouter.qml
+singleton StudentService 1.0 StudentService.qml

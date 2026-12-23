@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "config": {
+    "vaultPath": "~/Documents/ObsidianVault/University",
+    "autoDnd": true,
+    "dryRunDnd": true,
+    "obsidianMode": "separate_per_class",
+    "pushMode": "append_or_create"
+  },
+  "schedule": [
+    {
+      "id": "cls_1",
+      "subject": "Математический анализ",
+      "room": "Ауд. 305",
+      "start": "09:00",
+      "end": "10:30",
+      "teacher": "Иванов А.П.",
+      "weekday": null
+    },
+    {
+      "id": "cls_2",
+      "subject": "Алгоритмы и структуры данных",
+      "room": "Ауд. 412",
+      "start": "11:00",
+      "end": "12:30",
+      "teacher": "Петрова Е.В.",
+      "weekday": null
+    },
+    {
+      "id": "cls_3",
+      "subject": "Операционные системы",
+      "room": "Лаб. 208",
+      "start": "13:30",
+      "end": "15:00",
+      "teacher": "Сидоров Д.К.",
+      "weekday": null
+    }
+  ],
+  "tasks": []
+}

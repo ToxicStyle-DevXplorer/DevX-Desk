@@ -1,5 +1,5 @@
 {
-  "editMode": true,
+  "editMode": false,
   "widgets": [
     {
       "type": "digitalpack",
@@ -99,6 +99,17 @@
       "id": "w_1797536336075",
       "x": 258,
       "y": 513,
+      "imagePath": ""
+    },
+    {
+      "type": "githubpack",
+      "size": "gh_heatmap",
+      "styleMode": "auto",
+      "opacity": 0.92,
+      "scale": 1,
+      "id": "w_1798028677933",
+      "x": 662,
+      "y": 110,
       "imagePath": ""
     }
   ]

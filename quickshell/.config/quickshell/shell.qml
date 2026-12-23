@@ -373,4 +373,29 @@ ShellRoot {
             onTriggered: if (!SystemState.powerMenuOpen && !powerLoader.hasBackgroundJob) powerLoader.active = false
         }
     }
+
+    // --- Помощник студента (Super + D): StudentService живёт постоянно в фоне (таймер, алерты, авто-DND),
+    //     а тяжёлый UI грузится лениво и выгружается через 550ms после закрытия ---
+    Loader {
+        id: studentLoader
+        active: false
+        source: Qt.resolvedUrl("components/StudentCompanion/StudentCompanion.qml")
+        Component.onCompleted: if (StudentService.visible) active = true
+        Connections {
+            target: StudentService
+            function onVisibleChanged() {
+                if (StudentService.visible) {
+                    studentUnloadTimer.stop();
+                    studentLoader.active = true;
+                } else {
+                    studentUnloadTimer.restart();
+                }
+            }
+        }
+        Timer {
+            id: studentUnloadTimer
+            interval: 550
+            onTriggered: if (!StudentService.visible) studentLoader.active = false
+        }
+    }
 }

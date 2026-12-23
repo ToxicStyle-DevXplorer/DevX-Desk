@@ -141,7 +141,8 @@ local mainMod = "SUPER"
 -- Основные приложения и оверлеи DevX-Desk
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
-hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(terminal .. " -e " .. editor))
+hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd("quickshell ipc call student toggle"))
+hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd(terminal .. " -e " .. editor))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileOverlay))
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("quickshell ipc call editor toggle"))
 hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("quickshell ipc call editor cycleSize"))
@@ -284,7 +285,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth|devx-student-companion)$" },
     blur  = true,
     ignore_alpha = 0.25,
 })
