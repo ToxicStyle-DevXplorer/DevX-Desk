@@ -3,9 +3,10 @@
   "config": {
     "vaultPath": "/home/noname/Documents/Obsidian/Obsidian_Vault/Study areas/",
     "autoDnd": true,
-    "dryRunDnd": true,
+    "dryRunDnd": false,
     "obsidianMode": "separate_per_class",
-    "pushMode": "create_only"
+    "pushMode": "create_only",
+    "groupBySubjectFolder": true
   },
   "schedule": [
     {
@@ -139,5 +140,33 @@
       "weekday": 4
     }
   ],
-  "tasks": []
+  "tasks": [],
+  "draftsBySubject": {
+    "MENTAL EDUCATION": {
+      "text": "## Кейс\n\n- **Ситуация:** \n- **Анализ:** \n- **Вывод:** \n\n# Тема занятия\n\n## Ключевые мысли\n- \n\n## Выводы\n- \n\n## План действий\n- [ ] \n",
+      "topic": ""
+    },
+    "OOP1": {
+      "text": "# Тема (OOP)\n\n## Концепция\n- \n\n## Принципы\n- **Encapsulation:** \n- **Inheritance:** \n- **Polymorphism:** \n- **Abstraction:** \n\n## Замечания и частые ошибки\n- \n\n## Разбор ошибки\n\n- **Проблема:** \n- **Причина:** \n- **Фикс:** \n\n# Тема (OOP)\n\n## Концепция\n- \n\n## Принципы\n- **Encapsulation:** \n- **Inheritance:** \n- **Polymorphism:** \n- **Abstraction:** \n\n## Замечания и частые ошибки\n- \n",
+      "topic": ""
+    },
+    "CAL1": {
+      "text": "",
+      "topic": "Calculus 1 — Lecture 1: Integration, Series & Divisor Functions"
+    }
+  },
+  "homeworkList": [],
+  "flashcardStats": {
+    "fc_7be844b10e8b": "known",
+    "fc_fc8b5387c9f8": "known",
+    "fc_24f851ea4012": "known",
+    "fc_2e355fc3919c": "known",
+    "fc_6ec8c3f8b849": "known",
+    "fc_baa04e650347": "known",
+    "fc_c0aac3a9faf2": "known",
+    "fc_4eb421419f42": "known",
+    "fc_b9144904629d": "known",
+    "fc_bc850ae9ffa5": "known"
+  },
+  "customFlashcards": []
 }

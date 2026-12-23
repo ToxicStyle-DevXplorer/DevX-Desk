@@ -3,3 +3,6 @@ StudentSchedule_UI 1.0 StudentSchedule_UI.qml
 StudentNotes_UI 1.0 StudentNotes_UI.qml
 StudentHourglass_UI 1.0 StudentHourglass_UI.qml
 StudentInkFx_UI 1.0 StudentInkFx_UI.qml
+StudentSegmentedBar_UX 1.0 StudentSegmentedBar_UX.qml
+StudentIosButton_UX 1.0 StudentIosButton_UX.qml
+StudentFlashcards_UI 1.0 StudentFlashcards_UI.qml

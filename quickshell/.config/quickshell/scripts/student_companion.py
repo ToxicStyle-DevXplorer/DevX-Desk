@@ -8,9 +8,11 @@ Obsidian Vault. Always emits exactly one JSON object on stdout.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -29,6 +31,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "dryRunDnd": False,
     "obsidianMode": "separate_per_class",
     "pushMode": "append_or_create",
+    "groupBySubjectFolder": True,
 }
 
 DEFAULT_SCHEDULE: list[dict[str, Any]] = [
@@ -59,6 +62,10 @@ def default_state() -> dict[str, Any]:
         "config": dict(DEFAULT_CONFIG),
         "schedule": [dict(item) for item in DEFAULT_SCHEDULE],
         "tasks": [],
+        "draftsBySubject": {},
+        "homeworkList": [],
+        "flashcardStats": {},
+        "customFlashcards": [],
     }
 
 
@@ -152,6 +159,8 @@ def _normalize_state(raw: Any) -> dict[str, Any]:
             cfg["obsidianMode"] = cfg_in["obsidianMode"].strip()
         if cfg_in.get("pushMode") in VALID_PUSH_MODES:
             cfg["pushMode"] = cfg_in["pushMode"]
+        if "groupBySubjectFolder" in cfg_in:
+            cfg["groupBySubjectFolder"] = bool(cfg_in["groupBySubjectFolder"])
         state["config"] = cfg
 
     sched_in = raw.get("schedule")
@@ -167,6 +176,76 @@ def _normalize_state(raw: Any) -> dict[str, Any]:
     tasks_in = raw.get("tasks")
     if isinstance(tasks_in, list):
         state["tasks"] = [t for t in tasks_in if isinstance(t, dict)]
+
+    drafts_in = raw.get("draftsBySubject")
+    if isinstance(drafts_in, dict):
+        drafts_out: dict[str, dict[str, str]] = {}
+        for k, v in drafts_in.items():
+            if not isinstance(k, str):
+                continue
+            subj = k.strip()
+            if not subj or not isinstance(v, dict):
+                continue
+            txt = str(v.get("text", ""))
+            topic = str(v.get("topic", ""))
+            if txt != "" or topic != "":
+                drafts_out[subj] = {"text": txt, "topic": topic}
+        state["draftsBySubject"] = drafts_out
+
+    hw_in = raw.get("homeworkList")
+    if isinstance(hw_in, list):
+        hw_out: list[dict[str, Any]] = []
+        for entry in hw_in:
+            if not isinstance(entry, dict):
+                continue
+            txt = str(entry.get("text", "")).strip()
+            if not txt:
+                continue
+            hw_out.append({
+                "id": str(entry.get("id") or f"hw_{uuid.uuid4().hex[:8]}").strip(),
+                "subject": str(entry.get("subject", "")).strip(),
+                "text": txt,
+                "date": str(entry.get("date", "")).strip(),
+                "done": bool(entry.get("done", False)),
+            })
+        state["homeworkList"] = hw_out
+
+    fc_stats_in = raw.get("flashcardStats")
+    if isinstance(fc_stats_in, dict):
+        fc_stats_out: dict[str, str] = {}
+        for k, v in fc_stats_in.items():
+            if not isinstance(k, str):
+                continue
+            cid = k.strip()
+            if cid and v in ("known", "repeat"):
+                fc_stats_out[cid] = v
+        state["flashcardStats"] = fc_stats_out
+
+    custom_fc_in = raw.get("customFlashcards")
+    if isinstance(custom_fc_in, list):
+        custom_fc_out: list[dict[str, str]] = []
+        for entry in custom_fc_in:
+            if not isinstance(entry, dict):
+                continue
+            front = str(entry.get("front", "")).strip()
+            back = str(entry.get("back", "")).strip()
+            if not front or not back:
+                continue
+            subj = _normalize_subject(str(entry.get("subject", "")))
+            cid = str(entry.get("id") or f"fc_c_{hashlib.sha1(f'{subj.lower()}||{front.lower()}'.encode('utf-8')).hexdigest()[:12]}").strip()
+            kind = str(entry.get("kind", "custom")).strip()
+            if kind not in ("custom", "import"):
+                kind = "custom"
+            src = str(entry.get("source", "Своя карточка")).strip() or "Своя карточка"
+            custom_fc_out.append({
+                "id": cid,
+                "subject": subj,
+                "front": front,
+                "back": back,
+                "source": src,
+                "kind": kind,
+            })
+        state["customFlashcards"] = custom_fc_out
 
     return state
 
@@ -205,6 +284,49 @@ def cmd_save_state(json_str: str, path_arg: str | None) -> dict[str, Any]:
     return {"ok": True, "path": str(state_path)}
 
 
+def _slugify_tag(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9а-яё]+", "_", value.lower()).strip("_")
+    return slug
+
+
+def _update_subject_moc(
+    vault_dir: Path,
+    subject: str,
+    safe_subject: str,
+    note_stem: str,
+    date_str: str,
+    group_by_folder: bool,
+) -> Path:
+    moc_path = (vault_dir / safe_subject / "Index.md") if group_by_folder else (vault_dir / f"{safe_subject} — Index.md")
+    moc_path.parent.mkdir(parents=True, exist_ok=True)
+    link_token = f"[[{note_stem}]]"
+    entry_line = f"- {date_str} · {link_token}"
+
+    if not moc_path.exists():
+        subj_tag = _slugify_tag(subject)
+        tags = ["moc", "university"]
+        if subj_tag and subj_tag not in tags:
+            tags.append(subj_tag)
+        moc_content = (
+            "---\n"
+            f"subject: {_yaml_quote(subject)}\n"
+            "type: moc\n"
+            f"tags: [{', '.join(tags)}]\n"
+            "---\n\n"
+            f"# {subject} — Оглавление\n\n"
+            f"{entry_line}\n"
+        )
+        _atomic_write_text(moc_path, moc_content)
+        return moc_path
+
+    existing = moc_path.read_text(encoding="utf-8")
+    if link_token in existing:
+        return moc_path
+    sep = "" if (existing == "" or existing.endswith("\n")) else "\n"
+    _atomic_write_text(moc_path, f"{existing}{sep}{entry_line}\n")
+    return moc_path
+
+
 def cmd_push_obsidian(json_str: str) -> dict[str, Any]:
     try:
         payload = json.loads(json_str)
@@ -226,49 +348,78 @@ def cmd_push_obsidian(json_str: str) -> dict[str, Any]:
         return {"ok": False, "error": f"Неизвестный режим записи: {push_mode}"}
 
     now_dt = dt.datetime.now()
-    subject = str(payload.get("subject", "")).strip() or "Общий конспект"
+    subject = str(payload.get("subject", "")).strip() or "Заметка"
+    note_title = str(payload.get("note_title", "")).strip()
     date_str = str(payload.get("date", "")).strip() or now_dt.strftime("%Y-%m-%d")
     time_start = str(payload.get("time_start", "")).strip()
     time_end = str(payload.get("time_end", "")).strip()
     room = str(payload.get("room", "")).strip()
     cls_type = str(payload.get("type", "")).strip()
     teacher = str(payload.get("teacher", "")).strip()
+    weekday = str(payload.get("weekday", "")).strip()
     time_now = str(payload.get("time_now", "")).strip() or now_dt.strftime("%H:%M:%S")
 
     safe_subject = sanitize_filename(subject)
-    filename = f"{date_str} — {safe_subject}.md"
+    safe_title = sanitize_filename(note_title) if note_title else ""
+    stem = f"{date_str} — {safe_subject} — {safe_title}" if safe_title else f"{date_str} — {safe_subject}"
+    filename = f"{stem}.md"
+    group_by_folder = bool(payload.get("group_by_subject_folder", True))
 
     try:
         vault_dir = Path(os.path.expanduser(vault_raw)).resolve()
-        vault_dir.mkdir(parents=True, exist_ok=True)
+        target_dir = (vault_dir / safe_subject) if group_by_folder else vault_dir
+        target_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         return {"ok": False, "error": f"Не удалось создать каталог Vault ({vault_raw}): {exc}"}
 
-    target_file = vault_dir / filename
+    target_file = target_dir / filename
     fm_lines = [
         "---",
         f"subject: {_yaml_quote(subject)}",
         f"date: {date_str}",
-        f"time_start: {_yaml_quote(time_start)}",
-        f"time_end: {_yaml_quote(time_end)}",
-        f"room: {_yaml_quote(room)}",
     ]
+    if teacher:
+        fm_lines.append(f"professor: {_yaml_quote(teacher)}")
+    if room:
+        fm_lines.append(f"room: {_yaml_quote(room)}")
     if cls_type:
         fm_lines.append(f"section: {_yaml_quote(cls_type)}")
-    if teacher:
-        fm_lines.append(f"teacher: {_yaml_quote(teacher)}")
-    fm_lines.append("tags: [lecture, university]")
+    if weekday:
+        fm_lines.append(f"day: {_yaml_quote(weekday)}")
+    if time_start:
+        fm_lines.append(f"time_start: {_yaml_quote(time_start)}")
+    if time_end:
+        fm_lines.append(f"time_end: {_yaml_quote(time_end)}")
+
+    tags = ["lecture", "university"]
+    subj_tag = _slugify_tag(subject)
+    if subj_tag and subj_tag not in tags:
+        tags.append(subj_tag)
+    fm_lines.append(f"tags: [{', '.join(tags)}]")
     fm_lines.append("---")
     frontmatter = "\n".join(fm_lines) + "\n\n"
 
     try:
-        if target_file.exists():
-            if push_mode == "create_only":
-                return {
-                    "ok": False,
-                    "error": f"Файл уже существует (режим «Создать»): {target_file}",
-                    "path": str(target_file),
-                }
+        if push_mode == "create_only":
+            if target_file.exists():
+                picked = None
+                for n in range(2, 1000):
+                    cand_name = f"{stem} ({n}).md"
+                    cand_path = target_dir / cand_name
+                    if not cand_path.exists():
+                        target_file = cand_path
+                        filename = cand_name
+                        picked = cand_path
+                        break
+                if picked is None:
+                    return {
+                        "ok": False,
+                        "error": f"Достигнут лимит копий (999) для файла: {stem}.md",
+                        "path": str(target_file),
+                    }
+            _atomic_write_text(target_file, f"{frontmatter}{content}\n")
+            action = "created"
+        elif target_file.exists():
             if push_mode == "append_or_create":
                 existing = target_file.read_text(encoding="utf-8")
                 sep = "" if existing.endswith("\n") else "\n"
@@ -284,12 +435,932 @@ def cmd_push_obsidian(json_str: str) -> dict[str, Any]:
     except OSError as exc:
         return {"ok": False, "error": f"Ошибка записи файла {target_file}: {exc}"}
 
-    return {"ok": True, "path": str(target_file), "action": action, "filename": filename}
+    try:
+        moc_path = _update_subject_moc(vault_dir, subject, safe_subject, target_file.stem, date_str, group_by_folder)
+        moc_path_str = str(moc_path)
+    except OSError:
+        moc_path_str = ""
+
+    return {"ok": True, "path": str(target_file), "action": action, "filename": filename, "mocPath": moc_path_str}
+
+
+MAX_SCAN_FILES = 250
+MAX_SCAN_BYTES = 512 * 1024
+
+SENSITIVE_STEMS = {
+    "password",
+    "passwords",
+    "secret",
+    "secrets",
+    "token",
+    "tokens",
+    "apikey",
+    "api_key",
+    "credentials",
+    "private",
+    "keychain",
+    "пароль",
+    "пароли",
+}
+
+SUBJECT_ALIASES = {
+    "calculus": "CAL1",
+    "cal1": "CAL1",
+    "cal 1": "CAL1",
+    "calculus 1": "CAL1",
+    "physics": "P1",
+    "p1": "P1",
+    "physics 1": "P1",
+    "intro it": "INTRO IT",
+    "introduction to it": "INTRO IT",
+    "intro_it": "INTRO IT",
+    "introit": "INTRO IT",
+    "introduction to it / computer science": "INTRO IT",
+    "oop": "OOP1",
+    "oop1": "OOP1",
+    "oop 1": "OOP1",
+    "c++": "OOP1",
+    "ae": "AE1",
+    "ae1": "AE1",
+    "academic english": "AE1",
+    "academic english 1": "AE1",
+    "aer": "AER",
+    "academic english reading": "AER",
+    "mental education": "MENTAL EDUCATION",
+    "pe": "PE1",
+    "pe1": "PE1",
+}
+
+IGNORED_TERM_KEYS = {
+    "дата",
+    "date",
+    "предмет",
+    "subject",
+    "статус",
+    "status",
+    "тема",
+    "topic",
+    "преподаватель",
+    "professor",
+    "teacher",
+    "аудитория",
+    "room",
+    "section",
+    "секция",
+    "источник",
+    "source",
+    "дано",
+    "given",
+    "найти",
+    "find",
+    "ответ",
+    "answer",
+    "цель",
+    "goal",
+    "вывод",
+    "conclusion",
+    "погрешность",
+    "шаги решения",
+    "шаги перевода",
+    "проблема",
+    "причина",
+    "фикс",
+    "ситуация",
+    "анализ",
+    "hook",
+    "thesis",
+    "body 1",
+    "body 2",
+    "key ideas",
+    "quotes",
+    "reflection",
+    "examples",
+    "примеры",
+    "пример",
+    "example",
+    "примечание",
+    "note",
+    "важно",
+    "important",
+    "подсказка",
+    "tip",
+    "формулы",
+    "расчёт",
+    "расчет",
+    "решение",
+    "замечания",
+    "итоги",
+    "область определения",
+    "область значений",
+    "производная",
+    "определитель",
+    "обратная",
+    "неопределённость",
+    "неопределенность",
+    "метод",
+    "единицы измерения",
+    "условия применимости",
+    "time complexity",
+    "space complexity",
+    "formula",
+    "exceptions",
+    "результат",
+    "целая часть",
+    "дробная часть",
+    "схемотехнический вывод",
+    "формула разложения",
+}
+
+NON_CARD_TABLE_HEADERS = {
+    "№",
+    "#",
+    "a",
+    "x",
+    "$x$",
+    "dec",
+    "dec (10)",
+    "дано",
+    "given",
+}
+
+VOCAB_TABLE_KEYWORDS = (
+    "word",
+    "term",
+    "термин",
+    "слово",
+    "meaning",
+    "definition",
+    "определение",
+    "перевод",
+    "translation",
+    "система",
+    "понятие",
+    "концепт",
+    "concept",
+    "symbol",
+    "обозначение",
+    "величина",
+    "quantity",
+    "formula",
+    "формула",
+    "тип",
+    "type",
+    "command",
+    "команда",
+    "operator",
+    "оператор",
+    "метод",
+    "method",
+    "keyword",
+    "vocab",
+    "glossary",
+    "example",
+    "пример",
+    "описание",
+    "description",
+    "применение",
+    "значение",
+    "критерий",
+)
+
+QUOTE_PREFIX_RE = re.compile(r"^(?:\s*>\s*)+")
+CODE_FENCE_RE = re.compile(r"^(?:```|~~~)")
+CALLOUT_HEADER_RE = re.compile(r"^\[![A-Za-z0-9_-]+\]")
+TASK_LINE_RE = re.compile(r"^[-*+]\s+\[[ xX]\]\s*")
+TABLE_SEP_CELL_RE = re.compile(r"^:?-{2,}:?$")
+FILENAME_DATE_SUBJ_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\s*[—–-]\s*([^—–-]+)")
+DEF_BOLD_COLON_INSIDE_RE = re.compile(r"^(?:[-*+]\s+|\d+\.\s+)?\*\*([^*\n]{1,140}?):\*\*\s*(.*)$")
+DEF_BOLD_SEP_RE = re.compile(r"^(?:[-*+]\s+|\d+\.\s+)?\*\*([^*\n]{1,140}?)\*\*\s*(?:[—–:]|\s-\s)\s*(.*)$")
+DEF_MATH_BULLET_RE = re.compile(r"^[-*+]\s+(\$[^$\n]{1,40}\$)\s*[—–-]\s+(.+)$")
+FRONTMATTER_SUBJ_RE = re.compile(r"^subject\s*:\s*(.+?)\s*$", re.IGNORECASE)
+PURE_NUM_RE = re.compile(r"^[+-]?\d+([.,]\d+)?$")
+EMPTY_PLACEHOLDER_RE = re.compile(r"^(?:`O\(\)`|\$[^$]*=\s*\$|—|-|\.{2,})$")
+
+
+def _normalize_subject(raw_subject: str) -> str:
+    cleaned = WHITESPACE_RE.sub(" ", str(raw_subject or "")).strip()
+    if not cleaned:
+        return "Заметки"
+    return SUBJECT_ALIASES.get(cleaned.lower(), cleaned)
+
+
+def _strip_quote_prefix(line: str) -> str:
+    return QUOTE_PREFIX_RE.sub("", line).strip()
+
+
+def _extract_frontmatter_subject(text: str) -> tuple[str | None, str]:
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not normalized.startswith("---\n"):
+        return None, normalized
+    lines = normalized.split("\n")
+    end_idx = -1
+    for i in range(1, min(len(lines), 80)):
+        if lines[i].strip() == "---":
+            end_idx = i
+            break
+    if end_idx < 0:
+        return None, normalized
+
+    fm_subj: str | None = None
+    for line in lines[1:end_idx]:
+        m = FRONTMATTER_SUBJ_RE.match(line.strip())
+        if m:
+            val = m.group(1).strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                val = val[1:-1].strip()
+            if val:
+                fm_subj = val
+            break
+    body = "\n".join(lines[end_idx + 1 :])
+    return fm_subj, body
+
+
+def _infer_file_subject(md_path: Path, vault_dir: Path, fm_subject: str | None) -> str:
+    if fm_subject and fm_subject.strip().lower() not in ("заметка", "общий конспект"):
+        return _normalize_subject(fm_subject)
+    try:
+        rel = md_path.relative_to(vault_dir)
+    except ValueError:
+        rel = md_path
+    if len(rel.parts) >= 2:
+        return _normalize_subject(rel.parts[0])
+    m = FILENAME_DATE_SUBJ_RE.match(md_path.stem)
+    if m:
+        return _normalize_subject(m.group(1))
+    return "Заметки"
+
+
+def _clean_md_inline(s: str) -> str:
+    out = str(s or "").strip()
+    out = re.sub(r"\*\*([^*]+)\*\*", r"\1", out)
+    out = re.sub(r"__([^_]+)__", r"\1", out)
+    if len(out) >= 2 and out[0] == "`" and out[-1] == "`" and out.count("`") == 2:
+        out = out[1:-1].strip()
+    out = WHITESPACE_RE.sub(" ", out).strip()
+    return out
+
+
+CYR_RE = re.compile(r"[А-Яа-яЁё]")
+LAT_RE = re.compile(r"[A-Za-z]")
+STEP_HEADER_RE = re.compile(r"^(?:шаг|step|этап)\s*\d+$")
+PLAIN_SEP_RE = re.compile(r"^(.+?)\s*(?:\t|[—–]|\s-\s|;|\||:)\s*(.+)$")
+FRONTMATTER_TITLE_RE = re.compile(r"^title\s*:\s*(.+?)\s*$", re.IGNORECASE)
+FILENAME_TOPIC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\s*[—–-]\s*[^—–-]+\s*[—–-]\s*(.+)$")
+MAX_IMPORT_BYTES = 1024 * 1024
+
+
+def _is_moc_filename(name: str) -> bool:
+    low = name.lower().strip()
+    return low == "index.md" or low.endswith("— index.md") or low.endswith("- index.md")
+
+
+def _clean_scanned_front_no_russian(front: str, back: str) -> tuple[str, str] | None:
+    if not CYR_RE.search(front):
+        return (front, back)
+
+    new_front = front
+    hints: list[str] = []
+
+    m_paren = re.match(r"^(.+?)\s*\(([^()]+)\)\s*$", front)
+    if m_paren:
+        outer = m_paren.group(1).strip()
+        inner = m_paren.group(2).strip()
+        if outer and not CYR_RE.search(outer) and CYR_RE.search(inner):
+            new_front = outer
+            hints.append(inner)
+        elif inner and not CYR_RE.search(inner) and LAT_RE.search(inner) and CYR_RE.search(outer):
+            new_front = inner
+            hints.append(outer)
+
+    if CYR_RE.search(new_front) and "/" in new_front:
+        parts = [p.strip() for p in new_front.split("/") if p.strip()]
+        non_cyr = [p for p in parts if not CYR_RE.search(p) and LAT_RE.search(p)]
+        cyr_parts = [p for p in parts if CYR_RE.search(p)]
+        if non_cyr and cyr_parts:
+            new_front = " / ".join(non_cyr)
+            hints.extend(cyr_parts)
+
+    if CYR_RE.search(new_front):
+        def _strip_cyr_paren(m_obj: re.Match[str]) -> str:
+            txt = m_obj.group(1).strip()
+            if txt:
+                hints.append(txt)
+            return ""
+        new_front = re.sub(r"\s*\(([^()]*[А-Яа-яЁё][^()]*)\)", _strip_cyr_paren, new_front).strip()
+        new_front = WHITESPACE_RE.sub(" ", new_front).strip(" -—–:/,.")
+
+    if not new_front or CYR_RE.search(new_front):
+        return None
+
+    new_back = back
+    for h in hints:
+        if h and h.lower() not in new_back.lower():
+            new_back = f"{h} — {new_back}" if new_back else h
+    return (new_front, new_back)
+
+
+def _is_ignored_term(front: str) -> bool:
+    clean = front.rstrip(":").strip()
+    if len(clean) < 1 or len(clean) > 140:
+        return True
+    key = re.sub(r"[\s:()\$]+", " ", clean.lower()).strip()
+    if not key or key in IGNORED_TERM_KEYS or STEP_HEADER_RE.fullmatch(key):
+        return True
+    if "(" in clean:
+        prefix = re.sub(r"[\s:()\$]+", " ", clean.split("(", 1)[0].lower()).strip()
+        if prefix and (prefix in IGNORED_TERM_KEYS or STEP_HEADER_RE.fullmatch(prefix)):
+            return True
+    return False
+
+
+def _is_valid_back(back: str) -> bool:
+    b = back.strip()
+    if len(b) < 2:
+        return False
+    if EMPTY_PLACEHOLDER_RE.match(b):
+        return False
+    return True
+
+
+def _is_sensitive_path(md_path: Path, vault_dir: Path) -> bool:
+    try:
+        rel = md_path.relative_to(vault_dir)
+        parts = rel.parts
+    except ValueError:
+        parts = md_path.parts
+    for part in parts:
+        if part.startswith("."):
+            return True
+    stem_low = md_path.stem.lower().strip()
+    if stem_low in SENSITIVE_STEMS:
+        return True
+    if "password" in stem_low or "парол" in stem_low or "secret" in stem_low:
+        return True
+    return False
+
+
+def _split_table_row(line: str) -> list[str]:
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|") and not stripped.endswith(r"\|"):
+        stripped = stripped[:-1]
+    cells = re.split(r"(?<!\\)\|", stripped)
+    return [c.replace(r"\|", "|").strip() for c in cells]
+
+
+def _is_table_separator(cells: list[str]) -> bool:
+    if len(cells) < 2:
+        return False
+    return all(bool(TABLE_SEP_CELL_RE.match(c.strip())) for c in cells)
+
+
+def _parse_table_block(rows: list[str], subject: str, source: str) -> list[dict[str, Any]]:
+    if len(rows) < 3:
+        return []
+    headers = _split_table_row(rows[0])
+    sep_cells = _split_table_row(rows[1])
+    if len(headers) < 2 or not _is_table_separator(sep_cells):
+        return []
+
+    first_hdr = _clean_md_inline(headers[0]).lower()
+    if first_hdr in NON_CARD_TABLE_HEADERS:
+        return []
+
+    data_rows = [_split_table_row(r) for r in rows[2:]]
+    hdr_joined = " ".join(_clean_md_inline(h).lower() for h in headers)
+    has_vocab_hdr = any(kw in hdr_joined for kw in VOCAB_TABLE_KEYWORDS)
+    has_bold_col0 = any(len(r) >= 2 and "**" in r[0] for r in data_rows)
+    if not has_vocab_hdr and not has_bold_col0:
+        return []
+
+    cards: list[dict[str, Any]] = []
+    for cells in data_rows:
+        if len(cells) < 2:
+            continue
+        front = _clean_md_inline(cells[0])
+        col1 = _clean_md_inline(cells[1])
+        if not front or not col1:
+            continue
+        if PURE_NUM_RE.fullmatch(front):
+            continue
+        if _is_ignored_term(front):
+            continue
+
+        back = col1
+        for k in range(2, len(cells)):
+            extra = _clean_md_inline(cells[k])
+            if not extra:
+                continue
+            h_label = _clean_md_inline(headers[k]) if k < len(headers) else ""
+            h_low = h_label.lower()
+            if "example" in h_low or "пример" in h_low:
+                back += f"\nПример: {extra}"
+            elif h_label:
+                back += f" · {h_label}: {extra}"
+            else:
+                back += f" · {extra}"
+
+        if not _is_valid_back(back):
+            continue
+        cards.append({
+            "subject": subject,
+            "front": front,
+            "back": back,
+            "source": source,
+            "kind": "table",
+        })
+    return cards
+
+
+def _parse_markdown_flashcards(text: str, subject: str, source: str) -> list[dict[str, Any]]:
+    _, body = _extract_frontmatter_subject(text)
+    lines = body.split("\n")
+    cards: list[dict[str, Any]] = []
+    in_code_fence = False
+    i = 0
+    n = len(lines)
+
+    while i < n:
+        stripped = _strip_quote_prefix(lines[i])
+        if CODE_FENCE_RE.match(stripped):
+            in_code_fence = not in_code_fence
+            i += 1
+            continue
+        if in_code_fence:
+            i += 1
+            continue
+
+        if "|" in stripped and (stripped.startswith("|") or stripped.count("|") >= 2):
+            block: list[str] = []
+            while i < n:
+                cand = _strip_quote_prefix(lines[i])
+                if cand and "|" in cand and not CODE_FENCE_RE.match(cand):
+                    block.append(cand)
+                    i += 1
+                else:
+                    break
+            if len(block) >= 3 and _is_table_separator(_split_table_row(block[1])):
+                cards.extend(_parse_table_block(block, subject, source))
+                continue
+            # Not a valid Markdown table; fall through to parse lines individually
+            for line_text in block:
+                if CALLOUT_HEADER_RE.match(line_text) or line_text.startswith("#") or TASK_LINE_RE.match(line_text):
+                    continue
+                m_def = DEF_BOLD_COLON_INSIDE_RE.match(line_text) or DEF_BOLD_SEP_RE.match(line_text)
+                if m_def:
+                    front = _clean_md_inline(m_def.group(1)).rstrip(":").strip()
+                    back = _clean_md_inline(m_def.group(2))
+                    if not _is_ignored_term(front) and _is_valid_back(back):
+                        cards.append({"subject": subject, "front": front, "back": back, "source": source, "kind": "definition"})
+            continue
+
+        if not stripped or CALLOUT_HEADER_RE.match(stripped) or stripped.startswith("#") or TASK_LINE_RE.match(stripped):
+            i += 1
+            continue
+
+        m_bold = DEF_BOLD_COLON_INSIDE_RE.match(stripped) or DEF_BOLD_SEP_RE.match(stripped)
+        if m_bold:
+            front = _clean_md_inline(m_bold.group(1)).rstrip(":").strip()
+            back = _clean_md_inline(m_bold.group(2))
+            next_i = i + 1
+            if not back:
+                j = i + 1
+                while j < n and _strip_quote_prefix(lines[j]) == "":
+                    j += 1
+                if j < n:
+                    nxt = _strip_quote_prefix(lines[j])
+                    if nxt.startswith("$$"):
+                        formula_parts = [nxt]
+                        if nxt == "$$" or not nxt.endswith("$$") or len(nxt) <= 2:
+                            k = j + 1
+                            while k < n:
+                                fl = _strip_quote_prefix(lines[k])
+                                formula_parts.append(fl)
+                                k += 1
+                                if "$$" in fl:
+                                    break
+                            next_i = k
+                        else:
+                            next_i = j + 1
+                        back = " ".join(p for p in formula_parts if p).strip()
+            if not _is_ignored_term(front) and _is_valid_back(back):
+                cards.append({
+                    "subject": subject,
+                    "front": front,
+                    "back": back,
+                    "source": source,
+                    "kind": "definition",
+                })
+                i = next_i
+                continue
+
+        m_math = DEF_MATH_BULLET_RE.match(stripped)
+        if m_math:
+            front = m_math.group(1).strip()
+            back = _clean_md_inline(m_math.group(2))
+            if not _is_ignored_term(front) and _is_valid_back(back):
+                cards.append({
+                    "subject": subject,
+                    "front": front,
+                    "back": back,
+                    "source": source,
+                    "kind": "definition",
+                })
+        i += 1
+
+    return cards
+
+
+def cmd_scan_flashcards(vault_arg: str, drafts_json: str | None) -> dict[str, Any]:
+    seen: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def _add_cards(raw_cards: list[dict[str, Any]], strip_russian_front: bool = True) -> None:
+        for card in raw_cards:
+            subj = card["subject"]
+            front = card["front"]
+            back = card["back"]
+            if strip_russian_front:
+                cleaned = _clean_scanned_front_no_russian(front, back)
+                if cleaned is None:
+                    continue
+                front, back = cleaned
+            key = (subj.lower(), front.lower())
+            if key in seen:
+                continue
+            digest = hashlib.sha1(f"{subj.lower()}||{front.lower()}".encode("utf-8")).hexdigest()[:12]
+            seen[key] = {
+                "id": f"fc_{digest}",
+                "subject": subj,
+                "front": front,
+                "back": back,
+                "source": card["source"],
+                "kind": card["kind"],
+            }
+
+    if drafts_json:
+        try:
+            drafts_obj = json.loads(drafts_json)
+        except json.JSONDecodeError:
+            drafts_obj = None
+        if isinstance(drafts_obj, dict):
+            for subj_raw, entry in drafts_obj.items():
+                if not isinstance(subj_raw, str) or not isinstance(entry, dict):
+                    continue
+                txt = str(entry.get("text", ""))
+                if not txt.strip():
+                    continue
+                _add_cards(_parse_markdown_flashcards(txt, _normalize_subject(subj_raw), "Черновик"))
+
+    scanned_files = 0
+    vault_raw = str(vault_arg or "").strip()
+    if vault_raw:
+        vault_dir = Path(os.path.expanduser(vault_raw)).resolve()
+        if vault_dir.is_dir():
+            try:
+                candidates = sorted(
+                    vault_dir.rglob("*.md"),
+                    key=lambda p: str(p.relative_to(vault_dir)).lower(),
+                )
+            except OSError as exc:
+                return {"ok": False, "error": f"Не удалось просканировать Vault ({vault_raw}): {exc}"}
+
+            for md_path in candidates:
+                if scanned_files >= MAX_SCAN_FILES:
+                    break
+                if _is_sensitive_path(md_path, vault_dir) or _is_moc_filename(md_path.name):
+                    continue
+                try:
+                    stat = md_path.stat()
+                    if not md_path.is_file() or stat.st_size > MAX_SCAN_BYTES:
+                        continue
+                    text = md_path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                scanned_files += 1
+                fm_subj, _ = _extract_frontmatter_subject(text)
+                subject = _infer_file_subject(md_path, vault_dir, fm_subj)
+                _add_cards(_parse_markdown_flashcards(text, subject, md_path.name))
+
+    return {"ok": True, "cards": list(seen.values()), "scannedFiles": scanned_files}
+
+
+def cmd_import_flashcards(subject_arg: str, mode: str, payload: str) -> dict[str, Any]:
+    subject = _normalize_subject(subject_arg) if subject_arg.strip() else "Заметки"
+    if mode == "file":
+        raw_path = str(payload or "").strip()
+        if not raw_path:
+            return {"ok": False, "error": "Укажите путь к файлу."}
+        file_path = Path(os.path.expanduser(raw_path)).resolve()
+        if not file_path.exists() or not file_path.is_file():
+            return {"ok": False, "error": f"Файл не найден: {file_path}"}
+        if _is_sensitive_path(file_path, file_path.parent):
+            return {"ok": False, "error": "Импорт чувствительных файлов запрещён."}
+        try:
+            if file_path.stat().st_size > MAX_IMPORT_BYTES:
+                return {"ok": False, "error": "Файл слишком большой (максимум 1 МБ)."}
+            text = file_path.read_text(encoding="utf-8", errors="ignore")
+        except OSError as exc:
+            return {"ok": False, "error": f"Не удалось прочитать файл: {exc}"}
+        source = file_path.name
+    elif mode == "text":
+        text = str(payload or "")
+        source = "Импорт текста"
+    else:
+        return {"ok": False, "error": f"Неизвестный режим импорта: {mode}"}
+
+    if not text.strip():
+        return {"ok": False, "error": "Текст для импорта пуст."}
+
+    seen: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def _add_imported(front_raw: str, back_raw: str, kind: str = "import") -> None:
+        front = _clean_md_inline(front_raw).strip()
+        back = _clean_md_inline(back_raw).strip()
+        if not front or not back:
+            return
+        key = (subject.lower(), front.lower())
+        if key in seen:
+            return
+        digest = hashlib.sha1(f"{subject.lower()}||{front.lower()}".encode("utf-8")).hexdigest()[:12]
+        seen[key] = {
+            "id": f"fc_c_{digest}",
+            "subject": subject,
+            "front": front,
+            "back": back,
+            "source": source,
+            "kind": kind,
+        }
+
+    for card in _parse_markdown_flashcards(text, subject, source):
+        _add_imported(card["front"], card["back"], "import")
+
+    _, body = _extract_frontmatter_subject(text)
+    for line in body.split("\n"):
+        stripped = _strip_quote_prefix(line)
+        if not stripped or stripped.startswith("#") or CODE_FENCE_RE.match(stripped) or CALLOUT_HEADER_RE.match(stripped):
+            continue
+        if stripped.startswith("|") and _is_table_separator(_split_table_row(stripped)):
+            continue
+        stripped = re.sub(r"^(?:[-*+•]\s+|\d+\.\s+)", "", stripped).strip()
+        m_plain = PLAIN_SEP_RE.match(stripped)
+        if m_plain:
+            f_part = m_plain.group(1).strip()
+            b_part = m_plain.group(2).strip()
+            if f_part and b_part and not PURE_NUM_RE.fullmatch(f_part):
+                _add_imported(f_part, b_part, "import")
+
+    cards = list(seen.values())
+    return {"ok": True, "cards": cards, "count": len(cards), "source": source}
+
+
+def cmd_paste_clipboard_image(subject_arg: str, vault_arg: str) -> dict[str, Any]:
+    vault_raw = str(vault_arg or "").strip()
+    if not vault_raw:
+        return {"ok": False, "hasImage": False, "error": "Путь к Obsidian Vault не указан."}
+
+    try:
+        types_proc = subprocess.run(
+            ["wl-paste", "--list-types"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return {"ok": True, "hasImage": False, "reason": "wl_paste_unavailable"}
+
+    if types_proc.returncode != 0:
+        return {"ok": True, "hasImage": False, "reason": "no_clipboard"}
+
+    mime_types = [line.strip().lower() for line in types_proc.stdout.splitlines() if line.strip()]
+    chosen_mime = ""
+    ext = ""
+    if "image/png" in mime_types:
+        chosen_mime = "image/png"
+        ext = ".png"
+    elif "image/jpeg" in mime_types or "image/jpg" in mime_types:
+        chosen_mime = "image/jpeg" if "image/jpeg" in mime_types else "image/jpg"
+        ext = ".jpg"
+    else:
+        return {"ok": True, "hasImage": False, "reason": "no_image"}
+
+    try:
+        img_proc = subprocess.run(
+            ["wl-paste", "--type", chosen_mime],
+            capture_output=True,
+            timeout=4.0,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
+        return {"ok": False, "hasImage": False, "error": f"Ошибка чтения изображения из буфера: {exc}"}
+
+    if img_proc.returncode != 0 or not img_proc.stdout:
+        return {"ok": False, "hasImage": False, "error": "Буфер обмена вернул пустое изображение."}
+
+    now_dt = dt.datetime.now()
+    safe_subject = sanitize_filename(subject_arg or "Note").replace(" ", "_")
+    base_name = f"{now_dt.strftime('%Y-%m-%d')}_{safe_subject}_{now_dt.strftime('%H%M%S')}"
+
+    try:
+        vault_dir = Path(os.path.expanduser(vault_raw)).resolve()
+        assets_dir = vault_dir / "assets"
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        img_name = f"{base_name}{ext}"
+        img_path = assets_dir / img_name
+        counter = 1
+        while img_path.exists() and counter < 100:
+            img_name = f"{base_name}_{counter}{ext}"
+            img_path = assets_dir / img_name
+            counter += 1
+        tmp_path = img_path.with_suffix(img_path.suffix + ".tmp")
+        tmp_path.write_bytes(img_proc.stdout)
+        os.replace(tmp_path, img_path)
+    except OSError as exc:
+        return {"ok": False, "hasImage": False, "error": f"Не удалось сохранить скриншот: {exc}"}
+
+    return {
+        "ok": True,
+        "hasImage": True,
+        "filename": img_name,
+        "wikiLink": f"![[{img_name}]]",
+        "path": str(img_path),
+    }
+
+
+def _format_mtime_label(mtime: float) -> str:
+    mod_dt = dt.datetime.fromtimestamp(mtime)
+    now_dt = dt.datetime.now()
+    if mod_dt.date() == now_dt.date():
+        return f"Сегодня {mod_dt.strftime('%H:%M')}"
+    return mod_dt.strftime("%d.%m %H:%M")
+
+
+def cmd_list_recent_notes(
+    subject_arg: str,
+    vault_arg: str,
+    limit_arg: str | None = None,
+    group_arg: str | None = None,
+) -> dict[str, Any]:
+    subject = str(subject_arg or "").strip()
+    norm_subject = _normalize_subject(subject)
+    safe_subject = sanitize_filename(subject)
+    try:
+        limit = int(limit_arg) if limit_arg else 5
+    except ValueError:
+        limit = 5
+    limit = max(1, min(20, limit))
+    _ = group_arg  # Search both subject folder and top-level vault for smooth transitions
+
+    vault_raw = str(vault_arg or "").strip()
+    if not vault_raw:
+        return {"ok": True, "notes": [], "subject": subject}
+    vault_dir = Path(os.path.expanduser(vault_raw)).resolve()
+    if not vault_dir.is_dir():
+        return {"ok": True, "notes": [], "subject": subject}
+
+    found_paths: dict[Path, float] = {}
+
+    def _consider(p: Path) -> None:
+        if not p.is_file() or p.suffix.lower() != ".md":
+            return
+        if _is_moc_filename(p.name) or _is_sensitive_path(p, vault_dir):
+            return
+        try:
+            rp = p.resolve()
+            if rp not in found_paths:
+                found_paths[rp] = rp.stat().st_mtime
+        except OSError:
+            return
+
+    # 1. Exact sanitized subject folder
+    exact_dir = vault_dir / safe_subject
+    if exact_dir.is_dir() and not exact_dir.name.startswith("."):
+        try:
+            for p in exact_dir.rglob("*.md"):
+                _consider(p)
+        except OSError:
+            pass
+
+    # 2. Alias folders under vault (e.g. Calculus/ -> CAL1, Physics/ -> P1)
+    try:
+        for child in vault_dir.iterdir():
+            if not child.is_dir() or child.name.startswith(".") or child.name == "assets":
+                continue
+            if child.resolve() == exact_dir.resolve() if exact_dir.exists() else False:
+                continue
+            if _normalize_subject(child.name).lower() == norm_subject.lower():
+                for p in child.rglob("*.md"):
+                    _consider(p)
+    except OSError:
+        pass
+
+    # 3. Top-level *.md files matching subject in filename or YAML frontmatter
+    subj_low = subject.lower()
+    safe_low = safe_subject.lower()
+    norm_low = norm_subject.lower()
+    try:
+        for p in vault_dir.glob("*.md"):
+            if _is_moc_filename(p.name) or _is_sensitive_path(p, vault_dir):
+                continue
+            stem_low = p.stem.lower()
+            matched = bool(
+                (subj_low and subj_low in stem_low)
+                or (safe_low and safe_low in stem_low)
+                or (norm_low and norm_low in stem_low)
+            )
+            if not matched:
+                try:
+                    head = p.read_text(encoding="utf-8", errors="ignore")[:1024]
+                    fm_subj, _ = _extract_frontmatter_subject(head)
+                    if fm_subj and _normalize_subject(fm_subj).lower() == norm_low:
+                        matched = True
+                except OSError:
+                    continue
+            if matched:
+                _consider(p)
+    except OSError:
+        pass
+
+    ordered = sorted(found_paths.items(), key=lambda kv: kv[1], reverse=True)[:limit]
+    notes_out = [
+        {
+            "name": p.stem,
+            "filename": p.name,
+            "path": str(p),
+            "mtimeLabel": _format_mtime_label(mt),
+        }
+        for p, mt in ordered
+    ]
+    return {"ok": True, "notes": notes_out, "subject": subject}
+
+
+def _extract_frontmatter_title_and_body(text: str) -> tuple[str, str]:
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not normalized.startswith("---\n"):
+        return "", normalized
+    lines = normalized.split("\n")
+    end_idx = -1
+    for i in range(1, min(len(lines), 80)):
+        if lines[i].strip() == "---":
+            end_idx = i
+            break
+    if end_idx < 0:
+        return "", normalized
+    title = ""
+    for line in lines[1:end_idx]:
+        m = FRONTMATTER_TITLE_RE.match(line.strip())
+        if m:
+            val = m.group(1).strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                val = val[1:-1].strip()
+            title = val
+            break
+    body = "\n".join(lines[end_idx + 1 :])
+    return title, body.lstrip("\n")
+
+
+def cmd_read_note(path_arg: str) -> dict[str, Any]:
+    raw_path = str(path_arg or "").strip()
+    if not raw_path:
+        return {"ok": False, "error": "Путь к файлу не указан."}
+    note_path = Path(os.path.expanduser(raw_path)).resolve()
+    if not note_path.exists() or not note_path.is_file():
+        return {"ok": False, "error": f"Файл не найден: {note_path}"}
+    if note_path.suffix.lower() != ".md":
+        return {"ok": False, "error": "Можно загружать только Markdown-файлы (.md)."}
+    if _is_sensitive_path(note_path, note_path.parent):
+        return {"ok": False, "error": "Чтение этого файла запрещено."}
+    try:
+        if note_path.stat().st_size > MAX_IMPORT_BYTES:
+            return {"ok": False, "error": "Файл слишком большой (максимум 1 МБ)."}
+        raw_text = note_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError as exc:
+        return {"ok": False, "error": f"Не удалось прочитать файл: {exc}"}
+
+    fm_title, body = _extract_frontmatter_title_and_body(raw_text)
+    if not fm_title:
+        m_topic = FILENAME_TOPIC_RE.match(note_path.stem)
+        if m_topic:
+            fm_title = m_topic.group(1).strip()
+    return {
+        "ok": True,
+        "body": body,
+        "title": fm_title,
+        "path": str(note_path),
+        "filename": note_path.name,
+    }
 
 
 def main(argv: list[str]) -> dict[str, Any]:
     if not argv:
-        return {"ok": False, "error": "Usage: --load-state [path] | --save-state <json> [path] | --push-obsidian <json>"}
+        return {
+            "ok": False,
+            "error": (
+                "Usage: --load-state [path] | --save-state <json> [path] | --push-obsidian <json> | "
+                "--scan-flashcards <vault_path> [drafts_json] | --import-flashcards <subject> <mode> <payload> | "
+                "--paste-clipboard-image <subject> <vault_path> | --list-recent-notes <subject> <vault_path> [limit] [group] | "
+                "--read-note <abs_path>"
+            ),
+        }
     cmd = argv[0]
     if cmd == "--load-state":
         return cmd_load_state(argv[1] if len(argv) >= 2 else None)
@@ -301,6 +1372,31 @@ def main(argv: list[str]) -> dict[str, Any]:
         if len(argv) < 2:
             return {"ok": False, "error": "Missing JSON argument for --push-obsidian"}
         return cmd_push_obsidian(argv[1])
+    if cmd == "--scan-flashcards":
+        if len(argv) < 2:
+            return {"ok": False, "error": "Missing vault_path argument for --scan-flashcards"}
+        return cmd_scan_flashcards(argv[1], argv[2] if len(argv) >= 3 else None)
+    if cmd == "--import-flashcards":
+        if len(argv) < 4:
+            return {"ok": False, "error": "Usage: --import-flashcards <subject> <file|text> <payload>"}
+        return cmd_import_flashcards(argv[1], argv[2], argv[3])
+    if cmd == "--paste-clipboard-image":
+        if len(argv) < 3:
+            return {"ok": False, "error": "Usage: --paste-clipboard-image <subject> <vault_path>"}
+        return cmd_paste_clipboard_image(argv[1], argv[2])
+    if cmd == "--list-recent-notes":
+        if len(argv) < 3:
+            return {"ok": False, "error": "Usage: --list-recent-notes <subject> <vault_path> [limit] [group]"}
+        return cmd_list_recent_notes(
+            argv[1],
+            argv[2],
+            argv[3] if len(argv) >= 4 else None,
+            argv[4] if len(argv) >= 5 else None,
+        )
+    if cmd == "--read-note":
+        if len(argv) < 2:
+            return {"ok": False, "error": "Missing abs_path argument for --read-note"}
+        return cmd_read_note(argv[1])
     return {"ok": False, "error": f"Unknown command: {cmd}"}
 
 

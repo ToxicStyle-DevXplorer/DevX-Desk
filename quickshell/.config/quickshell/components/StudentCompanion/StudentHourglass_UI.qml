@@ -65,6 +65,21 @@ Item {
 
     Timer { id: flashSnapTimer; interval: 260; repeat: false; onTriggered: card.flashSuccess = false }
 
+    RotationAnimation {
+        id: flipAnim
+        target: hourglassCanvas
+        from: 0
+        to: 180
+        duration: 250
+        easing.type: Easing.OutCubic
+        onFinished: hourglassCanvas.rotation = 0
+    }
+
+    function triggerFlip() {
+        if (StudentService.reduceMotion || card.ui.reduceMotion) return;
+        flipAnim.restart();
+    }
+
     Timer {
         interval: 50
         repeat: true
@@ -342,6 +357,12 @@ Item {
                             Layout.fillHeight: true
                             radius: card.ui.r(15)
                             color: hMinM.containsMouse ? card.ui.glass(card.ui.accent, 0.22) : "transparent"
+                            scale: hMinM.pressed ? 0.86 : (hMinM.containsMouse ? 1.06 : 1.0)
+                            Behavior on scale {
+                                enabled: !card.ui.reduceMotion
+                                NumberAnimation { duration: hMinM.pressed ? 90 : 210; easing.type: hMinM.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.25 }
+                            }
+                            Behavior on color { ColorAnimation { duration: 120 } }
                             Text { anchors.centerIn: parent; text: "−"; color: card.ui.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true }
                             MouseArea {
                                 id: hMinM
@@ -374,6 +395,12 @@ Item {
                             Layout.fillHeight: true
                             radius: card.ui.r(15)
                             color: hPlsM.containsMouse ? card.ui.glass(card.ui.accent, 0.22) : "transparent"
+                            scale: hPlsM.pressed ? 0.86 : (hPlsM.containsMouse ? 1.06 : 1.0)
+                            Behavior on scale {
+                                enabled: !card.ui.reduceMotion
+                                NumberAnimation { duration: hPlsM.pressed ? 90 : 210; easing.type: hPlsM.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.25 }
+                            }
+                            Behavior on color { ColorAnimation { duration: 120 } }
                             Text { anchors.centerIn: parent; text: "+"; color: card.ui.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true }
                             MouseArea {
                                 id: hPlsM
@@ -406,6 +433,12 @@ Item {
                             Layout.fillHeight: true
                             radius: card.ui.r(15)
                             color: mMinM.containsMouse ? card.ui.glass(card.ui.accent, 0.22) : "transparent"
+                            scale: mMinM.pressed ? 0.86 : (mMinM.containsMouse ? 1.06 : 1.0)
+                            Behavior on scale {
+                                enabled: !card.ui.reduceMotion
+                                NumberAnimation { duration: mMinM.pressed ? 90 : 210; easing.type: mMinM.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.25 }
+                            }
+                            Behavior on color { ColorAnimation { duration: 120 } }
                             Text { anchors.centerIn: parent; text: "−"; color: card.ui.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true }
                             MouseArea {
                                 id: mMinM
@@ -438,6 +471,12 @@ Item {
                             Layout.fillHeight: true
                             radius: card.ui.r(15)
                             color: mPlsM.containsMouse ? card.ui.glass(card.ui.accent, 0.22) : "transparent"
+                            scale: mPlsM.pressed ? 0.86 : (mPlsM.containsMouse ? 1.06 : 1.0)
+                            Behavior on scale {
+                                enabled: !card.ui.reduceMotion
+                                NumberAnimation { duration: mPlsM.pressed ? 90 : 210; easing.type: mPlsM.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.25 }
+                            }
+                            Behavior on color { ColorAnimation { duration: 120 } }
                             Text { anchors.centerIn: parent; text: "+"; color: card.ui.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; font.bold: true }
                             MouseArea {
                                 id: mPlsM
@@ -452,38 +491,57 @@ Item {
                 }
             }
 
-            // Presets row (SChip)
+            // Presets row (iOS sliding-pill segmented bar + "До конца пары" chip)
             RowLayout {
                 Layout.fillWidth: true
-                Layout.maximumWidth: card.compactMode ? 999 : 420
+                Layout.maximumWidth: card.compactMode ? 999 : 540
                 Layout.alignment: Qt.AlignHCenter
-                spacing: 5
+                spacing: 8
                 opacity: card.isRunning ? 0.45 : 1.0
 
-                Repeater {
-                    model: card.compactMode ? [5, 15, 25, 45] : [5, 15, 25, 45, 60]
-                    delegate: SettingsKit_UI.SChip {
-                        id: prChip
-                        required property int modelData
-                        ui: card.ui
-                        Layout.fillWidth: true
-                        implicitHeight: card.compactMode ? 26 : 32
-                        text: prChip.modelData + "м"
-                        selected: card.totalMs === prChip.modelData * 60000
-                        enabled: !card.isRunning
-                        onClicked: StudentService.setHourglassDuration(0, prChip.modelData)
-                    }
+                StudentSegmentedBar_UX {
+                    ui: card.ui
+                    Layout.fillWidth: true
+                    proportionalWidth: false
+                    trackHeight: card.compactMode ? 30 : 34
+                    fontSize: card.ui.fs(11)
+                    enabled: !card.isRunning
+                    currentValue: Math.round(card.totalMs / 60000)
+                    items: card.compactMode
+                           ? [
+                               { value: 5, label: "5м" },
+                               { value: 15, label: "15м" },
+                               { value: 25, label: "25м" },
+                               { value: 45, label: "45м" }
+                             ]
+                           : [
+                               { value: 5, label: "5м" },
+                               { value: 15, label: "15м" },
+                               { value: 25, label: "25м" },
+                               { value: 45, label: "45м" },
+                               { value: 60, label: "60м" }
+                             ]
+                    onSelected: (v) => StudentService.setHourglassDuration(0, Number(v))
+                }
+
+                SettingsKit_UI.SChip {
+                    ui: card.ui
+                    visible: StudentService.statusState === "in_class" && StudentService.countdownSeconds > 0
+                    enabled: !card.isRunning
+                    implicitHeight: card.compactMode ? 30 : 34
+                    text: "До конца пары"
+                    onClicked: StudentService.startHourglassSeconds(StudentService.countdownSeconds)
                 }
             }
 
-            // Action buttons (SButton)
+            // Action buttons (iOS spring buttons)
             RowLayout {
                 Layout.fillWidth: true
-                Layout.maximumWidth: card.compactMode ? 999 : 420
+                Layout.maximumWidth: card.compactMode ? 999 : 540
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 8
 
-                SettingsKit_UI.SButton {
+                StudentIosButton_UX {
                     ui: card.ui
                     Layout.fillWidth: true
                     implicitHeight: card.compactMode ? 34 : 40
@@ -491,18 +549,25 @@ Item {
                     tint: card.isRunning ? card.ui.cWarning : card.ui.accent
                     text: card.isRunning ? "Пауза" : "Старт"
                     onClicked: {
-                        if (card.isRunning) StudentService.pauseHourglass();
-                        else StudentService.startHourglass();
+                        if (card.isRunning) {
+                            StudentService.pauseHourglass();
+                        } else {
+                            if (card.isFinished) card.triggerFlip();
+                            StudentService.startHourglass();
+                        }
                     }
                 }
 
-                SettingsKit_UI.SButton {
+                StudentIosButton_UX {
                     ui: card.ui
                     Layout.preferredWidth: card.compactMode ? 88 : 112
                     implicitHeight: card.compactMode ? 34 : 40
                     primary: false
                     text: "Сброс"
-                    onClicked: StudentService.resetHourglass()
+                    onClicked: {
+                        card.triggerFlip();
+                        StudentService.resetHourglass();
+                    }
                 }
             }
         }

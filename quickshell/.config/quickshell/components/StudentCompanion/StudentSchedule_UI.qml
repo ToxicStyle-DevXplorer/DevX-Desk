@@ -25,6 +25,46 @@ Item {
     readonly property var dayShort: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
     readonly property var dayFull: ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
 
+    readonly property var viewDayItems: {
+        const out = [];
+        for (let i = 0; i < 7; i++) {
+            const cnt = panel.countForWeekday(i);
+            out.push({
+                value: i,
+                label: panel.dayShort[i] + (cnt > 0 ? (" · " + cnt) : "")
+            });
+        }
+        out.push({ value: -1, label: "Неделя" });
+        return out;
+    }
+
+    readonly property var formDayItems: [
+        { value: 0, label: "Пн" },
+        { value: 1, label: "Вт" },
+        { value: 2, label: "Ср" },
+        { value: 3, label: "Чт" },
+        { value: 4, label: "Пт" },
+        { value: 5, label: "Сб" },
+        { value: 6, label: "Вс" },
+        { value: -1, label: "Все" }
+    ]
+
+    function _parseMin(hhmm) {
+        if (!hhmm) return -1;
+        const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(hhmm).trim());
+        if (!m) return -1;
+        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    }
+
+    function _formatGap(gapMin) {
+        if (gapMin < 45) return "Перерыв " + gapMin + " мин";
+        const h = Math.floor(gapMin / 60);
+        const m = gapMin % 60;
+        if (h > 0 && m > 0) return "Окно " + h + " ч " + m + " м";
+        if (h > 0) return "Окно " + h + " ч";
+        return "Окно " + m + " м";
+    }
+
     readonly property var visibleClasses: {
         const list = StudentService.scheduleList || [];
         if (panel.viewDay === -1) return list;
@@ -35,7 +75,36 @@ Item {
                 out.push(c);
             }
         }
+        out.sort((a, b) => panel._parseMin(a.start) - panel._parseMin(b.start));
         return out;
+    }
+
+    readonly property var displayList: {
+        const classes = panel.visibleClasses || [];
+        const items = [];
+        if (panel.viewDay === -1) {
+            for (let i = 0; i < classes.length; i++) {
+                items.push({ kind: "class", cls: classes[i] });
+            }
+            return items;
+        }
+        for (let i = 0; i < classes.length; i++) {
+            if (i > 0) {
+                const prevEnd = panel._parseMin(classes[i - 1].end);
+                const currStart = panel._parseMin(classes[i].start);
+                if (prevEnd >= 0 && currStart > prevEnd) {
+                    const gap = currStart - prevEnd;
+                    items.push({
+                        kind: "gap",
+                        gapMin: gap,
+                        isWindow: gap >= 45,
+                        label: panel._formatGap(gap)
+                    });
+                }
+            }
+            items.push({ kind: "class", cls: classes[i] });
+        }
+        return items;
     }
 
     function dayShortLabel(val) {
@@ -187,7 +256,7 @@ Item {
                     }
                 }
 
-                SettingsKit_UI.SButton {
+                StudentIosButton_UX {
                     ui: panel.ui
                     primary: false
                     implicitHeight: 34
@@ -196,7 +265,7 @@ Item {
                     onClicked: panel.openJsonEditor()
                 }
 
-                SettingsKit_UI.SButton {
+                StudentIosButton_UX {
                     ui: panel.ui
                     primary: !panel.editing
                     implicitHeight: 34
@@ -212,35 +281,16 @@ Item {
                 }
             }
 
-            // Weekday Selector Strip (Пн..Вс + Неделя)
-            RowLayout {
+            // Full-width iOS Weekday Selector Bar (zero dots/circles)
+            StudentSegmentedBar_UX {
+                ui: panel.ui
                 Layout.fillWidth: true
-                spacing: 6
-
-                Repeater {
-                    model: 7
-                    delegate: SettingsKit_UI.SChip {
-                        id: dayTab
-                        required property int index
-                        readonly property int cnt: panel.countForWeekday(dayTab.index)
-                        readonly property bool isToday: StudentService.currentWeekday === dayTab.index
-                        ui: panel.ui
-                        Layout.fillWidth: true
-                        implicitHeight: 32
-                        text: panel.dayShort[dayTab.index] + (dayTab.cnt > 0 ? (" · " + dayTab.cnt) : "")
-                        dotColor: dayTab.isToday ? (panel.viewDay === dayTab.index ? panel.ui.onAccent : panel.ui.cSuccess) : "transparent"
-                        selected: panel.viewDay === dayTab.index
-                        onClicked: panel.viewDay = dayTab.index
-                    }
-                }
-
-                SettingsKit_UI.SChip {
-                    ui: panel.ui
-                    implicitHeight: 32
-                    text: "Неделя"
-                    selected: panel.viewDay === -1
-                    onClicked: panel.viewDay = -1
-                }
+                proportionalWidth: true
+                trackHeight: 36
+                fontSize: panel.ui.fs(12)
+                items: panel.viewDayItems
+                currentValue: panel.viewDay
+                onSelected: (v) => panel.viewDay = Number(v)
             }
 
             // Weekly JSON Bulk Editor / Importer
@@ -326,14 +376,14 @@ Item {
                         Layout.fillWidth: true
                         spacing: 8
                         Item { Layout.fillWidth: true }
-                        SettingsKit_UI.SButton {
+                        StudentIosButton_UX {
                             ui: panel.ui
                             primary: false
                             implicitHeight: 34
                             text: "Отмена"
                             onClicked: { panel.jsonEditorOpen = false; panel.errorText = ""; }
                         }
-                        SettingsKit_UI.SButton {
+                        StudentIosButton_UX {
                             ui: panel.ui
                             implicitHeight: 34
                             text: "Применить JSON"
@@ -426,31 +476,16 @@ Item {
                         }
                     }
 
-                    // Weekday picker for form
-                    RowLayout {
+                    // Full-width iOS Weekday Picker for Form
+                    StudentSegmentedBar_UX {
+                        ui: panel.ui
                         Layout.fillWidth: true
-                        spacing: 5
-                        Repeater {
-                            model: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-                            delegate: SettingsKit_UI.SChip {
-                                id: wdPick
-                                required property string modelData
-                                required property int index
-                                ui: panel.ui
-                                Layout.fillWidth: true
-                                implicitHeight: 28
-                                text: wdPick.modelData
-                                selected: panel.formWeekday === wdPick.index
-                                onClicked: panel.formWeekday = wdPick.index
-                            }
-                        }
-                        SettingsKit_UI.SChip {
-                            ui: panel.ui
-                            implicitHeight: 28
-                            text: "Все"
-                            selected: panel.formWeekday === -1
-                            onClicked: panel.formWeekday = -1
-                        }
+                        proportionalWidth: false
+                        trackHeight: 32
+                        fontSize: panel.ui.fs(11)
+                        items: panel.formDayItems
+                        currentValue: panel.formWeekday
+                        onSelected: (v) => panel.formWeekday = Number(v)
                     }
 
                     Rectangle {
@@ -478,14 +513,14 @@ Item {
                         Layout.fillWidth: true
                         spacing: 8
                         Item { Layout.fillWidth: true }
-                        SettingsKit_UI.SButton {
+                        StudentIosButton_UX {
                             ui: panel.ui
                             primary: false
                             implicitHeight: 32
                             text: "Отмена"
                             onClicked: { panel.editing = false; panel.errorText = ""; }
                         }
-                        SettingsKit_UI.SButton {
+                        StudentIosButton_UX {
                             ui: panel.ui
                             implicitHeight: 32
                             text: "Сохранить"
@@ -504,216 +539,323 @@ Item {
                 Layout.rightMargin: -10
                 clip: true
                 spacing: 8
-                model: panel.visibleClasses
+                model: panel.displayList
                 ScrollBar.vertical: SScrollBar { ui: panel.ui }
 
-                delegate: Rectangle {
-                    id: rowCard
+                delegate: Item {
+                    id: slotWrap
                     required property var modelData
-                    readonly property bool isTodayClass: rowCard.modelData.weekday === null
-                                                         || rowCard.modelData.weekday === undefined
-                                                         || Number(rowCard.modelData.weekday) === StudentService.currentWeekday
-                    readonly property bool isCurrent: rowCard.isTodayClass
+                    readonly property bool isGap: slotWrap.modelData.kind === "gap"
+                    readonly property var clsData: slotWrap.isGap ? ({}) : (slotWrap.modelData.cls || ({}))
+                    readonly property bool isTodayClass: !slotWrap.isGap && (slotWrap.clsData.weekday === null
+                                                         || slotWrap.clsData.weekday === undefined
+                                                         || Number(slotWrap.clsData.weekday) === StudentService.currentWeekday)
+                    readonly property bool isCurrent: slotWrap.isTodayClass
                                                       && StudentService.statusState === "in_class"
-                                                      && StudentService.activeClassId === rowCard.modelData.id
-                    readonly property bool isNext: rowCard.isTodayClass
+                                                      && StudentService.activeClassId === slotWrap.clsData.id
+                    readonly property bool isNext: slotWrap.isTodayClass
                                                    && StudentService.statusState === "upcoming"
-                                                   && StudentService.activeClassId === rowCard.modelData.id
-                    readonly property color stateCol: rowCard.isCurrent ? panel.ui.cSuccess : panel.ui.accent
+                                                   && StudentService.activeClassId === slotWrap.clsData.id
+                    readonly property color stateCol: slotWrap.isCurrent ? panel.ui.cSuccess : panel.ui.accent
 
                     width: classList.width - 28
-                    implicitHeight: rowLay.implicitHeight + 18
-                    radius: panel.ui.r(18)
-                    color: rowCard.isCurrent
-                           ? Qt.alpha(panel.ui.cSuccess, panel.ui.isDark ? 0.13 : 0.09)
-                           : (rowCard.isNext
-                              ? Qt.alpha(panel.ui.accent, panel.ui.isDark ? 0.12 : 0.08)
-                              : (panel.ui.isManga ? panel.ui.cSurface : panel.ui.glass(panel.ui.cBg, 0.55)))
-                    border.width: (rowCard.isCurrent || rowCard.isNext) ? 1.5 : (panel.ui.isManga ? 1 : 0)
-                    border.color: rowCard.isCurrent
-                                  ? Qt.alpha(panel.ui.cSuccess, 0.65)
-                                  : (rowCard.isNext ? Qt.alpha(panel.ui.accent, 0.55) : panel.ui.inkBorder)
-                    clip: true
+                    height: slotWrap.isGap ? 24 : rowCard.implicitHeight
 
-                    Behavior on color { ColorAnimation { duration: panel.ui.dur(150) } }
+                    // Subtle break / window divider between classes of the same day
+                    RowLayout {
+                        visible: slotWrap.isGap
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 10
 
-                    Rectangle {
-                        visible: rowCard.isCurrent || rowCard.isNext
-                        anchors.left: parent.left
-                        anchors.leftMargin: 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3.5
-                        height: parent.height * 0.54
-                        radius: 2
-                        color: rowCard.stateCol
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: slotWrap.modelData.isWindow
+                                   ? Qt.alpha(panel.ui.accent, panel.ui.isDark ? 0.30 : 0.24)
+                                   : panel.ui.glass(panel.ui.cText, 0.10)
+                        }
+
+                        Rectangle {
+                            radius: panel.ui.r(10)
+                            implicitHeight: 20
+                            implicitWidth: gapLbl.implicitWidth + 16
+                            color: slotWrap.modelData.isWindow
+                                   ? Qt.alpha(panel.ui.accent, panel.ui.isDark ? 0.14 : 0.09)
+                                   : panel.ui.glass(panel.ui.cText, 0.05)
+                            border.width: 1
+                            border.color: slotWrap.modelData.isWindow
+                                          ? Qt.alpha(panel.ui.accent, 0.32)
+                                          : panel.ui.glass(panel.ui.cText, 0.09)
+                            Text {
+                                id: gapLbl
+                                anchors.centerIn: parent
+                                text: slotWrap.isGap ? slotWrap.modelData.label : ""
+                                color: slotWrap.modelData.isWindow ? panel.ui.accent : panel.ui.cTextDim
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: panel.ui.fs(10)
+                                font.bold: Boolean(slotWrap.modelData.isWindow)
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: slotWrap.modelData.isWindow
+                                   ? Qt.alpha(panel.ui.accent, panel.ui.isDark ? 0.30 : 0.24)
+                                   : panel.ui.glass(panel.ui.cText, 0.10)
+                        }
                     }
 
-                    RowLayout {
-                        id: rowLay
-                        anchors.fill: parent
-                        anchors.leftMargin: (rowCard.isCurrent || rowCard.isNext) ? 14 : 12
-                        anchors.rightMargin: 12
-                        anchors.topMargin: 10
-                        anchors.bottomMargin: 10
-                        spacing: 12
+                    Rectangle {
+                        id: rowCard
+                        visible: !slotWrap.isGap
+                        width: parent.width
+                        implicitHeight: rowLay.implicitHeight + 18
+                        height: implicitHeight
+                        radius: panel.ui.r(18)
+                        color: slotWrap.isCurrent
+                               ? Qt.alpha(panel.ui.cSuccess, panel.ui.isDark ? 0.13 : 0.09)
+                               : (slotWrap.isNext
+                                  ? Qt.alpha(panel.ui.accent, panel.ui.isDark ? 0.12 : 0.08)
+                                  : (panel.ui.isManga ? panel.ui.cSurface : panel.ui.glass(panel.ui.cBg, 0.55)))
+                        border.width: (slotWrap.isCurrent || slotWrap.isNext) ? 1.5 : (panel.ui.isManga ? 1 : 0)
+                        border.color: slotWrap.isCurrent
+                                      ? Qt.alpha(panel.ui.cSuccess, 0.65)
+                                      : (slotWrap.isNext ? Qt.alpha(panel.ui.accent, 0.55) : panel.ui.inkBorder)
+                        clip: true
 
-                        // Day badge when viewing "Неделя"
+                        Behavior on color { ColorAnimation { duration: panel.ui.dur(150) } }
+
                         Rectangle {
-                            visible: panel.viewDay === -1
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 42
-                            radius: panel.ui.r(12)
-                            color: rowCard.isTodayClass ? Qt.alpha(panel.ui.accent, 0.18) : panel.ui.glass(panel.ui.cText, 0.06)
-                            Text {
-                                anchors.centerIn: parent
-                                text: panel.dayShortLabel(rowCard.modelData.weekday)
-                                color: rowCard.isTodayClass ? panel.ui.accent : panel.ui.cTextDim
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: panel.ui.fs(11)
-                                font.bold: true
-                            }
+                            visible: slotWrap.isCurrent || slotWrap.isNext
+                            anchors.left: parent.left
+                            anchors.leftMargin: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3.5
+                            height: parent.height * 0.54
+                            radius: 2
+                            color: slotWrap.stateCol
                         }
 
-                        // Time pill
-                        Rectangle {
-                            Layout.preferredWidth: 78
-                            Layout.preferredHeight: 44
-                            radius: panel.ui.r(14)
-                            color: rowCard.isCurrent
-                                   ? panel.ui.cSuccess
-                                   : (rowCard.isNext ? Qt.alpha(panel.ui.accent, 0.18) : panel.ui.glass(panel.ui.cText, 0.06))
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                spacing: 0
+                        RowLayout {
+                            id: rowLay
+                            anchors.fill: parent
+                            anchors.leftMargin: (slotWrap.isCurrent || slotWrap.isNext) ? 14 : 12
+                            anchors.rightMargin: 12
+                            anchors.topMargin: 10
+                            anchors.bottomMargin: 10
+                            spacing: 12
+
+                            // Day badge when viewing "Неделя"
+                            Rectangle {
+                                visible: panel.viewDay === -1
+                                Layout.preferredWidth: 40
+                                Layout.preferredHeight: 42
+                                radius: panel.ui.r(12)
+                                color: slotWrap.isTodayClass ? Qt.alpha(panel.ui.accent, 0.18) : panel.ui.glass(panel.ui.cText, 0.06)
                                 Text {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: rowCard.modelData.start || ""
-                                    color: rowCard.isCurrent ? panel.ui.onColor(panel.ui.cSuccess) : (rowCard.isNext ? panel.ui.accent : panel.ui.cText)
+                                    anchors.centerIn: parent
+                                    text: panel.dayShortLabel(slotWrap.clsData.weekday)
+                                    color: slotWrap.isTodayClass ? panel.ui.accent : panel.ui.cTextDim
                                     font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: panel.ui.fs(12)
+                                    font.pixelSize: panel.ui.fs(11)
                                     font.bold: true
-                                }
-                                Text {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: rowCard.modelData.end || ""
-                                    color: rowCard.isCurrent ? Qt.alpha(panel.ui.onColor(panel.ui.cSuccess), 0.85) : panel.ui.cTextDim
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: panel.ui.fs(10)
                                 }
                             }
-                        }
 
-                        // Subject + Section badge + Room & Teacher
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-                                Text {
-                                    text: rowCard.modelData.subject || ""
-                                    color: panel.ui.cText
-                                    font.family: panel.ui.fontUi
-                                    font.pixelSize: panel.ui.fs(14)
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
-                                Rectangle {
-                                    visible: (rowCard.modelData.type || "") !== ""
-                                    radius: panel.ui.r(8)
-                                    color: panel.ui.glass(panel.ui.cText, 0.08)
-                                    implicitWidth: secLbl.implicitWidth + 12
-                                    implicitHeight: 20
+                            // Time pill
+                            Rectangle {
+                                Layout.preferredWidth: 78
+                                Layout.preferredHeight: 44
+                                radius: panel.ui.r(14)
+                                color: slotWrap.isCurrent
+                                       ? panel.ui.cSuccess
+                                       : (slotWrap.isNext ? Qt.alpha(panel.ui.accent, 0.18) : panel.ui.glass(panel.ui.cText, 0.06))
+                                ColumnLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 0
                                     Text {
-                                        id: secLbl
-                                        anchors.centerIn: parent
-                                        text: rowCard.modelData.type || ""
-                                        color: panel.ui.cTextDim
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: slotWrap.clsData.start || ""
+                                        color: slotWrap.isCurrent ? panel.ui.onColor(panel.ui.cSuccess) : (slotWrap.isNext ? panel.ui.accent : panel.ui.cText)
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: panel.ui.fs(12)
+                                        font.bold: true
+                                    }
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: slotWrap.clsData.end || ""
+                                        color: slotWrap.isCurrent ? Qt.alpha(panel.ui.onColor(panel.ui.cSuccess), 0.85) : panel.ui.cTextDim
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: panel.ui.fs(10)
-                                        font.bold: true
                                     }
                                 }
-                                Rectangle {
-                                    visible: rowCard.isCurrent || rowCard.isNext
-                                    radius: panel.ui.r(9)
-                                    color: rowCard.isCurrent ? panel.ui.cSuccess : Qt.alpha(panel.ui.accent, 0.18)
-                                    implicitWidth: tagTxt.implicitWidth + 12
-                                    implicitHeight: 20
-                                    Text {
-                                        id: tagTxt
-                                        anchors.centerIn: parent
-                                        text: rowCard.isCurrent ? "Сейчас" : "Далее"
-                                        color: rowCard.isCurrent ? panel.ui.onColor(panel.ui.cSuccess) : panel.ui.accent
-                                        font.family: panel.ui.fontUi
-                                        font.pixelSize: panel.ui.fs(10)
-                                        font.bold: true
-                                    }
-                                }
-                                Item { Layout.fillWidth: true }
                             }
 
-                            Text {
-                                text: {
-                                    const parts = ["Ауд. " + (rowCard.modelData.room || "—")];
-                                    if (rowCard.modelData.teacher) parts.push(rowCard.modelData.teacher);
-                                    return parts.join(" · ");
-                                }
-                                color: panel.ui.cTextDim
-                                font.family: panel.ui.fontUi
-                                font.pixelSize: panel.ui.fs(12)
-                                elide: Text.ElideRight
+                            // Subject + Section badge + Room & Teacher
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                            }
-                        }
+                                spacing: 3
 
-                        // Edit button
-                        Rectangle {
-                            implicitWidth: 34
-                            implicitHeight: 34
-                            radius: panel.ui.r(12)
-                            color: editM.containsMouse ? panel.ui.glass(panel.ui.accent, 0.22) : panel.ui.glass(panel.ui.cText, 0.06)
-                            Behavior on color { ColorAnimation { duration: panel.ui.dur(120) } }
-                            Text {
-                                anchors.centerIn: parent
-                                text: "\uf044"
-                                color: editM.containsMouse ? panel.ui.accent : panel.ui.cText
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
-                            }
-                            MouseArea {
-                                id: editM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: panel.openEditForm(rowCard.modelData)
-                            }
-                        }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Text {
+                                        text: slotWrap.clsData.subject || ""
+                                        color: panel.ui.cText
+                                        font.family: panel.ui.fontUi
+                                        font.pixelSize: panel.ui.fs(14)
+                                        font.bold: true
+                                        elide: Text.ElideRight
+                                    }
+                                    Rectangle {
+                                        visible: (slotWrap.clsData.type || "") !== ""
+                                        radius: panel.ui.r(8)
+                                        color: panel.ui.glass(panel.ui.cText, 0.08)
+                                        implicitWidth: secLbl.implicitWidth + 12
+                                        implicitHeight: 20
+                                        Text {
+                                            id: secLbl
+                                            anchors.centerIn: parent
+                                            text: slotWrap.clsData.type || ""
+                                            color: panel.ui.cTextDim
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: panel.ui.fs(10)
+                                            font.bold: true
+                                        }
+                                    }
+                                    Rectangle {
+                                        visible: slotWrap.isCurrent || slotWrap.isNext
+                                        radius: panel.ui.r(9)
+                                        color: slotWrap.isCurrent ? panel.ui.cSuccess : Qt.alpha(panel.ui.accent, 0.18)
+                                        implicitWidth: tagTxt.implicitWidth + 12
+                                        implicitHeight: 20
+                                        Text {
+                                            id: tagTxt
+                                            anchors.centerIn: parent
+                                            text: slotWrap.isCurrent ? "Сейчас" : "Далее"
+                                            color: slotWrap.isCurrent ? panel.ui.onColor(panel.ui.cSuccess) : panel.ui.accent
+                                            font.family: panel.ui.fontUi
+                                            font.pixelSize: panel.ui.fs(10)
+                                            font.bold: true
+                                        }
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                }
 
-                        // Delete button
-                        Rectangle {
-                            implicitWidth: 34
-                            implicitHeight: 34
-                            radius: panel.ui.r(12)
-                            color: delM.containsMouse ? Qt.alpha(panel.ui.cDanger, 0.22) : panel.ui.glass(panel.ui.cText, 0.06)
-                            Behavior on color { ColorAnimation { duration: panel.ui.dur(120) } }
-                            Text {
-                                anchors.centerIn: parent
-                                text: "×"
-                                color: delM.containsMouse ? panel.ui.cDanger : panel.ui.cTextDim
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 14
-                                font.bold: true
+                                Text {
+                                    text: {
+                                        const parts = ["Ауд. " + (slotWrap.clsData.room || "—")];
+                                        if (slotWrap.clsData.teacher) parts.push(slotWrap.clsData.teacher);
+                                        return parts.join(" · ");
+                                    }
+                                    color: panel.ui.cTextDim
+                                    font.family: panel.ui.fontUi
+                                    font.pixelSize: panel.ui.fs(12)
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
                             }
-                            MouseArea {
-                                id: delM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    StudentService.deleteClass(rowCard.modelData.id);
-                                    panel.ui.notify("Пара удалена");
+
+                            // Quick Notes button (iOS spring press)
+                            Rectangle {
+                                implicitWidth: 34
+                                implicitHeight: 34
+                                radius: panel.ui.r(12)
+                                color: noteM.containsMouse ? panel.ui.glass(panel.ui.accent, 0.22) : panel.ui.glass(panel.ui.cText, 0.06)
+                                scale: noteM.pressed ? 0.88 : (noteM.containsMouse ? 1.07 : 1.0)
+                                Behavior on scale {
+                                    enabled: !panel.ui.reduceMotion
+                                    NumberAnimation {
+                                        duration: noteM.pressed ? 90 : 210
+                                        easing.type: noteM.pressed ? Easing.OutQuad : Easing.OutBack
+                                        easing.overshoot: 1.25
+                                    }
+                                }
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\uf249"
+                                    color: noteM.containsMouse ? panel.ui.accent : panel.ui.cText
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                }
+                                MouseArea {
+                                    id: noteM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: panel.ui.openNotesForClass(slotWrap.clsData.subject || "", slotWrap.clsData.id || "")
+                                }
+                            }
+
+                            // Edit button (iOS spring press)
+                            Rectangle {
+                                implicitWidth: 34
+                                implicitHeight: 34
+                                radius: panel.ui.r(12)
+                                color: editM.containsMouse ? panel.ui.glass(panel.ui.accent, 0.22) : panel.ui.glass(panel.ui.cText, 0.06)
+                                scale: editM.pressed ? 0.88 : (editM.containsMouse ? 1.07 : 1.0)
+                                Behavior on scale {
+                                    enabled: !panel.ui.reduceMotion
+                                    NumberAnimation {
+                                        duration: editM.pressed ? 90 : 210
+                                        easing.type: editM.pressed ? Easing.OutQuad : Easing.OutBack
+                                        easing.overshoot: 1.25
+                                    }
+                                }
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\uf044"
+                                    color: editM.containsMouse ? panel.ui.accent : panel.ui.cText
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                }
+                                MouseArea {
+                                    id: editM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: panel.openEditForm(slotWrap.clsData)
+                                }
+                            }
+
+                            // Delete button (iOS spring press)
+                            Rectangle {
+                                implicitWidth: 34
+                                implicitHeight: 34
+                                radius: panel.ui.r(12)
+                                color: delM.containsMouse ? Qt.alpha(panel.ui.cDanger, 0.22) : panel.ui.glass(panel.ui.cText, 0.06)
+                                scale: delM.pressed ? 0.88 : (delM.containsMouse ? 1.07 : 1.0)
+                                Behavior on scale {
+                                    enabled: !panel.ui.reduceMotion
+                                    NumberAnimation {
+                                        duration: delM.pressed ? 90 : 210
+                                        easing.type: delM.pressed ? Easing.OutQuad : Easing.OutBack
+                                        easing.overshoot: 1.25
+                                    }
+                                }
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "×"
+                                    color: delM.containsMouse ? panel.ui.cDanger : panel.ui.cTextDim
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    id: delM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        StudentService.deleteClass(slotWrap.clsData.id);
+                                        panel.ui.notify("Пара удалена");
+                                    }
                                 }
                             }
                         }
@@ -722,7 +864,7 @@ Item {
 
                 // Empty day state
                 ColumnLayout {
-                    visible: classList.count === 0
+                    visible: panel.visibleClasses.length === 0
                     anchors.centerIn: parent
                     spacing: 10
                     Text {
@@ -733,7 +875,7 @@ Item {
                         font.pixelSize: panel.ui.fs(14)
                         font.bold: true
                     }
-                    SettingsKit_UI.SButton {
+                    StudentIosButton_UX {
                         Layout.alignment: Qt.AlignHCenter
                         ui: panel.ui
                         primary: false

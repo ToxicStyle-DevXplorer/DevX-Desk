@@ -42,6 +42,37 @@ QtObject {
         { id: "fri_3", weekday: 4, start: "11:30", end: "13:00", subject: "AE1", room: "A705", type: "SEC009", teacher: "Ergasheva Nazima" }
     ]
     property var tasksList: []
+    property var draftsBySubject: ({})
+    property var homeworkList: []
+    property var flashcardsList: []
+    property var _scannedFlashcards: []
+    property var customFlashcards: []
+    property var flashcardStats: ({})
+    property bool flashcardsLoading: false
+    property int requestedTab: -1
+    property bool groupBySubjectFolder: true
+    property string lastSavedPath: ""
+    property var recentNotes: []
+    property var _pendingImportTarget: ""
+    readonly property int flashcardsReviewCount: {
+        let count = 0;
+        const list = root.flashcardsList || [];
+        const stats = root.flashcardStats || ({});
+        for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            if (c && stats[c.id] !== "known") count++;
+        }
+        return count;
+    }
+    readonly property int activeHomeworkCount: {
+        let count = 0;
+        const list = root.homeworkList || [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && !list[i].done) count++;
+        }
+        return count;
+    }
+    property var _pendingPushMeta: null
 
     property string vaultPath: "~/Documents/ObsidianVault/University"
     property bool autoDnd: true
@@ -82,9 +113,15 @@ QtObject {
     property string bannerBody: ""
     property string bannerUrgency: "normal"
 
-    // Obsidian async push state
+    // Obsidian async push & integration state
     property bool pushBusy: false
     signal obsidianPushFinished(bool ok, string savedPath, string action, string errorMsg)
+    signal clipboardImageSaved(bool ok, string wikiLink, string errorMsg)
+    signal clipboardFallbackTextPaste()
+    signal recentNotesUpdated(var notesList)
+    signal noteContentLoaded(bool ok, string bodyWithoutFrontmatter, string title, string path, string errorMsg)
+    signal flashcardsImported(bool ok, int addedCount, string errorMsg)
+    signal flashcardFilePicked(string path)
 
     // Background-safe independent Hourglass timer
     property int hourglassTotalMs: 25 * 60 * 1000
@@ -109,6 +146,7 @@ QtObject {
         target: "student"
         function toggle(): void { root.toggle(); }
         function open(): void { root.open(); }
+        function openTab(tabIdx: int): void { root.requestedTab = tabIdx; root.open(); }
         function close(): void { root.close(); }
         function status(): string {
             return JSON.stringify({
@@ -124,7 +162,9 @@ QtObject {
                 dndActive: root.dndActive,
                 dryRunDnd: root.dryRunDnd,
                 weekday: root.currentWeekday,
-                scheduleCount: root.scheduleList.length
+                scheduleCount: root.scheduleList.length,
+                flashcardsCount: root.flashcardsList.length,
+                flashcardsReviewCount: root.flashcardsReviewCount
             });
         }
         function reload(): void {
@@ -193,6 +233,122 @@ QtObject {
 
     function countForDay(weekdayIdx) {
         return classesForDay(weekdayIdx).length;
+    }
+
+    function uniqueSubjects() {
+        const seen = ({});
+        const out = [];
+        for (let i = 0; i < root.scheduleList.length; i++) {
+            const name = String(root.scheduleList[i].subject || "").trim();
+            if (!name || seen[name]) continue;
+            seen[name] = true;
+            out.push(name);
+        }
+        return out;
+    }
+
+    function slotsForSubject(subjectName) {
+        const target = String(subjectName || "").trim();
+        if (!target) return [];
+        const out = [];
+        for (let i = 0; i < root.scheduleList.length; i++) {
+            const c = root.scheduleList[i];
+            if (String(c.subject || "").trim() === target) out.push(c);
+        }
+        return out;
+    }
+
+    function defaultSlotForSubject(subjectName) {
+        const slots = slotsForSubject(subjectName);
+        if (slots.length === 0) return null;
+        if (slots.length === 1) return slots[0];
+
+        const active = findClass(root.activeClassId);
+        if (active && active.subject === subjectName) return active;
+
+        const nowDt = currentDateTime();
+        const nowMin = nowDt.getHours() * 60 + nowDt.getMinutes();
+        const todayWd = _jsWeekdayToIso0(nowDt);
+
+        const todaySlots = [];
+        for (let i = 0; i < slots.length; i++) {
+            const wd = slots[i].weekday;
+            if (wd === null || wd === undefined || Number(wd) === todayWd) {
+                todaySlots.push(slots[i]);
+            }
+        }
+        if (todaySlots.length > 0) {
+            let best = todaySlots[0];
+            let bestDist = Infinity;
+            for (let i = 0; i < todaySlots.length; i++) {
+                const sMin = _parseHHMM(todaySlots[i].start);
+                const eMin = _parseHHMM(todaySlots[i].end);
+                const dist = (sMin <= nowMin && nowMin < eMin) ? 0
+                           : Math.min(Math.abs(sMin - nowMin), Math.abs(eMin - nowMin));
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = todaySlots[i];
+                }
+            }
+            return best;
+        }
+
+        let nextSlot = slots[0];
+        let nextDelta = Infinity;
+        for (let i = 0; i < slots.length; i++) {
+            const wd = Number(slots[i].weekday);
+            const delta = (wd - todayWd + 7) % 7;
+            const normDelta = delta === 0 ? 7 : delta;
+            if (normDelta < nextDelta || (normDelta === nextDelta && slots[i].start < nextSlot.start)) {
+                nextDelta = normDelta;
+                nextSlot = slots[i];
+            }
+        }
+        return nextSlot;
+    }
+
+    function defaultNoteSubject() {
+        const active = findClass(root.activeClassId);
+        if (active && active.subject) return active.subject;
+
+        const nowDt = currentDateTime();
+        const nowMin = nowDt.getHours() * 60 + nowDt.getMinutes();
+        const todayWd = _jsWeekdayToIso0(nowDt);
+
+        // Most recently finished class today
+        const todayClasses = classesForDay(todayWd);
+        let lastFinished = null;
+        let lastEndMin = -1;
+        for (let i = 0; i < todayClasses.length; i++) {
+            const eMin = _parseHHMM(todayClasses[i].end);
+            if (eMin >= 0 && eMin <= nowMin && eMin > lastEndMin) {
+                lastEndMin = eMin;
+                lastFinished = todayClasses[i];
+            }
+        }
+        if (lastFinished && lastFinished.subject) return lastFinished.subject;
+
+        // Next upcoming class in the week
+        let bestNext = null;
+        let bestDelta = Infinity;
+        for (let i = 0; i < root.scheduleList.length; i++) {
+            const c = root.scheduleList[i];
+            if (c.weekday === null || c.weekday === undefined) continue;
+            const wd = Number(c.weekday);
+            const delta = (wd - todayWd + 7) % 7;
+            if (delta === 0) continue;
+            if (delta < bestDelta || (delta === bestDelta && c.start < bestNext.start)) {
+                bestDelta = delta;
+                bestNext = c;
+            }
+        }
+        if (bestNext && bestNext.subject) return bestNext.subject;
+
+        return root.scheduleList.length > 0 ? String(root.scheduleList[0].subject || "") : "";
+    }
+
+    function copyTextToClipboard(text) {
+        Quickshell.execDetached(["wl-copy", "--", String(text || "")]);
     }
 
     function _sortSchedule(arr) {
@@ -391,6 +547,7 @@ QtObject {
         if (!clean || clean === root.vaultPath) return;
         root.vaultPath = clean;
         scheduleSaveState();
+        root.refreshFlashcards();
     }
 
     function setPushMode(mode) {
@@ -398,6 +555,61 @@ QtObject {
         if (mode === root.pushMode) return;
         root.pushMode = mode;
         scheduleSaveState();
+    }
+
+    function setGroupBySubjectFolder(enabled) {
+        const nextVal = !!enabled;
+        if (nextVal === root.groupBySubjectFolder) return;
+        root.groupBySubjectFolder = nextVal;
+        scheduleSaveState();
+    }
+
+    function openInObsidian(absPath) {
+        const clean = String(absPath || root.lastSavedPath || "").trim();
+        if (!clean) return;
+        const uri = "obsidian://open?path=" + encodeURIComponent(clean);
+        Quickshell.execDetached(["xdg-open", uri]);
+    }
+
+    function handleClipboardPaste(subject, vaultPathArg) {
+        const subj = String(subject || "Note").trim() || "Note";
+        const vPath = String(vaultPathArg !== undefined ? vaultPathArg : root.vaultPath).trim();
+        clipImageProc.command = ["python3", root.scriptPath, "--paste-clipboard-image", subj, vPath];
+        clipImageProc.running = false;
+        clipImageProc.running = true;
+    }
+
+    function listRecentNotes(subject, vaultPathArg, limit) {
+        const subj = String(subject || "").trim();
+        if (!subj) {
+            root.recentNotes = [];
+            root.recentNotesUpdated([]);
+            return;
+        }
+        const vPath = String(vaultPathArg !== undefined ? vaultPathArg : root.vaultPath).trim();
+        const lim = Math.max(1, Math.min(20, Math.floor(Number(limit) || 5)));
+        recentNotesProc.command = [
+            "python3",
+            root.scriptPath,
+            "--list-recent-notes",
+            subj,
+            vPath,
+            String(lim),
+            root.groupBySubjectFolder ? "1" : "0"
+        ];
+        recentNotesProc.running = false;
+        recentNotesProc.running = true;
+    }
+
+    function readNoteContent(absPath) {
+        const clean = String(absPath || "").trim();
+        if (!clean) {
+            root.noteContentLoaded(false, "", "", "", "Путь к файлу пуст.");
+            return;
+        }
+        readNoteProc.command = ["python3", root.scriptPath, "--read-note", clean];
+        readNoteProc.running = false;
+        readNoteProc.running = true;
     }
 
     function setFxEnabled(enabled) {
@@ -428,7 +640,7 @@ QtObject {
         if (updated.length > 100) updated.length = 100;
         root.alertLog = updated;
 
-        if (threshold !== "dnd_event" && threshold !== "dnd_mode") {
+        if (threshold !== "dnd_event" && threshold !== "dnd_mode" && threshold !== "obsidian_push") {
             root.bannerTitle = title;
             root.bannerBody = body;
             root.bannerUrgency = urgency;
@@ -629,8 +841,304 @@ QtObject {
         root.hourglassRemainingMs = root.hourglassTotalMs;
     }
 
+    function startHourglassSeconds(sec) {
+        const clamped = Math.max(1, Math.floor(Number(sec) || 1));
+        const ms = clamped * 1000;
+        root.hourglassTotalMs = ms;
+        root.hourglassRemainingMs = ms;
+        root.hourglassFinished = false;
+        root._hourglassEndEpochMs = Date.now() + ms;
+        root.hourglassRunning = true;
+    }
+
+    // --- Per-subject Note Drafts ---
+    function getDraft(subject) {
+        const key = String(subject || "").trim();
+        if (!key || !root.draftsBySubject || !root.draftsBySubject[key]) {
+            return { text: "", topic: "" };
+        }
+        const entry = root.draftsBySubject[key];
+        return {
+            text: String(entry.text || ""),
+            topic: String(entry.topic || "")
+        };
+    }
+
+    function setDraft(subject, text, topic) {
+        const key = String(subject || "").trim();
+        if (!key) return;
+        const txt = String(text || "");
+        const tp = String(topic || "");
+        const prev = root.draftsBySubject[key];
+        if (prev && prev.text === txt && prev.topic === tp) return;
+        if (!prev && txt === "" && tp === "") return;
+
+        const next = Object.assign({}, root.draftsBySubject);
+        if (txt === "" && tp === "") {
+            delete next[key];
+        } else {
+            next[key] = { text: txt, topic: tp };
+        }
+        root.draftsBySubject = next;
+        scheduleSaveState();
+    }
+
+    function clearDraft(subject) {
+        const key = String(subject || "").trim();
+        if (!key || !root.draftsBySubject[key]) return;
+        const next = Object.assign({}, root.draftsBySubject);
+        delete next[key];
+        root.draftsBySubject = next;
+        scheduleSaveState();
+    }
+
+    // --- Homework collector (`- [ ] ...`) ---
+    function _extractHomeworkFromNote(content, subject, dateStr) {
+        const subj = String(subject || "").trim();
+        const dt = String(dateStr || _formatDateKey(currentDateTime())).trim();
+        const lines = String(content || "").split(/\r?\n/);
+        const taskRe = /^\s*-\s*\[\s*\]\s+(.+)$/;
+
+        const existingKeys = ({});
+        const list = (root.homeworkList || []).slice();
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (it) existingKeys[String(it.subject || "") + "||" + String(it.text || "").trim()] = true;
+        }
+
+        const added = [];
+        let seq = 0;
+        for (let i = 0; i < lines.length; i++) {
+            const m = taskRe.exec(lines[i]);
+            if (!m) continue;
+            const taskText = String(m[1] || "").trim();
+            if (!taskText) continue;
+            const dKey = subj + "||" + taskText;
+            if (existingKeys[dKey]) continue;
+            existingKeys[dKey] = true;
+            seq++;
+            added.push({
+                id: "hw_" + Date.now().toString(36) + "_" + seq + "_" + Math.floor(Math.random() * 1000),
+                subject: subj,
+                text: taskText,
+                date: dt,
+                done: false
+            });
+        }
+        if (added.length === 0) return;
+        root.homeworkList = added.concat(list);
+        scheduleSaveState();
+    }
+
+    function toggleHomework(hwId) {
+        const list = root.homeworkList || [];
+        let changed = false;
+        const next = [];
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (it && it.id === hwId) {
+                next.push({
+                    id: it.id,
+                    subject: it.subject,
+                    text: it.text,
+                    date: it.date,
+                    done: !it.done
+                });
+                changed = true;
+            } else {
+                next.push(it);
+            }
+        }
+        if (!changed) return;
+        root.homeworkList = next;
+        scheduleSaveState();
+    }
+
+    function removeHomework(hwId) {
+        const list = root.homeworkList || [];
+        const next = list.filter(it => it && it.id !== hwId);
+        if (next.length === list.length) return;
+        root.homeworkList = next;
+        scheduleSaveState();
+    }
+
+    function clearDoneHomework() {
+        const list = root.homeworkList || [];
+        const next = list.filter(it => it && !it.done);
+        if (next.length === list.length) return;
+        root.homeworkList = next;
+        scheduleSaveState();
+    }
+
+    // --- Flashcards Scanner, Custom CRUD & Import ---
+    function _rebuildFlashcardsList() {
+        const seen = ({});
+        const merged = [];
+        const custom = root.customFlashcards || [];
+        for (let i = 0; i < custom.length; i++) {
+            const c = custom[i];
+            if (!c || !c.front || !c.back) continue;
+            const k = String(c.subject || "").toLowerCase() + "||" + String(c.front || "").toLowerCase();
+            if (seen[k]) continue;
+            seen[k] = true;
+            merged.push(c);
+        }
+        const scanned = root._scannedFlashcards || [];
+        for (let i = 0; i < scanned.length; i++) {
+            const c = scanned[i];
+            if (!c || !c.front || !c.back) continue;
+            const k = String(c.subject || "").toLowerCase() + "||" + String(c.front || "").toLowerCase();
+            if (seen[k]) continue;
+            seen[k] = true;
+            merged.push(c);
+        }
+        root.flashcardsList = merged;
+    }
+
+    function refreshFlashcards() {
+        root.flashcardsLoading = true;
+        flashcardsProc.command = [
+            "python3",
+            root.scriptPath,
+            "--scan-flashcards",
+            root.vaultPath,
+            JSON.stringify(root.draftsBySubject || ({}))
+        ];
+        flashcardsProc.running = false;
+        flashcardsProc.running = true;
+    }
+
+    function addCustomFlashcard(subject, front, back) {
+        const subj = String(subject || "Заметки").trim() || "Заметки";
+        const f = String(front || "").trim();
+        const b = String(back || "").trim();
+        if (!f) return { ok: false, error: "Введите термин или вопрос." };
+        if (!b) return { ok: false, error: "Введите ответ или определение." };
+        const card = {
+            id: "fc_c_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1000),
+            subject: subj,
+            front: f,
+            back: b,
+            source: "Custom",
+            kind: "custom"
+        };
+        const next = [card].concat(root.customFlashcards || []);
+        root.customFlashcards = next;
+        root._rebuildFlashcardsList();
+        scheduleSaveState();
+        return { ok: true, card: card };
+    }
+
+    function deleteCustomFlashcard(cardId) {
+        const cid = String(cardId || "").trim();
+        if (!cid) return false;
+        const list = root.customFlashcards || [];
+        const next = list.filter(c => c && c.id !== cid);
+        if (next.length === list.length) return false;
+        root.customFlashcards = next;
+        if (root.flashcardStats && root.flashcardStats[cid] !== undefined) {
+            const stNext = Object.assign({}, root.flashcardStats);
+            delete stNext[cid];
+            root.flashcardStats = stNext;
+        }
+        root._rebuildFlashcardsList();
+        scheduleSaveState();
+        return true;
+    }
+
+    function importFlashcardsFromFile(subject, filePath) {
+        const subj = String(subject || "Заметки").trim() || "Заметки";
+        const fp = String(filePath || "").trim();
+        if (!fp) {
+            root.flashcardsImported(false, 0, "Укажите путь к файлу.");
+            return;
+        }
+        root._pendingImportTarget = subj;
+        importFcProc.command = ["python3", root.scriptPath, "--import-flashcards", subj, "file", fp];
+        importFcProc.running = false;
+        importFcProc.running = true;
+    }
+
+    function importFlashcardsFromText(subject, rawText) {
+        const subj = String(subject || "Заметки").trim() || "Заметки";
+        const txt = String(rawText || "");
+        if (!txt.trim()) {
+            root.flashcardsImported(false, 0, "Текст для импорта пуст.");
+            return;
+        }
+        root._pendingImportTarget = subj;
+        importFcProc.command = ["python3", root.scriptPath, "--import-flashcards", subj, "text", txt];
+        importFcProc.running = false;
+        importFcProc.running = true;
+    }
+
+    function pickFlashcardImportFile() {
+        pickFileProc.command = [
+            "zenity",
+            "--file-selection",
+            "--title=Выбрать файл с карточками",
+            "--file-filter=Text & Markdown (*.txt *.md *.tsv *.csv) | *.txt *.md *.tsv *.csv",
+            "--file-filter=All files | *"
+        ];
+        pickFileProc.running = false;
+        pickFileProc.running = true;
+    }
+
+    function markFlashcard(cardId, status) {
+        const cid = String(cardId || "").trim();
+        if (!cid || (status !== "known" && status !== "repeat")) return;
+        const next = Object.assign({}, root.flashcardStats || ({}));
+        next[cid] = status;
+        root.flashcardStats = next;
+        scheduleSaveState();
+    }
+
+    function resetFlashcardProgress(subjectFilter) {
+        const target = String(subjectFilter || "ALL").trim();
+        if (!target || target === "ALL") {
+            root.flashcardStats = ({});
+            scheduleSaveState();
+            return;
+        }
+        const next = Object.assign({}, root.flashcardStats || ({}));
+        const list = root.flashcardsList || [];
+        let changed = false;
+        for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            if (c && c.subject === target && next[c.id] !== undefined) {
+                delete next[c.id];
+                changed = true;
+            }
+        }
+        if (changed) {
+            root.flashcardStats = next;
+            scheduleSaveState();
+        }
+    }
+
+    function flashcardSubjects() {
+        const present = ({});
+        const list = root.flashcardsList || [];
+        for (let i = 0; i < list.length; i++) {
+            const s = list[i] ? String(list[i].subject || "").trim() : "";
+            if (s) present[s] = true;
+        }
+        const out = [];
+        const added = ({});
+        const schedOrder = uniqueSubjects();
+        for (let i = 0; i < schedOrder.length; i++) {
+            const s = schedOrder[i];
+            if (present[s] && !added[s]) {
+                added[s] = true;
+                out.push(s);
+            }
+        }
+        const rest = Object.keys(present).filter(s => !added[s]).sort();
+        return out.concat(rest);
+    }
+
     // --- Obsidian Push (async via Process array args) ---
-    function pushToObsidian(content, classId, vaultArg, modeArg) {
+    function pushToObsidian(content, classId, vaultArg, modeArg, noteTitle) {
         if (root.pushBusy) return;
         const vPath = String(vaultArg !== undefined ? vaultArg : root.vaultPath).trim();
         const pMode = String(modeArg !== undefined ? modeArg : root.pushMode).trim();
@@ -640,22 +1148,37 @@ QtObject {
         }
         scheduleSaveState();
 
-        const selected = findClass(classId) || findClass(root.activeClassId);
+        const dayRu = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+        const selected = findClass(classId)
+                      || findClass(root.activeClassId)
+                      || defaultSlotForSubject(defaultNoteSubject());
         const nowDt = currentDateTime();
+        const weekdayLabel = (selected && selected.weekday !== null && selected.weekday !== undefined
+                              && Number(selected.weekday) >= 0 && Number(selected.weekday) < dayRu.length)
+                             ? dayRu[Number(selected.weekday)] : "";
+
         const payload = {
             content: String(content || ""),
-            subject: selected ? selected.subject : "Общий конспект",
+            subject: selected ? selected.subject : "Заметка",
+            note_title: String(noteTitle || "").trim(),
             date: _formatDateKey(nowDt),
-            time_start: selected ? selected.start : (_pad2(nowDt.getHours()) + ":" + _pad2(nowDt.getMinutes())),
+            weekday: weekdayLabel,
+            time_start: selected ? selected.start : "",
             time_end: selected ? selected.end : "",
             room: selected ? selected.room : "",
             type: selected ? (selected.type || "") : "",
             teacher: selected ? (selected.teacher || "") : "",
             vault_path: vPath,
             push_mode: pMode,
+            group_by_subject_folder: root.groupBySubjectFolder,
             time_now: _formatTimeStr(nowDt)
         };
 
+        root._pendingPushMeta = {
+            content: payload.content,
+            subject: payload.subject,
+            date: payload.date
+        };
         root.pushBusy = true;
         pushProc.command = ["python3", root.scriptPath, "--push-obsidian", JSON.stringify(payload)];
         pushProc.running = false;
@@ -676,10 +1199,15 @@ QtObject {
                 autoDnd: root.autoDnd,
                 dryRunDnd: root.dryRunDnd,
                 obsidianMode: root.obsidianMode,
-                pushMode: root.pushMode
+                pushMode: root.pushMode,
+                groupBySubjectFolder: root.groupBySubjectFolder
             },
             schedule: root.scheduleList,
-            tasks: root.tasksList
+            tasks: root.tasksList,
+            draftsBySubject: root.draftsBySubject,
+            homeworkList: root.homeworkList,
+            flashcardStats: root.flashcardStats,
+            customFlashcards: root.customFlashcards
         });
     }
 
@@ -746,12 +1274,25 @@ QtObject {
                             if (st.config.dryRunDnd !== undefined) root.dryRunDnd = !!st.config.dryRunDnd;
                             if (st.config.obsidianMode) root.obsidianMode = String(st.config.obsidianMode);
                             if (st.config.pushMode) root.pushMode = String(st.config.pushMode);
+                            if (st.config.groupBySubjectFolder !== undefined) root.groupBySubjectFolder = !!st.config.groupBySubjectFolder;
                         }
                         if (Array.isArray(st.schedule)) {
                             root.scheduleList = root._sortSchedule(st.schedule);
                         }
                         if (Array.isArray(st.tasks)) {
                             root.tasksList = st.tasks;
+                        }
+                        if (st.draftsBySubject && typeof st.draftsBySubject === "object" && !Array.isArray(st.draftsBySubject)) {
+                            root.draftsBySubject = st.draftsBySubject;
+                        }
+                        if (Array.isArray(st.homeworkList)) {
+                            root.homeworkList = st.homeworkList;
+                        }
+                        if (st.flashcardStats && typeof st.flashcardStats === "object" && !Array.isArray(st.flashcardStats)) {
+                            root.flashcardStats = st.flashcardStats;
+                        }
+                        if (Array.isArray(st.customFlashcards)) {
+                            root.customFlashcards = st.customFlashcards;
                         }
                     } else if (res && res.error) {
                         console.warn("StudentService load error:", res.error);
@@ -761,6 +1302,8 @@ QtObject {
                 }
                 root.stateLoaded = true;
                 root.evaluate();
+                root._rebuildFlashcardsList();
+                root.refreshFlashcards();
             }
         }
     }
@@ -785,6 +1328,8 @@ QtObject {
     property Process pushProc: Process {
         stdout: StdioCollector {
             onStreamFinished: {
+                const meta = root._pendingPushMeta;
+                root._pendingPushMeta = null;
                 root.pushBusy = false;
                 const raw = text.trim();
                 if (!raw) {
@@ -796,6 +1341,10 @@ QtObject {
                     if (res && res.ok) {
                         const savedPath = String(res.path || "");
                         const act = String(res.action || "created");
+                        root.lastSavedPath = savedPath;
+                        if (meta) {
+                            root._extractHomeworkFromNote(meta.content, meta.subject, meta.date);
+                        }
                         root._recordLog(
                             root.currentDateTime(),
                             "Obsidian: заметка сохранена",
@@ -806,12 +1355,156 @@ QtObject {
                             false
                         );
                         root.obsidianPushFinished(true, savedPath, act, "");
+                        root.refreshFlashcards();
                     } else {
                         const errText = (res && res.error) ? String(res.error) : "Неизвестная ошибка экспорта.";
                         root.obsidianPushFinished(false, "", "", errText);
                     }
                 } catch (err) {
                     root.obsidianPushFinished(false, "", "", "Ошибка разбора JSON: " + err);
+                }
+            }
+        }
+    }
+
+    property Process flashcardsProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.flashcardsLoading = false;
+                const raw = text.trim();
+                if (!raw) return;
+                try {
+                    const res = JSON.parse(raw);
+                    if (res && res.ok) {
+                        root._scannedFlashcards = Array.isArray(res.cards) ? res.cards : [];
+                        root._rebuildFlashcardsList();
+                    } else if (res && res.error) {
+                        console.warn("StudentService flashcards error:", res.error);
+                    }
+                } catch (err) {
+                    console.warn("StudentService flashcards parse error:", err);
+                }
+            }
+        }
+    }
+
+    property Process importFcProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim();
+                if (!raw) {
+                    root.flashcardsImported(false, 0, "Пустой ответ от student_companion.py");
+                    return;
+                }
+                try {
+                    const res = JSON.parse(raw);
+                    if (res && res.ok && Array.isArray(res.cards)) {
+                        const incoming = res.cards;
+                        const existing = (root.customFlashcards || []).slice();
+                        const seen = ({});
+                        for (let i = 0; i < existing.length; i++) {
+                            const c = existing[i];
+                            if (c) seen[String(c.subject || "").toLowerCase() + "||" + String(c.front || "").toLowerCase()] = true;
+                        }
+                        const added = [];
+                        for (let i = 0; i < incoming.length; i++) {
+                            const c = incoming[i];
+                            if (!c || !c.front || !c.back) continue;
+                            const k = String(c.subject || "").toLowerCase() + "||" + String(c.front || "").toLowerCase();
+                            if (seen[k]) continue;
+                            seen[k] = true;
+                            added.push(c);
+                        }
+                        if (added.length > 0) {
+                            root.customFlashcards = added.concat(existing);
+                            root._rebuildFlashcardsList();
+                            root.scheduleSaveState();
+                        }
+                        root.flashcardsImported(true, added.length, added.length === 0 ? "Новых карточек не найдено (возможно, дубликаты)." : "");
+                    } else {
+                        root.flashcardsImported(false, 0, (res && res.error) ? String(res.error) : "Не удалось импортировать карточки.");
+                    }
+                } catch (err) {
+                    root.flashcardsImported(false, 0, "Ошибка разбора JSON: " + err);
+                }
+            }
+        }
+    }
+
+    property Process pickFileProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const picked = text.trim();
+                if (picked !== "") {
+                    root.flashcardFilePicked(picked);
+                }
+            }
+        }
+    }
+
+    property Process clipImageProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim();
+                if (!raw) {
+                    root.clipboardFallbackTextPaste();
+                    return;
+                }
+                try {
+                    const res = JSON.parse(raw);
+                    if (res && res.ok && res.hasImage && res.wikiLink) {
+                        root.clipboardImageSaved(true, String(res.wikiLink), "");
+                    } else if (res && res.ok && !res.hasImage) {
+                        root.clipboardFallbackTextPaste();
+                    } else {
+                        root.clipboardImageSaved(false, "", (res && res.error) ? String(res.error) : "Не удалось вставить изображение.");
+                    }
+                } catch (err) {
+                    root.clipboardFallbackTextPaste();
+                }
+            }
+        }
+    }
+
+    property Process recentNotesProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim();
+                if (!raw) {
+                    root.recentNotes = [];
+                    root.recentNotesUpdated([]);
+                    return;
+                }
+                try {
+                    const res = JSON.parse(raw);
+                    if (res && res.ok && Array.isArray(res.notes)) {
+                        root.recentNotes = res.notes;
+                        root.recentNotesUpdated(res.notes);
+                    }
+                } catch (err) {
+                    console.warn("StudentService recentNotes parse error:", err);
+                }
+            }
+        }
+    }
+
+    property Process readNoteProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim();
+                if (!raw) {
+                    root.noteContentLoaded(false, "", "", "", "Пустой ответ от student_companion.py");
+                    return;
+                }
+                try {
+                    const res = JSON.parse(raw);
+                    if (res && res.ok) {
+                        root.noteContentLoaded(true, String(res.body || ""), String(res.title || ""), String(res.path || ""), "");
+                    } else {
+                        root.noteContentLoaded(false, "", "", "", (res && res.error) ? String(res.error) : "Не удалось загрузить файл.");
+                    }
+                } catch (err) {
+                    root.noteContentLoaded(false, "", "", "", "Ошибка разбора JSON: " + err);
                 }
             }
         }
