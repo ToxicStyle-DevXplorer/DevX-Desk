@@ -151,6 +151,21 @@ Item {
         notes.loadDraftFor(subj);
     }
 
+    function loadNoteFromPath(subject, absPath) {
+        if (subject && String(subject).trim() !== "") {
+            const subj = String(subject).trim();
+            if (notes._draftOwnerSubject && notes._draftOwnerSubject !== subj) {
+                notes.flushDraftNow();
+            }
+            notes.selectedSubject = subj;
+            const bestSlot = StudentService.defaultSlotForSubject(subj);
+            notes.selectedClassId = bestSlot ? bestSlot.id : "";
+        }
+        if (absPath && String(absPath).trim() !== "") {
+            StudentService.readNoteContent(String(absPath).trim());
+        }
+    }
+
     function selectClass(subject, classId) {
         const clsObj = classId ? StudentService.findClass(classId) : null;
         const resolvedSubj = (subject && String(subject).trim() !== "")

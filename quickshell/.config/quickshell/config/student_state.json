@@ -5,8 +5,9 @@
     "autoDnd": true,
     "dryRunDnd": false,
     "obsidianMode": "separate_per_class",
-    "pushMode": "create_only",
-    "groupBySubjectFolder": true
+    "pushMode": "overwrite",
+    "groupBySubjectFolder": true,
+    "graphMode": "skill"
   },
   "schedule": [
     {
@@ -142,10 +143,6 @@
   ],
   "tasks": [],
   "draftsBySubject": {
-    "MENTAL EDUCATION": {
-      "text": "## Кейс\n\n- **Ситуация:** \n- **Анализ:** \n- **Вывод:** \n\n# Тема занятия\n\n## Ключевые мысли\n- \n\n## Выводы\n- \n\n## План действий\n- [ ] \n",
-      "topic": ""
-    },
     "OOP1": {
       "text": "# Тема (OOP)\n\n## Концепция\n- \n\n## Принципы\n- **Encapsulation:** \n- **Inheritance:** \n- **Polymorphism:** \n- **Abstraction:** \n\n## Замечания и частые ошибки\n- \n\n## Разбор ошибки\n\n- **Проблема:** \n- **Причина:** \n- **Фикс:** \n\n# Тема (OOP)\n\n## Концепция\n- \n\n## Принципы\n- **Encapsulation:** \n- **Inheritance:** \n- **Polymorphism:** \n- **Abstraction:** \n\n## Замечания и частые ошибки\n- \n",
       "topic": ""
@@ -153,6 +150,10 @@
     "CAL1": {
       "text": "",
       "topic": "Calculus 1 — Lecture 1: Integration, Series & Divisor Functions"
+    },
+    "MENTAL EDUCATION": {
+      "text": "adsfasdf",
+      "topic": "asdfas"
     }
   },
   "homeworkList": [],
@@ -166,7 +167,13 @@
     "fc_c0aac3a9faf2": "known",
     "fc_4eb421419f42": "known",
     "fc_b9144904629d": "known",
-    "fc_bc850ae9ffa5": "known"
+    "fc_bc850ae9ffa5": "known",
+    "fc_bc33e5be2aab": "known",
+    "fc_aaf9558793ee": "known",
+    "fc_0b299e245998": "known",
+    "fc_8ed9893c7932": "known",
+    "fc_1e77e499dfb8": "known",
+    "fc_61ba71e51f6f": "known"
   },
   "customFlashcards": [],
   "gradesData": {
@@ -495,5 +502,22 @@
         ]
       }
     }
+  },
+  "graphSettings": {
+    "showTags": true,
+    "showTasks": true,
+    "hideOrphans": false,
+    "studyStatus": "all",
+    "showArrows": true,
+    "textFadeThreshold": -0.55,
+    "nodeSizeScale": 0.7,
+    "scaleByDegree": true,
+    "lineThickness": 1.05,
+    "clickAction": "obsidian",
+    "centerForce": 0.1,
+    "repelForce": 6.5,
+    "linkForce": 0.06,
+    "linkDistance": 290.0,
+    "animSpeedMul": 0.6
   }
 }

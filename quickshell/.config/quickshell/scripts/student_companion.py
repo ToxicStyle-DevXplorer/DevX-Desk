@@ -24,6 +24,27 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 INVALID_FILENAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 WHITESPACE_RE = re.compile(r"\s+")
 VALID_PUSH_MODES = ("create_only", "append_or_create", "overwrite")
+VALID_GRAPH_MODES = ("git", "skill", "radial", "metro", "constellation")
+
+DEFAULT_GRAPH_SETTINGS: dict[str, Any] = {
+    "showTags": True,
+    "showTasks": True,
+    "hideOrphans": False,
+    "studyStatus": "all",
+    "showArrows": True,
+    "textFadeThreshold": -0.40,
+    "nodeSizeScale": 1.00,
+    "scaleByDegree": True,
+    "lineThickness": 1.30,
+    "clickAction": "obsidian",
+    "centerForce": 0.45,
+    "repelForce": 11.00,
+    "linkForce": 0.50,
+    "linkDistance": 160.0,
+    "animSpeedMul": 1.00,
+}
+VALID_GRAPH_STUDY_FILTERS = ("all", "review", "known")
+VALID_GRAPH_CLICK_ACTIONS = ("obsidian", "editor", "inspector")
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "vaultPath": "~/Documents/ObsidianVault/University",
@@ -32,6 +53,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "obsidianMode": "separate_per_class",
     "pushMode": "append_or_create",
     "groupBySubjectFolder": True,
+    "graphMode": "git",
 }
 
 DEFAULT_SCHEDULE: list[dict[str, Any]] = [
@@ -77,6 +99,7 @@ def default_state() -> dict[str, Any]:
         "flashcardStats": {},
         "customFlashcards": [],
         "gradesData": dict(DEFAULT_GRADES_DATA),
+        "graphSettings": dict(DEFAULT_GRAPH_SETTINGS),
     }
 
 
@@ -172,6 +195,8 @@ def _normalize_state(raw: Any) -> dict[str, Any]:
             cfg["pushMode"] = cfg_in["pushMode"]
         if "groupBySubjectFolder" in cfg_in:
             cfg["groupBySubjectFolder"] = bool(cfg_in["groupBySubjectFolder"])
+        if cfg_in.get("graphMode") in VALID_GRAPH_MODES:
+            cfg["graphMode"] = str(cfg_in["graphMode"])
         state["config"] = cfg
 
     sched_in = raw.get("schedule")
@@ -262,7 +287,31 @@ def _normalize_state(raw: Any) -> dict[str, Any]:
     if isinstance(grades_in, dict):
         state["gradesData"] = _normalize_grades_data(grades_in)
 
+    gs_in = raw.get("graphSettings")
+    if isinstance(gs_in, dict):
+        state["graphSettings"] = _normalize_graph_settings(gs_in)
+
     return state
+
+
+def _normalize_graph_settings(raw: dict[str, Any]) -> dict[str, Any]:
+    out = dict(DEFAULT_GRAPH_SETTINGS)
+    for bkey in ("showTags", "showTasks", "hideOrphans", "showArrows", "scaleByDegree"):
+        if bkey in raw:
+            out[bkey] = bool(raw[bkey])
+    ss = str(raw.get("studyStatus", out["studyStatus"])).strip()
+    out["studyStatus"] = ss if ss in VALID_GRAPH_STUDY_FILTERS else "all"
+    ca = str(raw.get("clickAction", out["clickAction"])).strip()
+    out["clickAction"] = ca if ca in VALID_GRAPH_CLICK_ACTIONS else "obsidian"
+    out["textFadeThreshold"] = round(_clamp_float(raw.get("textFadeThreshold", -0.40), -3.0, 3.0, -0.40), 2)
+    out["nodeSizeScale"] = round(_clamp_float(raw.get("nodeSizeScale", 1.00), 0.50, 2.20, 1.00), 2)
+    out["lineThickness"] = round(_clamp_float(raw.get("lineThickness", 1.30), 0.50, 3.50, 1.30), 2)
+    out["centerForce"] = round(_clamp_float(raw.get("centerForce", 0.45), 0.00, 1.00, 0.45), 2)
+    out["repelForce"] = round(_clamp_float(raw.get("repelForce", 11.00), 1.00, 25.00, 11.00), 2)
+    out["linkForce"] = round(_clamp_float(raw.get("linkForce", 0.50), 0.05, 1.00, 0.50), 2)
+    out["linkDistance"] = round(_clamp_float(raw.get("linkDistance", 160.0), 60.0, 500.0, 160.0), 1)
+    out["animSpeedMul"] = round(_clamp_float(raw.get("animSpeedMul", 1.00), 0.50, 2.00, 1.00), 2)
+    return out
 
 
 def _clamp_float(val: Any, lo: float, hi: float, default: float) -> float:
@@ -1509,6 +1558,440 @@ def cmd_export_semester_report(json_str: str) -> dict[str, Any]:
     return {"ok": True, "path": str(target_file), "filename": target_file.name}
 
 
+WIKILINK_RE = re.compile(r"(?<!!)\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]")
+INLINE_TAG_RE = re.compile(r"(?<![\w&/])#([A-Za-zА-Яа-яЁё][A-Za-z0-9А-Яа-яЁё_/-]{1,32})")
+FRONTMATTER_DATE_RE = re.compile(r"^date\s*:\s*(.+?)\s*$", re.IGNORECASE)
+FRONTMATTER_TAGS_RE = re.compile(r"^tags\s*:\s*(.+?)\s*$", re.IGNORECASE)
+GENERIC_GRAPH_TAGS = {"lecture", "university", "moc", "gpa", "semester_report", "note", "notes"}
+OPEN_TASK_LINE_RE = re.compile(r"^\s*[-*+]\s*\[\s*\]\s+\S")
+
+
+def _extract_frontmatter_meta(text: str) -> tuple[dict[str, Any], str]:
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    meta: dict[str, Any] = {"subject": None, "date": "", "tags": []}
+    if not normalized.startswith("---\n"):
+        return meta, normalized
+    lines = normalized.split("\n")
+    end_idx = -1
+    for i in range(1, min(len(lines), 80)):
+        if lines[i].strip() == "---":
+            end_idx = i
+            break
+    if end_idx < 0:
+        return meta, normalized
+
+    in_tags_list = False
+    for line in lines[1:end_idx]:
+        st = line.strip()
+        if in_tags_list:
+            if st.startswith("- "):
+                t_val = st[2:].strip().strip('"\'').lstrip("#").lower()
+                if t_val:
+                    meta["tags"].append(t_val)
+                continue
+            in_tags_list = False
+
+        ms = FRONTMATTER_SUBJ_RE.match(st)
+        if ms:
+            val = ms.group(1).strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                val = val[1:-1].strip()
+            if val:
+                meta["subject"] = val
+            continue
+        md = FRONTMATTER_DATE_RE.match(st)
+        if md:
+            meta["date"] = md.group(1).strip().strip('"\'')
+            continue
+        mt = FRONTMATTER_TAGS_RE.match(st)
+        if mt:
+            raw_tags = mt.group(1).strip()
+            if not raw_tags:
+                in_tags_list = True
+                continue
+            raw_tags = raw_tags.strip("[]")
+            for part in raw_tags.split(","):
+                t_val = part.strip().strip('"\'').lstrip("#").lower()
+                if t_val:
+                    meta["tags"].append(t_val)
+    body = "\n".join(lines[end_idx + 1 :])
+    return meta, body
+
+
+def cmd_scan_graph(vault_arg: str, state_path_arg: str | None) -> dict[str, Any]:
+    st_res = cmd_load_state(state_path_arg)
+    state = st_res.get("state") if st_res.get("ok") else default_state()
+    if not isinstance(state, dict):
+        state = default_state()
+
+    sched = state.get("schedule") if isinstance(state.get("schedule"), list) else []
+    drafts = state.get("draftsBySubject") if isinstance(state.get("draftsBySubject"), dict) else {}
+    hw_list = state.get("homeworkList") if isinstance(state.get("homeworkList"), list) else []
+    fc_stats = state.get("flashcardStats") if isinstance(state.get("flashcardStats"), dict) else {}
+    grades_data = state.get("gradesData") if isinstance(state.get("gradesData"), dict) else {}
+    grades_subjects = grades_data.get("subjects") if isinstance(grades_data.get("subjects"), dict) else {}
+
+    subject_order: list[str] = []
+    subject_color: dict[str, int] = {}
+
+    def _register_subject(name: str) -> str:
+        norm = _normalize_subject(name)
+        if norm not in subject_color:
+            subject_color[norm] = len(subject_order)
+            subject_order.append(norm)
+        return norm
+
+    for entry in sched:
+        if isinstance(entry, dict) and entry.get("subject"):
+            _register_subject(str(entry["subject"]))
+
+    open_hw_by_subj: dict[str, list[dict[str, Any]]] = {}
+    for hw in hw_list:
+        if isinstance(hw, dict) and not bool(hw.get("done", False)):
+            txt = str(hw.get("text", "")).strip()
+            if not txt:
+                continue
+            s_name = _register_subject(str(hw.get("subject") or "Заметки"))
+            open_hw_by_subj.setdefault(s_name, []).append(hw)
+
+    note_records: list[dict[str, Any]] = []
+    scanned_files = 0
+    vault_dir_resolved: Path | None = None
+    vault_raw = str(vault_arg or "").strip()
+    if vault_raw:
+        vault_dir = Path(os.path.expanduser(vault_raw)).resolve()
+        if vault_dir.is_dir():
+            vault_dir_resolved = vault_dir
+            try:
+                candidates = sorted(
+                    vault_dir.rglob("*.md"),
+                    key=lambda p: str(p.relative_to(vault_dir)).lower(),
+                )
+            except OSError as exc:
+                return {"ok": False, "error": f"Не удалось просканировать Vault: {exc}"}
+
+            for md_path in candidates:
+                if scanned_files >= 200:
+                    break
+                if _is_sensitive_path(md_path, vault_dir) or _is_moc_filename(md_path.name):
+                    continue
+                try:
+                    stat = md_path.stat()
+                    if not md_path.is_file() or stat.st_size > MAX_SCAN_BYTES:
+                        continue
+                    text = md_path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                scanned_files += 1
+                meta, body = _extract_frontmatter_meta(text)
+                subj = _register_subject(_infer_file_subject(md_path, vault_dir, meta.get("subject")))
+
+                date_str = str(meta.get("date") or "").strip()
+                if not date_str:
+                    m_d = re.match(r"^(\d{4}-\d{2}-\d{2})", md_path.stem)
+                    date_str = m_d.group(1) if m_d else dt.datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d")
+
+                tags_set: set[str] = set()
+                for t in meta.get("tags", []):
+                    if t and t not in GENERIC_GRAPH_TAGS and t != _slugify_tag(subj):
+                        tags_set.add(t)
+                links_set: set[str] = set()
+                has_open_hw = False
+                in_fence = False
+                for line in body.split("\n"):
+                    st_l = line.strip()
+                    if CODE_FENCE_RE.match(st_l):
+                        in_fence = not in_fence
+                        continue
+                    if in_fence:
+                        continue
+                    if OPEN_TASK_LINE_RE.match(line):
+                        has_open_hw = True
+                    for wl in WIKILINK_RE.findall(line):
+                        wl_clean = wl.strip()
+                        if wl_clean:
+                            links_set.add(wl_clean)
+                    if not st_l.startswith("#"):
+                        for tg in INLINE_TAG_RE.findall(line):
+                            tg_low = tg.lower().strip("-_/")
+                            if tg_low and tg_low not in GENERIC_GRAPH_TAGS and tg_low != _slugify_tag(subj):
+                                tags_set.add(tg_low)
+
+                parsed_cards = _parse_markdown_flashcards(text, subj, md_path.name)
+                card_count = 0
+                known_count = 0
+                seen_fc: set[str] = set()
+                for fc in parsed_cards:
+                    cleaned = _clean_scanned_front_no_russian(fc["front"], fc["back"])
+                    if cleaned is None:
+                        continue
+                    f_front = cleaned[0]
+                    fc_key = f"{subj.lower()}||{f_front.lower()}"
+                    if fc_key in seen_fc:
+                        continue
+                    seen_fc.add(fc_key)
+                    digest = hashlib.sha1(fc_key.encode("utf-8")).hexdigest()[:12]
+                    card_count += 1
+                    if fc_stats.get(f"fc_{digest}") == "known":
+                        known_count += 1
+                mastery = (known_count / card_count) if card_count > 0 else -1.0
+
+                short_label = re.sub(r"^\d{4}-\d{2}-\d{2}\s*[—–-]\s*", "", md_path.stem).strip() or md_path.stem
+                nid = "note:" + hashlib.sha1(str(md_path.resolve()).encode("utf-8")).hexdigest()[:10]
+                note_records.append({
+                    "id": nid,
+                    "type": "note",
+                    "subject": subj,
+                    "colorIdx": subject_color[subj],
+                    "label": short_label,
+                    "stem": md_path.stem,
+                    "path": str(md_path.resolve()),
+                    "date": date_str,
+                    "tags": sorted(tags_set)[:8],
+                    "links": sorted(links_set),
+                    "mastery": round(mastery, 3) if mastery >= 0 else -1.0,
+                    "cardCount": card_count,
+                    "knownCount": known_count,
+                    "hasOpenHw": has_open_hw,
+                    "isDraft": False,
+                })
+
+    # Include non-empty unsaved drafts as note nodes
+    for subj_raw, d_entry in drafts.items():
+        if not isinstance(subj_raw, str) or not isinstance(d_entry, dict):
+            continue
+        txt = str(d_entry.get("text", "")).strip()
+        if not txt:
+            continue
+        subj = _register_subject(subj_raw)
+        topic = str(d_entry.get("topic", "")).strip()
+        lbl = f"{topic} (черновик)" if topic else f"{subj} (черновик)"
+        nid = "draft:" + hashlib.sha1(subj.lower().encode("utf-8")).hexdigest()[:8]
+        note_records.append({
+            "id": nid,
+            "type": "note",
+            "subject": subj,
+            "colorIdx": subject_color[subj],
+            "label": lbl,
+            "stem": lbl,
+            "path": "",
+            "date": dt.datetime.now().strftime("%Y-%m-%d"),
+            "tags": [],
+            "links": sorted({wl.strip() for wl in WIKILINK_RE.findall(txt) if wl.strip()}),
+            "mastery": -1.0,
+            "cardCount": 0,
+            "knownCount": 0,
+            "hasOpenHw": bool(OPEN_TASK_LINE_RE.search(txt)),
+            "isDraft": True,
+        })
+
+    # Compute per-subject progress (grades first, else flashcard mastery)
+    subj_progress: dict[str, float] = {}
+    for s_name in subject_order:
+        prog = 0.0
+        g_subj = grades_subjects.get(s_name)
+        if isinstance(g_subj, dict):
+            cats = g_subj.get("categories") if isinstance(g_subj.get("categories"), list) else []
+            gw = 0.0
+            earned = 0.0
+            for cat in cats:
+                if not isinstance(cat, dict):
+                    continue
+                w = max(0.0, float(cat.get("weight", 0) or 0))
+                items = cat.get("items") if isinstance(cat.get("items"), list) else []
+                pcts = []
+                for it in items:
+                    if not isinstance(it, dict):
+                        continue
+                    is_g = (it.get("status") == "graded") if cat.get("isLab") else bool(it.get("graded"))
+                    mx = float(it.get("maxScore", 100) or 100)
+                    if is_g and mx > 0:
+                        pcts.append(max(0.0, min(1.0, float(it.get("score", 0) or 0) / mx)))
+                if pcts and w > 0:
+                    gw += w
+                    earned += (sum(pcts) / len(pcts)) * w
+            if gw > 0:
+                prog = earned / gw
+        if prog <= 0.0:
+            s_notes = [nr for nr in note_records if nr["subject"] == s_name and nr["cardCount"] > 0]
+            tot_c = sum(nr["cardCount"] for nr in s_notes)
+            tot_k = sum(nr["knownCount"] for nr in s_notes)
+            if tot_c > 0:
+                prog = tot_k / tot_c
+        subj_progress[s_name] = round(prog, 3)
+
+    avg_prog = (sum(subj_progress.values()) / len(subj_progress)) if subj_progress else 0.0
+    nodes: list[dict[str, Any]] = [{
+        "id": "root",
+        "type": "root",
+        "label": "Семестр",
+        "subject": "",
+        "colorIdx": 0,
+        "progress": round(avg_prog, 3),
+    }]
+    edges: list[dict[str, str]] = []
+    seen_edges: set[tuple[str, str, str]] = set()
+
+    def _add_edge(src: str, dst: str, kind: str) -> None:
+        if not src or not dst or src == dst:
+            return
+        key = (src, dst, kind)
+        if key in seen_edges:
+            return
+        seen_edges.add(key)
+        edges.append({"source": src, "target": dst, "kind": kind})
+
+    def _find_subject_index_path(s_name: str) -> str:
+        if vault_dir_resolved is None:
+            return ""
+        safe_s = sanitize_filename(s_name)
+        cands = [
+            vault_dir_resolved / safe_s / "Index.md",
+            vault_dir_resolved / f"{safe_s} — Index.md",
+            vault_dir_resolved / f"{safe_s} - Index.md",
+        ]
+        for cand in cands:
+            if cand.is_file():
+                return str(cand.resolve())
+        try:
+            norm_s = _normalize_subject(s_name).lower()
+            for child in vault_dir_resolved.iterdir():
+                if not child.is_dir() or child.name.startswith(".") or child.name == "assets":
+                    continue
+                if _normalize_subject(child.name).lower() == norm_s:
+                    idx_f = child / "Index.md"
+                    if idx_f.is_file():
+                        return str(idx_f.resolve())
+        except OSError:
+            return ""
+        return ""
+
+    subject_meta: list[dict[str, Any]] = []
+    for s_name in subject_order:
+        sid = f"subj:{s_name}"
+        c_idx = subject_color[s_name]
+        s_prog = subj_progress.get(s_name, 0.0)
+        nodes.append({
+            "id": sid,
+            "type": "subject",
+            "label": s_name,
+            "subject": s_name,
+            "colorIdx": c_idx,
+            "progress": s_prog,
+            "indexPath": _find_subject_index_path(s_name),
+            "noteCount": sum(1 for nr in note_records if nr["subject"] == s_name),
+        })
+        _add_edge("root", sid, "hierarchy")
+        subject_meta.append({"name": s_name, "colorIdx": c_idx, "progress": s_prog})
+
+    # Add note nodes + hierarchy edges
+    latest_note_by_subj: dict[str, str] = {}
+    latest_note_path_by_subj: dict[str, str] = {}
+    note_by_lookup: dict[str, str] = {}
+    note_records.sort(key=lambda r: (r["date"], r["label"].lower()))
+    for nr in note_records:
+        nodes.append(nr)
+        _add_edge(f"subj:{nr['subject']}", nr["id"], "hierarchy")
+        latest_note_by_subj[nr["subject"]] = nr["id"]
+        if nr.get("path"):
+            latest_note_path_by_subj[nr["subject"]] = str(nr["path"])
+        note_by_lookup[nr["stem"].lower()] = nr["id"]
+        note_by_lookup[nr["label"].lower()] = nr["id"]
+
+    # Wikilink edges
+    for nr in note_records:
+        for wl in nr["links"]:
+            tgt = note_by_lookup.get(wl.lower())
+            if tgt and tgt != nr["id"]:
+                _add_edge(nr["id"], tgt, "wikilink")
+
+    # Shared tags (>= 2 notes OR >= 2 subjects), capped at 18
+    tag_notes: dict[str, list[dict[str, Any]]] = {}
+    for nr in note_records:
+        for tg in nr["tags"]:
+            tag_notes.setdefault(tg, []).append(nr)
+    shared_tags = [
+        (tg, lst)
+        for tg, lst in tag_notes.items()
+        if len(lst) >= 2 or len({n["subject"] for n in lst}) >= 2
+    ]
+    shared_tags.sort(key=lambda kv: (-len({n["subject"] for n in kv[1]}), -len(kv[1]), kv[0]))
+    for tg, lst in shared_tags[:18]:
+        tid = f"tag:{tg}"
+        nodes.append({
+            "id": tid,
+            "type": "tag",
+            "label": f"#{tg}",
+            "subject": "",
+            "colorIdx": -1,
+            "count": len(lst),
+            "crossSubject": len({n["subject"] for n in lst}) >= 2,
+        })
+        for nr in lst:
+            _add_edge(nr["id"], tid, "shared_tag")
+
+    # Labs & open homework nodes (capped at 40 total)
+    extra_count = 0
+    for s_name in subject_order:
+        if extra_count >= 40:
+            break
+        anchor = latest_note_by_subj.get(s_name, f"subj:{s_name}")
+        g_subj = grades_subjects.get(s_name)
+        if isinstance(g_subj, dict):
+            cats = g_subj.get("categories") if isinstance(g_subj.get("categories"), list) else []
+            for cat in cats:
+                if not isinstance(cat, dict) or not cat.get("isLab"):
+                    continue
+                items = cat.get("items") if isinstance(cat.get("items"), list) else []
+                for it in items:
+                    if extra_count >= 40:
+                        break
+                    if not isinstance(it, dict):
+                        continue
+                    lid = f"lab:{s_name}:{it.get('id', extra_count)}"
+                    l_status = str(it.get("status") or ("graded" if it.get("graded") else "not_started"))
+                    nodes.append({
+                        "id": lid,
+                        "type": "lab",
+                        "subject": s_name,
+                        "colorIdx": subject_color[s_name],
+                        "label": str(it.get("title") or "Lab"),
+                        "status": l_status,
+                        "due": str(it.get("due") or ""),
+                        "sourcePath": latest_note_path_by_subj.get(s_name, ""),
+                        "mastery": 1.0 if l_status == "graded" else 0.0,
+                    })
+                    _add_edge(anchor, lid, "hierarchy")
+                    extra_count += 1
+        for hw in open_hw_by_subj.get(s_name, []):
+            if extra_count >= 40:
+                break
+            hid = f"hw:{hw.get('id', extra_count)}"
+            hw_txt = str(hw.get("text") or "Task")
+            if len(hw_txt) > 36:
+                hw_txt = hw_txt[:33] + "…"
+            nodes.append({
+                "id": hid,
+                "type": "hw",
+                "subject": s_name,
+                "colorIdx": subject_color[s_name],
+                "label": hw_txt,
+                "date": str(hw.get("date") or ""),
+                "sourcePath": latest_note_path_by_subj.get(s_name, ""),
+                "mastery": 0.0,
+            })
+            _add_edge(anchor, hid, "hierarchy")
+            extra_count += 1
+
+    return {
+        "ok": True,
+        "nodes": nodes,
+        "edges": edges,
+        "subjects": subject_meta,
+        "scannedFiles": scanned_files,
+    }
+
+
 def main(argv: list[str]) -> dict[str, Any]:
     if not argv:
         return {
@@ -1560,6 +2043,10 @@ def main(argv: list[str]) -> dict[str, Any]:
         if len(argv) < 2:
             return {"ok": False, "error": "Missing JSON argument for --export-semester-report"}
         return cmd_export_semester_report(argv[1])
+    if cmd == "--scan-graph":
+        if len(argv) < 2:
+            return {"ok": False, "error": "Missing vault_path argument for --scan-graph"}
+        return cmd_scan_graph(argv[1], argv[2] if len(argv) >= 3 else None)
     return {"ok": False, "error": f"Unknown command: {cmd}"}
 
 

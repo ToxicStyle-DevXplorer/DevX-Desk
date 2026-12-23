@@ -29,8 +29,9 @@ PanelWindow {
     property string statusMsg: ""
     property real slashProg: -1.0
     property bool windowAnimating: false
-    property bool winMaximized: false
+    property bool winMaximized: true
     property real _savedWinScale: 1.0
+    property bool tuiQuickToggle: false
     property real nowMs: Date.now()
 
     // --- Full devx-ui.json Style Engine (1:1 with Settings.qml) ---
@@ -112,8 +113,15 @@ PanelWindow {
         { id: "lite",     name: "Lite",         sub: "Max FPS · any PC",            accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",
           icon: "square",   sel: "tint",      sw: "fluent", anim: "off",     border: 1, title: 22, dyn: false,
           dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
-          light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
+          light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } },
+        { id: "tui",      name: "Neovim TUI",   sub: "Arch · Catppuccin Mocha",     accent: "#89b4fa", r: 0.22, op: 0.96, card: 1.0,  font: "JetBrainsMono Nerd Font",
+          icon: "square",   sel: "indicator", sw: "fluent", anim: "minimal", border: 1, title: 22, dyn: false,
+          dark:  { bg: "#11111b", surface: "#1e1e2e", text: "#cdd6f4", dim: "#7f849c" },
+          light: { bg: "#eff1f5", surface: "#e6e9ef", text: "#4c4f69", dim: "#7c7f93" } }
     ]
+
+    readonly property var tuiPaletteDark:  ["#89b4fa", "#a6e3a1", "#f9e2af", "#cba6f7", "#f38ba8", "#94e2d5", "#fab387"]
+    readonly property var tuiPaletteLight: ["#1e66f5", "#40a02b", "#df8e1d", "#8839ef", "#d20f39", "#179299", "#fe640b"]
 
     readonly property var animProfiles: [
         { id: "manga",   mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.08, tab: "slideX",  openScale: 0.96, openY: 0 },
@@ -133,9 +141,16 @@ PanelWindow {
 
     readonly property var dayShortRu: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 
-    // Computed design tokens (exact match with Settings.qml + SettingsKit_UI)
-    readonly property var sty: findById(stylePresets, stylePreset, 1)
-    readonly property bool isManga: stylePreset === "system"
+    // Computed design tokens (exact match with Settings.qml + SettingsKit_UI + Neovim TUI)
+    readonly property string effectiveStylePreset: tuiQuickToggle ? "tui" : stylePreset
+    readonly property var sty: findById(stylePresets, effectiveStylePreset, 1)
+    readonly property bool isManga: effectiveStylePreset === "system"
+    readonly property bool isTui: effectiveStylePreset === "tui"
+    function subjectColor(idx) {
+        const palArr = isDark ? tuiPaletteDark : tuiPaletteLight;
+        const n = Math.abs(Math.floor(Number(idx) || 0)) % palArr.length;
+        return palArr[n];
+    }
     readonly property var mot: findById(animProfiles, (reduceMotion || StudentService.fxOverrideOff) ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
     readonly property int nowHour: new Date(nowMs).getHours()
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
@@ -234,12 +249,27 @@ PanelWindow {
         tabReveal = 0.0;
         tabRevealAnim.restart();
         triggerSlash();
-        if (idx === 4) {
+        if (idx === 5) {
             keyScope.forceActiveFocus();
             if (StudentService.flashcardsList.length === 0 && !StudentService.flashcardsLoading) {
                 StudentService.refreshFlashcards();
             }
+        } else if (idx === 2) {
+            keyScope.forceActiveFocus();
+            if ((!StudentService.graphData || !StudentService.graphData.nodes || StudentService.graphData.nodes.length === 0) && !StudentService.graphLoading) {
+                StudentService.refreshGraphData();
+            }
         }
+    }
+
+    function openNoteFromGraph(subject, absPath) {
+        root.switchTab(1);
+        notesView.loadNoteFromPath(subject, absPath);
+    }
+
+    function openFlashcardsForSubject(subject) {
+        root.switchTab(5);
+        flashcardsView.focusSubject(subject);
     }
 
     function openNotesForClass(subject, classId) {
@@ -293,10 +323,11 @@ PanelWindow {
         }
     }
 
-    // --- 6 Clean Navigation Chapters ---
+    // --- 7 Clean Navigation Chapters ---
     readonly property var navItems: [
         { title: "Расписание",   sub: "Пары по дням недели",     icon: "\uf073", badge: "#3b82f6" },
         { title: "Конспекты",    sub: "Obsidian Markdown",       icon: "\uf249", badge: "#10b981" },
+        { title: "Граф",         sub: "Дерево знаний и связи",   icon: "\uf126", badge: "#89b4fa" },
         { title: "Таймер",       sub: "Песочные часы",           icon: "\uf252", badge: "#8b5cf6" },
         { title: "Журнал",       sub: "Алерты и Auto-DND",       icon: "\uf0f3", badge: "#f59e0b" },
         { title: "Карточки",     sub: "Тренажёр по конспектам",  icon: "\uf02d", badge: "#ec4899" },
@@ -344,25 +375,23 @@ PanelWindow {
                                             && !StudentService.hourglassFinished
                                             && StudentService.hourglassRemainingMs < StudentService.hourglassTotalMs
 
-    // --- Window geometry & Wayland layer (identical to Settings.qml) ---
+    // --- Window geometry & Wayland layer (Fullscreen stretch by default) ---
     readonly property int designW: 1180
     readonly property int designH: 780
-    readonly property real fitScale: {
-        const sw = root.screen ? root.screen.width : 1920;
-        const sh = root.screen ? root.screen.height : 1200;
-        if (root.winMaximized) {
-            return Math.max(0.42, Math.min((sw * 0.96) / designW, (sh * 0.95) / designH));
-        }
-        return Math.max(0.42, Math.min((sw * 0.90) / designW, (sh * 0.90) / designH, root.winScale));
+
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
     }
 
     visible: open || StudentService.visible || container.opacity > 0.01
     color: "transparent"
-    implicitWidth: Math.round(designW * fitScale)
-    implicitHeight: Math.round(designH * fitScale)
 
     WlrLayershell.namespace: "devx-student-companion"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.exclusionMode: ExclusionMode.Ignore
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     Component.onCompleted: {
@@ -437,28 +466,32 @@ PanelWindow {
     FocusScope {
         id: keyScope
         anchors.centerIn: parent
-        width: root.designW
-        height: root.designH
-        scale: root.fitScale
-        transformOrigin: Item.Center
+        width: root.winMaximized ? parent.width : Math.min(parent.width * 0.92, root.designW)
+        height: root.winMaximized ? parent.height : Math.min(parent.height * 0.92, root.designH)
         focus: true
 
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_Escape) {
-                if (root.currentTab === 4 && flashcardsView.creatorOpen) {
+                if (root.currentTab === 5 && flashcardsView.creatorOpen) {
                     flashcardsView.closeCreator();
+                    event.accepted = true;
+                    return;
+                }
+                if (root.currentTab === 2 && graphView.handleKey(event)) {
                     event.accepted = true;
                     return;
                 }
                 StudentService.close();
                 event.accepted = true;
-            } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_6) {
+            } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_7) {
                 root.switchTab(event.key - Qt.Key_1);
                 event.accepted = true;
             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Tab) {
                 root.switchTab((root.currentTab + ((event.modifiers & Qt.ShiftModifier) ? root.navItems.length - 1 : 1)) % root.navItems.length);
                 event.accepted = true;
-            } else if (root.currentTab === 4 && flashcardsView.handleKey(event)) {
+            } else if (root.currentTab === 5 && flashcardsView.handleKey(event)) {
+                event.accepted = true;
+            } else if (root.currentTab === 2 && graphView.handleKey(event)) {
                 event.accepted = true;
             }
         }
@@ -466,10 +499,10 @@ PanelWindow {
         Rectangle {
             id: container
             anchors.fill: parent
-            radius: root.isManga ? root.r(24) : root.r(32)
+            radius: root.winMaximized ? 0 : (root.isManga ? root.r(24) : (root.isTui ? root.r(14) : root.r(32)))
             color: Qt.alpha(root.cBg, root.panelAlpha)
-            border.width: StudentService.dndActive ? 1.5 : 1
-            border.color: StudentService.dndActive ? Qt.alpha(root.cDanger, 0.65) : (root.isManga ? root.inkBorder : root.glass(root.cText, 0.07))
+            border.width: root.winMaximized ? 0 : (StudentService.dndActive ? 1.5 : 1)
+            border.color: StudentService.dndActive ? Qt.alpha(root.cDanger, 0.65) : (root.isTui ? Qt.alpha(root.cText, 0.16) : (root.isManga ? root.inkBorder : root.glass(root.cText, 0.07)))
             clip: true
 
             layer.enabled: root.windowAnimating
@@ -600,10 +633,10 @@ PanelWindow {
                                 }
                             }
 
-                            // Navigation Menu (6 chapters)
+                            // Navigation Menu (7 chapters)
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: Math.min(navCol.implicitHeight + 12, 392)
+                                Layout.preferredHeight: Math.min(navCol.implicitHeight + 12, Math.max(220, container.height - 340))
                                 Layout.minimumHeight: 120
                                 radius: root.r(20)
                                 color: root.isManga ? "transparent" : root.glass(root.cBg, 0.55)
@@ -796,9 +829,9 @@ PanelWindow {
                                                             }
                                                         }
 
-                                                        // Live Hourglass badge on Tab 2
+                                                        // Live Hourglass badge on Tab 3
                                                         Rectangle {
-                                                            visible: navDel.index === 2 && (StudentService.hourglassRunning || root.hourglassPaused)
+                                                            visible: navDel.index === 3 && (StudentService.hourglassRunning || root.hourglassPaused)
                                                             Layout.preferredHeight: 22
                                                             Layout.preferredWidth: hgNavBadge.implicitWidth + 12
                                                             radius: navDel.mangaPanel ? 6 : 11
@@ -814,12 +847,12 @@ PanelWindow {
                                                             }
                                                         }
 
-                                                        // Homework / Alert log count badge on Tab 3
+                                                        // Homework / Alert log count badge on Tab 4
                                                         Rectangle {
                                                             readonly property int badgeCount: StudentService.activeHomeworkCount > 0
                                                                                               ? StudentService.activeHomeworkCount
                                                                                               : StudentService.alertLog.length
-                                                            visible: navDel.index === 3 && badgeCount > 0
+                                                            visible: navDel.index === 4 && badgeCount > 0
                                                             Layout.preferredHeight: 20
                                                             Layout.preferredWidth: Math.max(20, logNavBadge.implicitWidth + 10)
                                                             radius: navDel.mangaPanel ? 6 : 10
@@ -837,9 +870,9 @@ PanelWindow {
                                                             }
                                                         }
 
-                                                        // Flashcards review count badge on Tab 4
+                                                        // Flashcards review count badge on Tab 5
                                                         Rectangle {
-                                                            visible: navDel.index === 4 && StudentService.flashcardsReviewCount > 0
+                                                            visible: navDel.index === 5 && StudentService.flashcardsReviewCount > 0
                                                             Layout.preferredHeight: 20
                                                             Layout.preferredWidth: Math.max(20, fcNavBadge.implicitWidth + 10)
                                                             radius: navDel.mangaPanel ? 6 : 10
@@ -855,9 +888,9 @@ PanelWindow {
                                                             }
                                                         }
 
-                                                        // GPA badge on Tab 5
+                                                        // GPA badge on Tab 6
                                                         Rectangle {
-                                                            visible: navDel.index === 5 && root.sidebarGpaBadge !== ""
+                                                            visible: navDel.index === 6 && root.sidebarGpaBadge !== ""
                                                             Layout.preferredHeight: 20
                                                             Layout.preferredWidth: Math.max(30, gpaNavBadge.implicitWidth + 10)
                                                             radius: navDel.mangaPanel ? 6 : 10
@@ -981,6 +1014,23 @@ PanelWindow {
                                             onToggled: (v) => StudentService.setDryRunDnd(v)
                                         }
                                     }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Neovim TUI"
+                                            color: root.isTui ? root.accent : root.cTextDim
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: root.fs(11)
+                                            font.bold: root.isTui
+                                        }
+                                        SettingsKit_UI.SToggle {
+                                            ui: root
+                                            checked: root.tuiQuickToggle
+                                            onToggled: (v) => root.tuiQuickToggle = v
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1024,16 +1074,20 @@ PanelWindow {
                             spacing: 10
 
                             Text {
-                                visible: root.isManga
-                                text: "CH.0" + (root.currentTab + 1) + " //"
+                                visible: root.isManga || root.isTui
+                                text: root.isTui
+                                      ? ("── CH.0" + (root.currentTab + 1) + " // " + root.navItems[root.currentTab].title.toUpperCase() + " ──")
+                                      : ("CH.0" + (root.currentTab + 1) + " //")
                                 color: root.accent
-                                opacity: 0.72
+                                opacity: root.isTui ? 0.90 : 0.72
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: root.fs(13)
                                 font.bold: true
+                                font.letterSpacing: root.isTui ? 1.2 : 0
                             }
 
                             Text {
+                                visible: !root.isTui
                                 text: root.navItems[root.currentTab].title
                                 color: root.cText
                                 font.family: root.fontUi
@@ -1063,7 +1117,7 @@ PanelWindow {
                                     Text { text: "\uf252"; color: StudentService.hourglassRunning ? root.accent : root.cWarning; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
                                     Text { text: root.hourglassMiniText; color: StudentService.hourglassRunning ? root.accent : root.cWarning; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
                                 }
-                                MouseArea { id: hgHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.switchTab(2) }
+                                MouseArea { id: hgHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.switchTab(3) }
                             }
 
                             Rectangle {
@@ -1088,7 +1142,7 @@ PanelWindow {
                                     font.pixelSize: root.fs(11)
                                     font.bold: true
                                 }
-                                MouseArea { id: dndHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.switchTab(3) }
+                                MouseArea { id: dndHdrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.switchTab(4) }
                             }
 
                             Rectangle {
@@ -1402,18 +1456,18 @@ PanelWindow {
                             opacity: root.tabReveal
                         }
 
-                        // TAB 2: FULL HOURGLASS STUDIO
+                        // TAB 3: FULL HOURGLASS STUDIO
                         StudentHourglass_UI {
                             ui: root
                             compactMode: false
-                            visible: root.currentTab === 2
+                            visible: root.currentTab === 3
                             anchors.fill: parent
                             opacity: root.tabReveal
                         }
 
-                        // TAB 3: HOMEWORK & TASKS + ALERTS & AUTO-DND LOG
+                        // TAB 4: HOMEWORK & TASKS + ALERTS & AUTO-DND LOG
                         ColumnLayout {
-                            visible: root.currentTab === 3
+                            visible: root.currentTab === 4
                             anchors.fill: parent
                             opacity: root.tabReveal
                             spacing: 12
@@ -1725,23 +1779,35 @@ PanelWindow {
                                 }
                             }
                         }
-                        // TAB 4: FLASHCARDS TRAINER
+                        // TAB 5: FLASHCARDS TRAINER
                         StudentFlashcards_UI {
                             id: flashcardsView
                             ui: root
-                            visible: root.currentTab === 4
+                            visible: root.currentTab === 5
                             anchors.fill: parent
                             opacity: root.tabReveal
                             onOpenNotesRequested: root.switchTab(1)
                         }
 
-                        // TAB 5: GRADES, LABS, ATTENDANCE & GPA TRACKER
+                        // TAB 6: GRADES, LABS, ATTENDANCE & GPA TRACKER
                         StudentGrades_UI {
                             id: gradesView
                             ui: root
-                            visible: root.currentTab === 5
+                            visible: root.currentTab === 6
                             anchors.fill: parent
                             opacity: root.tabReveal
+                        }
+
+                        // TAB 2: INTERACTIVE OBSIDIAN KNOWLEDGE GRAPH
+                        StudentGraph_UI {
+                            id: graphView
+                            ui: root
+                            visible: root.currentTab === 2
+                            anchors.fill: parent
+                            opacity: root.tabReveal
+                            onOpenNoteRequested: (subject, absPath) => root.openNoteFromGraph(subject, absPath)
+                            onOpenFlashcardsRequested: (subject) => root.openFlashcardsForSubject(subject)
+                            onOpenTabRequested: (tabIdx) => root.switchTab(tabIdx)
                         }
                     }
                 }

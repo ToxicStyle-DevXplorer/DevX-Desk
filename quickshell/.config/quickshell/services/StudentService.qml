@@ -57,6 +57,10 @@ QtObject {
     property var gradesData: ({ scale: "4.0", prevGpa: 0.0, prevCredits: 0, subjects: ({}) })
     property bool reportExportBusy: false
     property string lastReportPath: ""
+    property string graphMode: "git"
+    property var graphSettings: defaultGraphSettings()
+    property var graphData: ({ nodes: [], edges: [], subjects: [] })
+    property bool graphLoading: false
     readonly property int flashcardsReviewCount: {
         let count = 0;
         const list = root.flashcardsList || [];
@@ -677,6 +681,54 @@ QtObject {
         exportReportProc.running = true;
     }
 
+    // --- Knowledge Graph Scanner, Mode & Settings ---
+    function defaultGraphSettings() {
+        return {
+            showTags: true,
+            showTasks: true,
+            hideOrphans: false,
+            studyStatus: "all",
+            showArrows: true,
+            textFadeThreshold: -0.40,
+            nodeSizeScale: 1.00,
+            scaleByDegree: true,
+            lineThickness: 1.30,
+            clickAction: "obsidian",
+            centerForce: 0.45,
+            repelForce: 11.00,
+            linkForce: 0.50,
+            linkDistance: 160.0,
+            animSpeedMul: 1.00
+        };
+    }
+
+    function updateGraphSettings(partial) {
+        if (!partial || typeof partial !== "object") return;
+        const next = Object.assign({}, root.defaultGraphSettings(), root.graphSettings || ({}), partial);
+        root.graphSettings = next;
+        scheduleSaveState();
+    }
+
+    function resetGraphSettings() {
+        root.graphSettings = root.defaultGraphSettings();
+        scheduleSaveState();
+    }
+
+    function setGraphMode(mode) {
+        const m = String(mode || "").trim();
+        if (m !== "git" && m !== "skill" && m !== "radial" && m !== "metro" && m !== "constellation") return;
+        if (m === root.graphMode) return;
+        root.graphMode = m;
+        scheduleSaveState();
+    }
+
+    function refreshGraphData() {
+        root.graphLoading = true;
+        graphProc.command = ["python3", root.scriptPath, "--scan-graph", root.vaultPath, root.statePath];
+        graphProc.running = false;
+        graphProc.running = true;
+    }
+
     function setFxEnabled(enabled) {
         root.fxOverrideOff = !enabled;
     }
@@ -1265,7 +1317,8 @@ QtObject {
                 dryRunDnd: root.dryRunDnd,
                 obsidianMode: root.obsidianMode,
                 pushMode: root.pushMode,
-                groupBySubjectFolder: root.groupBySubjectFolder
+                groupBySubjectFolder: root.groupBySubjectFolder,
+                graphMode: root.graphMode
             },
             schedule: root.scheduleList,
             tasks: root.tasksList,
@@ -1273,7 +1326,8 @@ QtObject {
             homeworkList: root.homeworkList,
             flashcardStats: root.flashcardStats,
             customFlashcards: root.customFlashcards,
-            gradesData: root.gradesData
+            gradesData: root.gradesData,
+            graphSettings: root.graphSettings
         });
     }
 
@@ -1341,6 +1395,7 @@ QtObject {
                             if (st.config.obsidianMode) root.obsidianMode = String(st.config.obsidianMode);
                             if (st.config.pushMode) root.pushMode = String(st.config.pushMode);
                             if (st.config.groupBySubjectFolder !== undefined) root.groupBySubjectFolder = !!st.config.groupBySubjectFolder;
+                            if (st.config.graphMode) root.graphMode = String(st.config.graphMode);
                         }
                         if (Array.isArray(st.schedule)) {
                             root.scheduleList = root._sortSchedule(st.schedule);
@@ -1362,6 +1417,9 @@ QtObject {
                         }
                         if (st.gradesData && typeof st.gradesData === "object" && !Array.isArray(st.gradesData)) {
                             root.gradesData = st.gradesData;
+                        }
+                        if (st.graphSettings && typeof st.graphSettings === "object" && !Array.isArray(st.graphSettings)) {
+                            root.graphSettings = Object.assign(root.defaultGraphSettings(), st.graphSettings);
                         }
                     } else if (res && res.error) {
                         console.warn("StudentService load error:", res.error);
@@ -1609,6 +1667,30 @@ QtObject {
                     }
                 } catch (err) {
                     root.semesterReportExported(false, "", "Ошибка разбора JSON: " + err);
+                }
+            }
+        }
+    }
+
+    property Process graphProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.graphLoading = false;
+                const raw = text.trim();
+                if (!raw) return;
+                try {
+                    const res = JSON.parse(raw);
+                    if (res && res.ok) {
+                        root.graphData = {
+                            nodes: Array.isArray(res.nodes) ? res.nodes : [],
+                            edges: Array.isArray(res.edges) ? res.edges : [],
+                            subjects: Array.isArray(res.subjects) ? res.subjects : []
+                        };
+                    } else if (res && res.error) {
+                        console.warn("StudentService graph error:", res.error);
+                    }
+                } catch (err) {
+                    console.warn("StudentService graph parse error:", err);
                 }
             }
         }

@@ -132,6 +132,14 @@ ColumnLayout {
         creatorMsgIsErr = false;
     }
 
+    function focusSubject(subject) {
+        closeCreator();
+        const s = String(subject || "").trim();
+        const available = StudentService.flashcardSubjects();
+        selectedSubject = (s && available.indexOf(s) !== -1) ? s : "ALL";
+        rebuildDeck(false);
+    }
+
     function submitCustomCard() {
         const subj = createSubjectInput.text.trim() || (selectedSubject !== "ALL" ? selectedSubject : "General");
         const res = StudentService.addCustomFlashcard(subj, createFrontInput.text, createBackEdit.text);

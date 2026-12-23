@@ -452,11 +452,14 @@ ColumnLayout {
                         RowLayout {
                             spacing: 8
                             Text {
-                                text: grades.summary.scale === "100" ? "AVERAGE" : "SEMESTER GPA"
+                                text: grades.ui.isTui
+                                      ? (grades.summary.scale === "100" ? "── AVERAGE ──" : "── SEMESTER GPA ──")
+                                      : (grades.summary.scale === "100" ? "AVERAGE" : "SEMESTER GPA")
                                 color: grades.ui.cTextDim
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 10
                                 font.bold: true
+                                font.letterSpacing: grades.ui.isTui ? 1.2 : 0
                             }
                             Rectangle {
                                 visible: grades.whatIfActive
