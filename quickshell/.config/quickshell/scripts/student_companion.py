@@ -56,6 +56,16 @@ DEFAULT_SCHEDULE: list[dict[str, Any]] = [
 ]
 
 
+DEFAULT_GRADES_DATA: dict[str, Any] = {
+    "scale": "4.0",
+    "prevGpa": 0.0,
+    "prevCredits": 0,
+    "subjects": {},
+}
+VALID_GPA_SCALES = ("4.0", "4.5", "100")
+VALID_LAB_STATUSES = ("not_started", "in_progress", "submitted", "graded")
+
+
 def default_state() -> dict[str, Any]:
     return {
         "schemaVersion": 2,
@@ -66,6 +76,7 @@ def default_state() -> dict[str, Any]:
         "homeworkList": [],
         "flashcardStats": {},
         "customFlashcards": [],
+        "gradesData": dict(DEFAULT_GRADES_DATA),
     }
 
 
@@ -247,7 +258,112 @@ def _normalize_state(raw: Any) -> dict[str, Any]:
             })
         state["customFlashcards"] = custom_fc_out
 
+    grades_in = raw.get("gradesData")
+    if isinstance(grades_in, dict):
+        state["gradesData"] = _normalize_grades_data(grades_in)
+
     return state
+
+
+def _clamp_float(val: Any, lo: float, hi: float, default: float) -> float:
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return default
+    if num != num:  # NaN check
+        return default
+    return max(lo, min(hi, num))
+
+
+def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:
+    try:
+        num = int(round(float(val)))
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, num))
+
+
+def _normalize_grades_data(raw: dict[str, Any]) -> dict[str, Any]:
+    scale = str(raw.get("scale", "4.0")).strip()
+    if scale not in VALID_GPA_SCALES:
+        scale = "4.0"
+    prev_gpa = _clamp_float(raw.get("prevGpa", 0.0), 0.0, 100.0, 0.0)
+    prev_credits = _clamp_int(raw.get("prevCredits", 0), 0, 500, 0)
+    subjects_out: dict[str, dict[str, Any]] = {}
+
+    subj_in = raw.get("subjects")
+    if isinstance(subj_in, dict):
+        for s_name, s_val in subj_in.items():
+            if not isinstance(s_name, str) or not isinstance(s_val, dict):
+                continue
+            key = s_name.strip()
+            if not key:
+                continue
+            credits = _clamp_int(s_val.get("credits", 3), 0, 30, 3)
+            absences = _clamp_int(s_val.get("absences", 0), 0, 100, 0)
+            max_abs = _clamp_int(s_val.get("maxAbsences", 4), 1, 50, 4)
+            target = str(s_val.get("targetGrade", "A")).strip() or "A"
+
+            cats_out: list[dict[str, Any]] = []
+            cats_in = s_val.get("categories")
+            if isinstance(cats_in, list):
+                for c_idx, c_val in enumerate(cats_in):
+                    if not isinstance(c_val, dict):
+                        continue
+                    c_id = str(c_val.get("id") or f"cat_{c_idx}").strip()
+                    c_name = str(c_val.get("name") or c_id).strip()
+                    if not c_name:
+                        continue
+                    c_weight = _clamp_float(c_val.get("weight", 0), 0.0, 100.0, 0.0)
+                    c_drop = bool(c_val.get("dropLowest", False))
+                    c_is_lab = bool(c_val.get("isLab", False))
+
+                    items_out: list[dict[str, Any]] = []
+                    items_in = c_val.get("items")
+                    if isinstance(items_in, list):
+                        for i_idx, i_val in enumerate(items_in):
+                            if not isinstance(i_val, dict):
+                                continue
+                            it_id = str(i_val.get("id") or f"{c_id}_{i_idx}").strip()
+                            it_title = str(i_val.get("title") or "").strip() or f"Item {i_idx + 1}"
+                            it_score = _clamp_float(i_val.get("score", 0), 0.0, 10000.0, 0.0)
+                            it_max = _clamp_float(i_val.get("maxScore", 100), 1.0, 10000.0, 100.0)
+                            it_status = str(i_val.get("status", "")).strip()
+                            if it_status not in VALID_LAB_STATUSES:
+                                it_status = "graded" if bool(i_val.get("graded", False)) else "not_started"
+                            it_graded = (it_status == "graded") if c_is_lab else bool(i_val.get("graded", False))
+                            it_due = str(i_val.get("due", "")).strip()
+                            items_out.append({
+                                "id": it_id,
+                                "title": it_title,
+                                "score": it_score,
+                                "maxScore": it_max,
+                                "graded": it_graded,
+                                "status": it_status,
+                                "due": it_due,
+                            })
+                    cats_out.append({
+                        "id": c_id,
+                        "name": c_name,
+                        "weight": c_weight,
+                        "dropLowest": c_drop,
+                        "isLab": c_is_lab,
+                        "items": items_out,
+                    })
+            subjects_out[key] = {
+                "credits": credits,
+                "absences": absences,
+                "maxAbsences": max_abs,
+                "targetGrade": target,
+                "categories": cats_out,
+            }
+
+    return {
+        "scale": scale,
+        "prevGpa": prev_gpa,
+        "prevCredits": prev_credits,
+        "subjects": subjects_out,
+    }
 
 
 def cmd_load_state(path_arg: str | None) -> dict[str, Any]:
@@ -711,7 +827,12 @@ MAX_IMPORT_BYTES = 1024 * 1024
 
 def _is_moc_filename(name: str) -> bool:
     low = name.lower().strip()
-    return low == "index.md" or low.endswith("— index.md") or low.endswith("- index.md")
+    return (
+        low == "index.md"
+        or low.endswith("— index.md")
+        or low.endswith("- index.md")
+        or low == "semester report.md"
+    )
 
 
 def _clean_scanned_front_no_russian(front: str, back: str) -> tuple[str, str] | None:
@@ -1350,6 +1471,44 @@ def cmd_read_note(path_arg: str) -> dict[str, Any]:
     }
 
 
+def cmd_export_semester_report(json_str: str) -> dict[str, Any]:
+    try:
+        payload = json.loads(json_str)
+    except json.JSONDecodeError as exc:
+        return {"ok": False, "error": f"Invalid payload JSON: {exc}"}
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": "Payload must be a JSON object."}
+
+    vault_raw = str(payload.get("vault_path", "")).strip()
+    if not vault_raw:
+        return {"ok": False, "error": "Путь к Obsidian Vault не указан."}
+    content = str(payload.get("content", "")).rstrip()
+    if not content:
+        return {"ok": False, "error": "Содержимое отчёта пусто."}
+    date_str = str(payload.get("date", "")).strip() or dt.datetime.now().strftime("%Y-%m-%d")
+
+    try:
+        vault_dir = Path(os.path.expanduser(vault_raw)).resolve()
+        vault_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return {"ok": False, "error": f"Не удалось создать каталог Vault ({vault_raw}): {exc}"}
+
+    target_file = vault_dir / "Semester Report.md"
+    frontmatter = (
+        "---\n"
+        "type: semester_report\n"
+        f"date: {date_str}\n"
+        "tags: [university, gpa]\n"
+        "---\n\n"
+    )
+    try:
+        _atomic_write_text(target_file, f"{frontmatter}{content}\n")
+    except OSError as exc:
+        return {"ok": False, "error": f"Ошибка записи отчёта: {exc}"}
+
+    return {"ok": True, "path": str(target_file), "filename": target_file.name}
+
+
 def main(argv: list[str]) -> dict[str, Any]:
     if not argv:
         return {
@@ -1397,6 +1556,10 @@ def main(argv: list[str]) -> dict[str, Any]:
         if len(argv) < 2:
             return {"ok": False, "error": "Missing abs_path argument for --read-note"}
         return cmd_read_note(argv[1])
+    if cmd == "--export-semester-report":
+        if len(argv) < 2:
+            return {"ok": False, "error": "Missing JSON argument for --export-semester-report"}
+        return cmd_export_semester_report(argv[1])
     return {"ok": False, "error": f"Unknown command: {cmd}"}
 
 

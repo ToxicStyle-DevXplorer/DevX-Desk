@@ -15,6 +15,7 @@ import "../../theme"
 import "../../services"
 import "../Shared"
 import "../Settings"
+import "StudentGradesMath.js" as GradesMath
 
 PanelWindow {
     id: root
@@ -292,14 +293,20 @@ PanelWindow {
         }
     }
 
-    // --- 5 Clean Navigation Chapters ---
+    // --- 6 Clean Navigation Chapters ---
     readonly property var navItems: [
-        { title: "Расписание",  sub: "Пары по дням недели",     icon: "\uf073", badge: "#3b82f6" },
-        { title: "Конспекты",   sub: "Obsidian Markdown",       icon: "\uf249", badge: "#10b981" },
-        { title: "Таймер",      sub: "Песочные часы",           icon: "\uf252", badge: "#8b5cf6" },
-        { title: "Журнал",      sub: "Алерты и Auto-DND",       icon: "\uf0f3", badge: "#f59e0b" },
-        { title: "Карточки",    sub: "Тренажёр по конспектам",  icon: "\uf02d", badge: "#ec4899" }
+        { title: "Расписание",   sub: "Пары по дням недели",     icon: "\uf073", badge: "#3b82f6" },
+        { title: "Конспекты",    sub: "Obsidian Markdown",       icon: "\uf249", badge: "#10b981" },
+        { title: "Таймер",       sub: "Песочные часы",           icon: "\uf252", badge: "#8b5cf6" },
+        { title: "Журнал",       sub: "Алерты и Auto-DND",       icon: "\uf0f3", badge: "#f59e0b" },
+        { title: "Карточки",     sub: "Тренажёр по конспектам",  icon: "\uf02d", badge: "#ec4899" },
+        { title: "Успеваемость", sub: "Баллы, лабы и GPA",       icon: "\uf19d", badge: "#06b6d4" }
     ]
+
+    readonly property string sidebarGpaBadge: {
+        const res = GradesMath.calcSemesterSummary(StudentService.gradesData, StudentService.uniqueSubjects(), false, ({}));
+        return res.hasAnyGrade ? GradesMath.formatGpa(res.semesterGpa, res.scale) : "";
+    }
 
     // --- Derived class tension / progress ---
     readonly property int tensionLevel: {
@@ -391,6 +398,10 @@ PanelWindow {
         function onHourglassCompleted() {
             root.notify("Таймер песочных часов завершён");
         }
+        function onSemesterReportExported(ok, savedPath, errorMsg) {
+            if (ok) root.notify("Отчёт сохранён в Obsidian");
+            else root.notify("Ошибка экспорта отчёта");
+        }
     }
 
     onOpenChanged: {
@@ -441,7 +452,7 @@ PanelWindow {
                 }
                 StudentService.close();
                 event.accepted = true;
-            } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_5) {
+            } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_6) {
                 root.switchTab(event.key - Qt.Key_1);
                 event.accepted = true;
             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Tab) {
@@ -589,10 +600,10 @@ PanelWindow {
                                 }
                             }
 
-                            // Navigation Menu (4 chapters)
+                            // Navigation Menu (6 chapters)
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: navCol.implicitHeight + 12
+                                Layout.preferredHeight: Math.min(navCol.implicitHeight + 12, 392)
                                 Layout.minimumHeight: 120
                                 radius: root.r(20)
                                 color: root.isManga ? "transparent" : root.glass(root.cBg, 0.55)
@@ -838,6 +849,24 @@ PanelWindow {
                                                                 anchors.centerIn: parent
                                                                 text: String(StudentService.flashcardsReviewCount)
                                                                 color: root.accent
+                                                                font.family: "JetBrainsMono Nerd Font"
+                                                                font.pixelSize: 10
+                                                                font.bold: true
+                                                            }
+                                                        }
+
+                                                        // GPA badge on Tab 5
+                                                        Rectangle {
+                                                            visible: navDel.index === 5 && root.sidebarGpaBadge !== ""
+                                                            Layout.preferredHeight: 20
+                                                            Layout.preferredWidth: Math.max(30, gpaNavBadge.implicitWidth + 10)
+                                                            radius: navDel.mangaPanel ? 6 : 10
+                                                            color: Qt.alpha("#06b6d4", 0.18)
+                                                            Text {
+                                                                id: gpaNavBadge
+                                                                anchors.centerIn: parent
+                                                                text: root.sidebarGpaBadge
+                                                                color: root.isDark ? "#22d3ee" : "#0e7490"
                                                                 font.family: "JetBrainsMono Nerd Font"
                                                                 font.pixelSize: 10
                                                                 font.bold: true
@@ -1704,6 +1733,15 @@ PanelWindow {
                             anchors.fill: parent
                             opacity: root.tabReveal
                             onOpenNotesRequested: root.switchTab(1)
+                        }
+
+                        // TAB 5: GRADES, LABS, ATTENDANCE & GPA TRACKER
+                        StudentGrades_UI {
+                            id: gradesView
+                            ui: root
+                            visible: root.currentTab === 5
+                            anchors.fill: parent
+                            opacity: root.tabReveal
                         }
                     }
                 }

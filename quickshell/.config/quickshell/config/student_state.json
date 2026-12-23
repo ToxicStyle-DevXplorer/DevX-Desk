@@ -168,5 +168,332 @@
     "fc_b9144904629d": "known",
     "fc_bc850ae9ffa5": "known"
   },
-  "customFlashcards": []
+  "customFlashcards": [],
+  "gradesData": {
+    "scale": "4.5",
+    "prevGpa": 0.0,
+    "prevCredits": 0,
+    "subjects": {
+      "CAL1": {
+        "credits": 3,
+        "absences": 0,
+        "maxAbsences": 4,
+        "targetGrade": "A",
+        "categories": [
+          {
+            "id": "labs",
+            "name": "Labs",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": true,
+            "items": []
+          },
+          {
+            "id": "quizzes",
+            "name": "Quizzes",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "midterm",
+            "name": "Midterm",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "final",
+            "name": "Final",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          }
+        ]
+      },
+      "P1": {
+        "credits": 3,
+        "absences": 0,
+        "maxAbsences": 4,
+        "targetGrade": "A",
+        "categories": [
+          {
+            "id": "labs",
+            "name": "Labs",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": true,
+            "items": []
+          },
+          {
+            "id": "quizzes",
+            "name": "Quizzes",
+            "weight": 20.0,
+            "dropLowest": true,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "midterm",
+            "name": "Midterm",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "final",
+            "name": "Final",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          }
+        ]
+      },
+      "INTRO IT": {
+        "credits": 3,
+        "absences": 0,
+        "maxAbsences": 4,
+        "targetGrade": "A",
+        "categories": [
+          {
+            "id": "labs",
+            "name": "Labs",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": true,
+            "items": []
+          },
+          {
+            "id": "quizzes",
+            "name": "Quizzes",
+            "weight": 20.0,
+            "dropLowest": true,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "midterm",
+            "name": "Midterm",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "final",
+            "name": "Final",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          }
+        ]
+      },
+      "AER": {
+        "credits": 3,
+        "absences": 0,
+        "maxAbsences": 4,
+        "targetGrade": "A",
+        "categories": [
+          {
+            "id": "labs",
+            "name": "Labs",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": true,
+            "items": []
+          },
+          {
+            "id": "quizzes",
+            "name": "Quizzes",
+            "weight": 20.0,
+            "dropLowest": true,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "midterm",
+            "name": "Midterm",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "final",
+            "name": "Final",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          }
+        ]
+      },
+      "AE1": {
+        "credits": 3,
+        "absences": 0,
+        "maxAbsences": 4,
+        "targetGrade": "A",
+        "categories": [
+          {
+            "id": "labs",
+            "name": "Labs",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": true,
+            "items": []
+          },
+          {
+            "id": "quizzes",
+            "name": "Quizzes",
+            "weight": 20.0,
+            "dropLowest": true,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "midterm",
+            "name": "Midterm",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "final",
+            "name": "Final",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          }
+        ]
+      },
+      "OOP1": {
+        "credits": 3,
+        "absences": 0,
+        "maxAbsences": 4,
+        "targetGrade": "A",
+        "categories": [
+          {
+            "id": "labs",
+            "name": "Labs",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": true,
+            "items": []
+          },
+          {
+            "id": "quizzes",
+            "name": "Quizzes",
+            "weight": 20.0,
+            "dropLowest": true,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "midterm",
+            "name": "Midterm",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "final",
+            "name": "Final",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          }
+        ]
+      },
+      "MENTAL EDUCATION": {
+        "credits": 3,
+        "absences": 0,
+        "maxAbsences": 4,
+        "targetGrade": "A",
+        "categories": [
+          {
+            "id": "labs",
+            "name": "Labs",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": true,
+            "items": []
+          },
+          {
+            "id": "quizzes",
+            "name": "Quizzes",
+            "weight": 20.0,
+            "dropLowest": true,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "midterm",
+            "name": "Midterm",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "final",
+            "name": "Final",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          }
+        ]
+      },
+      "PE1": {
+        "credits": 3,
+        "absences": 0,
+        "maxAbsences": 4,
+        "targetGrade": "A",
+        "categories": [
+          {
+            "id": "labs",
+            "name": "Labs",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": true,
+            "items": []
+          },
+          {
+            "id": "quizzes",
+            "name": "Quizzes",
+            "weight": 20.0,
+            "dropLowest": true,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "midterm",
+            "name": "Midterm",
+            "weight": 20.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          },
+          {
+            "id": "final",
+            "name": "Final",
+            "weight": 30.0,
+            "dropLowest": false,
+            "isLab": false,
+            "items": []
+          }
+        ]
+      }
+    }
+  }
 }

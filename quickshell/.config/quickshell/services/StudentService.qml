@@ -54,6 +54,9 @@ QtObject {
     property string lastSavedPath: ""
     property var recentNotes: []
     property var _pendingImportTarget: ""
+    property var gradesData: ({ scale: "4.0", prevGpa: 0.0, prevCredits: 0, subjects: ({}) })
+    property bool reportExportBusy: false
+    property string lastReportPath: ""
     readonly property int flashcardsReviewCount: {
         let count = 0;
         const list = root.flashcardsList || [];
@@ -122,6 +125,7 @@ QtObject {
     signal noteContentLoaded(bool ok, string bodyWithoutFrontmatter, string title, string path, string errorMsg)
     signal flashcardsImported(bool ok, int addedCount, string errorMsg)
     signal flashcardFilePicked(string path)
+    signal semesterReportExported(bool ok, string savedPath, string errorMsg)
 
     // Background-safe independent Hourglass timer
     property int hourglassTotalMs: 25 * 60 * 1000
@@ -409,6 +413,7 @@ QtObject {
         const next = root.scheduleList.slice();
         next.push(item);
         root.scheduleList = _sortSchedule(next);
+        root.ensureAllGradesSubjects();
         scheduleSaveState();
         evaluate();
         return { ok: true, item: item };
@@ -427,6 +432,7 @@ QtObject {
         const next = root.scheduleList.slice();
         next[idx] = item;
         root.scheduleList = _sortSchedule(next);
+        root.ensureAllGradesSubjects();
         scheduleSaveState();
         evaluate();
         return { ok: true, item: item };
@@ -508,6 +514,7 @@ QtObject {
         }
 
         root.scheduleList = _sortSchedule(built);
+        root.ensureAllGradesSubjects();
         scheduleSaveState();
         evaluate();
         return { ok: true, count: built.length };
@@ -610,6 +617,64 @@ QtObject {
         readNoteProc.command = ["python3", root.scriptPath, "--read-note", clean];
         readNoteProc.running = false;
         readNoteProc.running = true;
+    }
+
+    // --- Grades & GPA Tracker ---
+    function _defaultGradeSubject() {
+        return {
+            credits: 3,
+            absences: 0,
+            maxAbsences: 4,
+            targetGrade: "A",
+            categories: [
+                { id: "labs",    name: "Labs",    weight: 30, dropLowest: false, isLab: true,  items: [] },
+                { id: "quizzes", name: "Quizzes", weight: 20, dropLowest: true,  isLab: false, items: [] },
+                { id: "midterm", name: "Midterm", weight: 20, dropLowest: false, isLab: false, items: [] },
+                { id: "final",   name: "Final",   weight: 30, dropLowest: false, isLab: false, items: [] }
+            ]
+        };
+    }
+
+    function ensureAllGradesSubjects() {
+        const names = uniqueSubjects();
+        const cur = root.gradesData || ({ scale: "4.0", prevGpa: 0.0, prevCredits: 0, subjects: ({}) });
+        const curSubs = (cur.subjects && typeof cur.subjects === "object") ? cur.subjects : ({});
+        let changed = false;
+        const nextSubs = Object.assign({}, curSubs);
+        for (let i = 0; i < names.length; i++) {
+            const name = names[i];
+            if (!name || nextSubs[name]) continue;
+            nextSubs[name] = _defaultGradeSubject();
+            changed = true;
+        }
+        if (changed) {
+            root.gradesData = {
+                scale: cur.scale || "4.0",
+                prevGpa: Number(cur.prevGpa || 0),
+                prevCredits: Number(cur.prevCredits || 0),
+                subjects: nextSubs
+            };
+        }
+    }
+
+    function updateGradesData(nextData) {
+        if (!nextData || typeof nextData !== "object") return;
+        root.gradesData = nextData;
+        scheduleSaveState();
+    }
+
+    function exportSemesterReport(vaultPathArg, markdownContent) {
+        if (root.reportExportBusy) return;
+        const vPath = String(vaultPathArg !== undefined && vaultPathArg !== "" ? vaultPathArg : root.vaultPath).trim();
+        const payload = {
+            vault_path: vPath,
+            date: _formatDateKey(currentDateTime()),
+            content: String(markdownContent || "")
+        };
+        root.reportExportBusy = true;
+        exportReportProc.command = ["python3", root.scriptPath, "--export-semester-report", JSON.stringify(payload)];
+        exportReportProc.running = false;
+        exportReportProc.running = true;
     }
 
     function setFxEnabled(enabled) {
@@ -1207,7 +1272,8 @@ QtObject {
             draftsBySubject: root.draftsBySubject,
             homeworkList: root.homeworkList,
             flashcardStats: root.flashcardStats,
-            customFlashcards: root.customFlashcards
+            customFlashcards: root.customFlashcards,
+            gradesData: root.gradesData
         });
     }
 
@@ -1294,12 +1360,16 @@ QtObject {
                         if (Array.isArray(st.customFlashcards)) {
                             root.customFlashcards = st.customFlashcards;
                         }
+                        if (st.gradesData && typeof st.gradesData === "object" && !Array.isArray(st.gradesData)) {
+                            root.gradesData = st.gradesData;
+                        }
                     } else if (res && res.error) {
                         console.warn("StudentService load error:", res.error);
                     }
                 } catch (err) {
                     console.warn("StudentService JSON parse error:", err);
                 }
+                root.ensureAllGradesSubjects();
                 root.stateLoaded = true;
                 root.evaluate();
                 root._rebuildFlashcardsList();
@@ -1510,7 +1580,42 @@ QtObject {
         }
     }
 
+    property Process exportReportProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.reportExportBusy = false;
+                const raw = text.trim();
+                if (!raw) {
+                    root.semesterReportExported(false, "", "Пустой ответ от student_companion.py");
+                    return;
+                }
+                try {
+                    const res = JSON.parse(raw);
+                    if (res && res.ok) {
+                        const savedPath = String(res.path || "");
+                        root.lastReportPath = savedPath;
+                        root._recordLog(
+                            root.currentDateTime(),
+                            "Obsidian: Semester Report",
+                            savedPath,
+                            "low",
+                            "obsidian_push",
+                            "",
+                            false
+                        );
+                        root.semesterReportExported(true, savedPath, "");
+                    } else {
+                        root.semesterReportExported(false, "", (res && res.error) ? String(res.error) : "Ошибка экспорта отчёта.");
+                    }
+                } catch (err) {
+                    root.semesterReportExported(false, "", "Ошибка разбора JSON: " + err);
+                }
+            }
+        }
+    }
+
     Component.onCompleted: {
+        root.ensureAllGradesSubjects();
         root.evaluate();
         loadStateProc.running = true;
     }
