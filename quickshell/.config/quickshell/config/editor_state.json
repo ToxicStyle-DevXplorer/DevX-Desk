@@ -5,7 +5,7 @@
   "fontSize": 14,
   "tabWidth": 4,
   "wordWrap": true,
-  "sizeMode": "expanded",
+  "sizeMode": "max",
   "recentFiles": [
     {
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/LockScreen/AetherLotus_UX.qml",
