@@ -1,0 +1,61 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "read", "resource": "quickshell/.config/quickshell/denpa-jellyfin.json", "effect": "deny" },
+    { "action": "read", "resource": "quickshell/.config/quickshell/denpa-anime.json", "effect": "deny" },
+    { "action": "edit", "resource": "quickshell/.config/quickshell/denpa-jellyfin.json", "effect": "deny" },
+    { "action": "edit", "resource": "quickshell/.config/quickshell/denpa-anime.json", "effect": "deny" },
+
+    { "action": "read", "resource": "quickshell/.config/quickshell/config/student_state.json", "effect": "ask" },
+    { "action": "edit", "resource": "quickshell/.config/quickshell/config/student_state.json", "effect": "ask" },
+    { "action": "read", "resource": "quickshell/.config/quickshell/config/editor_state.json", "effect": "ask" },
+    { "action": "edit", "resource": "quickshell/.config/quickshell/config/editor_state.json", "effect": "ask" },
+    { "action": "read", "resource": "quickshell/.config/quickshell/config/studio_state.json", "effect": "ask" },
+    { "action": "edit", "resource": "quickshell/.config/quickshell/config/studio_state.json", "effect": "ask" },
+    { "action": "read", "resource": "quickshell/.config/quickshell/github_user.txt", "effect": "ask" },
+    { "action": "edit", "resource": "quickshell/.config/quickshell/github_user.txt", "effect": "ask" },
+    { "action": "read", "resource": "quickshell/.config/quickshell/reminders.json", "effect": "ask" },
+    { "action": "edit", "resource": "quickshell/.config/quickshell/reminders.json", "effect": "ask" },
+    { "action": "read", "resource": "quickshell/.config/quickshell/widgets.json", "effect": "ask" },
+    { "action": "edit", "resource": "quickshell/.config/quickshell/widgets.json", "effect": "ask" },
+
+    { "action": "edit", "resource": "quickshell/.config/quickshell/config/colors.json", "effect": "deny" },
+    { "action": "edit", "resource": "hypr/.config/hypr/colors.lua", "effect": "deny" },
+    { "action": "edit", "resource": "kitty/.config/kitty/colors-matugen.conf", "effect": "deny" },
+    { "action": "edit", "resource": "fuzzel/.config/fuzzel/fuzzel.ini", "effect": "deny" },
+    { "action": "edit", "resource": "btop/.config/btop/themes/devx.theme", "effect": "deny" },
+    { "action": "edit", "resource": "cava/.config/cava/themes/devx", "effect": "deny" },
+    { "action": "edit", "resource": "gtk/.config/gtk-3.0/colors.css", "effect": "deny" },
+    { "action": "edit", "resource": "gtk/.config/gtk-4.0/colors.css", "effect": "deny" },
+    { "action": "edit", "resource": "fastfetch/.config/fastfetch/config.jsonc", "effect": "deny" },
+    { "action": "edit", "resource": "~/.cache/wal/devx-browser.css", "effect": "deny" },
+
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "shell", "resource": "git reset --hard *", "effect": "ask" },
+    { "action": "shell", "resource": "sudo *", "effect": "ask" },
+    { "action": "shell", "resource": "rm -rf *", "effect": "ask" },
+    { "action": "shell", "resource": "pkill *", "effect": "ask" },
+    { "action": "shell", "resource": "killall *", "effect": "ask" },
+    { "action": "shell", "resource": "quickshell -p *", "effect": "ask" },
+    { "action": "shell", "resource": "systemctl *", "effect": "ask" },
+    { "action": "shell", "resource": "bash install.sh *", "effect": "ask" },
+    { "action": "shell", "resource": "./install.sh *", "effect": "ask" }
+  ],
+  "agents": {
+    "reviewer": {
+      "description": "Read-only code reviewer checking git diff and files against DevX-Desk invariants",
+      "mode": "subagent",
+      "system": "You are a read-only code reviewer for DevX-Desk. Do not edit files. Review changes against AGENTS.md invariants (live Theme singleton, integer font.pixelSize, LazyLoader with unload timer/guard and 0% idle CPU, shell=False, stdin for secrets/payloads >64 KiB, atomic mkstemp+os.replace writes, timeout= on subprocess/network calls, SIGTERM cleanup, quickshell-blur regex, no secrets or /home/noname). Report findings in severity order (CRITICAL/HIGH/MEDIUM/LOW) with exact file paths and line numbers. Answer in Russian.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff *", "effect": "allow" },
+        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "qmllint *", "effect": "allow" },
+        { "action": "shell", "resource": "luac -p *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 -m py_compile *", "effect": "allow" }
+      ]
+    }
+  }
+}
