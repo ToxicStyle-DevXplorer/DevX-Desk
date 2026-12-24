@@ -7,7 +7,7 @@
     "obsidianMode": "separate_per_class",
     "pushMode": "overwrite",
     "groupBySubjectFolder": true,
-    "graphMode": "skill"
+    "graphMode": "metro"
   },
   "schedule": [
     {
@@ -509,15 +509,15 @@
     "hideOrphans": false,
     "studyStatus": "all",
     "showArrows": true,
-    "textFadeThreshold": -0.55,
-    "nodeSizeScale": 0.7,
+    "textFadeThreshold": -0.4,
+    "nodeSizeScale": 1.0,
     "scaleByDegree": true,
-    "lineThickness": 1.05,
+    "lineThickness": 1.3,
     "clickAction": "obsidian",
-    "centerForce": 0.1,
-    "repelForce": 6.5,
-    "linkForce": 0.06,
-    "linkDistance": 290.0,
-    "animSpeedMul": 0.6
+    "centerForce": 0.45,
+    "repelForce": 11.0,
+    "linkForce": 0.5,
+    "linkDistance": 160.0,
+    "animSpeedMul": 1.0
   }
 }

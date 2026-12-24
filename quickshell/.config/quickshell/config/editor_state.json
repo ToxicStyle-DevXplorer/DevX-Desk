@@ -8,6 +8,11 @@
   "sizeMode": "expanded",
   "recentFiles": [
     {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/LockScreen/AetherLotus_UX.qml",
+      "name": "AetherLotus_UX.qml",
+      "ts": 1798140787285
+    },
+    {
       "path": "/home/noname/Desktop/Lesson/main.qml",
       "name": "main.qml",
       "ts": 1798134214670
@@ -81,11 +86,6 @@
       "path": "/home/noname/Projects/DevX-Desk/scripts/.local/share/applications/qedit.desktop",
       "name": "qedit.desktop",
       "ts": 1797910155730
-    },
-    {
-      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/scripts/yt_helper.py",
-      "name": "yt_helper.py",
-      "ts": 1797887599446
     }
   ]
 }
