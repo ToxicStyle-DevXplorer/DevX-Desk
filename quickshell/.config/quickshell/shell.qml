@@ -20,6 +20,13 @@ import "components/Shared"
 import "components/shortcuts"
 import "./components/Widgets"
 import "components/StudentCompanion"
+import "components/Network"
+import "components/AudioMixer"
+import "components/ScreenTools"
+import "components/DevPorts"
+import "components/HardwareLab"
+import "components/AgentDrawer"
+import "components/DeviceBridge"
 
 ShellRoot {
     DesktopWidgets { id: desktopWidgets }
@@ -400,5 +407,231 @@ ShellRoot {
             interval: 550
             onTriggered: if (!StudentService.visible) studentLoader.active = false
         }
+    }
+
+    // --- 1. Network (Super + X): Wi-Fi, QR, VPN, USB tether, live RX/TX ---
+    IpcHandler {
+        target: "network"
+        function _ensure(): var {
+            if (!networkLoader.active) {
+                networkUnloadTimer.stop();
+                networkLoader.active = true;
+            }
+            return networkLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (networkLoader.item) networkLoader.item.close(); }
+    }
+    LazyLoader {
+        id: networkLoader
+        active: false
+        component: Component { NetworkOverlay {} }
+    }
+    Connections {
+        target: networkLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (networkLoader.item && networkLoader.item.overlayVisible) networkUnloadTimer.stop();
+            else networkUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: networkUnloadTimer
+        interval: 550
+        onTriggered: if (!networkLoader.item || !networkLoader.item.overlayVisible) networkLoader.active = false
+    }
+
+    // --- 2. AudioMixer (Super + Shift + A): PipeWire per-app mixer, mic peak, card profiles ---
+    IpcHandler {
+        target: "audiomixer"
+        function _ensure(): var {
+            if (!audioMixerLoader.active) {
+                audioMixerUnloadTimer.stop();
+                audioMixerLoader.active = true;
+            }
+            return audioMixerLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (audioMixerLoader.item) audioMixerLoader.item.close(); }
+    }
+    LazyLoader {
+        id: audioMixerLoader
+        active: false
+        component: Component { AudioMixerOverlay {} }
+    }
+    Connections {
+        target: audioMixerLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (audioMixerLoader.item && audioMixerLoader.item.overlayVisible) audioMixerUnloadTimer.stop();
+            else audioMixerUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: audioMixerUnloadTimer
+        interval: 550
+        onTriggered: if (!audioMixerLoader.item || !audioMixerLoader.item.overlayVisible) audioMixerLoader.active = false
+    }
+
+    // --- 3. ScreenTools (Super + Shift + C): color picker, pixel ruler, OCR & translate ---
+    IpcHandler {
+        target: "screentools"
+        function _ensure(): var {
+            if (!screenToolsLoader.active) {
+                screenToolsUnloadTimer.stop();
+                screenToolsLoader.active = true;
+            }
+            return screenToolsLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (screenToolsLoader.item) screenToolsLoader.item.close(); }
+        function picker(): void { let it = _ensure(); if (it) it.pickColor(); }
+        function ruler(): void { let it = _ensure(); if (it) it.openRuler(); }
+        function ocr(): void { let it = _ensure(); if (it) it.runOcr(); }
+    }
+    LazyLoader {
+        id: screenToolsLoader
+        active: false
+        component: Component { ScreenToolsOverlay {} }
+    }
+    Connections {
+        target: screenToolsLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (screenToolsLoader.item && (screenToolsLoader.item.overlayVisible || screenToolsLoader.item.rulerOpen || screenToolsLoader.item.busy)) screenToolsUnloadTimer.stop();
+            else screenToolsUnloadTimer.restart();
+        }
+        function onRulerOpenChanged() {
+            if (screenToolsLoader.item && (screenToolsLoader.item.overlayVisible || screenToolsLoader.item.rulerOpen || screenToolsLoader.item.busy)) screenToolsUnloadTimer.stop();
+            else screenToolsUnloadTimer.restart();
+        }
+        function onBusyChanged() {
+            if (screenToolsLoader.item && (screenToolsLoader.item.overlayVisible || screenToolsLoader.item.rulerOpen || screenToolsLoader.item.busy)) screenToolsUnloadTimer.stop();
+            else screenToolsUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: screenToolsUnloadTimer
+        interval: 750
+        onTriggered: if (!screenToolsLoader.item || (!screenToolsLoader.item.overlayVisible && !screenToolsLoader.item.rulerOpen && !screenToolsLoader.item.busy)) screenToolsLoader.active = false
+    }
+
+    // --- 4. DevPorts (Super + Shift + T): local ports, docker, systemd, logs, safe stop ---
+    IpcHandler {
+        target: "devports"
+        function _ensure(): var {
+            if (!devPortsLoader.active) {
+                devPortsUnloadTimer.stop();
+                devPortsLoader.active = true;
+            }
+            return devPortsLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (devPortsLoader.item) devPortsLoader.item.close(); }
+    }
+    LazyLoader {
+        id: devPortsLoader
+        active: false
+        component: Component { DevPortsOverlay {} }
+    }
+    Connections {
+        target: devPortsLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (devPortsLoader.item && devPortsLoader.item.overlayVisible) devPortsUnloadTimer.stop();
+            else devPortsUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: devPortsUnloadTimer
+        interval: 550
+        onTriggered: if (!devPortsLoader.item || !devPortsLoader.item.overlayVisible) devPortsLoader.active = false
+    }
+
+    // --- 5. HardwareLab (Super + Shift + H): serial monitor, peripheral batteries, kb layer ---
+    IpcHandler {
+        target: "hardwarelab"
+        function _ensure(): var {
+            if (!hardwareLabLoader.active) {
+                hardwareLabUnloadTimer.stop();
+                hardwareLabLoader.active = true;
+            }
+            return hardwareLabLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (hardwareLabLoader.item) hardwareLabLoader.item.close(); }
+    }
+    LazyLoader {
+        id: hardwareLabLoader
+        active: false
+        component: Component { HardwareLabOverlay {} }
+    }
+    Connections {
+        target: hardwareLabLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (hardwareLabLoader.item && hardwareLabLoader.item.overlayVisible) hardwareLabUnloadTimer.stop();
+            else hardwareLabUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: hardwareLabUnloadTimer
+        interval: 550
+        onTriggered: if (!hardwareLabLoader.item || !hardwareLabLoader.item.overlayVisible) hardwareLabLoader.active = false
+    }
+
+    // --- 6. AgentDrawer (Super + grave): Quake top console (stays loaded after 1st open for session history) ---
+    IpcHandler {
+        target: "agentdrawer"
+        function _ensure(): var {
+            if (!agentDrawerLoader.active) agentDrawerLoader.active = true;
+            return agentDrawerLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (agentDrawerLoader.item) agentDrawerLoader.item.close(); }
+    }
+    LazyLoader {
+        id: agentDrawerLoader
+        active: false
+        component: Component { AgentDrawerOverlay {} }
+    }
+
+    // --- 7. DeviceBridge (Super + Shift + P): KDE Connect, LocalSend, scrcpy, ADB ---
+    IpcHandler {
+        target: "devicebridge"
+        function _ensure(): var {
+            if (!deviceBridgeLoader.active) {
+                deviceBridgeUnloadTimer.stop();
+                deviceBridgeLoader.active = true;
+            }
+            return deviceBridgeLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function close(): void { if (deviceBridgeLoader.item) deviceBridgeLoader.item.close(); }
+    }
+    LazyLoader {
+        id: deviceBridgeLoader
+        active: false
+        component: Component { DeviceBridgeOverlay {} }
+    }
+    Connections {
+        target: deviceBridgeLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (deviceBridgeLoader.item && deviceBridgeLoader.item.overlayVisible) deviceBridgeUnloadTimer.stop();
+            else deviceBridgeUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: deviceBridgeUnloadTimer
+        interval: 550
+        onTriggered: if (!deviceBridgeLoader.item || !deviceBridgeLoader.item.overlayVisible) deviceBridgeLoader.active = false
     }
 }

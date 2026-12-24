@@ -53,6 +53,7 @@ Item {
 
     property int snapStep: 8              // 8 | 16
     property string previewTheme: "live"  // "live" | "dark" | "light"
+    property bool runPreviewCommands: false
     property string lastExportedQmlPath: ""
     property string lastSavedJsonPath: ""
     property string validationError: ""
@@ -165,23 +166,10 @@ Item {
             saveWidgetJson();
             return;
         }
+        // Single locked read-modify-write inside widgets_devices.py (dedups custom_json by specPath)
         pinProc.command = [
-            "python3", "-c",
-            "import json, os, subprocess, sys, time\n" +
-            "script, spec_path = sys.argv[1], sys.argv[2]\n" +
-            "raw = subprocess.check_output(['python3', script, '--get-config'], text=True)\n" +
-            "cfg = json.loads(raw or '{}')\n" +
-            "widgets = cfg.get('widgets') or []\n" +
-            "found = False\n" +
-            "for w in widgets:\n" +
-            "    if w.get('type') == 'custom_json' and w.get('specPath') == spec_path:\n" +
-            "        found = True; break\n" +
-            "if not found:\n" +
-            "    widgets.append({'id': 'wc_' + str(int(time.time()*1000)), 'type': 'custom_json', 'specPath': spec_path, 'x': 120, 'y': 120, 'scale': 1.0, 'opacity': 0.94, 'styleMode': 'auto'})\n" +
-            "cfg['widgets'] = widgets\n" +
-            "subprocess.check_call(['python3', script, '--save-config', json.dumps(cfg)])\n" +
-            "print(json.dumps({'ok': True, 'count': len(widgets)}))\n",
-            widgetDevicesScript, jsonP
+            "python3", widgetDevicesScript, "--add-widget",
+            JSON.stringify({ id: "wc_" + Date.now(), type: "custom_json", specPath: jsonP, x: 120, y: 120, scale: 1.0, opacity: 0.94, styleMode: "auto", allowCommands: weRoot.runPreviewCommands })
         ];
         pinProc.running = false;
         pinProc.running = true;
@@ -191,6 +179,7 @@ Item {
 
     function initFromRouter() {
         validationError = "";
+        runPreviewCommands = false;
         if (activePath && activePath.toLowerCase().endsWith(".widget.json")) {
             lastSavedJsonPath = activePath;
             specFileView.reload();
@@ -317,6 +306,13 @@ Item {
                         primary: weRoot.previewTheme === modelData.id
                         onTriggered: weRoot.previewTheme = modelData.id
                     }
+                }
+
+                WeBtn {
+                    label: weRoot.runPreviewCommands ? "Cmd: ON" : "Cmd: OFF (safe)"
+                    primary: weRoot.runPreviewCommands
+                    mono: true
+                    onTriggered: weRoot.runPreviewCommands = !weRoot.runPreviewCommands
                 }
 
                 Item { Layout.fillWidth: true }
@@ -456,6 +452,7 @@ Item {
                         anchors.fill: parent
                         widgetSpec: weRoot.widgetSpec
                         previewThemeMode: weRoot.previewTheme
+                        allowCommands: weRoot.runPreviewCommands
                     }
 
                     // Interactive Drag & Resize Selection Overlays for each element
@@ -590,7 +587,14 @@ Item {
                                 text: "ЭЛЕМЕНТ: " + (weRoot.selectedEl ? weRoot.selectedEl.type.toUpperCase() : "")
                                 color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
                             }
-                            Item { Layout.fillWidth: true }
+                            WeBtn {
+                    label: weRoot.runPreviewCommands ? "Cmd: ON" : "Cmd: OFF (safe)"
+                    primary: weRoot.runPreviewCommands
+                    mono: true
+                    onTriggered: weRoot.runPreviewCommands = !weRoot.runPreviewCommands
+                }
+
+                Item { Layout.fillWidth: true }
                             WeBtn { label: "Удалить"; onTriggered: weRoot.removeSelectedElement() }
                         }
 

@@ -176,16 +176,16 @@ def extract_archive_safe(
                     if m.isdev() or m.isfifo():
                         _cleanup_if_created()
                         return {"ok": False, "error": f"Заблокирован спецфайл в архиве: {m.name}"}
-                tf.extractall(dest_real, members=members)
+                tf.extractall(dest_real, members=members, filter="data")
             return {"ok": True, "dest": dest_real, "count": len(members)}
 
         # 3. TAR.ZST (.tar.zst, .tzst)
         if low.endswith(".tar.zst") or low.endswith(".tzst"):
-            chk = subprocess.run(["tar", "--zstd", "-tvf", archive_path], capture_output=True, text=True, timeout=30)
+            chk = subprocess.run(["tar", "--force-local", "--zstd", "-tvf", archive_path], capture_output=True, text=True, timeout=30)
             if chk.returncode != 0:
                 _cleanup_if_created()
                 return {"ok": False, "error": f"Не удалось прочитать tar.zst: {chk.stderr.strip()}"}
-            tf_list = subprocess.run(["tar", "--zstd", "-tf", archive_path], capture_output=True, text=True, timeout=30)
+            tf_list = subprocess.run(["tar", "--force-local", "--zstd", "-tf", archive_path], capture_output=True, text=True, timeout=30)
             if tf_list.returncode != 0:
                 _cleanup_if_created()
                 return {"ok": False, "error": "Не удалось получить список tar.zst"}
@@ -207,7 +207,7 @@ def extract_archive_safe(
                         if not is_safe_link(dest_real, mname, link_target, is_hardlink=False):
                             _cleanup_if_created()
                             return {"ok": False, "error": f"Заблокирован небезопасный симлинк: {mname}"}
-            cmd = ["tar", "--zstd", "-xf", archive_path, "-C", dest_real]
+            cmd = ["tar", "--force-local", "--zstd", "-xf", archive_path, "-C", dest_real]
             if sel_set is not None:
                 if not chosen:
                     return {"ok": True, "dest": dest_real, "count": 0}
@@ -222,13 +222,15 @@ def extract_archive_safe(
         # 4. 7Z or RAR via 7z
         if (low.endswith(".7z") or low.endswith(".rar")) and shutil.which("7z"):
             list_cmd = ["7z", "l", "-slt", "-ba"]
-            if password:
-                list_cmd.append(f"-p{password}")
-            else:
+            if not password:
                 list_cmd.append("-p-")
             list_cmd.append("--")
             list_cmd.append(archive_path)
-            chk = subprocess.run(list_cmd, capture_output=True, text=True, timeout=30)
+            chk = subprocess.run(
+                list_cmd,
+                input=(f"{password}\n" if password else None),
+                capture_output=True, text=True, timeout=30,
+            )
             combined = (chk.stdout + "\n" + chk.stderr)
             if chk.returncode != 0 and _is_password_error_text(combined):
                 _cleanup_if_created()
@@ -251,9 +253,7 @@ def extract_archive_safe(
                 _cleanup_if_created()
                 return {"ok": False, "error": f"Заблокирован небезопасный путь: {bad}"}
             cmd = ["7z", "x", "-y", f"-o{dest_real}"]
-            if password:
-                cmd.append(f"-p{password}")
-            else:
+            if not password:
                 cmd.append("-p-")
             cmd.append("--")
             cmd.append(archive_path)
@@ -261,7 +261,11 @@ def extract_archive_safe(
                 if not chosen:
                     return {"ok": True, "dest": dest_real, "count": 0}
                 cmd.extend(chosen)
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            res = subprocess.run(
+                cmd,
+                input=(f"{password}\n" if password else None),
+                capture_output=True, text=True, timeout=120,
+            )
             if res.returncode != 0:
                 _cleanup_if_created()
                 err_txt = (res.stderr or res.stdout).strip()
@@ -272,12 +276,10 @@ def extract_archive_safe(
 
         # 5. RAR fallback via unrar
         if low.endswith(".rar") and shutil.which("unrar"):
-            lcmd = ["unrar", "lb"]
             if password:
-                lcmd.append(f"-p{password}")
-            else:
-                lcmd.append("-p-")
-            lcmd.extend(["--", archive_path])
+                _cleanup_if_created()
+                return {"ok": False, "error": "Для зашифрованных RAR установите 7zip (7z), чтобы пароль не передавался через аргументы процесса"}
+            lcmd = ["unrar", "lb", "-p-", "--", archive_path]
             chk = subprocess.run(lcmd, capture_output=True, text=True, timeout=30)
             if chk.returncode != 0 and _is_password_error_text(chk.stdout + chk.stderr):
                 _cleanup_if_created()
@@ -288,12 +290,7 @@ def extract_archive_safe(
             if bad:
                 _cleanup_if_created()
                 return {"ok": False, "error": f"Заблокирован небезопасный путь: {bad}"}
-            cmd = ["unrar", "x", "-o+"]
-            if password:
-                cmd.append(f"-p{password}")
-            else:
-                cmd.append("-p-")
-            cmd.extend(["--", archive_path])
+            cmd = ["unrar", "x", "-o+", "-p-", "--", archive_path]
             if sel_set is not None:
                 if not chosen:
                     return {"ok": True, "dest": dest_real, "count": 0}

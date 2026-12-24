@@ -231,10 +231,13 @@ def cmd_render_diagram(opts: dict) -> dict:
         svg_tmp = out_file if fmt == "svg" else os.path.join(work_dir, f"{tag}_puml.svg")
         tflag = "-tsvg" if (fmt == "svg" or shutil.which("rsvg-convert")) else "-tpng"
         try:
+            puml_env = os.environ.copy()
+            puml_env["PLANTUML_SECURITY_PROFILE"] = "SANDBOX"
             res = subprocess.run(
-                [puml_bin, tflag, "-pipe"],
+                [puml_bin, "-DPLANTUML_SECURITY_PROFILE=SANDBOX", tflag, "-pipe"],
                 input=prepared.encode("utf-8"),
                 capture_output=True,
+                env=puml_env,
                 timeout=30,
             )
         except subprocess.TimeoutExpired:
@@ -363,10 +366,17 @@ def cmd_render_formula(opts: dict) -> dict:
             dvi_file = os.path.join(td, "formula.dvi")
             svg_file = out_file if fmt == "svg" else os.path.join(td, "formula.svg")
             atomic_write_text(tex_file, tex_src)
-            res = subprocess.run(
-                [latex_bin, "-interaction=nonstopmode", "-halt-on-error", f"-output-directory={td}", tex_file],
-                capture_output=True, text=True, timeout=20,
-            )
+            tex_env = os.environ.copy()
+            tex_env["openin_any"] = "p"
+            tex_env["openout_any"] = "p"
+            tex_env["shell_escape"] = "f"
+            try:
+                res = subprocess.run(
+                    [latex_bin, "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", f"-output-directory={td}", tex_file],
+                    capture_output=True, text=True, env=tex_env, timeout=20,
+                )
+            except subprocess.TimeoutExpired:
+                return {"ok": False, "gen": gen, "error": "Таймаут рендера LaTeX", "errorLine": 0}
             if res.returncode != 0 or not os.path.isfile(dvi_file):
                 return {
                     "ok": False,
@@ -375,10 +385,13 @@ def cmd_render_formula(opts: dict) -> dict:
                     "errorLine": _extract_error_line(res.stdout + "\n" + res.stderr),
                     "stderr": (res.stdout or res.stderr)[:600],
                 }
-            res2 = subprocess.run(
-                [dvisvgm_bin, "--no-fonts", "--exact-bbox", "--scale=1.6", "-o", svg_file, dvi_file],
-                capture_output=True, text=True, timeout=15,
-            )
+            try:
+                res2 = subprocess.run(
+                    [dvisvgm_bin, "--no-fonts", "--exact-bbox", "--scale=1.6", "-o", svg_file, dvi_file],
+                    capture_output=True, text=True, timeout=15,
+                )
+            except subprocess.TimeoutExpired:
+                return {"ok": False, "gen": gen, "error": "Таймаут рендера LaTeX", "errorLine": 0}
             if res2.returncode != 0 or not os.path.isfile(svg_file):
                 return {"ok": False, "gen": gen, "error": _clean_err(res2.stderr, res2.stdout), "errorLine": 0}
             if fmt == "png":

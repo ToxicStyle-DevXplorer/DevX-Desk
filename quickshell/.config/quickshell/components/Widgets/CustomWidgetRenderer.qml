@@ -9,6 +9,7 @@ import Quickshell
 import Quickshell.Io
 import "../../theme"
 import "../../services"
+import "../Studios/WidgetQmlValidator.js" as Validator
 
 Item {
     id: rendererRoot
@@ -16,9 +17,19 @@ Item {
     property var widgetSpec: null
     property string specPath: ""
     property string qmlFilePath: ""
+    property bool allowCommands: false
     property string previewThemeMode: "live" // "live" | "dark" | "light"
     property var sysStats: ({ memPct: 42, diskPct: 35 })
     property real surfaceOpacity: 0.94
+
+    property bool _qmlValidated: false
+    property string _qmlRejectReason: ""
+    property string _validatedQmlPath: ""
+    onQmlFilePathChanged: {
+        _qmlValidated = false;
+        _qmlRejectReason = "";
+        _validatedQmlPath = "";
+    }
 
     property var _loadedSpec: null
     readonly property var activeSpec: widgetSpec !== null ? widgetSpec : _loadedSpec
@@ -179,7 +190,7 @@ Item {
                     anchors.fill: parent
                     anchors.margins: Math.round(Number(elWrap.el.padding) || 0)
                     property string polledVal: ""
-                    text: polledVal !== "" ? polledVal : String(elWrap.el.text || "Text")
+                    text: polledVal !== "" ? polledVal : (hasCmd && !rendererRoot.allowCommands ? String(elWrap.el.text || "[cmd disabled]") : String(elWrap.el.text || "Text"))
                     color: rendererRoot.resolveToken(elWrap.el.colorToken || "uiText", "uiText")
                     horizontalAlignment: elWrap.hAlign
                     verticalAlignment: Text.AlignVCenter
@@ -191,7 +202,7 @@ Item {
                     readonly property bool hasCmd: elWrap.el.type === "text" && Array.isArray(elWrap.el.cmdArgs) && elWrap.el.cmdArgs.length > 0
                     Process {
                         id: textPollProc
-                        command: dynText.hasCmd ? elWrap.el.cmdArgs : ["true"]
+                        command: (rendererRoot.allowCommands && dynText.hasCmd) ? elWrap.el.cmdArgs : ["true"]
                         stdout: StdioCollector {
                             onStreamFinished: {
                                 let raw = (text || "").trim();
@@ -208,7 +219,7 @@ Item {
                         }
                     }
                     Timer {
-                        running: dynText.hasCmd && rendererRoot.visible
+                        running: rendererRoot.allowCommands && dynText.hasCmd && rendererRoot.visible
                         interval: Math.max(1000, Math.round(Number(elWrap.el.pollMs) || 5000))
                         repeat: true
                         triggeredOnStart: true
@@ -277,17 +288,46 @@ Item {
         }
     }
 
-    // --- 2. SAFE STANDALONE QML LOADER (Never crashes Quickshell on error!) ---
-    Loader {
-        id: qmlLoader
-        visible: rendererRoot.activeSpec === null && rendererRoot.qmlFilePath !== ""
-        active: visible
-        source: active ? ("file://" + rendererRoot.qmlFilePath) : ""
+    // --- 2. SAFE STANDALONE QML LOADER (Validated before load; never crashes Quickshell!) ---
+    FileView {
+        id: customQmlGuardFile
+        path: (rendererRoot.activeSpec === null && rendererRoot.qmlFilePath !== "") ? rendererRoot.qmlFilePath : ""
+        watchChanges: true
+        blockLoading: false
+        onFileChanged: reload()
+        onLoaded: {
+            let p = String(rendererRoot.qmlFilePath || "");
+            if (/^[a-zA-Z]+:\/\//.test(p) || !p.toLowerCase().endsWith(".qml") || p.indexOf("..") !== -1) {
+                rendererRoot._qmlValidated = false;
+                rendererRoot._validatedQmlPath = "";
+                rendererRoot._qmlRejectReason = "Заблокирован небезопасный путь к QML";
+                return;
+            }
+            let res = Validator.validateQmlSource(text() || "");
+            if (res && res.ok) {
+                rendererRoot._validatedQmlPath = p;
+                rendererRoot._qmlRejectReason = "";
+                rendererRoot._qmlValidated = true;
+            } else {
+                rendererRoot._qmlValidated = false;
+                rendererRoot._validatedQmlPath = "";
+                rendererRoot._qmlRejectReason = (res && Array.isArray(res.errors) && res.errors.length > 0)
+                    ? res.errors.join("\n")
+                    : "Валидация QML не пройдена";
+            }
+        }
     }
 
-    // Inline Safe Error Fallback Card when custom QML fails to load
+    Loader {
+        id: qmlLoader
+        visible: rendererRoot.activeSpec === null && rendererRoot._qmlValidated && rendererRoot._validatedQmlPath !== ""
+        active: visible
+        source: active ? ("file://" + rendererRoot._validatedQmlPath) : ""
+    }
+
+    // Inline Safe Error Fallback Card when custom QML fails validation or loading
     Rectangle {
-        visible: qmlLoader.active && qmlLoader.status === Loader.Error
+        visible: (qmlLoader.active && qmlLoader.status === Loader.Error) || (rendererRoot.activeSpec === null && rendererRoot._qmlRejectReason !== "")
         anchors.fill: parent
         radius: Theme.uiRad(14)
         color: Qt.alpha(Theme.uiDanger, 0.20)
@@ -296,7 +336,7 @@ Item {
         Text {
             anchors.fill: parent
             anchors.margins: 10
-            text: "Ошибка кастомного QML-виджета:\n" + (qmlLoader.sourceComponent ? "" : "Loader.Error")
+            text: "Ошибка кастомного QML-виджета:\n" + (rendererRoot._qmlRejectReason !== "" ? rendererRoot._qmlRejectReason : (qmlLoader.sourceComponent ? "" : "Loader.Error"))
             color: Theme.uiDanger
             font.family: Theme.uiFontMono
             font.pixelSize: 10

@@ -3,6 +3,11 @@
 DevX Studio Suite — ArchiveStudio Backend.
 Reuses archive_safety.py for ALL path traversal & symlink validation.
 Supports:
+  --list-stdin <archive>                        (JSON line: {"password"})
+  --extract-stdin <archive> <dest_dir>          (JSON line: {"mode","entries","password"})
+  --extract-temp-stdin <archive> <inner_path>   (JSON line: {"password"})
+  --update-entry-stdin <archive> <inner_path> <local_file> (JSON line: {"password"})
+  --pack-stdin <output_path>                    (JSON line: {"files","format","level","password"})
   --list <archive> [password]
   --extract <archive> <dest_dir> <options_json>
   --extract-temp <archive> <inner_path> [password]
@@ -35,6 +40,14 @@ from archive_safety import (
 TMP_EDIT_ROOT = os.path.expanduser("~/.cache/devx-studio/archive-tmp")
 
 
+def _is_zip_encrypted(archive_path: str) -> bool:
+    try:
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            return any(bool(info.flag_bits & 0x1) for info in zf.infolist())
+    except Exception:
+        return False
+
+
 def _fmt_entries_result(archive_path: str, fmt: str, entries: list[dict], encrypted: bool = False) -> dict:
     total_files = sum(1 for e in entries if not e["isDir"])
     total_size = sum(int(e["size"]) for e in entries if not e["isDir"])
@@ -49,7 +62,7 @@ def _fmt_entries_result(archive_path: str, fmt: str, entries: list[dict], encryp
         "ok": True,
         "path": os.path.abspath(archive_path),
         "format": fmt,
-        "updatable": is_updatable_archive(archive_path),
+        "updatable": is_updatable_archive(archive_path) and not (fmt == "ZIP" and encrypted),
         "archiveSize": arch_size,
         "totalFiles": total_files,
         "totalSize": total_size,
@@ -114,7 +127,7 @@ def cmd_list(archive_path: str, password: str = "") -> dict:
 
         # 3. TAR.ZST
         if low.endswith(".tar.zst") or low.endswith(".tzst"):
-            res = subprocess.run(["tar", "--zstd", "-tvf", archive_path], capture_output=True, text=True, timeout=30)
+            res = subprocess.run(["tar", "--force-local", "--zstd", "-tvf", archive_path], capture_output=True, text=True, timeout=30)
             if res.returncode != 0:
                 return {"ok": False, "error": res.stderr.strip() or "Не удалось прочитать tar.zst"}
             entries = []
@@ -139,12 +152,14 @@ def cmd_list(archive_path: str, password: str = "") -> dict:
         # 4. 7Z or RAR via 7z
         if (low.endswith(".7z") or low.endswith(".rar")) and shutil.which("7z"):
             cmd = ["7z", "l", "-slt", "-ba"]
-            if password:
-                cmd.append(f"-p{password}")
-            else:
+            if not password:
                 cmd.append("-p-")
             cmd.extend(["--", archive_path])
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            res = subprocess.run(
+                cmd,
+                input=(f"{password}\n" if password else None),
+                capture_output=True, text=True, timeout=30,
+            )
             if res.returncode != 0:
                 err = (res.stderr + "\n" + res.stdout).strip()
                 if _is_password_error_text(err):
@@ -186,12 +201,9 @@ def cmd_list(archive_path: str, password: str = "") -> dict:
 
         # 5. RAR fallback via unrar
         if low.endswith(".rar") and shutil.which("unrar"):
-            cmd = ["unrar", "lb"]
             if password:
-                cmd.append(f"-p{password}")
-            else:
-                cmd.append("-p-")
-            cmd.extend(["--", archive_path])
+                return {"ok": False, "error": "Для зашифрованных RAR установите 7zip (7z), чтобы пароль не передавался через аргументы процесса"}
+            cmd = ["unrar", "lb", "-p-", "--", archive_path]
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
             if res.returncode != 0:
                 err = (res.stderr + "\n" + res.stdout).strip()
@@ -250,7 +262,7 @@ def cmd_extract_temp(archive_path: str, inner_path: str, password: str = "") -> 
         "tempPath": extracted,
         "archivePath": os.path.abspath(archive_path),
         "innerPath": norm_inner,
-        "updatable": is_updatable_archive(archive_path),
+        "updatable": is_updatable_archive(archive_path) and not (archive_path.lower().endswith(".zip") and _is_zip_encrypted(archive_path)),
     }
 
 
@@ -262,6 +274,8 @@ def cmd_update_entry(archive_path: str, inner_path: str, local_file: str, passwo
 
     if low.endswith(".zip"):
         abs_arch = os.path.abspath(archive_path)
+        if _is_zip_encrypted(abs_arch):
+            return {"ok": False, "error": "Обновление зашифрованных ZIP не поддерживается (во избежание снятия шифрования) — сохраните копию рядом"}
         parent = os.path.dirname(abs_arch) or "."
         fd, tmp_zip = tempfile.mkstemp(dir=parent, prefix=".devx_zipupd_", suffix=".zip")
         os.close(fd)
@@ -296,9 +310,13 @@ def cmd_update_entry(archive_path: str, inner_path: str, local_file: str, passwo
             shutil.copy2(local_file, staged_target)
             cmd = ["7z", "u", "-y"]
             if password:
-                cmd.append(f"-p{password}")
+                cmd.append("-p")
+                stdin_data = f"{password}\n{password}\n{password}\n"
+            else:
+                cmd.append("-p-")
+                stdin_data = None
             cmd.extend(["--", os.path.abspath(archive_path), norm_inner])
-            res = subprocess.run(cmd, cwd=stage, capture_output=True, text=True, timeout=60)
+            res = subprocess.run(cmd, cwd=stage, input=stdin_data, capture_output=True, text=True, timeout=60)
             if res.returncode != 0:
                 return {"ok": False, "error": (res.stderr or res.stdout).strip()[:200]}
             return {"ok": True, "message": f"Обновлено внутри {os.path.basename(archive_path)}: {norm_inner}"}
@@ -387,25 +405,22 @@ def cmd_pack(output_path: str, opts: dict) -> None:
 
         if fmt == "tar.zst":
             _emit({"type": "progress", "pct": 15, "file": "tar --zstd"})
-            with tempfile.TemporaryDirectory(prefix="devx_zst_") as stage:
-                arc_roots = []
-                for raw in files:
-                    src = os.path.abspath(os.path.expanduser(raw))
-                    if not os.path.exists(src):
-                        continue
-                    base = os.path.basename(src.rstrip(os.sep))
-                    dst = os.path.join(stage, base)
-                    if os.path.exists(dst):
-                        continue
-                    os.symlink(src, dst)
-                    arc_roots.append(base)
-                res = subprocess.run(
-                    ["tar", "--dereference", "--zstd", "-cf", out_abs, "-C", stage, "--"] + arc_roots,
-                    capture_output=True, text=True, timeout=180
-                )
-                if res.returncode != 0:
-                    _emit({"type": "done", "ok": False, "error": res.stderr.strip() or "Ошибка tar --zstd"})
-                    return
+            cmd = ["tar", "--force-local", "--zstd", "-cf", out_abs]
+            valid_roots = 0
+            for raw in files:
+                src = os.path.abspath(os.path.expanduser(raw))
+                if not os.path.exists(src):
+                    continue
+                src_clean = src.rstrip(os.sep) or os.sep
+                cmd.extend(["-C", os.path.dirname(src_clean) or os.sep, f"--add-file={os.path.basename(src_clean)}"])
+                valid_roots += 1
+            if valid_roots == 0:
+                _emit({"type": "done", "ok": False, "error": "Указанные файлы не найдены"})
+                return
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            if res.returncode != 0:
+                _emit({"type": "done", "ok": False, "error": res.stderr.strip() or "Ошибка tar --zstd"})
+                return
             _emit({"type": "progress", "pct": 100, "file": os.path.basename(out_abs)})
             _emit({"type": "done", "ok": True, "path": out_abs, "size": os.path.getsize(out_abs), "count": total})
             return
@@ -417,13 +432,15 @@ def cmd_pack(output_path: str, opts: dict) -> None:
             _emit({"type": "progress", "pct": 20, "file": "7z"})
             t_flag = "-tzip" if fmt == "zip" else "-t7z"
             cmd = ["7z", "a", t_flag, f"-mx={level}", "-y"]
+            stdin_data = None
             if password:
-                cmd.append(f"-p{password}")
+                cmd.append("-p")
                 if fmt == "7z":
                     cmd.append("-mhe=on")
+                stdin_data = f"{password}\n{password}\n"
             cmd.extend(["--", out_abs])
             cmd.extend(os.path.abspath(os.path.expanduser(f)) for f in files if os.path.exists(os.path.expanduser(f)))
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            res = subprocess.run(cmd, input=stdin_data, capture_output=True, text=True, timeout=180)
             if res.returncode != 0:
                 _emit({"type": "done", "ok": False, "error": (res.stderr or res.stdout).strip()[:240]})
                 return
@@ -436,12 +453,40 @@ def cmd_pack(output_path: str, opts: dict) -> None:
         _emit({"type": "done", "ok": False, "error": str(exc)})
 
 
+def _read_stdin_json() -> dict:
+    try:
+        line = sys.stdin.readline()
+        data = json.loads(line) if line.strip() else {}
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
 def main() -> None:
     if len(sys.argv) < 3:
         print(json.dumps({"ok": False, "error": "usage"}))
         return
     cmd = sys.argv[1]
-    if cmd == "--list":
+    if cmd == "--list-stdin":
+        opts = _read_stdin_json()
+        print(json.dumps(cmd_list(sys.argv[2], str(opts.get("password", "") or "")), ensure_ascii=False))
+    elif cmd == "--extract-stdin":
+        dest = sys.argv[3] if len(sys.argv) > 3 else ""
+        opts = _read_stdin_json()
+        print(json.dumps(cmd_extract(sys.argv[2], dest, opts), ensure_ascii=False))
+    elif cmd == "--extract-temp-stdin":
+        inner = sys.argv[3] if len(sys.argv) > 3 else ""
+        opts = _read_stdin_json()
+        print(json.dumps(cmd_extract_temp(sys.argv[2], inner, str(opts.get("password", "") or "")), ensure_ascii=False))
+    elif cmd == "--update-entry-stdin":
+        inner = sys.argv[3] if len(sys.argv) > 3 else ""
+        local_f = sys.argv[4] if len(sys.argv) > 4 else ""
+        opts = _read_stdin_json()
+        print(json.dumps(cmd_update_entry(sys.argv[2], inner, local_f, str(opts.get("password", "") or "")), ensure_ascii=False))
+    elif cmd == "--pack-stdin":
+        opts = _read_stdin_json()
+        cmd_pack(sys.argv[2], opts)
+    elif cmd == "--list":
         pwd = sys.argv[3] if len(sys.argv) > 3 else ""
         print(json.dumps(cmd_list(sys.argv[2], pwd), ensure_ascii=False))
     elif cmd == "--extract":

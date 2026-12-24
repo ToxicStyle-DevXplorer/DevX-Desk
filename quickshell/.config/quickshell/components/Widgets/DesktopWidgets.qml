@@ -33,15 +33,31 @@ Scope {
     }
 
     function persistWidgets() {
-        const payload = JSON.stringify({ editMode: scope.editMode, widgets: scope.widgets })
-        saveProc.command = ["python3", scope.scriptPath, "--save-config", payload]
-        saveProc.running = false; saveProc.running = true
+        saveDebounce.restart()
     }
 
     function persistReminders(items) {
         scope.reminders = items
-        remSaveProc.command = ["python3", scope.scriptPath, "--save-reminders", JSON.stringify(items)]
-        remSaveProc.running = false; remSaveProc.running = true
+        remSaveDebounce.restart()
+    }
+
+    Timer {
+        id: saveDebounce; interval: 150
+        onTriggered: {
+            if (saveProc.running) { restart(); return }
+            saveProc.pendingStdin = JSON.stringify({ editMode: scope.editMode, widgets: scope.widgets })
+            saveProc.command = ["python3", scope.scriptPath, "--save-config", "-"]
+            saveProc.running = true
+        }
+    }
+    Timer {
+        id: remSaveDebounce; interval: 150
+        onTriggered: {
+            if (remSaveProc.running) { restart(); return }
+            remSaveProc.pendingStdin = JSON.stringify(scope.reminders)
+            remSaveProc.command = ["python3", scope.scriptPath, "--save-reminders", "-"]
+            remSaveProc.running = true
+        }
     }
 
     function addReminder(title, timeStr) {
@@ -129,7 +145,7 @@ Scope {
 
     Timer {
         interval: 8000; running: scope.widgets.length > 0; repeat: true
-        onTriggered: { devProc.running = false; devProc.running = true }
+        onTriggered: { if (!devProc.running) devProc.running = true }
     }
 
     Process {
@@ -173,8 +189,18 @@ Scope {
         }
     }
 
-    Process { id: saveProc }
-    Process { id: remSaveProc }
+    Process {
+        id: saveProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { if (pendingStdin !== "") { write(pendingStdin + "\n"); pendingStdin = "" } }
+    }
+    Process {
+        id: remSaveProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { if (pendingStdin !== "") { write(pendingStdin + "\n"); pendingStdin = "" } }
+    }
 
     // Закреплённые виджеты (Variants)
     Variants {
@@ -281,7 +307,7 @@ Scope {
             Component { id: m3ShapesPackComp; M3ShapesPackWidget { variant: modelData.size || "m3_shape_hexagon"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; imagePath: modelData.imagePath || "" } }
             Component { id: m3CalPackComp; M3CalendarPackWidget { variant: modelData.size || "m3_three_date"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
     Component { id: calPackComp; CalendarPackWidget { variant: modelData.size || "date_big"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; reminders: scope.reminders; onAddRequested: scope.addModalOpen = true } }
-            Component { id: customJsonComp; CustomWidgetRenderer { specPath: modelData.specPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+            Component { id: customJsonComp; CustomWidgetRenderer { specPath: modelData.specPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; allowCommands: !!modelData.allowCommands } }
             Component { id: customQmlComp; CustomWidgetRenderer { qmlFilePath: modelData.qmlPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
 
             MouseArea {
@@ -400,7 +426,7 @@ Scope {
                 Component { id: eM3WeatherPackComp; M3WeatherPackWidget { variant: modelData.size || "m3_w_detailed"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
                 Component { id: eM3ShapesPackComp; M3ShapesPackWidget { variant: modelData.size || "m3_shape_hexagon"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0; imagePath: modelData.imagePath || "" } }
                 Component { id: eM3CalPackComp; M3CalendarPackWidget { variant: modelData.size || "m3_three_date"; styleMode: modelData.styleMode || "auto"; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 1.0 } }
-                Component { id: eCustomJsonComp; CustomWidgetRenderer { specPath: modelData.specPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
+                Component { id: eCustomJsonComp; CustomWidgetRenderer { specPath: modelData.specPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94; allowCommands: false } }
                 Component { id: eCustomQmlComp; CustomWidgetRenderer { qmlFilePath: modelData.qmlPath || ""; sysStats: scope.sysStats; surfaceOpacity: modelData.opacity !== undefined ? modelData.opacity : 0.94 } }
 
                 HoverHandler { id: wEditHover }

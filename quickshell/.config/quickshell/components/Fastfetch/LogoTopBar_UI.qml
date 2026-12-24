@@ -12,7 +12,7 @@ import "../Shared"
 
                     RowLayout {
     required property var host
-    property var keyScopeRef: null
+    property int gridCols: 3
     property alias searchBox: searchBox
                         Layout.fillWidth: true
                         spacing: 8
@@ -210,12 +210,12 @@ import "../Shared"
                                     }
                                     Keys.onDownPressed: {
                                         if (host.filteredLogos.length > 0) {
-                                            host.selectedIdx = Math.min(host.filteredLogos.length - 1, host.selectedIdx + logoGrid.cols)
+                                            host.selectedIdx = Math.min(host.filteredLogos.length - 1, host.selectedIdx + gridCols)
                                         }
                                     }
                                     Keys.onUpPressed: {
                                         if (host.filteredLogos.length > 0) {
-                                            host.selectedIdx = Math.max(0, host.selectedIdx - logoGrid.cols)
+                                            host.selectedIdx = Math.max(0, host.selectedIdx - gridCols)
                                         }
                                     }
                                 }

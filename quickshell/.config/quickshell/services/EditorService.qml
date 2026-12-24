@@ -539,14 +539,14 @@ Singleton {
     function updateArchiveFromTab(tabObj) {
         if (!tabObj || !tabObj.archiveContext || !tabObj.path) return;
         let ctx = tabObj.archiveContext;
+        archiveSyncProc.pendingStdin = JSON.stringify({ password: ctx.password || "" });
         archiveSyncProc.command = [
             "python3",
             homeDir + "/.config/quickshell/scripts/studio_archive.py",
-            "--update-entry",
+            "--update-entry-stdin",
             ctx.archivePath,
             ctx.innerPath,
-            tabObj.path,
-            ctx.password || ""
+            tabObj.path
         ];
         archiveSyncProc.running = false;
         archiveSyncProc.running = true;
@@ -555,6 +555,7 @@ Singleton {
     function saveArchiveCopyFromTab(tabObj) {
         if (!tabObj || !tabObj.archiveContext || !tabObj.path) return;
         let ctx = tabObj.archiveContext;
+        archiveSyncProc.pendingStdin = "";
         archiveSyncProc.command = [
             "python3",
             homeDir + "/.config/quickshell/scripts/studio_archive.py",
@@ -568,6 +569,14 @@ Singleton {
     }
 
     property Process archiveSyncProc: Process {
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            if (pendingStdin !== "") {
+                write(pendingStdin + "\n");
+                pendingStdin = "";
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {

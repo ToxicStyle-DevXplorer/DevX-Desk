@@ -8,6 +8,11 @@
   "sizeMode": "expanded",
   "recentFiles": [
     {
+      "path": "/home/noname/Desktop/Lesson/main.qml",
+      "name": "main.qml",
+      "ts": 1798134214670
+    },
+    {
       "path": "/home/noname/mini-agent/src/openaiCompat.ts",
       "name": "openaiCompat.ts",
       "ts": 1798031434860
@@ -81,11 +86,6 @@
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/scripts/yt_helper.py",
       "name": "yt_helper.py",
       "ts": 1797887599446
-    },
-    {
-      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/denpa-anime.example.json",
-      "name": "denpa-anime.example.json",
-      "ts": 1797887164965
     }
   ]
 }

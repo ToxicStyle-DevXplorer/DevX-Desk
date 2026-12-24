@@ -426,7 +426,8 @@ ShellRoot {
                 if (!subQ || (r.name || "").toLowerCase().indexOf(subQ) !== -1 || sh.toLowerCase().indexOf(subQ) !== -1) {
                     items.push({
                         name: r.name || sh,
-                        exec: "quickshell ipc call editor open " + JSON.stringify(r.path),
+                        exec: "quickshell ipc call editor open",
+                        argv: ["quickshell", "ipc", "call", "editor", "open", r.path],
                         icon: "text-x-generic",
                         comment: "CodeEditor · Recent · " + sh,
                         terminal: false
@@ -441,7 +442,8 @@ ShellRoot {
                 if (!subQ || c.name.toLowerCase().indexOf(subQ) !== -1 || sh.toLowerCase().indexOf(subQ) !== -1) {
                     items.push({
                         name: c.name,
-                        exec: "quickshell ipc call editor open " + JSON.stringify(c.path),
+                        exec: "quickshell ipc call editor open",
+                        argv: ["quickshell", "ipc", "call", "editor", "open", c.path],
                         icon: "text-x-script",
                         comment: "CodeEditor · Config · " + sh,
                         terminal: false
@@ -470,7 +472,8 @@ ShellRoot {
                 if (!subQ || st.name.toLowerCase().indexOf(subQ) !== -1 || st.desc.toLowerCase().indexOf(subQ) !== -1) {
                     items.push({
                         name: st.name,
-                        exec: "quickshell ipc call studio openWith " + JSON.stringify(st.id) + " \"\"",
+                        exec: "quickshell ipc call studio openWith " + st.id,
+                        argv: ["quickshell", "ipc", "call", "studio", "openWith", st.id, ""],
                         icon: st.icon,
                         comment: "DevX Studio · " + st.desc,
                         terminal: false
@@ -484,7 +487,8 @@ ShellRoot {
                     if (!subQ || (r.name || "").toLowerCase().indexOf(subQ) !== -1 || sh.toLowerCase().indexOf(subQ) !== -1 || st.name.toLowerCase().indexOf(subQ) !== -1) {
                         items.push({
                             name: (r.name || sh) + "  [" + st.name + "]",
-                            exec: "quickshell ipc call studio openWith " + JSON.stringify(st.id) + " " + JSON.stringify(r.path),
+                            exec: "quickshell ipc call studio openWith " + st.id,
+                            argv: ["quickshell", "ipc", "call", "studio", "openWith", st.id, r.path],
                             icon: st.icon,
                             comment: st.name + " · Recent · " + sh,
                             terminal: false
@@ -658,22 +662,25 @@ ShellRoot {
     }
 
     function launchApp(app) {
-        if (!app || !app.exec || exiting) return;
+        const argv = (app && Array.isArray(app.argv) && app.argv.length > 0) ? app.argv : null;
+        if (!argv || exiting) return;
         exiting = true;
         if (app.terminal) {
-            Quickshell.execDetached([
-                "sh", "-c",
-                "for t in \"$TERMINAL\" kitty foot alacritty wezterm ghostty konsole gnome-terminal xfce4-terminal xterm; do " +
-                "  [ -n \"$t\" ] && command -v \"$t\" >/dev/null 2>&1 || continue; " +
-                "  if [ \"$t\" = \"foot\" ]; then exec foot sh -c \"$1\"; " +
-                "  elif [ \"$t\" = \"wezterm\" ]; then exec wezterm start -- sh -c \"$1\"; " +
-                "  elif [ \"$t\" = \"gnome-terminal\" ]; then exec gnome-terminal -- sh -c \"$1\"; " +
-                "  else exec \"$t\" -e sh -c \"$1\"; fi; " +
-                "done",
-                "sh", app.exec
-            ]);
+            Quickshell.execDetached(
+                [
+                    "sh", "-c",
+                    "for t in \"$TERMINAL\" kitty foot alacritty wezterm ghostty konsole gnome-terminal xfce4-terminal xterm; do " +
+                    "  [ -n \"$t\" ] && command -v \"$t\" >/dev/null 2>&1 || continue; " +
+                    "  if [ \"$t\" = \"foot\" ]; then exec foot -- \"$@\"; " +
+                    "  elif [ \"$t\" = \"wezterm\" ]; then exec wezterm start -- \"$@\"; " +
+                    "  elif [ \"$t\" = \"gnome-terminal\" ]; then exec gnome-terminal -- \"$@\"; " +
+                    "  else exec \"$t\" -e \"$@\"; fi; " +
+                    "done",
+                    "sh"
+                ].concat(argv)
+            );
         } else {
-            Quickshell.execDetached(["sh", "-c", app.exec]);
+            Quickshell.execDetached(argv);
         }
         if (fxHeavy) {
             warpCutExitAnim.restart();
@@ -737,7 +744,7 @@ ShellRoot {
         id: scanAppsProc
         command: [
             "python3", "-c",
-            "import json, os, pathlib, re\n" +
+            "import json, os, pathlib, re, shlex\n" +
             "xdg_home = pathlib.Path(os.environ.get('XDG_DATA_HOME', pathlib.Path.home() / '.local/share'))\n" +
             "xdg_dirs = [pathlib.Path(p) for p in os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':') if p]\n" +
             "raw_dirs = [xdg_home / 'applications'] + [d / 'applications' for d in xdg_dirs] + [\n" +
@@ -752,7 +759,23 @@ ShellRoot {
             "            seen_dirs.add(rp)\n" +
             "            dirs.append(d)\n" +
             "    except Exception: continue\n" +
-            "seen, field_re = {}, re.compile(r'\\s+%[a-zA-Z]')\n" +
+            "seen, field_re = {}, re.compile(r'%%|%([fFuUdDnNickvm])')\n" +
+            "env_re = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')\n" +
+            "def parse_exec(raw):\n" +
+            "    try:\n" +
+            "        toks = shlex.split(raw)\n" +
+            "    except ValueError:\n" +
+            "        toks = raw.split()\n" +
+            "    argv = []\n" +
+            "    for t in toks:\n" +
+            "        if re.fullmatch(r'%[fFuUdDnNickvm]', t):\n" +
+            "            continue\n" +
+            "        cleaned = field_re.sub(lambda m: '%' if m.group(0) == '%%' else '', t)\n" +
+            "        if cleaned != '':\n" +
+            "            argv.append(cleaned)\n" +
+            "    if argv and env_re.match(argv[0]):\n" +
+            "        argv.insert(0, 'env')\n" +
+            "    return argv\n" +
             "for d in dirs:\n" +
             "    for f in d.rglob('*.desktop'):\n" +
             "        if f.name in seen: continue\n" +
@@ -774,9 +797,12 @@ ShellRoot {
             "        if de.get('NoDisplay', '').lower() == 'true' or de.get('Hidden', '').lower() == 'true': continue\n" +
             "        name, raw_exec = de.get('Name', ''), de.get('Exec', '')\n" +
             "        if not name or not raw_exec: continue\n" +
+            "        argv = parse_exec(raw_exec)\n" +
+            "        if not argv: continue\n" +
             "        seen[f.name] = {\n" +
             "            'name': name,\n" +
-            "            'exec': field_re.sub('', raw_exec).strip(),\n" +
+            "            'exec': ' '.join(argv),\n" +
+            "            'argv': argv,\n" +
             "            'icon': de.get('Icon', ''),\n" +
             "            'comment': de.get('GenericName') or de.get('Comment', ''),\n" +
             "            'terminal': de.get('Terminal', '').lower() == 'true'\n" +

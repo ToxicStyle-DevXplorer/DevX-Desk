@@ -15,9 +15,10 @@ import "../Shared"
     required property var host
     property var keyFocusTarget: null
     property alias actionInput: actionInput
-                    visible: host.actionMode !== ""
+                    readonly property bool barActive: host.actionMode !== "" || host.statusError !== "" || host.statusToast !== ""
+                    visible: barActive
                     Layout.fillWidth: true
-                    Layout.preferredHeight: host.actionMode !== "" ? 40 : 0
+                    Layout.preferredHeight: barActive ? 40 : 0
                     height: 40
                     radius: host.r(16)
                     color: host.glass(host.cSurface, 0.65)

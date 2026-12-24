@@ -426,15 +426,19 @@ ShellRoot {
         ])
     }
 
+    function shellQuote(s) {
+        return "'" + String(s || "").replace(/'/g, "'\\''") + "'"
+    }
+
     function copyFastfetchCmd() {
         if (!activeItem) return
-        const cmd = "fastfetch --logo \"" + activeItem.path + "\""
+        const cmd = "fastfetch --logo " + shellQuote(activeItem.path)
         runClipOp(["sh", "-c", "printf '%s' \"$1\" | wl-copy && printf 'Copied fastfetch CLI command'", "sh", cmd])
     }
 
     function copyApplyCmd() {
         if (!activeItem) return
-        const cmd = root.applyBin + " \"" + activeItem.path + "\""
+        const cmd = shellQuote(root.applyBin) + " " + shellQuote(activeItem.path)
         runClipOp(["sh", "-c", "printf '%s' \"$1\" | wl-copy && printf 'Copied fflogo-apply command'", "sh", cmd])
     }
 
@@ -802,7 +806,11 @@ ShellRoot {
                     // =====================================================
                     // ===  ВЕРХНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ                      ===
                     // =====================================================
-                    LogoTopBar_UI { id: logoTopBar; host: root; keyScopeRef: keyScope }
+                    LogoTopBar_UI {
+                        id: logoTopBar
+                        host: root
+                        gridCols: (logoStage && logoStage.logoGrid) ? Math.max(1, logoStage.logoGrid.cols) : 3
+                    }
 
                     // =====================================================
                     // ===  ОСНОВНАЯ SPLIT-STAGE ЗОНА                      ===

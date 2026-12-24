@@ -50,7 +50,7 @@ PanelWindow {
     property bool dirtyPromptOpen: false
     property int dirtyPromptTabIdx: -1 // -2 means closing entire editor
     property bool archiveSyncPromptOpen: false
-    property var archiveSyncTab: nuёll
+    property var archiveSyncTab: null
     property bool dropActive: false
 
     // --- Visual Style Preset Tokens (synchronized with Theme) ---
@@ -505,7 +505,7 @@ PanelWindow {
 
                     // 1b. Inline Banner: Update Inside Archive or Save Copy Beside Archive
                     Rectangle {
-                        visible: editorWin.archiveSyncPromptOpen && editorWin.archiveSyncTab !== null && !!editorWin.archiveSyncTab.archiveContext
+                        visible: Boolean(editorWin.archiveSyncPromptOpen && editorWin.archiveSyncTab && editorWin.archiveSyncTab.archiveContext)
                         Layout.fillWidth: true
                         Layout.preferredHeight: 38
                         color: Qt.alpha(editorWin.cAccent, editorWin.isDark ? 0.18 : 0.13)
@@ -531,7 +531,7 @@ PanelWindow {
                                 elide: Text.ElideRight
                             }
                             BannerBtn {
-                                visible: editorWin.archiveSyncTab !== null && editorWin.archiveSyncTab.archiveContext && !!editorWin.archiveSyncTab.archiveContext.updatable
+                                visible: Boolean(editorWin.archiveSyncPromptOpen && editorWin.archiveSyncTab && editorWin.archiveSyncTab.archiveContext && editorWin.archiveSyncTab.archiveContext.updatable)
                                 label: "Обновить внутри архива"
                                 accentColor: editorWin.cAccent
                                 onTriggered: {

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
+import contextlib
+import fcntl
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import date
 from pathlib import Path
@@ -18,6 +22,41 @@ DEFAULT_REMINDERS = [
     {"id": "r3", "title": "Купить билеты", "time": "Завтра, 19:00", "done": False}
 ]
 
+def atomic_write_json(path, data, indent=2):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=indent, ensure_ascii=False)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+@contextlib.contextmanager
+def file_lock(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(str(path) + ".lock", "a") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lf, fcntl.LOCK_UN)
+
+
+def read_payload(args, flag):
+    """Payload after flag; '-' (or missing) reads ONE JSON line from stdin (E2BIG-safe)."""
+    idx = args.index(flag)
+    raw = args[idx + 1] if idx + 1 < len(args) else "-"
+    if raw == "-":
+        raw = sys.stdin.readline()
+    return json.loads(raw or "null")
+
+
 def load_reminders():
     if REMINDERS_PATH.exists():
         try:
@@ -29,8 +68,7 @@ def load_reminders():
     return DEFAULT_REMINDERS
 
 def save_reminders(items):
-    REMINDERS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REMINDERS_PATH.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
+    atomic_write_json(REMINDERS_PATH, items)
 
 DEFAULT_WIDGETS = [
     {
@@ -69,8 +107,7 @@ def load_config():
     return {"editMode": False, "widgets": DEFAULT_WIDGETS}
 
 def save_config(data):
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    atomic_write_json(CONFIG_PATH, data)
 
 def guess_type(name: str, kind: str = "", icon: str = "") -> str:
     s = f"{name} {kind} {icon}".lower()
@@ -147,6 +184,11 @@ def get_upower_devices():
 def update_and_get_screentime():
     today = date.today().isoformat()
     now = time.time()
+    with file_lock(SCREENTIME_PATH):
+        return _update_screentime_locked(today, now)
+
+
+def _update_screentime_locked(today, now):
     data = {"date": today, "last_ts": now, "apps": {}}
     if SCREENTIME_PATH.exists():
         try:
@@ -169,7 +211,7 @@ def update_and_get_screentime():
         pass
 
     try:
-        SCREENTIME_PATH.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        atomic_write_json(SCREENTIME_PATH, data, indent=None)
     except Exception:
         pass
 
@@ -231,37 +273,40 @@ def main():
         print(json.dumps(load_config(), ensure_ascii=False))
         return
     if "--save-config" in args:
-        idx = args.index("--save-config")
-        payload = json.loads(args[idx + 1])
-        cfg = load_config()
-        if "editMode" in payload: cfg["editMode"] = bool(payload["editMode"])
-        if "widgets" in payload: cfg["widgets"] = payload["widgets"]
-        save_config(cfg)
+        payload = read_payload(args, "--save-config") or {}
+        with file_lock(CONFIG_PATH):
+            cfg = load_config()
+            if "editMode" in payload: cfg["editMode"] = bool(payload["editMode"])
+            if "widgets" in payload: cfg["widgets"] = payload["widgets"]
+            save_config(cfg)
         print(json.dumps({"ok": True, "config": cfg}, ensure_ascii=False))
         return
     if "--add-widget" in args:
-        idx = args.index("--add-widget")
-        w = json.loads(args[idx + 1])
-        cfg = load_config()
-        offset = (len(cfg["widgets"]) % 5) * 28
-        w.setdefault("id", f"w_{int(time.time()*1000)}")
-        w.setdefault("x", 60 + offset)
-        w.setdefault("y", 60 + offset)
-        w.setdefault("styleMode", "auto")
-        w.setdefault("opacity", 0.92)
-        w.setdefault("scale", 1.0)
-        w.setdefault("imagePath", "")
-        cfg["widgets"].append(w)
-        save_config(cfg)
+        w = read_payload(args, "--add-widget") or {}
+        with file_lock(CONFIG_PATH):
+            cfg = load_config()
+            dup = w.get("type") == "custom_json" and w.get("specPath") and any(
+                x.get("type") == "custom_json" and x.get("specPath") == w.get("specPath") for x in cfg["widgets"])
+            if not dup:
+                offset = (len(cfg["widgets"]) % 5) * 28
+                w.setdefault("id", f"w_{int(time.time()*1000)}")
+                w.setdefault("x", 60 + offset)
+                w.setdefault("y", 60 + offset)
+                w.setdefault("styleMode", "auto")
+                w.setdefault("opacity", 0.92)
+                w.setdefault("scale", 1.0)
+                w.setdefault("imagePath", "")
+                cfg["widgets"].append(w)
+                save_config(cfg)
         print(json.dumps({"ok": True, "config": cfg}, ensure_ascii=False))
         return
     if "--get-reminders" in args:
         print(json.dumps({"reminders": load_reminders()}, ensure_ascii=False))
         return
     if "--save-reminders" in args:
-        idx = args.index("--save-reminders")
-        items = json.loads(args[idx + 1])
-        save_reminders(items)
+        items = read_payload(args, "--save-reminders") or []
+        with file_lock(REMINDERS_PATH):
+            save_reminders(items)
         print(json.dumps({"ok": True, "reminders": items}, ensure_ascii=False))
         return
     if "--list-images" in args:

@@ -828,13 +828,7 @@ RowLayout {
 
 
 
-                    if (event.key === Qt.Key_Delete) {
-
-                        host.startAction("trash")
-
-                        event.accepted = true
-
-                    } else if (event.key === Qt.Key_F2) {
+                    if (event.key === Qt.Key_F2) {
 
                         host.startAction("rename")
 

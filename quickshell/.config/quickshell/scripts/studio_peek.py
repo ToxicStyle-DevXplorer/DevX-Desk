@@ -131,14 +131,14 @@ def peek_archive(path: str) -> dict:
             uncomp_size = sum(m.size for m in members)
             entries = [m.name + ("/" if m.isdir() else "") for m in members[:8]]
     elif low.endswith(".tar.zst") or low.endswith(".tzst"):
-        res = subprocess.run(["tar", "--zstd", "-tf", path], capture_output=True, text=True, timeout=2.5)
+        res = subprocess.run(["tar", "--force-local", "--zstd", "-tf", path], capture_output=True, text=True, timeout=2.5)
         if res.returncode == 0:
             all_lines = [ln for ln in res.stdout.splitlines() if ln.strip()]
             total_count = len(all_lines)
             entries = all_lines[:8]
     elif low.endswith(".7z") or low.endswith(".rar"):
         if shutil.which("7z"):
-            res = subprocess.run(["7z", "l", "-slt", path], capture_output=True, text=True, timeout=2.5)
+            res = subprocess.run(["7z", "l", "-slt", "-p-", "--", path], capture_output=True, text=True, timeout=2.5)
             if res.returncode == 0:
                 cur_path = ""
                 for ln in res.stdout.splitlines():
@@ -154,7 +154,7 @@ def peek_archive(path: str) -> dict:
                         except Exception:
                             pass
         elif low.endswith(".rar") and shutil.which("unrar"):
-            res = subprocess.run(["unrar", "lb", path], capture_output=True, text=True, timeout=2.5)
+            res = subprocess.run(["unrar", "lb", "-p-", "--", path], capture_output=True, text=True, timeout=2.5)
             if res.returncode == 0:
                 all_lines = [ln for ln in res.stdout.splitlines() if ln.strip()]
                 total_count = len(all_lines)

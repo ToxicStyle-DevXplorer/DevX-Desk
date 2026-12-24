@@ -170,6 +170,15 @@ hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("quickshell ipc call devx tog
 hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("quickshell ipc call devx lock"))
 hl.bind(mainMod .. " + O",         hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))
 
+-- Новые модули DevX-Desk (Quickshell IPC + LazyLoader)
+hl.bind(mainMod .. " + X",         hl.dsp.exec_cmd("quickshell ipc call network toggle"))      -- Сеть: Wi-Fi, QR, VPN, USB-тетеринг (рядом с Super+B Blueteeth)
+hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("quickshell ipc call audiomixer toggle"))   -- AudioMixer (PipeWire по приложениям + профили гарнитуры)
+hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("quickshell ipc call screentools toggle"))  -- ScreenTools (пипетка, линейка px, OCR и перевод)
+hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("quickshell ipc call devports toggle"))     -- DevPorts (локальные порты, Docker, systemd, логи)
+hl.bind(mainMod .. " + SHIFT + H", hl.dsp.exec_cmd("quickshell ipc call hardwarelab toggle"))  -- HardwareLab (Serial, батареи периферии, слой клавиатуры)
+hl.bind(mainMod .. " + grave",     hl.dsp.exec_cmd("quickshell ipc call agentdrawer toggle"))  -- AgentDrawer (выдвижная Quake-консоль и Git-инспектор)
+hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("quickshell ipc call devicebridge toggle")) -- DeviceBridge (KDE Connect, LocalSend, scrcpy, ADB)
+
 
 -- Dynamic Island (Quickshell IPC)
 hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("quickshell ipc call island toggle"))
@@ -285,9 +294,17 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge)$" },
     blur  = true,
     ignore_alpha = 0.25,
+})
+
+-- Плавающее окно scrcpy для DeviceBridge
+hl.window_rule({
+    name   = "scrcpy-floating",
+    match  = { class = "^(scrcpy)$" },
+    float  = true,
+    center = true,
 })
 
 

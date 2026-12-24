@@ -88,6 +88,40 @@ Rectangle {
             }
 
             Rectangle {
+                visible: cc.activePopover === "wifi"
+                Layout.preferredHeight: 18
+                Layout.preferredWidth: fullNetTxt.implicitWidth + 12
+                radius: cc.uiRad(5)
+                color: fullNetMouse.containsMouse ? cc.uiAccent : cc.uiElevated
+                border.width: 1
+                border.color: fullNetMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+                scale: fullNetMouse.pressed ? 0.93 : 1.0
+                Behavior on scale { NumberAnimation { duration: 90 } }
+
+                Text {
+                    id: fullNetTxt
+                    anchors.centerIn: parent
+                    text: "FULL ↗"
+                    font.family: cc.uiFontMono
+                    font.pixelSize: cc.uiFs(8)
+                    font.bold: true
+                    color: fullNetMouse.containsMouse ? cc.uiOnAccent : cc.uiText
+                }
+
+                MouseArea {
+                    id: fullNetMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        cc.activePopover = "";
+                        SystemState.controlCenterOpen = false;
+                        Quickshell.execDetached(["quickshell", "ipc", "call", "network", "open"]);
+                    }
+                }
+            }
+
+            Rectangle {
                 visible: cc.activePopover === "bt"
                 Layout.preferredHeight: 18
                 Layout.preferredWidth: scanTxt.implicitWidth + 12

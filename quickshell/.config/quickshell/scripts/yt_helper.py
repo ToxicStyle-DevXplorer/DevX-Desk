@@ -15,7 +15,7 @@ import socket
 import subprocess
 import sys
 import tempfile
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 import uuid
 
@@ -230,6 +230,55 @@ def jellyfin_cfg():
     return url, key
 
 
+def _strip_api_key(u):
+    if not isinstance(u, str) or not u or u.startswith("/"):
+        return u
+    try:
+        parts = urlsplit(u)
+    except ValueError:
+        return u
+    if not parts.query:
+        return u
+    q = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() not in ("api_key", "x-emby-token")]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(q), parts.fragment))
+
+
+def _is_jellyfin_url(u):
+    if not isinstance(u, str) or not u:
+        return False
+    jf_url, _ = jellyfin_cfg()
+    if not jf_url:
+        return False
+    if u.startswith(jf_url + "/"):
+        return True
+    try:
+        pu = urlsplit(u)
+        pj = urlsplit(jf_url)
+        return bool(pj.netloc and pu.scheme == pj.scheme and pu.netloc == pj.netloc)
+    except ValueError:
+        return False
+
+
+def _sanitize_video_obj(obj):
+    if not isinstance(obj, dict):
+        return obj
+    clean = dict(obj)
+    for field in ("url", "sub", "dub", "streamUrl"):
+        if isinstance(clean.get(field), str):
+            clean[field] = _strip_api_key(clean[field])
+    if isinstance(clean.get("episodes"), list):
+        clean["episodes"] = [_sanitize_video_obj(e) for e in clean["episodes"]]
+    return clean
+
+
+def _make_secret_fd(content):
+    tf = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
+    tf.write(content)
+    tf.flush()
+    tf.seek(0)
+    return tf
+
+
 def jf_request(path):
     url, key = jellyfin_cfg()
     if not url or not key:
@@ -315,7 +364,7 @@ def _jellyfin_episodes(series_id):
         num = ep.get("IndexNumber") or i
         name = ep.get("Name") or ""
         label = f"EP. {int(num):02d}" + (f" • {name[:36]}" if name else "")
-        stream_url = f"{url}/Videos/{eid}/stream?static=true&api_key={key}"
+        stream_url = f"{url}/Videos/{eid}/stream?static=true"
         eps.append({"title": label, "url": stream_url, "source": "jellyfin"})
     return eps
 
@@ -930,7 +979,7 @@ def cookie_spec():
     return browser
 
 
-def yt(*args, timeout=30, use_cookies=True):
+def yt(*args, timeout=30, use_cookies=True, pass_fds=()):
     spec = cookie_spec() if use_cookies else ""
     attempts = [spec, ""] if spec else [""]
     last_err = "yt-dlp failed"
@@ -952,6 +1001,7 @@ def yt(*args, timeout=30, use_cookies=True):
             text=True,
             capture_output=True,
             timeout=timeout,
+            pass_fds=pass_fds,
         )
         if not proc.returncode or proc.stdout.strip():
             return proc.stdout.strip()
@@ -1138,16 +1188,22 @@ def media(command, url, *args):
         p = Path(url).resolve()
         if MEDIA.resolve() not in p.parents or not p.is_file():
             raise ValueError("Unsupported local file")
+        clean_url = url
     else:
-        web(url)
+        clean_url = _strip_api_key(url)
+        web(clean_url)
+    jf_url, jf_key = jellyfin_cfg()
+    is_jf = _is_jellyfin_url(clean_url)
     if command == "stream-url":
-        if url.startswith("/"):
-            return {"streamUrl": Path(url).resolve().as_uri()}
-        jf_url, _ = jellyfin_cfg()
-        if jf_url and url.startswith(jf_url + "/Videos/"):
-            return {"streamUrl": url}
-        if urlsplit(url).path.lower().endswith((".mp4", ".webm", ".m3u8")):
-            return {"streamUrl": url}
+        if clean_url.startswith("/"):
+            return {"streamUrl": Path(clean_url).resolve().as_uri()}
+        if is_jf and jf_url and clean_url.startswith(jf_url + "/Videos/"):
+            if jf_key:
+                sep = "&" if "?" in clean_url else "?"
+                return {"streamUrl": clean_url + sep + urlencode({"api_key": jf_key})}
+            return {"streamUrl": clean_url}
+        if urlsplit(clean_url).path.lower().endswith((".mp4", ".webm", ".m3u8")):
+            return {"streamUrl": clean_url}
         last_err = None
         for fmt_sel in (
             f"best[height<={height}][ext=mp4]/best[ext=mp4]/best[height<={height}]/b/best",
@@ -1161,7 +1217,7 @@ def media(command, url, *args):
                     fmt_sel,
                     "-g",
                     "--",
-                    url,
+                    clean_url,
                 )
                 lines = [ln.strip() for ln in output.splitlines() if ln.strip()]
                 if lines:
@@ -1173,7 +1229,7 @@ def media(command, url, *args):
     fmt = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]"
     if command == "download":
         MEDIA.mkdir(parents=True, exist_ok=True)
-        path = yt(
+        yt_args = [
             "--no-playlist",
             "-f",
             f"bv[ext=mp4][height<=?{height}]+ba[ext=m4a]/b[ext=mp4][height<=?{height}]",
@@ -1183,10 +1239,19 @@ def media(command, url, *args):
             "after_move:filepath",
             "-o",
             str(MEDIA / "%(title).150B [%(id)s].%(ext)s"),
-            "--",
-            url,
-            timeout=7200,
-        )
+        ]
+        tf = None
+        try:
+            fds = ()
+            if is_jf and jf_key:
+                safe_key = re.sub(r'[\r\n"]', "", jf_key)
+                tf = _make_secret_fd(f'--add-header "X-Emby-Token: {safe_key}"\n')
+                yt_args += ["--config-locations", f"/proc/self/fd/{tf.fileno()}"]
+                fds = (tf.fileno(),)
+            path = yt(*yt_args, "--", clean_url, timeout=7200, pass_fds=fds)
+        finally:
+            if tf is not None:
+                tf.close()
         return {"filename": path}
     mode, quality, title, *track = args
     opts = [
@@ -1223,13 +1288,25 @@ def media(command, url, *args):
             if not Path(SOCK).exists():
                 break
             time.sleep(0.025)
-    subprocess.Popen(
-        opts + ["--", url],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
+    tf = None
+    try:
+        fds = ()
+        if is_jf and jf_key:
+            safe_key = re.sub(r"[\r\n,]", "", jf_key)
+            tf = _make_secret_fd(f"http-header-fields=X-Emby-Token: {safe_key}\n")
+            opts.append(f"--include=/proc/self/fd/{tf.fileno()}")
+            fds = (tf.fileno(),)
+        subprocess.Popen(
+            opts + ["--", clean_url],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            pass_fds=fds,
+        )
+    finally:
+        if tf is not None:
+            tf.close()
     return {"ok": True}
 
 
@@ -1299,17 +1376,35 @@ def main(command, *args):
     if command == "anime-list-sources":
         data = read(CONFIG / "denpa-anime.json", {})
         return {"sources": data.get(arg, []) if arg else data}
-    if command == "jellyfin-config":
-        if len(args) < 2:
-            raise ValueError("Usage: jellyfin-config <http://127.0.0.1:8096> <api_key>")
-        jf_u = web(str(args[0]).strip()).rstrip("/")
-        jf_k = str(args[1]).strip()
+    if command == "jellyfin-config-stdin":
+        payload = json.loads(sys.stdin.readline() or "{}")
+        jf_u = web(str(payload.get("url", "")).strip()).rstrip("/")
+        jf_k = str(payload.get("apiKey", "")).strip()
         if not jf_k:
             raise ValueError("API key cannot be empty")
         CONFIG.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile("w", dir=CONFIG, delete=False) as out:
             json.dump({"url": jf_u, "apiKey": jf_k}, out, ensure_ascii=False, indent=2)
-        os.replace(out.name, JELLYFIN_CFG)
+            tmp_name = out.name
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, JELLYFIN_CFG)
+        return {"ok": True, "url": jf_u}
+    if command == "jellyfin-config":
+        if len(args) < 1:
+            raise ValueError("Usage: jellyfin-config <http://127.0.0.1:8096> (API key via stdin)")
+        jf_u = web(str(args[0]).strip()).rstrip("/")
+        if len(args) >= 2 and args[1] != "--stdin":
+            jf_k = str(args[1]).strip()
+        else:
+            jf_k = sys.stdin.readline().strip()
+        if not jf_k:
+            raise ValueError("API key cannot be empty")
+        CONFIG.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=CONFIG, delete=False) as out:
+            json.dump({"url": jf_u, "apiKey": jf_k}, out, ensure_ascii=False, indent=2)
+            tmp_name = out.name
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, JELLYFIN_CFG)
         return {"ok": True, "url": jf_u}
     if command == "jellyfin-status":
         jf_u, jf_k = jellyfin_cfg()
@@ -1428,7 +1523,7 @@ def main(command, *args):
         update("browser", lambda _: arg)
         return {"ok": True}
     if command == "add-history":
-        video = json.loads(arg)
+        video = _sanitize_video_obj(json.loads(arg))
         update(
             "history",
             lambda old: ([video] + [v for v in old if v["url"] != video["url"]])[:150],
@@ -1438,7 +1533,7 @@ def main(command, *args):
         update("history", lambda _: [])
         return {"ok": True}
     if command == "history":
-        return {"items": load("history")}
+        return {"items": [_sanitize_video_obj(v) for v in load("history")]}
     if command == "save-keybinds":
         update("keys", lambda _: json.loads(arg))
         return {"ok": True}

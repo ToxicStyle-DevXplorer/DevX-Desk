@@ -220,7 +220,8 @@ Item {
     function loadArchiveList() {
         if (!activePath) return;
         loading = true;
-        listProc.command = ["python3", archiveScript, "--list", activePath, sessionPassword];
+        listProc.pendingStdin = JSON.stringify({ password: sessionPassword });
+        listProc.command = ["python3", archiveScript, "--list-stdin", activePath];
         listProc.running = false;
         listProc.running = true;
     }
@@ -233,7 +234,8 @@ Item {
             entries: checkedPaths.length > 0 ? checkedPaths : null,
             password: sessionPassword
         };
-        extractProc.command = ["python3", archiveScript, "--extract", activePath, customDest || "", JSON.stringify(opts)];
+        extractProc.pendingStdin = JSON.stringify(opts);
+        extractProc.command = ["python3", archiveScript, "--extract-stdin", activePath, customDest || ""];
         extractProc.running = false;
         extractProc.running = true;
     }
@@ -241,7 +243,8 @@ Item {
     function openEntryInCodeEditor(entry) {
         if (!entry || entry.isDir || !activePath) return;
         loading = true;
-        tempExtProc.command = ["python3", archiveScript, "--extract-temp", activePath, entry.path, sessionPassword];
+        tempExtProc.pendingStdin = JSON.stringify({ password: sessionPassword });
+        tempExtProc.command = ["python3", archiveScript, "--extract-temp-stdin", activePath, entry.path];
         tempExtProc.running = false;
         tempExtProc.running = true;
     }
@@ -260,13 +263,22 @@ Item {
             level: packLevel,
             password: (packFormat === "7z" || packFormat === "zip") ? packPassword : ""
         };
-        packProc.command = ["python3", archiveScript, "--pack", packOutputPath.trim(), JSON.stringify(opts)];
+        packProc.pendingStdin = JSON.stringify(opts);
+        packProc.command = ["python3", archiveScript, "--pack-stdin", packOutputPath.trim()];
         packProc.running = false;
         packProc.running = true;
     }
 
     Process {
         id: listProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            if (pendingStdin !== "") {
+                write(pendingStdin + "\n");
+                pendingStdin = "";
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 arRoot.loading = false;
@@ -299,6 +311,14 @@ Item {
 
     Process {
         id: extractProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            if (pendingStdin !== "") {
+                write(pendingStdin + "\n");
+                pendingStdin = "";
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 arRoot.loading = false;
@@ -323,6 +343,14 @@ Item {
 
     Process {
         id: tempExtProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            if (pendingStdin !== "") {
+                write(pendingStdin + "\n");
+                pendingStdin = "";
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 arRoot.loading = false;
@@ -361,6 +389,14 @@ Item {
 
     Process {
         id: packProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            if (pendingStdin !== "") {
+                write(pendingStdin + "\n");
+                pendingStdin = "";
+            }
+        }
         stdout: SplitParser {
             onRead: (line) => {
                 let s = String(line || "").trim();

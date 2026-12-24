@@ -93,91 +93,14 @@ Item {
     }
 
 
-    component NasaMoonArt: Item {
-        id: nmRoot
-        property bool showGlow: true
-        Rectangle {
-            id: nmMask
-            anchors.fill: parent
-            radius: width / 2
-            color: "#181B22"
-            visible: false
-        }
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: "#10141C"
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.14)
-        }
-        Image {
-            id: nmImg
-            anchors.fill: parent
-            source: root.astroData.moonImg || ""
-            fillMode: Image.PreserveAspectCrop
-            smooth: true
-            cache: false
-            visible: false
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: nmImg
-            maskEnabled: true
-            maskSource: nmMask
-            brightness: 0.24
-            contrast: 0.08
-            visible: nmImg.status === Image.Ready
-        }
-        // Fallback если сеть отключена
-        Canvas {
-            anchors.fill: parent
-            visible: nmImg.status !== Image.Ready
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.reset()
-                const cx = width / 2, cy = height / 2, r = Math.min(cx, cy) - 1
-                ctx.fillStyle = "#20242E"
-                ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill()
-                ctx.fillStyle = "#D8DCE6"
-                ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI/2, Math.PI/2); ctx.fill()
-            }
-        }
+    function _fmtClockMin(totalMin) {
+        let m = ((Math.round(totalMin) % 1440) + 1440) % 1440
+        let hh = Math.floor(m / 60)
+        let mm = m % 60
+        return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm
     }
-
-    component NasaSunArt: Item {
-        id: nsRoot
-        Rectangle {
-            id: nsMask
-            anchors.fill: parent
-            radius: width / 2
-            visible: false
-        }
-        Rectangle {
-            anchors.centerIn: parent
-            width: parent.width * 1.08
-            height: parent.height * 1.08
-            radius: width / 2
-            color: "transparent"
-            border.width: 2
-            border.color: Qt.rgba(1.0, 0.58, 0.12, 0.35)
-        }
-        Image {
-            id: nsImg
-            anchors.fill: parent
-            source: root.astroData.sunImg || ""
-            fillMode: Image.PreserveAspectCrop
-            smooth: true
-            cache: false
-            visible: false
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: nsImg
-            maskEnabled: true
-            maskSource: nsMask
-            visible: nsImg.status === Image.Ready
-        }
-    }
+    readonly property string moonrise24: _fmtClockMin(360 + moonPhaseNorm * 1440)
+    readonly property string moonset24: _fmtClockMin(1080 + moonPhaseNorm * 1440)
 
     component ScallopShape: Canvas {
         id: ss
@@ -479,7 +402,7 @@ Item {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
-                    text: root.variant === "m3_w_oval" ? (root.tempC + "°") : (root.variant === "m3_w_moonrise" ? root.astroData.moonrise24 : "3:40")
+                    text: root.variant === "m3_w_oval" ? (root.tempC + "°") : (root.variant === "m3_w_moonrise" ? root.moonrise24 : root.moonset24)
                     color: root.fgPrimary; font.pixelSize: root.variant === "m3_w_oval" ? 24 : 15; font.bold: true
                 }
                 Text {

@@ -1812,9 +1812,11 @@ PanelWindow {
 
         onTriggered: {
 
-            cfgSaveProc.command = ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && printf '%s' \"$2\" > \"$1\"", "sh", root.uiCfgPath, root.cfgSnapshot]
+            if (cfgSaveProc.running) { restart(); return }
+            // Atomic: temp file in the same dir + rename (FileView watchers never see a truncated file)
+            cfgSaveProc.command = ["sh", "-c", "d=\"$(dirname \"$1\")\"; mkdir -p \"$d\" && t=\"$(mktemp \"$d/.devx-ui.XXXXXX\")\" && printf '%s' \"$2\" > \"$t\" && mv -f \"$t\" \"$1\" || { rm -f \"$t\"; exit 1; }", "sh", root.uiCfgPath, root.cfgSnapshot]
 
-            cfgSaveProc.running = false; cfgSaveProc.running = true
+            cfgSaveProc.running = true
 
         }
 
@@ -1900,7 +1902,35 @@ PanelWindow {
 
     // --- Helper bridges for modular Settings*_UI tabs ---
     function saveGithubUser(u) {
-        ghSaveProc.command = ["sh", "-c", "mkdir -p ~/.config/quickshell && printf '%s' '" + u + "' > ~/.config/quickshell/github_user.txt && rm -f /tmp/devx_gh_*.json"]
+        const clean = String(u || "").trim()
+        if (clean !== "" && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(clean)) {
+            root.notify("Invalid GitHub username")
+            return
+        }
+        ghSaveProc.running = false
+        ghSaveProc.command = [
+            "python3", "-c",
+            "import glob, os, re, sys, tempfile\n" +
+            "u = sys.argv[1].strip()\n" +
+            "if u and not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?', u):\n" +
+            "    sys.exit(2)\n" +
+            "cfg_dir = os.path.expanduser('~/.config/quickshell')\n" +
+            "os.makedirs(cfg_dir, exist_ok=True)\n" +
+            "target = os.path.join(cfg_dir, 'github_user.txt')\n" +
+            "fd, tmp = tempfile.mkstemp(dir=cfg_dir, prefix='.github_user_')\n" +
+            "try:\n" +
+            "    with os.fdopen(fd, 'w', encoding='utf-8') as f:\n" +
+            "        f.write(u)\n" +
+            "    os.replace(tmp, target)\n" +
+            "except Exception:\n" +
+            "    try: os.unlink(tmp)\n" +
+            "    except OSError: pass\n" +
+            "    raise\n" +
+            "for p in glob.glob('/tmp/devx_gh_*.json'):\n" +
+            "    try: os.unlink(p)\n" +
+            "    except OSError: pass\n",
+            clean
+        ]
         ghSaveProc.running = true
     }
     function replayTabReveal() { tabReveal = 0.0; tabRevealAnim.restart() }

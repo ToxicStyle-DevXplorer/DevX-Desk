@@ -28,6 +28,8 @@ function validateQmlSource(src) {
     var inStr = "";
     var lineNo = 1;
     var hasBrace = false;
+    var noComments = "";
+    var noCommentsNoStrings = "";
 
     for (var i = 0; i < code.length; i++) {
         var ch = code.charAt(i);
@@ -36,6 +38,8 @@ function validateQmlSource(src) {
         if (ch === "\n") {
             lineNo++;
             inLineComment = false;
+            noComments += "\n";
+            noCommentsNoStrings += "\n";
             continue;
         }
         if (inLineComment) continue;
@@ -44,13 +48,24 @@ function validateQmlSource(src) {
             continue;
         }
         if (inStr !== "") {
-            if (ch === "\\") { i++; continue; }
-            if (ch === inStr) inStr = "";
+            noComments += ch;
+            if (ch === "\\") {
+                if (i + 1 < code.length) noComments += code.charAt(i + 1);
+                i++;
+                continue;
+            }
+            if (ch === inStr) {
+                inStr = "";
+                noCommentsNoStrings += "\"\"";
+            }
             continue;
         }
         if (ch === "/" && nxt === "/") { inLineComment = true; i++; continue; }
         if (ch === "/" && nxt === "*") { inBlockComment = true; i++; continue; }
-        if (ch === "\"" || ch === "'") { inStr = ch; continue; }
+        if (ch === "\"" || ch === "'") { inStr = ch; noComments += ch; continue; }
+
+        noComments += ch;
+        noCommentsNoStrings += ch;
 
         if (pairs[ch]) {
             if (ch === "{") hasBrace = true;
@@ -72,15 +87,64 @@ function validateQmlSource(src) {
     }
     if (!hasBrace) errors.push("Отсутствует корневой QML-блок { ... }");
 
-    // 2. Strictly reject fractional font.pixelSize literals or unrounded float expressions
-    var lines = code.split("\n");
-    for (var li = 0; li < lines.length; li++) {
-        var ln = lines[li];
-        var m = /font\.pixelSize\s*:\s*([^;\n]+)/.exec(ln);
-        if (m) {
+    // 2. Strict import allowlist (parsed from comment-stripped code)
+    var allowedModules = {
+        "QtQuick": true,
+        "QtQuick.Layouts": true,
+        "QtQuick.Shapes": true,
+        "QtQuick.Effects": true
+    };
+    var allowedRelImports = {
+        "../../../theme": true,
+        "../../../services": true
+    };
+    var impRe = /(?:^|[;\n{}])\s*import\s+([^;\n{}]+)/g;
+    var impM;
+    while ((impM = impRe.exec(noComments)) !== null) {
+        var spec = impM[1].trim();
+        var withoutAs = spec.replace(/\s+as\s+[A-Za-z_][A-Za-z0-9_]*$/, "").trim();
+        var qm = /^(['"])([^'"]+)\1$/.exec(withoutAs);
+        if (qm) {
+            if (!allowedRelImports[qm[2]]) {
+                errors.push("Запрещённый import пути: " + spec);
+            }
+        } else {
+            var mm = /^([A-Za-z_][A-Za-z0-9_.]*)(?:\s+\d+(?:\.\d+)?)?$/.exec(withoutAs);
+            if (!mm || !allowedModules[mm[1]]) {
+                errors.push("Запрещённый import модуля: " + spec);
+            }
+        }
+    }
+
+    // 3. Dangerous API / type denylist (checked outside strings & comments)
+    var denyChecks = [
+        { re: /\b(Process|FileView|Socket|IpcHandler|ShellRoot|PanelWindow|FloatingWindow|Quickshell|XMLHttpRequest|WebSocket|WorkerScript|Loader)\b/, label: "Запрещённый тип/объект QML" },
+        { re: /\bexecDetached\b/, label: "Запрещён вызов execDetached" },
+        { re: /\bfetch\s*\(/, label: "Запрещён вызов fetch()" },
+        { re: /\bQt\.(createQmlObject|createComponent|openUrlExternally|quit|exit)\b/, label: "Запрещён опасный вызов Qt.*" },
+        { re: /\beval\s*\(/, label: "Запрещён вызов eval()" },
+        { re: /\bFunction\s*\(/, label: "Запрещён конструктор Function()" }
+    ];
+    for (var di = 0; di < denyChecks.length; di++) {
+        var dm = denyChecks[di].re.exec(noCommentsNoStrings);
+        if (dm) {
+            errors.push(denyChecks[di].label + ": " + dm[0]);
+        }
+    }
+
+    // 4. Strictly reject fractional pixelSize literals or unrounded division expressions
+    //    Matches both `font.pixelSize: ...` and `font { pixelSize: ... }`
+    var psLines = noCommentsNoStrings.split("\n");
+    var psRe = /\bpixelSize\s*:\s*([^;\n}]+)/g;
+    for (var li = 0; li < psLines.length; li++) {
+        var ln = psLines[li];
+        psRe.lastIndex = 0;
+        var m;
+        while ((m = psRe.exec(ln)) !== null) {
             var expr = m[1].trim();
-            if (/\b\d+\.\d+\b/.test(expr) && expr.indexOf("Math.round") === -1 && expr.indexOf("Math.floor") === -1 && expr.indexOf("Math.ceil") === -1) {
-                errors.push("Дробный font.pixelSize на строке " + (li + 1) + ": " + expr + " (оберните в Math.round или используйте целое число)");
+            var hasRounded = expr.indexOf("Math.round") !== -1 || expr.indexOf("Math.floor") !== -1 || expr.indexOf("Math.ceil") !== -1;
+            if (!hasRounded && (/\b\d+\.\d+\b/.test(expr) || expr.indexOf("/") !== -1)) {
+                errors.push("Дробный pixelSize на строке " + (li + 1) + ": " + expr + " (оберните в Math.round или используйте целое число)");
             }
         }
     }
@@ -122,14 +186,12 @@ function generateStandaloneQml(spec) {
     var elems = Array.isArray(s.elements) ? s.elements : [];
 
     var needsClock = elems.some(function(e) { return e.type === "clock"; });
-    var needsProc = elems.some(function(e) { return e.type === "text" && Array.isArray(e.cmdArgs) && e.cmdArgs.length > 0; });
 
     var out = [];
     out.push("// Generated by DevX WidgetEditor — Theme-bound standalone QML widget");
     out.push("import QtQuick");
-    if (needsProc) out.push("import Quickshell.Io");
-    out.push("import \"../../theme\"");
-    out.push("import \"../../services\"");
+    out.push("import \"../../../theme\"");
+    out.push("import \"../../../services\"");
     out.push("");
     out.push("Rectangle {");
     out.push("    id: customRoot");
@@ -223,34 +285,18 @@ function generateStandaloneQml(spec) {
             out.push("        }");
             out.push("    }");
         } else {
-            // text (static or safe command array)
+            // text (static only in standalone QML sandbox)
             var hasCmd = Array.isArray(el.cmdArgs) && el.cmdArgs.length > 0;
             if (hasCmd) {
-                var pid = "cmdText_" + i;
-                var poll = Math.max(1000, Math.round(Number(el.pollMs) || 5000));
-                out.push("    Text {");
-                out.push("        id: " + pid);
-                out.push("        x: " + ex + "; y: " + ey + "; width: " + ew + "; height: " + eh);
-                out.push("        text: " + escStr(el.text || "..."));
-                out.push("        color: " + colExpr + "; opacity: " + eOp.toFixed(2));
-                out.push("        horizontalAlignment: " + hAlign + "; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight");
-                out.push("        font.family: " + fam + "; font.pixelSize: " + fs + "; font.weight: " + weight);
-                out.push("        Process {");
-                out.push("            id: " + pid + "_proc");
-                out.push("            command: " + JSON.stringify(el.cmdArgs));
-                out.push("            stdout: StdioCollector { onStreamFinished: { var t = (text || \"\").trim(); if (t) " + pid + ".text = t; } }");
-                out.push("        }");
-                out.push("        Timer { interval: " + poll + "; running: true; repeat: true; triggeredOnStart: true; onTriggered: { " + pid + "_proc.running = false; " + pid + "_proc.running = true; } }");
-                out.push("    }");
-            } else {
-                out.push("    Text {");
-                out.push("        x: " + ex + "; y: " + ey + "; width: " + ew + "; height: " + eh);
-                out.push("        text: " + escStr(el.text || "Text"));
-                out.push("        color: " + colExpr + "; opacity: " + eOp.toFixed(2));
-                out.push("        horizontalAlignment: " + hAlign + "; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight");
-                out.push("        font.family: " + fam + "; font.pixelSize: " + fs + "; font.weight: " + weight);
-                out.push("    }");
+                out.push("    // Command polling omitted in standalone QML sandbox (use .widget.json with allowCommands)");
             }
+            out.push("    Text {");
+            out.push("        x: " + ex + "; y: " + ey + "; width: " + ew + "; height: " + eh);
+            out.push("        text: " + escStr(el.text || "Text"));
+            out.push("        color: " + colExpr + "; opacity: " + eOp.toFixed(2));
+            out.push("        horizontalAlignment: " + hAlign + "; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight");
+            out.push("        font.family: " + fam + "; font.pixelSize: " + fs + "; font.weight: " + weight);
+            out.push("    }");
         }
     }
 
