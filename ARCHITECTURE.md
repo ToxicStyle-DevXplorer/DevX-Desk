@@ -1,6 +1,6 @@
 # DevX-Desk — Архитектура системы
 
-> **Дата среза:** `2026-12-25` | **Покрытие:** 31 папка `components/`, 11 `services/`, 15 нативных C++20 бинарников + оставшиеся `scripts/*.py`, `History/`, `theme/`, `pam/`, `hypr/`, `install.sh`, `.gitignore`, `kitty/`.
+> **Дата среза:** `2026-12-25` | **Покрытие:** 31 папка `components/`, 11 `services/`, 16 нативных C++20 бинарников + оставшиеся `scripts/*.py`, `History/`, `theme/`, `pam/`, `hypr/`, `install.sh`, `.gitignore`, `kitty/`.
 > **Политика секретов:** реальные значения из `denpa-jellyfin.json`, `denpa-anime.json` и `github_user.txt` в документ не включены — указаны только схемы и имена ключей.
 
 ---
@@ -1018,7 +1018,7 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 4. **Чистый `qs log`:** 0 ошибок загрузки QML, 0 binding loops, 0 `TypeError` на `Loader`/`Connections`, 0 ошибок отсутствующих бинарников (для standalone `quickshell -p` конфигов пути к хелперам строятся через `Quickshell.env("HOME")`, а не через `Qt.resolvedUrl("../../...")`, чтобы не попадать в `qrc:/qs-blackhole`).
 5. **Единая чёткая и контрастная типографика:** стандартный `Text.QtRendering` (Distance Field) во всех масштабируемых окнах (отказ от `Text.NativeRendering`, дающего мыло при `fitScale` и дробном масштабировании Wayland); принудительное затемнение светлых акцентов (`l > 0.48` → `Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0)`) в светлой теме (включая `stylePreset === "system"`) и порог контраста `onColor(c)` на уровне `0.56`.
 
-### 13.2 Уже оптимизированные модули (16 компонентов + 15 C++20 бинарников)
+### 13.2 Уже оптимизированные модули (17 компонентов + 16 C++20 бинарников)
 
 | Модуль | Оптимизированные QML-файлы | Нативный C++20 бэкенд | Ключевые улучшения |
 |---|---|---|---|
@@ -1038,6 +1038,7 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 | **Launcher** | `AppLauncher.qml` + 5 подкомпонентов (`Launcher*`) | `scripts/launcher_helper` | Однопроходный парсер `.desktop` + дисковый кэш с валидацией `mtime` (< 1 мс), прямые пути без `qrc:/qs-blackhole` |
 | **Network** | `NetworkOverlay.qml`, `NetworkQrCanvas_UI.qml` | `scripts/network_helper` | Параллельный `status`, нативное чтение `/sys/class/net` и `/sys/bus/usb`, безопасный ввод PSK строго через `stdin` |
 | **Overview** | `WorkspaceOverview.qml`, `OverviewTopBar_UI`, `OverviewDepartureBoard_UI`, `OverviewDragGhost_UX` | `scripts/overview_helper` | Прямой Hyprland UNIX-сокет (`query` ~1.35 мс vs ~12.6 мс, ускорение >9×), разделённый `staticMetroCanvas`/`activeTransitCanvas`, параллельный `ffmpeg` для превью |
+| **Player** | `MusicPlayer.qml`, `MusicBottomDock_UI`, `MusicCava_UI`, `MusicCdStage_UX`, `MusicLibraryDrawer_UI`, `MusicLibraryViews_UI`, `MusicLyrics_UI`, `MusicSettingsDrawer_UI`, `MusicWaveform_UX` | `scripts/music_fast_helper` (+ `music_backend.py` только для `--daemon` MPRIS2/mpv и онлайн-лирики) | Единый стиль через живой `Theme` + `WindowControls_UI` + `MangaEditChrome_UI` + `devx-musicplayer` в `quickshell-blur`; C++20 `--scan` (~2.7 мс, 33×), `--waveform` (~1.1 мс, 82×), `--save-state`/`--copy-text`/`--cava-run`; VSync `FrameAnimation` CD, общая FBO-маска мини-дисков, O(log N) лирика, 0-GC `Float32Array(48)` CAVA, батчинг `HALFTONE`, ленивые ящики и единый `Loader` List/Grid |
 
 ### 13.3 Архив устаревших файлов (`quickshell/.config/quickshell/History/`)
 
@@ -1049,8 +1050,8 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 ### 13.4 Дорожная карта (Next Steps / Roadmap)
 
 1. **Оставшиеся QML-компоненты на оптимизацию (60–144 FPS + при необходимости C++20):**
-   `Dashboard`, `island`, `LockScreen`, `Notifications`, `Player`, `Power`, `Screenshot`, `ScreenTools`, `Settings`, `Shared`, `Status`, `StudentCompanion`, `Studios`, `Telemetry`, `Wallpaper`, `Widgets`, `YouTube`.
+   `Dashboard`, `island`, `LockScreen`, `Notifications`, `Power`, `Screenshot`, `ScreenTools`, `Settings`, `Shared`, `Status`, `StudentCompanion`, `Studios`, `Telemetry`, `Wallpaper`, `Widgets`, `YouTube` (точечно уже исправлены ошибки `qs log` в `PomoModeBar`, `FeedsFilter_UI`, `WallpaperCdDeck_UX`, `AgentDrawerOverlay`).
 2. **Аудит и выборочная миграция оставшихся Python-скриптов в `scripts/`:**
-   `astro_fetch.py`, `music_backend.py`, `power_status.py`, `screentools_helper.py`, `settings_manager.py`, `student_companion.py`, `studio_archive.py`, `studio_data.py`, `studio_peek.py`, `studio_render.py`, `wall_analyzer.py`, `widgets_devices.py`, `yt_helper.py`, плюс удаление мёртвых `bridge.py` и `ui.py`.
-3. **Централизация Style Engine:** убрать дублирование `stylePresets` / `animProfiles` / чтения `devx-ui.json` из 8 отдельных компонентов (`Bar`, `ControlCenter`, `Clipboard`, `Launcher`, `Fastfetch`, `FileManager`, `Overview`, `Blueteeth`) в единый синглтон `Theme` / `StyleEngine`.
+   `astro_fetch.py`, `power_status.py`, `screentools_helper.py`, `settings_manager.py`, `student_companion.py`, `studio_archive.py`, `studio_data.py`, `studio_peek.py`, `studio_render.py`, `wall_analyzer.py`, `widgets_devices.py`, `yt_helper.py` (`music_backend.py` уже разгружен до `--daemon`/LRCLIB/export), плюс удаление мёртвых `bridge.py` и `ui.py`.
+3. **Централизация Style Engine:** убрать дублирование `stylePresets` / `animProfiles` / чтения `devx-ui.json` из оставшихся 8 компонентов (`Bar`, `ControlCenter`, `Clipboard`, `Launcher`, `Fastfetch`, `FileManager`, `Overview`, `Blueteeth`) в единый синглтон `Theme` (по образцу переведённого `Player`).
 4. **Обслуживание окружения:** пересборка `noctalia-qs` под текущую системную версию Qt `6.12.1` (устранит стартовое предупреждение о сборке против Qt `6.11.2`).

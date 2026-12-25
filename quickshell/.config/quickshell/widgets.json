@@ -105,7 +105,7 @@
       "type": "githubpack",
       "size": "gh_heatmap",
       "styleMode": "auto",
-      "opacity": 0.92,
+      "opacity": 1,
       "scale": 1,
       "id": "w_1798028677933",
       "x": 649,
