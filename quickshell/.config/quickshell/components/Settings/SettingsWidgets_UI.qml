@@ -5,10 +5,6 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-import Quickshell
-import Quickshell.Io
-import "../../theme"
-import "../../services"
 import "../Widgets"
 import "../Widgets/OneUI"
 import "../Widgets/MaterialYou"
@@ -195,9 +191,14 @@ import "../Widgets/MaterialYou"
 
                             // УРОВЕНЬ 2: Внутри папки "Galaxy OneStyle"
 
+                            Loader {
+                                anchors.fill: parent
+                                active: host.widgetFolder === "galaxy"
+                                visible: active
+                                sourceComponent: Component {
                             ColumnLayout {
 
-                                visible: host.widgetFolder === "galaxy"
+                                
 
                                 anchors.fill: parent
 
@@ -267,7 +268,8 @@ import "../Widgets/MaterialYou"
 
                                             clip: true
 
-                                            boundsBehavior: Flickable.StopAtBounds
+                                            pixelAligned: true
+                                    boundsBehavior: Flickable.StopAtBounds
 
                                             flickableDirection: Flickable.HorizontalFlick
 
@@ -381,6 +383,7 @@ import "../Widgets/MaterialYou"
 
                                     contentHeight: galCol.implicitHeight + 12; clip: true
 
+                                    pixelAligned: true
                                     boundsBehavior: Flickable.StopAtBounds
 
                                     ScrollBar.vertical: SScrollBar { ui: host }
@@ -395,9 +398,14 @@ import "../Widgets/MaterialYou"
 
                                         // BATTERY
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "battery"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "battery"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -518,14 +526,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // PHOTO
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "photo"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "photo"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -566,14 +581,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // SCREEN TIME
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "screentime"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "screentime"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -652,14 +674,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // GAMES
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "games"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "games"; Layout.fillWidth: true; spacing: 12
+                                             Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -700,14 +729,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // MUSIC
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "music"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "music"; Layout.fillWidth: true; spacing: 12
+                                             Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -772,14 +808,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // WEATHER PACK
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "Weather"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "Weather"; Layout.fillWidth: true; spacing: 12
+                                             Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -866,14 +909,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // CALCULATOR PACK
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "Calculator"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "Calculator"; Layout.fillWidth: true; spacing: 12
+                                             Layout.fillWidth: true; spacing: 12
 
                                             WCard {
 
@@ -896,14 +946,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // TELEMETRY & COUNTERS PACK
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "Telemetry"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "Telemetry"; Layout.fillWidth: true; spacing: 12
+                                             Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -962,14 +1019,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // GITHUB PACK
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "GitHub"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "GitHub"; Layout.fillWidth: true; spacing: 12
+                                             Layout.fillWidth: true; spacing: 12
 
                                             Rectangle {
 
@@ -993,7 +1057,7 @@ import "../Widgets/MaterialYou"
 
                                                             verticalAlignment: TextInput.AlignVCenter; color: host.cText; font.family: host.fontUi; font.pixelSize: host.fs(12); clip: true
 
-                                                            onTextChanged: host.ghUserInput = text
+                                                            selectByMouse: true; onTextChanged: host.ghUserInput = text; onAccepted: { var u = text.trim(); if (u !== "") { host.saveGithubUser(u); host.ghUserInput = u; } }
 
                                                             Text { visible: ghIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Enter GitHub username..."; color: host.cTextDim; opacity: 0.6; font.pixelSize: host.fs(12) }
 
@@ -1054,14 +1118,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // SKILLS PACK
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "Skills"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "Skills"; Layout.fillWidth: true; spacing: 12
+                                             Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -1112,14 +1183,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // CALENDAR
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "calendar"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "calendar"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1220,14 +1298,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // TODAY
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "today"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "today"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1268,14 +1353,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // REMINDERS
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "reminders"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "reminders"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1316,14 +1408,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // ACTIVITY
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "activity"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "activity"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1364,14 +1463,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // ANALOG CLOCK
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "analog"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "analog"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1462,14 +1568,21 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // DUAL & DIGITAL CLOCK
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.widgetSubType === "dualclock"
+                                            visible: active
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.widgetSubType === "dualclock"; Layout.fillWidth: true; spacing: 12
+                                             Layout.fillWidth: true; spacing: 12
 
                                             GridLayout {
 
@@ -1616,6 +1729,8 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
                                     }
 
@@ -1626,14 +1741,21 @@ import "../Widgets/MaterialYou"
                                 WDock { ui: host }
 
                             }
+                                }
+                            }
 
 
 
                             // УРОВЕНЬ 2: Внутри папки "Material You 3"
 
+                            Loader {
+                                anchors.fill: parent
+                                active: host.widgetFolder === "material3"
+                                visible: active
+                                sourceComponent: Component {
                             ColumnLayout {
 
-                                visible: host.widgetFolder === "material3"
+                                
 
                                 anchors.fill: parent
 
@@ -1703,7 +1825,8 @@ import "../Widgets/MaterialYou"
 
                                             clip: true
 
-                                            boundsBehavior: Flickable.StopAtBounds
+                                            pixelAligned: true
+                                    boundsBehavior: Flickable.StopAtBounds
 
                                             flickableDirection: Flickable.HorizontalFlick
 
@@ -1797,6 +1920,7 @@ import "../Widgets/MaterialYou"
 
                                     contentHeight: m3Col.implicitHeight + 12; clip: true
 
+                                    pixelAligned: true
                                     boundsBehavior: Flickable.StopAtBounds
 
                                     ScrollBar.vertical: SScrollBar { ui: host }
@@ -1811,9 +1935,15 @@ import "../Widgets/MaterialYou"
 
                                         // Material You 3: Battery Pack
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.m3SubType === "all" || host.m3SubType === "battery"
+                                            visible: active
+                                            asynchronous: host.m3SubType === "all"
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.m3SubType === "all" || host.m3SubType === "battery"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1894,14 +2024,22 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // Material You 3: Calendars & Clock
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.m3SubType === "all" || host.m3SubType === "clock"
+                                            visible: active
+                                            asynchronous: host.m3SubType === "all"
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.m3SubType === "all" || host.m3SubType === "clock"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -1962,14 +2100,22 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // Material You 3: Music
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.m3SubType === "all" || host.m3SubType === "music"
+                                            visible: active
+                                            asynchronous: host.m3SubType === "all"
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.m3SubType === "all" || host.m3SubType === "music"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -2042,14 +2188,22 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // Material You 3: Screen Time
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.m3SubType === "all" || host.m3SubType === "screentime"
+                                            visible: active
+                                            asynchronous: host.m3SubType === "all"
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.m3SubType === "all" || host.m3SubType === "screentime"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -2090,14 +2244,22 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // Material You 3: Weather & NASA Moon
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.m3SubType === "all" || host.m3SubType === "weather"
+                                            visible: active
+                                            asynchronous: host.m3SubType === "all"
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.m3SubType === "all" || host.m3SubType === "weather"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -2194,14 +2356,22 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
 
 
                                         // Material You 3: Shapes
 
+                                        Loader {
+                                            Layout.fillWidth: true
+                                            active: host.m3SubType === "all" || host.m3SubType === "shapes"
+                                            visible: active
+                                            asynchronous: host.m3SubType === "all"
+                                            sourceComponent: Component {
                                         ColumnLayout {
 
-                                            visible: host.m3SubType === "all" || host.m3SubType === "shapes"
+                                            
 
                                             Layout.fillWidth: true; spacing: 12
 
@@ -2290,6 +2460,8 @@ import "../Widgets/MaterialYou"
                                             }
 
                                         }
+                                            }
+                                        }
 
                                     }
 
@@ -2300,6 +2472,7 @@ import "../Widgets/MaterialYou"
                                 WDock { ui: host }
 
                             }
+                                }
+                            }
 
                         }
-

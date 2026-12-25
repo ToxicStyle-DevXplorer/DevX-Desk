@@ -392,8 +392,8 @@ Item {
                     anchors.fill: discRotatingArt
                     visible: deck.mp.open
                     source: discRotatingArt
-                    maskEnabled: true
-                    maskSource: cdRingMask
+                    maskEnabled: cdRingMask.layer.enabled
+                    maskSource: cdRingMask.layer.enabled ? cdRingMask : null
                     maskThresholdMin: 0.45
                     maskSpreadAtMin: 0.04
                 }
@@ -519,10 +519,10 @@ Item {
                 }
                 MultiEffect {
                     anchors.fill: parent
-                    visible: deck.mp.open && (deck.displayedArtSource !== "" || (deck.switchProgress < 1.0 && deck.outgoingArtSource !== ""))
+                    visible: caseArtMask.layer.enabled
                     source: caseArtSrc
-                    maskEnabled: true
-                    maskSource: caseArtMask
+                    maskEnabled: caseArtMask.layer.enabled
+                    maskSource: caseArtMask.layer.enabled ? caseArtMask : null
                 }
 
                 Column {
@@ -663,8 +663,8 @@ Item {
                                     anchors.fill: miniArtImg
                                     visible: deck.mp.open && !deck.mp.perfMode && miniSlot.hasCover && miniArtImg.status === Image.Ready
                                     source: miniArtImg
-                                    maskEnabled: true
-                                    maskSource: miniSharedMask
+                                    maskEnabled: miniSharedMask.layer.enabled
+                                    maskSource: miniSharedMask.layer.enabled ? miniSharedMask : null
                                 }
 
                                 // Spindle dot

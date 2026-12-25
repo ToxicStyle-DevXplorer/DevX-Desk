@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [UX] STUDIO DOCK — Right-Edge Hover-Reveal Dock for 7 Studios + Drag & Drop
 // - 4px right-edge trigger (>200ms hover) or SUPER+B reveals vertical strip
@@ -33,15 +34,23 @@ PanelWindow {
     property string hoveredStudioId: ""
     property real hoveredIconY: 0
     property bool subMenuOpen: false
+    property bool subMenuHovered: false
     property string dropStudioId: ""
 
     readonly property bool effectiveRevealed: revealed || StudioRouter.dockOpen || dropStudioId !== ""
+    readonly property bool allowAnim: !Theme.uiPerfMode && !Theme.uiReduceMotion && Theme.uiAllowAnims
+
+    Component.onDestruction: {
+        edgeOpenTimer.stop();
+        closeGraceTimer.stop();
+        subOpenTimer.stop();
+    }
 
     // Precision Wayland input mask: only right 4px sensor + revealed strip + active submenu catch events
     mask: Region {
         Region { item: rightEdgeSensor }
         Region { item: dockStrip }
-        Region { item: subMenuCard }
+        Region { item: subMenuLoader }
     }
 
     // Open delay (>200ms hover on 4px right edge)
@@ -58,9 +67,10 @@ PanelWindow {
         interval: 340
         repeat: false
         onTriggered: {
-            if (!edgeHover.hovered && !stripHover.hovered && !subHover.hovered && dockWin.dropStudioId === "") {
+            if (!edgeHover.hovered && !stripHover.hovered && !dockWin.subMenuHovered && dockWin.dropStudioId === "") {
                 dockWin.revealed = false;
                 dockWin.subMenuOpen = false;
+                dockWin.subMenuHovered = false;
                 dockWin.hoveredStudioId = "";
                 if (StudioRouter.dockOpen) StudioRouter.dockOpen = false;
             }
@@ -107,17 +117,22 @@ PanelWindow {
         id: dockStrip
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
-        anchors.rightMargin: dockWin.effectiveRevealed ? 10 : -64
+        anchors.rightMargin: 10
         width: 52
         height: stripCol.implicitHeight + 20
         opacity: dockWin.effectiveRevealed ? 1.0 : 0.0
+        visible: opacity > 0.01
         z: 20
 
-        Behavior on anchors.rightMargin {
-            enabled: !Theme.uiPerfMode
-            NumberAnimation { duration: Theme.uiDur(210); easing.type: Easing.OutExpo }
+        transform: Translate {
+            x: dockWin.effectiveRevealed ? 0 : 74
+            Behavior on x {
+                enabled: dockWin.allowAnim
+                NumberAnimation { duration: Theme.uiDur(210); easing.type: Easing.OutExpo }
+            }
         }
         Behavior on opacity {
+            enabled: dockWin.allowAnim
             NumberAnimation { duration: Theme.uiDur(160); easing.type: Easing.OutCubic }
         }
 
@@ -199,6 +214,7 @@ PanelWindow {
                             Text {
                                 anchors.centerIn: parent
                                 text: stIconSlot.modelData.icon
+                                textFormat: Text.PlainText
                                 color: (stIconSlot.isAct || stIconSlot.isHov) ? Theme.uiAccent : Theme.uiText
                                 font.family: Theme.uiFontMono
                                 font.pixelSize: 14
@@ -285,9 +301,15 @@ PanelWindow {
                     color: ewM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.18) : Qt.alpha(Theme.uiText, 0.05)
                     border.width: 1
                     border.color: ewM.containsMouse ? Theme.uiAccent : Theme.uiBorder
+                    scale: ewM.pressed ? 0.92 : (ewM.containsMouse ? 1.06 : 1.0)
+                    Behavior on scale {
+                        enabled: dockWin.allowAnim
+                        NumberAnimation { duration: ewM.pressed ? 90 : 200; easing.type: ewM.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.2 }
+                    }
                     Text {
                         anchors.centerIn: parent
                         text: "\uf044"
+                        textFormat: Text.PlainText
                         color: ewM.containsMouse ? Theme.uiAccent : Theme.uiTextDim
                         font.family: Theme.uiFontMono
                         font.pixelSize: 12
@@ -313,140 +335,136 @@ PanelWindow {
         }
     }
 
-    // Nested Hover Submenu (to the left of hovered icon: 3 recent files + "Создать пустой")
-    Rectangle {
-        id: subMenuCard
-        readonly property var meta: StudioRouter.studioMeta(dockWin.hoveredStudioId)
-        readonly property var recents: StudioRouter.recentsFor(dockWin.hoveredStudioId).slice(0, 3)
-
-        visible: dockWin.effectiveRevealed && dockWin.subMenuOpen && meta !== null
-        width: 236
-        height: subCol.implicitHeight + 20
+    // Lazy Nested Hover Submenu (0 nodes when closed!)
+    Loader {
+        id: subMenuLoader
+        active: dockWin.effectiveRevealed && dockWin.subMenuOpen && dockWin.hoveredStudioId !== ""
+        visible: active
+        width: active ? 236 : 0
+        height: item ? item.implicitHeight : 0
         anchors.right: dockStrip.left
         anchors.rightMargin: 8
         y: Math.max(24, Math.min(dockWin.height - height - 24, Math.round(dockWin.hoveredIconY - height * 0.5)))
-        radius: Theme.uiRad(12)
-        color: Theme.uiIsDark ? Qt.alpha("#0C0D13", 0.96) : Qt.alpha(Theme.uiBg, 0.98)
-        border.width: 1.5
-        border.color: Qt.alpha(Theme.uiAccent, 0.58)
         z: 30
+        onActiveChanged: if (!active) dockWin.subMenuHovered = false
 
-        HoverHandler {
-            id: subHover
-            onHoveredChanged: {
-                if (hovered) closeGraceTimer.stop();
-                else closeGraceTimer.restart();
-            }
-        }
+        sourceComponent: Rectangle {
+            id: subMenuCard
+            readonly property var meta: StudioRouter.studioMeta(dockWin.hoveredStudioId)
+            readonly property var recents: StudioRouter.recentsFor(dockWin.hoveredStudioId).slice(0, 3)
 
-        ColumnLayout {
-            id: subCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 10
-            spacing: 6
+            width: 236
+            implicitHeight: subCol.implicitHeight + 20
+            height: implicitHeight
+            radius: Theme.uiRad(12)
+            color: Theme.uiIsDark ? Qt.alpha("#0C0D13", 0.96) : Qt.alpha(Theme.uiBg, 0.98)
+            border.width: 1.5
+            border.color: Qt.alpha(Theme.uiAccent, 0.58)
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-                Text {
-                    text: subMenuCard.meta ? subMenuCard.meta.icon : ""
-                    color: Theme.uiAccent
-                    font.family: Theme.uiFontMono
-                    font.pixelSize: 12
+            HoverHandler {
+                onHoveredChanged: {
+                    dockWin.subMenuHovered = hovered;
+                    if (hovered) closeGraceTimer.stop();
+                    else closeGraceTimer.restart();
                 }
+            }
+
+            ColumnLayout {
+                id: subCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 10
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        text: subMenuCard.meta ? subMenuCard.meta.icon : ""
+                        textFormat: Text.PlainText
+                        color: Theme.uiAccent
+                        font.family: Theme.uiFontMono
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: subMenuCard.meta ? subMenuCard.meta.name : ""
+                        textFormat: Text.PlainText
+                        color: Theme.uiText
+                        font.family: Theme.uiFontDisplay
+                        font.pixelSize: 12
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                }
+
                 Text {
                     Layout.fillWidth: true
-                    text: subMenuCard.meta ? subMenuCard.meta.name : ""
-                    color: Theme.uiText
+                    text: subMenuCard.meta ? subMenuCard.meta.desc : ""
+                    textFormat: Text.PlainText
+                    color: Theme.uiTextDim
                     font.family: Theme.uiFontDisplay
-                    font.pixelSize: 12
-                    font.bold: true
-                    elide: Text.ElideRight
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
                 }
-            }
 
-            Text {
-                Layout.fillWidth: true
-                text: subMenuCard.meta ? subMenuCard.meta.desc : ""
-                color: Theme.uiTextDim
-                font.family: Theme.uiFontDisplay
-                font.pixelSize: 10
-                wrapMode: Text.WordWrap
-            }
-
-            // Create empty canvas button
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 28
-                radius: Theme.uiRad(7)
-                color: newCanvM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.25) : Qt.alpha(Theme.uiAccent, 0.14)
-                border.width: 1
-                border.color: Qt.alpha(Theme.uiAccent, 0.58)
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "+ Создать пустой"
-                    color: Theme.uiAccent
-                    font.family: Theme.uiFontDisplay
-                    font.pixelSize: 11
-                    font.bold: true
-                }
-                MouseArea {
-                    id: newCanvM
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        let sid = dockWin.hoveredStudioId;
+                // Create empty canvas button
+                StudioButton_UX {
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    active: true
+                    label: "+ Создать пустой"
+                    onTriggered: {
+                        const sid = dockWin.hoveredStudioId;
                         dockWin.subMenuOpen = false;
                         dockWin.revealed = false;
                         StudioRouter.openWith(sid, "");
                     }
                 }
-            }
 
-            // Up to 3 recent files for this studio
-            Rectangle {
-                visible: subMenuCard.recents.length > 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                color: Theme.uiBorder
-            }
-
-            Repeater {
-                model: subMenuCard.recents
-                delegate: Rectangle {
-                    id: rItem
-                    required property var modelData
+                // Up to 3 recent files for this studio
+                Rectangle {
+                    visible: subMenuCard.recents.length > 0
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 26
-                    radius: Theme.uiRad(6)
-                    color: rM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : "transparent"
+                    Layout.preferredHeight: 1
+                    color: Theme.uiBorder
+                }
 
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: 6
-                        anchors.rightMargin: 6
-                        text: rItem.modelData.name || StudioRouter.baseName(rItem.modelData.path)
-                        color: rM.containsMouse ? Theme.uiAccent : Theme.uiText
-                        font.family: Theme.uiFontMono
-                        font.pixelSize: 10
-                        elide: Text.ElideMiddle
-                    }
-                    MouseArea {
-                        id: rM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            let sid = dockWin.hoveredStudioId;
-                            dockWin.subMenuOpen = false;
-                            dockWin.revealed = false;
-                            StudioRouter.openWith(sid, rItem.modelData.path);
+                Repeater {
+                    model: subMenuCard.recents
+                    delegate: Rectangle {
+                        id: rItem
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 26
+                        radius: Theme.uiRad(6)
+                        color: rM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : "transparent"
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
+                            text: rItem.modelData.name || StudioRouter.baseName(rItem.modelData.path)
+                            textFormat: Text.PlainText
+                            color: rM.containsMouse ? Theme.uiAccent : Theme.uiText
+                            font.family: Theme.uiFontMono
+                            font.pixelSize: 10
+                            elide: Text.ElideMiddle
+                        }
+                        MouseArea {
+                            id: rM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const sid = dockWin.hoveredStudioId;
+                                dockWin.subMenuOpen = false;
+                                dockWin.revealed = false;
+                                StudioRouter.openWith(sid, rItem.modelData.path);
+                            }
                         }
                     }
                 }

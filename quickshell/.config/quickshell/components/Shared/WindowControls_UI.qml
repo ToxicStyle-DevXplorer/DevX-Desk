@@ -6,6 +6,7 @@
 //   2) Global exclusion list in ~/.config/quickshell/devx-ui.json:
 //      "hiddenWindowControlsClasses": ["TARGET_WINDOW_CLASS", "title:Some Title"]
 // =========================================================================
+pragma ComponentBehavior: Bound
 import QtQuick
 import "../../theme"
 
@@ -21,13 +22,23 @@ Item {
 
     readonly property bool controlsVisible: showWindowControls && !Theme.isWindowControlsHidden(windowClass, windowTitle)
     readonly property bool groupHovered: groupHover.hovered
+    readonly property int dotRadius: Theme.uiIsManga ? Math.max(3, Math.round(buttonSize * 0.28)) : Math.round(buttonSize * 0.5)
+    readonly property int glyphPx: Math.max(9, Math.round(buttonSize * 0.66))
+    readonly property bool animOk: !Theme.uiPerfMode && !Theme.uiReduceMotion && Theme.uiAllowAnims
+    readonly property color cHoverBorder: Theme.uiIsDark ? "#FFFFFF" : "#111216"
+
+    readonly property var buttonDefs: [
+        { "kind": "close", "color": "#FF3B5C" },
+        { "kind": "min",   "color": "#F5B700" },
+        { "kind": "max",   "color": "#22C55E" }
+    ]
 
     signal closeRequested()
     signal minimizeRequested()
     signal maximizeToggled()
 
     visible: controlsVisible
-    implicitWidth: controlsVisible ? btnRow.implicitWidth : 0
+    implicitWidth: controlsVisible && btnLoader.item ? btnLoader.item.implicitWidth : 0
     implicitHeight: controlsVisible ? (buttonSize + 8) : 0
 
     HoverHandler {
@@ -35,81 +46,76 @@ Item {
         enabled: wcRoot.controlsVisible
     }
 
-    Row {
-        id: btnRow
+    // Lazy buttons row (0 items created when controlsVisible === false)
+    Loader {
+        id: btnLoader
         anchors.verticalCenter: parent.verticalCenter
-        spacing: wcRoot.buttonSpacing
+        active: wcRoot.controlsVisible
+        sourceComponent: Row {
+            spacing: wcRoot.buttonSpacing
 
-        // 1. RED — Закрыть (Close)
-        WcDotBtn {
-            dotColor: "#FF3B5C"
-            glyph: "×"
-            tooltipText: "Закрыть"
-            onTriggered: wcRoot.closeRequested()
-        }
+            Repeater {
+                model: wcRoot.buttonDefs
+                delegate: Rectangle {
+                    id: dotBtn
+                    required property var modelData
 
-        // 2. YELLOW — Свернуть (Minimize)
-        WcDotBtn {
-            dotColor: "#F5B700"
-            glyph: "−"
-            tooltipText: "Свернуть"
-            onTriggered: wcRoot.minimizeRequested()
-        }
+                    readonly property color dotColor: modelData.color
+                    readonly property color cPressed: Qt.darker(dotColor, 1.18)
+                    readonly property color cBorderIdle: Qt.darker(dotColor, 1.32)
+                    readonly property color cIdleFill: Qt.alpha(dotColor, Theme.uiIsDark ? 0.86 : 0.92)
+                    readonly property string glyph: modelData.kind === "close" ? "×"
+                                                  : (modelData.kind === "min" ? "−" : (wcRoot.isMaximized ? "↙" : "+"))
+                    readonly property string tooltipText: modelData.kind === "close" ? "Закрыть"
+                                                        : (modelData.kind === "min" ? "Свернуть"
+                                                           : (wcRoot.isMaximized ? "Уменьшить" : "Развернуть"))
 
-        // 3. GREEN — Развернуть / Уменьшить (Maximize / Restore)
-        WcDotBtn {
-            dotColor: "#22C55E"
-            glyph: wcRoot.isMaximized ? "↙" : "+"
-            tooltipText: wcRoot.isMaximized ? "Уменьшить" : "Развернуть"
-            onTriggered: wcRoot.maximizeToggled()
-        }
-    }
+                    width: wcRoot.buttonSize
+                    height: wcRoot.buttonSize
+                    radius: wcRoot.dotRadius
+                    color: dotMouse.pressed ? cPressed
+                         : (dotMouse.containsMouse || wcRoot.groupHovered ? dotColor : cIdleFill)
+                    border.width: 1
+                    border.color: dotMouse.containsMouse ? wcRoot.cHoverBorder : cBorderIdle
+                    scale: dotMouse.pressed ? 0.88 : (dotMouse.containsMouse ? 1.14 : 1.0)
 
-    component WcDotBtn: Rectangle {
-        id: dotBtn
-        required property color dotColor
-        required property string glyph
-        property string tooltipText: ""
-        signal triggered()
+                    Behavior on scale {
+                        enabled: wcRoot.animOk
+                        NumberAnimation { duration: Theme.uiDur(120); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
+                    }
+                    Behavior on color {
+                        enabled: wcRoot.animOk
+                        ColorAnimation { duration: Theme.uiDur(100) }
+                    }
 
-        width: wcRoot.buttonSize
-        height: wcRoot.buttonSize
-        // Manga-edit sharp-chamfered look when Manga style active, crisp circle/squircle on other OS styles
-        radius: Theme.uiIsManga ? Math.max(3, Math.round(width * 0.28)) : Math.round(width * 0.5)
-        color: dotMouse.pressed
-               ? Qt.darker(dotColor, 1.18)
-               : (dotMouse.containsMouse || wcRoot.groupHovered ? dotColor : Qt.alpha(dotColor, Theme.uiIsDark ? 0.86 : 0.92))
-        border.width: 1
-        border.color: dotMouse.containsMouse
-                      ? (Theme.uiIsDark ? "#FFFFFF" : "#111216")
-                      : Qt.darker(dotColor, 1.32)
+                    Text {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: dotBtn.glyph
+                        textFormat: Text.PlainText
+                        visible: wcRoot.groupHovered || dotMouse.containsMouse
+                        color: "#0D0E12"
+                        font.family: Theme.uiFontMono
+                        font.pixelSize: wcRoot.glyphPx
+                        font.bold: true
+                        opacity: dotMouse.containsMouse ? 1.0 : 0.82
+                    }
 
-        scale: dotMouse.pressed ? 0.88 : (dotMouse.containsMouse ? 1.14 : 1.0)
-        Behavior on scale {
-            enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion
-            NumberAnimation { duration: Theme.uiDur(120); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
-        }
-        Behavior on color { ColorAnimation { duration: Theme.uiDur(100) } }
-
-        // Crisp hover glyph (× / − / + or ↙)
-        Text {
-            anchors.centerIn: parent
-            text: dotBtn.glyph
-            visible: wcRoot.groupHovered || dotMouse.containsMouse
-            color: "#0D0E12"
-            font.family: Theme.uiFontMono
-            font.pixelSize: Math.max(9, Math.round(dotBtn.width * 0.66))
-            font.bold: true
-            opacity: dotMouse.containsMouse ? 1.0 : 0.82
-        }
-
-        MouseArea {
-            id: dotMouse
-            anchors.fill: parent
-            anchors.margins: -3
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: dotBtn.triggered()
+                    MouseArea {
+                        id: dotMouse
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (dotBtn.modelData.kind === "close") wcRoot.closeRequested();
+                            else if (dotBtn.modelData.kind === "min") wcRoot.minimizeRequested();
+                            else wcRoot.maximizeToggled();
+                        }
+                    }
+                }
+            }
         }
     }
 }

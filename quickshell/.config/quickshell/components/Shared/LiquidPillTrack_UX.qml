@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import "../../theme"
 
@@ -21,6 +22,10 @@ Item {
 
     signal selected(string itemId)
 
+    readonly property bool animOk: !Theme.uiPerfMode && !Theme.uiReduceMotion && Theme.uiAllowAnims
+    readonly property real slotRadius: Math.max(4, trackRadius - padding)
+    readonly property color cHoverSubtle: Qt.rgba(1, 1, 1, 0.04)
+
     readonly property int activeIndex: {
         for (let i = 0; i < items.length; i++) {
             if (items[i].id === currentId) return i;
@@ -40,17 +45,30 @@ Item {
                                   ? (innerW - spacing * (items.length - 1)) / items.length
                                   : innerW
 
-    function slotX(idx) {
+    function updateSlotMetrics(idx: int, sx: real, sw: real): void {
+        if (equalWidth) return;
+        if (measuredX[idx] === sx && measuredW[idx] === sw) return;
+        let mx = Object.assign({}, measuredX);
+        let mw = Object.assign({}, measuredW);
+        mx[idx] = sx;
+        mw[idx] = sw;
+        measuredX = mx;
+        measuredW = mw;
+    }
+
+    function slotX(idx: int): real {
         if (equalWidth) return padding + idx * (cellW + spacing);
         if (measuredX[idx] !== undefined) return padding + measuredX[idx];
         return padding + idx * 54;
     }
 
-    function slotW(idx) {
+    function slotW(idx: int): real {
         if (equalWidth) return Math.max(8, cellW);
         if (measuredW[idx] !== undefined) return Math.max(8, measuredW[idx]);
         return 52;
     }
+
+    onVisibleChanged: if (!visible) pressedIndex = -1
 
     readonly property real targetX: activeIndex < 0 ? leadX : slotX(activeIndex)
     readonly property real targetW: activeIndex < 0 ? animW : slotW(activeIndex)
@@ -60,21 +78,24 @@ Item {
     property real animW: targetW
 
     Behavior on leadX {
+        enabled: trackRoot.animOk
         NumberAnimation {
-            duration: 240
+            duration: Theme.uiDur(240)
             easing.type: Easing.OutBack
             easing.overshoot: 1.12
         }
     }
     Behavior on trailX {
+        enabled: trackRoot.animOk
         NumberAnimation {
-            duration: 310
+            duration: Theme.uiDur(310)
             easing.type: Easing.OutCubic
         }
     }
     Behavior on animW {
+        enabled: trackRoot.animOk
         NumberAnimation {
-            duration: 240
+            duration: Theme.uiDur(240)
             easing.type: Easing.OutBack
             easing.overshoot: 1.08
         }
@@ -108,6 +129,7 @@ Item {
             model: trackRoot.items
 
             delegate: Item {
+                id: slotDel
                 required property var modelData
                 required property int index
 
@@ -115,43 +137,39 @@ Item {
 
                 width: trackRoot.equalWidth
                        ? Math.max(8, trackRoot.cellW)
-                       : (measureRow.implicitWidth + (modelData.activeDot ? 20 : 14))
+                       : ((measureLoader.item ? measureLoader.item.implicitWidth : 32) + (modelData.activeDot ? 20 : 14))
                 height: trackRoot.innerH
 
-                onXChanged: {
-                    let m = Object.assign({}, trackRoot.measuredX);
-                    m[index] = x;
-                    trackRoot.measuredX = m;
-                }
-                onWidthChanged: {
-                    let m = Object.assign({}, trackRoot.measuredW);
-                    m[index] = width;
-                    trackRoot.measuredW = m;
-                }
+                onXChanged: if (!trackRoot.equalWidth) trackRoot.updateSlotMetrics(slotDel.index, slotDel.x, slotDel.width)
+                onWidthChanged: if (!trackRoot.equalWidth) trackRoot.updateSlotMetrics(slotDel.index, slotDel.x, slotDel.width)
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: Math.max(4, trackRoot.trackRadius - trackRoot.padding)
+                    radius: trackRoot.slotRadius
                     color: trackRoot.showSlotBorders
-                           ? (isHovered ? Theme.bgBase : Theme.bgElevated)
-                           : (isHovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent")
+                           ? (slotDel.isHovered ? Theme.bgBase : Theme.bgElevated)
+                           : (slotDel.isHovered ? trackRoot.cHoverSubtle : "transparent")
                     border.width: trackRoot.showSlotBorders ? 1 : 0
-                    border.color: isHovered ? Theme.borderActive : Theme.borderDefault
-                    Behavior on color { ColorAnimation { duration: 140 } }
-                    Behavior on border.color { ColorAnimation { duration: 140 } }
+                    border.color: slotDel.isHovered ? Theme.borderActive : Theme.borderDefault
+                    Behavior on color { enabled: trackRoot.animOk; ColorAnimation { duration: Theme.uiDur(140) } }
+                    Behavior on border.color { enabled: trackRoot.animOk; ColorAnimation { duration: Theme.uiDur(140) } }
                 }
 
-                Row {
-                    id: measureRow
-                    anchors.centerIn: parent
-                    spacing: 4
+                // Lazy hidden measure row (0 Text nodes created when equalWidth === true!)
+                Loader {
+                    id: measureLoader
+                    active: !trackRoot.equalWidth
                     visible: false
-                    Rectangle { visible: !!modelData.activeDot; width: 5; height: 5 }
-                    Text {
-                        text: modelData.label
-                        font.family: Theme.fontMono
-                        font.pixelSize: trackRoot.fontSize
-                        font.bold: true
+                    sourceComponent: Row {
+                        spacing: 4
+                        Rectangle { visible: !!slotDel.modelData.activeDot; width: 5; height: 5 }
+                        Text {
+                            text: slotDel.modelData.label
+                            textFormat: Text.PlainText
+                            font.family: Theme.fontMono
+                            font.pixelSize: trackRoot.fontSize
+                            font.bold: true
+                        }
                     }
                 }
 
@@ -160,10 +178,10 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onPressed: trackRoot.pressedIndex = index
+                    onPressed: trackRoot.pressedIndex = slotDel.index
                     onReleased: trackRoot.pressedIndex = -1
                     onCanceled: trackRoot.pressedIndex = -1
-                    onClicked: trackRoot.selected(modelData.id)
+                    onClicked: trackRoot.selected(slotDel.modelData.id)
                 }
             }
         }
@@ -172,27 +190,31 @@ Item {
     Rectangle {
         id: activePill
         z: 2
-        x: trackRoot.pillX
+        x: 0
         y: trackRoot.padding
         width: trackRoot.pillW
         height: trackRoot.innerH
-        radius: Math.max(4, trackRoot.trackRadius - trackRoot.padding)
+        radius: trackRoot.slotRadius
         color: trackRoot.activeTint
         opacity: trackRoot.activeIndex >= 0 ? 1.0 : 0.0
-        antialiasing: true
-
+        visible: opacity > 0.01
         scale: trackRoot.pressedIndex >= 0 ? 0.96 : 1.0
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+
+        transform: Translate { x: trackRoot.pillX }
+
+        Behavior on opacity { enabled: trackRoot.animOk; NumberAnimation { duration: Theme.uiDur(160) } }
         Behavior on scale {
+            enabled: trackRoot.animOk
             NumberAnimation {
-                duration: 160
+                duration: Theme.uiDur(160)
                 easing.type: Easing.OutBack
                 easing.overshoot: 1.25
             }
         }
         Behavior on color {
+            enabled: trackRoot.animOk
             ColorAnimation {
-                duration: 200
+                duration: Theme.uiDur(200)
                 easing.type: Easing.OutCubic
             }
         }
@@ -206,6 +228,7 @@ Item {
             model: trackRoot.items
 
             delegate: Item {
+                id: lblDel
                 required property var modelData
                 required property int index
 
@@ -221,22 +244,23 @@ Item {
                     spacing: 4
 
                     Rectangle {
-                        visible: !!modelData.activeDot
+                        visible: !!lblDel.modelData.activeDot
                         anchors.verticalCenter: parent.verticalCenter
                         width: 5
                         height: 5
                         radius: 2.5
-                        color: isCurrent ? "#090D16" : "#38BDF8"
-                        Behavior on color { ColorAnimation { duration: 160 } }
+                        color: lblDel.isCurrent ? "#090D16" : "#38BDF8"
+                        Behavior on color { enabled: trackRoot.animOk; ColorAnimation { duration: Theme.uiDur(160) } }
                     }
 
                     Text {
-                        text: modelData.label
+                        text: lblDel.modelData.label
+                        textFormat: Text.PlainText
                         font.family: Theme.fontMono
                         font.pixelSize: trackRoot.fontSize
                         font.bold: true
-                        color: isCurrent ? "#090D16" : Theme.textSecondary
-                        Behavior on color { ColorAnimation { duration: 160 } }
+                        color: lblDel.isCurrent ? "#090D16" : Theme.textSecondary
+                        Behavior on color { enabled: trackRoot.animOk; ColorAnimation { duration: Theme.uiDur(160) } }
                     }
                 }
             }

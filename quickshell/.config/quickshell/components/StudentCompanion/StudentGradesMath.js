@@ -14,6 +14,9 @@ var LAB_STATUS_LABELS = {
     "graded":      "Оценена"
 };
 
+var _TARGET_MAP_45 = { "A+": 95, "A": 90, "B+": 85, "B": 80, "C+": 75, "C": 70, "D+": 65, "D": 60 };
+var _TARGET_MAP_40 = { "A": 93, "A-": 90, "B+": 87, "B": 83, "B-": 80, "C+": 77, "C": 73, "C-": 70, "D+": 67, "D": 60 };
+
 function defaultSubjectData() {
     return {
         credits: 3,
@@ -39,8 +42,19 @@ function defaultGradesData() {
 }
 
 function cloneObj(obj) {
-    if (obj === null || obj === undefined) return obj;
-    return JSON.parse(JSON.stringify(obj));
+    if (obj === null || obj === undefined || typeof obj !== "object") return obj;
+    if (Array.isArray(obj)) {
+        var arr = new Array(obj.length);
+        for (var i = 0; i < obj.length; i++) arr[i] = cloneObj(obj[i]);
+        return arr;
+    }
+    var out = {};
+    var keys = Object.keys(obj);
+    for (var j = 0; j < keys.length; j++) {
+        var k = keys[j];
+        out[k] = cloneObj(obj[k]);
+    }
+    return out;
 }
 
 function nextLabStatus(cur) {
@@ -93,9 +107,7 @@ function percentToGrade(pct, scale) {
 function targetGradeToPercent(letter, scale) {
     var sc = String(scale || "4.0");
     var key = String(letter || "A").toUpperCase().trim();
-    var map45 = { "A+": 95, "A": 90, "B+": 85, "B": 80, "C+": 75, "C": 70, "D+": 65, "D": 60 };
-    var map40 = { "A": 93, "A-": 90, "B+": 87, "B": 83, "B-": 80, "C+": 77, "C": 73, "C-": 70, "D+": 67, "D": 60 };
-    var tbl = (sc === "4.5") ? map45 : map40;
+    var tbl = (sc === "4.5") ? _TARGET_MAP_45 : _TARGET_MAP_40;
     return tbl[key] !== undefined ? tbl[key] : 90;
 }
 

@@ -1,6 +1,7 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [Studio] DATAGRID — Virtualized SQLite / CSV / TSV / Tabular JSON Studio
-// - 200-row paginated async Python stdlib backend (studio_data.py)
+// - 200-row paginated native C++20 libsqlite3 backend (studio_data_helper)
 // - Sticky resizable headers, sort, column filter, global search
 // - NULL / <BLOB N bytes> / long-text popover & inline cell editing
 // - SQLite pending transaction buffer (Commit / Rollback) + SQL Console
@@ -18,7 +19,7 @@ Item {
     id: dgRoot
     anchors.fill: parent
 
-    readonly property string dataScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_data.py"
+    readonly property string dataHelper: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_data_helper"
     readonly property string activePath: StudioRouter.activePath
 
     // --- Dataset & Pagination State ---
@@ -54,6 +55,8 @@ Item {
     // --- Inline Editing & Pending Buffer / Undo ---
     // pendingChanges item: { key, op:"update"|"insert"|"delete", table, rowid, hasRowid, pkMap, col, value, isNull, oldVal, oldNull }
     property var pendingChanges: []
+    property var _pendingEditMap: ({})
+    property var _pendingDeleteSet: ({})
     property var redoStack: []
     property int editingRowIdx: -1
     property int editingColIdx: -1
@@ -82,6 +85,15 @@ Item {
 
     onPendingChangesChanged: {
         StudioRouter.activeDirty = pendingChanges.length > 0;
+        const emap = {};
+        const dset = {};
+        for (let i = 0; i < pendingChanges.length; i++) {
+            const ch = pendingChanges[i];
+            if (ch.op === "update") emap[ch.key] = ch;
+            else if (ch.op === "delete") dset[ch.key] = true;
+        }
+        _pendingEditMap = emap;
+        _pendingDeleteSet = dset;
     }
 
     onActivePathChanged: {
@@ -91,6 +103,11 @@ Item {
 
     Component.onCompleted: {
         if (activePath !== "") inspectFile();
+    }
+
+    Component.onDestruction: {
+        statusClearTimer.stop();
+        filterDebounce.stop();
     }
 
     Timer {
@@ -148,11 +165,11 @@ Item {
         colWidths = next;
     }
 
-    // --- Backend Process Helpers (strictly array args, async) ---
+    // --- Backend Process Helpers (native C++20, stdin JSON payloads) ---
     function inspectFile() {
         if (!activePath) return;
         loading = true;
-        inspectProc.command = ["python3", dataScript, "--inspect", activePath];
+        inspectProc.command = [dataHelper, "--inspect", activePath];
         inspectProc.running = false;
         inspectProc.running = true;
     }
@@ -167,11 +184,11 @@ Item {
         loading = true;
         editingRowIdx = -1;
         editingColIdx = -1;
-        let colFilters = {};
+        const colFilters = {};
         if (filterColName !== "" && filterColVal.trim() !== "") {
             colFilters[filterColName] = filterColVal.trim();
         }
-        let opts = {
+        const opts = {
             table: activeTable,
             offset: pageOffset,
             limit: pageLimit,
@@ -180,28 +197,29 @@ Item {
             globalSearch: globalSearch.trim(),
             colFilters: colFilters
         };
-        pageProc.command = ["python3", dataScript, "--query-page", activePath, JSON.stringify(opts)];
+        pageProc.pendingStdin = JSON.stringify(opts);
+        pageProc.command = [dataHelper, "--query-page-stdin", activePath];
         pageProc.running = false;
         pageProc.running = true;
     }
 
     function runSqlQuery(sqlStr, off) {
         if (!activePath || fileKind !== "sqlite") return;
-        let q = String(sqlStr || "").trim();
+        const q = String(sqlStr || "").trim();
         if (!q) return;
         sqlText = q;
         sqlMode = true;
         sqlError = "";
         loading = true;
         pageOffset = Math.max(0, off || 0);
-        // Push to history (deduplicated)
-        let hist = [q];
+        const hist = [q];
         for (let i = 0; i < sqlHistory.length; i++) {
             if (sqlHistory[i] !== q) hist.push(sqlHistory[i]);
             if (hist.length >= 16) break;
         }
         sqlHistory = hist;
-        sqlProc.command = ["python3", dataScript, "--run-sql", activePath, q, String(pageOffset), String(pageLimit)];
+        sqlProc.pendingStdin = JSON.stringify({ sql: q, offset: pageOffset, limit: pageLimit });
+        sqlProc.command = [dataHelper, "--run-sql-stdin", activePath];
         sqlProc.running = false;
         sqlProc.running = true;
     }
@@ -277,21 +295,14 @@ Item {
     }
 
     function pendingEditFor(rowObj, colName) {
-        if (!rowObj || pendingChanges.length === 0) return null;
-        let key = activeTable + "::" + String(rowObj.rowid) + "::" + colName;
-        for (let i = pendingChanges.length - 1; i >= 0; i--) {
-            if (pendingChanges[i].op === "update" && pendingChanges[i].key === key) return pendingChanges[i];
-        }
-        return null;
+        if (!rowObj) return null;
+        const key = activeTable + "::" + String(rowObj.rowid) + "::" + colName;
+        return _pendingEditMap[key] || null;
     }
 
     function isRowPendingDelete(rowObj) {
-        if (!rowObj || pendingChanges.length === 0) return false;
-        let dk = "del_" + String(rowObj.rowid);
-        for (let i = 0; i < pendingChanges.length; i++) {
-            if (pendingChanges[i].op === "delete" && pendingChanges[i].key === dk) return true;
-        }
-        return false;
+        if (!rowObj) return false;
+        return !!_pendingDeleteSet["del_" + String(rowObj.rowid)];
     }
 
     function undoPending() {
@@ -326,17 +337,18 @@ Item {
     function commitOrSave() {
         if (pendingChanges.length === 0 || !activePath) return;
         loading = true;
-        let cmdFlag = (fileKind === "sqlite") ? "--commit-sqlite" : "--save-flat";
-        saveProc.command = ["python3", dataScript, cmdFlag, activePath, JSON.stringify(pendingChanges)];
+        const cmdFlag = (fileKind === "sqlite") ? "--commit-sqlite-stdin" : "--save-flat-stdin";
+        saveProc.pendingStdin = JSON.stringify(pendingChanges);
+        saveProc.command = [dataHelper, cmdFlag, activePath];
         saveProc.running = false;
         saveProc.running = true;
     }
 
     function exportData(fmt) {
         if (!activePath) return;
-        let colFilters = {};
+        const colFilters = {};
         if (filterColName !== "" && filterColVal.trim() !== "") colFilters[filterColName] = filterColVal.trim();
-        let opts = {
+        const opts = {
             format: fmt,
             table: activeTable,
             sortCol: sortCol,
@@ -345,7 +357,8 @@ Item {
             colFilters: colFilters,
             sql: sqlMode ? sqlText.trim() : ""
         };
-        exportProc.command = ["python3", dataScript, "--export", activePath, JSON.stringify(opts)];
+        exportProc.pendingStdin = JSON.stringify(opts);
+        exportProc.command = [dataHelper, "--export-stdin", activePath];
         exportProc.running = false;
         exportProc.running = true;
     }
@@ -413,6 +426,14 @@ Item {
 
     Process {
         id: pageProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingStdin);
+            pendingStdin = "";
+            stdinEnabled = false;
+        }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 dgRoot.loading = false;
@@ -441,6 +462,14 @@ Item {
 
     Process {
         id: sqlProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingStdin);
+            pendingStdin = "";
+            stdinEnabled = false;
+        }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 dgRoot.loading = false;
@@ -472,6 +501,14 @@ Item {
 
     Process {
         id: saveProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingStdin);
+            pendingStdin = "";
+            stdinEnabled = false;
+        }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 dgRoot.loading = false;
@@ -496,6 +533,14 @@ Item {
 
     Process {
         id: exportProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingStdin);
+            pendingStdin = "";
+            stdinEnabled = false;
+        }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -551,7 +596,9 @@ Item {
                     }
                     Item { Layout.fillWidth: true }
                     // Quick Refresh
-                    DgBtn {
+                    StudioButton_UX {
+                        implicitHeight: 26
+                        hPad: 7
                         label: "\uf021"
                         mono: true
                         onTriggered: dgRoot.inspectFile()
@@ -559,42 +606,14 @@ Item {
                 }
 
                 // Prominent «Схема» button in sidebar (switches directly to SchemaEditor on the same DB)
-                Rectangle {
+                StudioButton_UX {
                     visible: dgRoot.fileKind === "sqlite" || dgRoot.activePath === ""
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    radius: Theme.uiRad(8)
-                    color: schemaJumpM.containsMouse ? Theme.uiAccent : Qt.alpha(Theme.uiAccent, 0.16)
-                    border.width: 1
-                    border.color: Theme.uiAccent
-                    Behavior on color { ColorAnimation { duration: 110 } }
-
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 6
-                        Text {
-                            text: "\uf0e8"
-                            color: schemaJumpM.containsMouse ? Theme.uiOnAccent : Theme.uiAccent
-                            font.family: Theme.uiFontMono
-                            font.pixelSize: 12
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: dgRoot.fileKind === "sqlite" ? "Схема (SchemaEditor)" : "+ Создать .db схему"
-                            color: schemaJumpM.containsMouse ? Theme.uiOnAccent : Theme.uiText
-                            font.family: Theme.uiFontDisplay
-                            font.pixelSize: 11
-                            font.bold: true
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-                    MouseArea {
-                        id: schemaJumpM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: StudioRouter.switchPeerStudio("SchemaEditor")
-                    }
+                    implicitHeight: 32
+                    active: true
+                    icon: "\uf0e8"
+                    label: dgRoot.fileKind === "sqlite" ? "Схема (SchemaEditor)" : "+ Создать .db схему"
+                    onTriggered: StudioRouter.switchPeerStudio("SchemaEditor")
                 }
 
                 // Tables / Views List
@@ -602,6 +621,9 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
+                    reuseItems: true
+                    pixelAligned: true
+                    boundsBehavior: Flickable.StopAtBounds
                     spacing: 3
                     model: dgRoot.tables
                     delegate: Rectangle {
@@ -688,9 +710,9 @@ Item {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 4
-                            DgBtn { Layout.fillWidth: true; label: "CSV"; onTriggered: dgRoot.exportData("csv") }
-                            DgBtn { Layout.fillWidth: true; label: "TSV"; onTriggered: dgRoot.exportData("tsv") }
-                            DgBtn { Layout.fillWidth: true; label: "JSON"; onTriggered: dgRoot.exportData("json") }
+                            StudioButton_UX { Layout.fillWidth: true; implicitHeight: 26; hPad: 6; fontSize: 10; label: "CSV"; onTriggered: dgRoot.exportData("csv") }
+                            StudioButton_UX { Layout.fillWidth: true; implicitHeight: 26; hPad: 6; fontSize: 10; label: "TSV"; onTriggered: dgRoot.exportData("tsv") }
+                            StudioButton_UX { Layout.fillWidth: true; implicitHeight: 26; hPad: 6; fontSize: 10; label: "JSON"; onTriggered: dgRoot.exportData("json") }
                         }
                     }
                 }
@@ -763,7 +785,8 @@ Item {
                                 }
                             }
                         }
-                        DgBtn {
+                        StudioButton_UX {
+                            implicitHeight: 34
                             label: "Открыть"
                             primary: true
                             onTriggered: if (emptyPathIn.text.trim() !== "") StudioRouter.openWith("DataGrid", emptyPathIn.text.trim())
@@ -833,12 +856,14 @@ Item {
                             }
                         }
 
-                        DgBtn {
+                        StudioButton_UX {
+                            implicitHeight: 26; fontSize: 10
                             label: "▶ Run"
                             primary: true
                             onTriggered: dgRoot.runSqlQuery(sqlInput.text, 0)
                         }
-                        DgBtn {
+                        StudioButton_UX {
+                            implicitHeight: 26; fontSize: 10
                             visible: dgRoot.sqlMode
                             label: "Таблица"
                             onTriggered: {
@@ -847,7 +872,8 @@ Item {
                                 dgRoot.loadPage(0);
                             }
                         }
-                        DgBtn {
+                        StudioButton_UX {
+                            implicitHeight: 26; fontSize: 10
                             visible: dgRoot.sqlHistory.length > 0
                             label: "История (" + dgRoot.sqlHistory.length + ")"
                             onTriggered: dgRoot.sqlHistoryOpen = !dgRoot.sqlHistoryOpen
@@ -918,7 +944,8 @@ Item {
                     }
 
                     // Column filter selector + value
-                    DgBtn {
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
                         visible: dgRoot.columns.length > 0 && !dgRoot.sqlMode
                         label: (dgRoot.filterColName || "Колонка") + " ▾"
                         onTriggered: {
@@ -965,7 +992,8 @@ Item {
                         }
                     }
 
-                    DgBtn {
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
                         visible: !dgRoot.sqlMode && !dgRoot.isView && dgRoot.columns.length > 0
                         label: "+ Строка"
                         onTriggered: dgRoot.stageInsertBlankRow()
@@ -986,6 +1014,7 @@ Item {
                             id: pendLbl
                             anchors.centerIn: parent
                             text: "Правки: " + dgRoot.pendingChanges.length
+                            textFormat: Text.PlainText
                             color: Theme.uiWarning
                             font.family: Theme.uiFontMono
                             font.pixelSize: 10
@@ -993,7 +1022,8 @@ Item {
                         }
                     }
 
-                    DgBtn {
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
                         visible: dgRoot.pendingChanges.length > 0
                         label: dgRoot.fileKind === "sqlite" ? "Rollback" : "Undo"
                         danger: dgRoot.fileKind === "sqlite"
@@ -1003,7 +1033,8 @@ Item {
                         }
                     }
 
-                    DgBtn {
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
                         visible: dgRoot.pendingChanges.length > 0
                         label: dgRoot.fileKind === "sqlite" ? "Commit" : "Сохранить"
                         primary: true
@@ -1037,9 +1068,9 @@ Item {
 
                     Row {
                         id: headerRow
-                        x: -tableHFlick.contentX
                         height: parent.height
                         spacing: 0
+                        transform: Translate { x: -Math.round(tableHFlick.contentX) }
 
                         // Row index header (#)
                         Rectangle {
@@ -1175,6 +1206,8 @@ Item {
                         model: dgRoot.rows
                         cacheBuffer: 280
                         clip: true
+                        reuseItems: true
+                        pixelAligned: true
                         boundsBehavior: Flickable.StopAtBounds
 
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -1254,7 +1287,6 @@ Item {
                                                : (pendEdit ? Qt.alpha(Theme.uiWarning, Theme.uiIsDark ? 0.18 : 0.14) : "transparent")
                                         border.width: isEditing ? 1 : 0
                                         border.color: Theme.uiAccent
-                                        clip: true
 
                                         // Pending corner dot
                                         Rectangle {
@@ -1303,23 +1335,33 @@ Item {
                                             anchors.rightMargin: 6
                                             sourceComponent: TextInput {
                                                 id: inlineEd
+                                                property bool _cancelled: false
+                                                property bool _committed: false
                                                 verticalAlignment: Text.AlignVCenter
                                                 text: cellBox.dispNull ? "" : cellBox.dispVal
                                                 color: Theme.uiText
                                                 selectionColor: Qt.alpha(Theme.uiAccent, 0.35)
                                                 font.family: Theme.uiFontMono
                                                 font.pixelSize: 11
+                                                selectByMouse: true
                                                 clip: true
-                                                Component.onCompleted: {
-                                                    forceActiveFocus();
-                                                    selectAll();
-                                                }
-                                                onAccepted: {
+                                                function commitEdit() {
+                                                    if (_committed || _cancelled) return;
+                                                    _committed = true;
                                                     dgRoot.stageCellEdit(rowDel.index, cellBox.index, text, false);
                                                     dgRoot.editingRowIdx = -1;
                                                     dgRoot.editingColIdx = -1;
                                                 }
+                                                Component.onCompleted: {
+                                                    forceActiveFocus();
+                                                    selectAll();
+                                                }
+                                                onAccepted: commitEdit()
+                                                onActiveFocusChanged: {
+                                                    if (!activeFocus && !_cancelled && !_committed) commitEdit();
+                                                }
                                                 Keys.onEscapePressed: {
+                                                    _cancelled = true;
                                                     dgRoot.editingRowIdx = -1;
                                                     dgRoot.editingColIdx = -1;
                                                 }
@@ -1364,56 +1406,64 @@ Item {
                     }
                 }
 
-                // SQL History Dropdown Overlay
-                Rectangle {
-                    visible: dgRoot.sqlHistoryOpen && dgRoot.sqlHistory.length > 0
+                // Lazy SQL History Dropdown Overlay (0 nodes when closed)
+                Loader {
+                    active: dgRoot.sqlHistoryOpen && dgRoot.sqlHistory.length > 0
+                    visible: active
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.margins: 10
                     width: Math.min(parent.width - 24, 460)
-                    height: Math.min(240, histCol.implicitHeight + 16)
-                    radius: Theme.uiRad(10)
-                    color: Theme.uiCard
-                    border.width: 1
-                    border.color: Theme.uiAccent
+                    height: item ? item.implicitHeight : 0
                     z: 40
-                    clip: true
-
-                    Flickable {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        contentHeight: histCol.implicitHeight
+                    sourceComponent: Rectangle {
+                        width: Math.min(dgRoot.width - 24, 460)
+                        implicitHeight: Math.min(240, histCol.implicitHeight + 16)
+                        height: implicitHeight
+                        radius: Theme.uiRad(10)
+                        color: Theme.uiCard
+                        border.width: 1
+                        border.color: Theme.uiAccent
                         clip: true
-                        Column {
-                            id: histCol
-                            width: parent.width
-                            spacing: 4
-                            Repeater {
-                                model: dgRoot.sqlHistory
-                                delegate: Rectangle {
-                                    required property string modelData
-                                    width: histCol.width
-                                    height: 26
-                                    radius: Theme.uiRad(6)
-                                    color: hM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : "transparent"
-                                    Text {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 8; anchors.rightMargin: 8
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: modelData
-                                        color: Theme.uiText
-                                        font.family: Theme.uiFontMono
-                                        font.pixelSize: 10
-                                        elide: Text.ElideRight
-                                    }
-                                    MouseArea {
-                                        id: hM
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            dgRoot.sqlHistoryOpen = false;
-                                            dgRoot.runSqlQuery(modelData, 0);
+
+                        Flickable {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            contentHeight: histCol.implicitHeight
+                            clip: true
+                            Column {
+                                id: histCol
+                                width: parent.width
+                                spacing: 4
+                                Repeater {
+                                    model: dgRoot.sqlHistory
+                                    delegate: Rectangle {
+                                        id: hItem
+                                        required property string modelData
+                                        width: histCol.width
+                                        height: 26
+                                        radius: Theme.uiRad(6)
+                                        color: hM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : "transparent"
+                                        Text {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8; anchors.rightMargin: 8
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: hItem.modelData
+                                            textFormat: Text.PlainText
+                                            color: Theme.uiText
+                                            font.family: Theme.uiFontMono
+                                            font.pixelSize: 10
+                                            elide: Text.ElideRight
+                                        }
+                                        MouseArea {
+                                            id: hM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                dgRoot.sqlHistoryOpen = false;
+                                                dgRoot.runSqlQuery(hItem.modelData, 0);
+                                            }
                                         }
                                     }
                                 }
@@ -1422,85 +1472,105 @@ Item {
                     }
                 }
 
-                // Long-Text & NULL Cell Inspector Popover
-                Rectangle {
-                    visible: dgRoot.cellPopoverOpen
+                // Lazy Long-Text & NULL Cell Inspector Popover (0 nodes when closed)
+                Loader {
+                    active: dgRoot.cellPopoverOpen
+                    visible: active
                     anchors.centerIn: parent
                     width: Math.min(parent.width - 40, 480)
                     height: Math.min(parent.height - 40, 290)
-                    radius: Theme.uiRad(12)
-                    color: Theme.uiCard
-                    border.width: 1
-                    border.color: Theme.uiAccent
                     z: 50
+                    sourceComponent: Rectangle {
+                        radius: Theme.uiRad(12)
+                        color: Theme.uiCard
+                        border.width: 1
+                        border.color: Theme.uiAccent
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 8
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "Ячейка: " + dgRoot.popColName + (dgRoot.popReadOnly ? " (RO)" : "")
-                                color: Theme.uiAccent
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
-                            Item { Layout.fillWidth: true }
-                            DgBtn {
-                                visible: !dgRoot.popReadOnly
-                                label: dgRoot.popIsNull ? "NULL ✓" : "Set NULL"
-                                primary: dgRoot.popIsNull
-                                onTriggered: dgRoot.popIsNull = !dgRoot.popIsNull
-                            }
-                            DgBtn {
-                                label: "×"
-                                onTriggered: dgRoot.cellPopoverOpen = false
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: Theme.uiRad(8)
-                            color: Qt.alpha(Theme.uiBg, 0.78)
-                            border.width: 1
-                            border.color: Theme.uiBorder
-                            clip: true
-
-                            ScrollView {
-                                anchors.fill: parent
-                                anchors.margins: 6
-                                TextEdit {
-                                    id: popTextEdit
-                                    readOnly: dgRoot.popReadOnly || dgRoot.popIsNull
-                                    text: dgRoot.popIsNull ? "NULL" : dgRoot.popValue
-                                    onTextChanged: if (!dgRoot.popIsNull) dgRoot.popValue = text
-                                    color: dgRoot.popIsNull ? Theme.uiTextDim : Theme.uiText
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "Ячейка: " + dgRoot.popColName + (dgRoot.popReadOnly ? " (RO)" : "")
+                                    textFormat: Text.PlainText
+                                    color: Theme.uiAccent
                                     font.family: Theme.uiFontMono
                                     font.pixelSize: 11
-                                    wrapMode: TextEdit.Wrap
+                                    font.bold: true
+                                }
+                                Item { Layout.fillWidth: true }
+                                StudioButton_UX {
+                                    implicitHeight: 26; fontSize: 10
+                                    visible: !dgRoot.popReadOnly
+                                    label: dgRoot.popIsNull ? "NULL ✓" : "Set NULL"
+                                    primary: dgRoot.popIsNull
+                                    onTriggered: dgRoot.popIsNull = !dgRoot.popIsNull
+                                }
+                                StudioButton_UX {
+                                    implicitHeight: 26; hPad: 8; fontSize: 10
+                                    label: "×"
+                                    onTriggered: dgRoot.cellPopoverOpen = false
                                 }
                             }
-                        }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            Item { Layout.fillWidth: true }
-                            DgBtn {
-                                label: "Отмена"
-                                onTriggered: dgRoot.cellPopoverOpen = false
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: Theme.uiRad(8)
+                                color: Qt.alpha(Theme.uiBg, 0.78)
+                                border.width: 1
+                                border.color: Theme.uiBorder
+                                clip: true
+
+                                ScrollView {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    TextEdit {
+                                        id: popTextEdit
+                                        property bool _syncing: false
+                                        readOnly: dgRoot.popReadOnly || dgRoot.popIsNull
+                                        textFormat: TextEdit.PlainText
+                                        selectByMouse: true
+                                        color: dgRoot.popIsNull ? Theme.uiTextDim : Theme.uiText
+                                        font.family: Theme.uiFontMono
+                                        font.pixelSize: 11
+                                        wrapMode: TextEdit.Wrap
+                                        function syncText() {
+                                            _syncing = true;
+                                            text = dgRoot.popIsNull ? "NULL" : dgRoot.popValue;
+                                            _syncing = false;
+                                        }
+                                        Component.onCompleted: syncText()
+                                        onTextChanged: if (!_syncing && !dgRoot.popIsNull) dgRoot.popValue = text
+                                        Connections {
+                                            target: dgRoot
+                                            function onPopIsNullChanged() { popTextEdit.syncText(); }
+                                        }
+                                    }
+                                }
                             }
-                            DgBtn {
-                                visible: !dgRoot.popReadOnly
-                                label: "Применить"
-                                primary: true
-                                onTriggered: {
-                                    dgRoot.stageCellEdit(dgRoot.popRowIdx, dgRoot.popColIdx, dgRoot.popValue, dgRoot.popIsNull);
-                                    dgRoot.cellPopoverOpen = false;
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Item { Layout.fillWidth: true }
+                                StudioButton_UX {
+                                    implicitHeight: 26; fontSize: 10
+                                    label: "Отмена"
+                                    onTriggered: dgRoot.cellPopoverOpen = false
+                                }
+                                StudioButton_UX {
+                                    implicitHeight: 26; fontSize: 10
+                                    visible: !dgRoot.popReadOnly
+                                    label: "Применить"
+                                    primary: true
+                                    onTriggered: {
+                                        dgRoot.stageCellEdit(dgRoot.popRowIdx, dgRoot.popColIdx, dgRoot.popValue, dgRoot.popIsNull);
+                                        dgRoot.cellPopoverOpen = false;
+                                    }
                                 }
                             }
                         }
@@ -1553,7 +1623,8 @@ Item {
                     Item { visible: dgRoot.statusMsg === ""; Layout.fillWidth: true }
 
                     // Pagination Controls (200 rows/page)
-                    DgBtn {
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
                         label: "← Пред"
                         enabled: dgRoot.pageOffset > 0 && !dgRoot.loading
                         onTriggered: dgRoot.loadPage(Math.max(0, dgRoot.pageOffset - dgRoot.pageLimit))
@@ -1562,56 +1633,20 @@ Item {
                         readonly property int curPage: Math.floor(dgRoot.pageOffset / dgRoot.pageLimit) + 1
                         readonly property int totalPages: Math.max(1, Math.ceil(dgRoot.totalRows / dgRoot.pageLimit))
                         text: curPage + " / " + totalPages
+                        textFormat: Text.PlainText
                         color: Theme.uiText
                         font.family: Theme.uiFontMono
                         font.pixelSize: 10
                         font.bold: true
                     }
-                    DgBtn {
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
                         label: "След →"
                         enabled: (dgRoot.pageOffset + dgRoot.pageLimit) < dgRoot.totalRows && !dgRoot.loading
                         onTriggered: dgRoot.loadPage(dgRoot.pageOffset + dgRoot.pageLimit)
                     }
                 }
             }
-        }
-    }
-
-    component DgBtn: Rectangle {
-        id: btn
-        property string label: ""
-        property bool primary: false
-        property bool danger: false
-        property bool mono: false
-        signal triggered()
-
-        Layout.preferredHeight: 26
-        Layout.preferredWidth: btnTxt.implicitWidth + 16
-        radius: Theme.uiRad(6)
-        opacity: enabled ? 1.0 : 0.42
-        color: primary
-               ? (btnM.containsMouse ? Qt.lighter(Theme.uiAccent, 1.08) : Theme.uiAccent)
-               : (danger
-                  ? (btnM.containsMouse ? Qt.alpha(Theme.uiDanger, 0.25) : Qt.alpha(Theme.uiDanger, 0.12))
-                  : (btnM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : Qt.alpha(Theme.uiText, 0.06)))
-        border.width: 1
-        border.color: primary ? Theme.uiAccent : (danger ? Qt.alpha(Theme.uiDanger, 0.6) : (btnM.containsMouse ? Theme.uiAccent : Theme.uiBorder))
-
-        Text {
-            id: btnTxt
-            anchors.centerIn: parent
-            text: btn.label
-            color: btn.primary ? Theme.uiOnAccent : (btn.danger ? Theme.uiDanger : Theme.uiText)
-            font.family: btn.mono ? Theme.uiFontMono : Theme.uiFontDisplay
-            font.pixelSize: 10
-            font.bold: btn.primary
-        }
-        MouseArea {
-            id: btnM
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: btn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: if (btn.enabled) btn.triggered()
         }
     }
 }

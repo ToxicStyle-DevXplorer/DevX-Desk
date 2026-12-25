@@ -1,391 +1,412 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-ColumnLayout {
-    id: timerView
+Item {
+    id: timerRoot
+
     required property var power
-    visible: power.centerTab === 2
-    spacing: 0
 
-    readonly property bool isTargetShutdown: power.timerTargetAction === "poweroff"
+    implicitHeight: timerCol.implicitHeight
 
-    // 1. Schedule mode row
-    Item {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 40
+    readonly property var durationPresets: [
+        { "sec": 900,   "label": "15m" },
+        { "sec": 1800,  "label": "30m" },
+        { "sec": 3600,  "label": "1h"  },
+        { "sec": 7200,  "label": "2h"  },
+        { "sec": 10800, "label": "3h"  }
+    ]
 
-        RowLayout {
-            anchors.fill: parent
-            spacing: 10
+    readonly property var modeItems: [
+        { "id": "in", "label": "COUNTDOWN" },
+        { "id": "at", "label": "AT CLOCK"  }
+    ]
 
-            Text {
-                text: "Schedule Mode"
-                font.family: timerView.power.fontSans
-                font.pixelSize: 12
-                font.weight: Font.Medium
-                color: timerView.power.kInk
-            }
+    ColumnLayout {
+        id: timerCol
+        anchors.left: parent.left
+        anchors.right: parent.right
+        spacing: 10
 
-            Item { Layout.fillWidth: true }
-
-            Row {
-                spacing: 14
-                Repeater {
-                    model: [
-                        { id: "in", label: "Countdown"  },
-                        { id: "at", label: "Exact Time" }
-                    ]
-                    delegate: Text {
-                        id: tmModeOpt
-                        required property var modelData
-                        readonly property bool isSel: timerView.power.timerMode === modelData.id
-                        text: modelData.label
-                        font.family: timerView.power.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        font.underline: isSel
-                        color: isSel || tmModeMa.containsMouse ? timerView.power.kInk : timerView.power.kMuted
-                        Behavior on color { ColorAnimation { duration: timerView.power.animMs; easing.type: Easing.OutCubic } }
-
-                        MouseArea {
-                            id: tmModeMa
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: timerView.power.timerMode = tmModeOpt.modelData.id
-                        }
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            height: 1; color: timerView.power.kHairline
-        }
-    }
-
-    // 2. Open typographic countdown stage
-    Item {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        Layout.minimumHeight: 118
-
-        Column {
-            anchors.centerIn: parent
-            spacing: 4
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: timerView.power.timerRunning ? "COUNTING DOWN" : "READY"
-                font.family: timerView.power.fontMono
-                font.pixelSize: 11
-                font.weight: Font.Medium
-                font.letterSpacing: 1
-                color: timerView.power.timerRunning
-                       ? (timerView.isTargetShutdown ? timerView.power.kCrimson : timerView.power.kInk)
-                       : timerView.power.kMuted
-            }
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: timerView.power.timerMode === "at" && !timerView.power.timerRunning
-                      ? (timerView.power.pad2(timerView.power.timerAtH) + ":" + timerView.power.pad2(timerView.power.timerAtM))
-                      : timerView.power.formatDuration(timerView.power.timerRemainingSec)
-                font.family: timerView.power.fontMono
-                font.pixelSize: 40
-                font.weight: Font.Bold
-                color: timerView.power.timerRunning && timerView.isTargetShutdown
-                       ? timerView.power.kCrimson
-                       : timerView.power.kInk
-            }
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: timerView.power.actionLabel(timerView.power.timerTargetAction)
-                      + " · "
-                      + (timerView.power.timerMode === "at" && !timerView.power.timerRunning
-                         ? "Scheduled"
-                         : ("at " + timerView.power.formatEta(timerView.power.timerRemainingSec)))
-                font.family: timerView.power.fontMono
-                font.pixelSize: 11
-                color: timerView.power.kMuted
-            }
-        }
-
-        Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            height: 1; color: timerView.power.kHairline
-        }
-
-        Rectangle {
-            visible: timerView.power.timerRunning
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            height: 2
-            width: parent.width * (1.0 - timerView.power.timerProgress)
-            radius: 0
-            color: timerView.isTargetShutdown ? timerView.power.kCrimson : timerView.power.kInk
-            Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-        }
-    }
-
-    // 3a. Countdown presets row
-    Item {
-        visible: timerView.power.timerMode === "in"
-        Layout.fillWidth: true
-        Layout.preferredHeight: 40
-
-        RowLayout {
-            anchors.fill: parent
-            spacing: 10
-
-            Text {
-                text: "Presets"
-                font.family: timerView.power.fontSans
-                font.pixelSize: 12
-                font.weight: Font.Medium
-                color: timerView.power.kInk
-            }
-            Item { Layout.fillWidth: true }
-
-            Row {
-                spacing: 12
-                Repeater {
-                    model: [
-                        { value: 900,   label: "15m" },
-                        { value: 1800,  label: "30m" },
-                        { value: 2700,  label: "45m" },
-                        { value: 3600,  label: "1h"  },
-                        { value: 7200,  label: "2h"  },
-                        { value: 10800, label: "3h"  }
-                    ]
-                    delegate: Text {
-                        id: preOpt
-                        required property var modelData
-                        readonly property bool isSel: !timerView.power.timerRunning && timerView.power.timerDurationSec === modelData.value
-                        text: modelData.label
-                        font.family: timerView.power.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        font.underline: isSel
-                        color: isSel || preMa.containsMouse ? timerView.power.kInk : timerView.power.kMuted
-                        MouseArea {
-                            id: preMa
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                timerView.power.timerRunning = false;
-                                timerView.power.timerDurationSec = preOpt.modelData.value;
-                                timerView.power.timerRemainingSec = preOpt.modelData.value;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            height: 1; color: timerView.power.kHairline
-        }
-    }
-
-    // 3b. Adjust deltas row
-    Item {
-        visible: timerView.power.timerMode === "in" || timerView.power.timerRunning
-        Layout.fillWidth: true
-        Layout.preferredHeight: 40
-
-        RowLayout {
-            anchors.fill: parent
-            spacing: 10
-
-            Text {
-                text: "Adjust"
-                font.family: timerView.power.fontSans
-                font.pixelSize: 12
-                font.weight: Font.Medium
-                color: timerView.power.kInk
-            }
-            Item { Layout.fillWidth: true }
-
-            Row {
-                spacing: 12
-                Repeater {
-                    model: [
-                        { label: "-15m", delta: -900 },
-                        { label: "-5m",  delta: -300 },
-                        { label: "-1m",  delta: -60  },
-                        { label: "+1m",  delta: 60   },
-                        { label: "+5m",  delta: 300  },
-                        { label: "+15m", delta: 900  }
-                    ]
-                    delegate: Text {
-                        id: adjOpt
-                        required property var modelData
-                        text: modelData.label
-                        font.family: timerView.power.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        color: adjMa.containsMouse ? timerView.power.kInk : timerView.power.kMuted
-                        MouseArea {
-                            id: adjMa
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                let next = Math.max(60, timerView.power.timerRemainingSec + adjOpt.modelData.delta);
-                                timerView.power.timerRemainingSec = next;
-                                if (!timerView.power.timerRunning) timerView.power.timerDurationSec = next;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            height: 1; color: timerView.power.kHairline
-        }
-    }
-
-    // 3c. Exact Time centered hairline steppers
-    Item {
-        visible: timerView.power.timerMode === "at" && !timerView.power.timerRunning
-        Layout.fillWidth: true
-        Layout.preferredHeight: 52
-
-        Row {
-            anchors.centerIn: parent
-            spacing: 18
-
-            Row {
-                spacing: 10
-                Text {
-                    text: "-"
-                    font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted
-                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: timerView.power.timerAtH = (timerView.power.timerAtH + 23) % 24 }
-                }
-                Text {
-                    text: timerView.power.pad2(timerView.power.timerAtH) + " h"
-                    font.family: timerView.power.fontMono; font.pixelSize: 13; font.weight: Font.Medium; color: timerView.power.kInk
-                }
-                Text {
-                    text: "+"
-                    font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted
-                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: timerView.power.timerAtH = (timerView.power.timerAtH + 1) % 24 }
-                }
-            }
-
-            Text { text: ":"; font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted }
-
-            Row {
-                spacing: 10
-                Text {
-                    text: "-"
-                    font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted
-                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: timerView.power.timerAtM = (timerView.power.timerAtM + 55) % 60 }
-                }
-                Text {
-                    text: timerView.power.pad2(timerView.power.timerAtM) + " m"
-                    font.family: timerView.power.fontMono; font.pixelSize: 13; font.weight: Font.Medium; color: timerView.power.kInk
-                }
-                Text {
-                    text: "+"
-                    font.family: timerView.power.fontMono; font.pixelSize: 14; color: timerView.power.kMuted
-                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: timerView.power.timerAtM = (timerView.power.timerAtM + 5) % 60 }
-                }
-            }
-        }
-
-        Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            height: 1; color: timerView.power.kHairline
-        }
-    }
-
-    // 4. Bottom sharp action row (RESET + START/PAUSE primary strip)
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.topMargin: 16
-        Layout.bottomMargin: 16
-        spacing: 8
-
-        Rectangle {
-            Layout.preferredWidth: 86
-            Layout.preferredHeight: 40
-            radius: 0
-            color: rstMa.containsMouse ? Qt.alpha(timerView.power.kInk, 0.06) : "transparent"
-            border.width: 1
-            border.color: rstMa.containsMouse ? timerView.power.kInk : timerView.power.kOutline
-            Behavior on color { ColorAnimation { duration: timerView.power.animMs; easing.type: Easing.OutCubic } }
-            Behavior on border.color { ColorAnimation { duration: timerView.power.animMs; easing.type: Easing.OutCubic } }
-
-            Text {
-                anchors.centerIn: parent
-                text: "RESET"
-                font.family: timerView.power.fontMono
-                font.pixelSize: 11
-                font.weight: Font.Medium
-                font.letterSpacing: 1
-                color: rstMa.containsMouse ? timerView.power.kInk : timerView.power.kMuted
-            }
-
-            MouseArea {
-                id: rstMa
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    timerView.power.timerRunning = false;
-                    timerView.power.timerRemainingSec = timerView.power.timerDurationSec;
-                    timerView.power.flashStatus("Timer reset");
-                }
-            }
-        }
-
+        // 1. Mode Selector (Countdown vs Exact Time)
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
-            radius: 0
-            color: (timerView.isTargetShutdown || timerView.power.timerRunning)
-                   ? (startMa.containsMouse ? timerView.power.kInk : timerView.power.kCrimson)
-                   : (startMa.containsMouse ? timerView.power.kMuted : timerView.power.kInk)
-            Behavior on color { ColorAnimation { duration: timerView.power.animMs; easing.type: Easing.OutCubic } }
+            Layout.preferredHeight: 34
+            radius: timerRoot.power.rad8
+            color: timerRoot.power.cTileBg
+            border.width: 1
+            border.color: timerRoot.power.cHairline
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
+                anchors.margins: 3
+                spacing: 4
 
-                Text {
+                Repeater {
+                    model: timerRoot.modeItems
+                    delegate: Rectangle {
+                        id: mBtn
+                        required property var modelData
+                        readonly property bool sel: timerRoot.power.timerMode === modelData.id
+
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: timerRoot.power.rad6
+                        color: sel ? timerRoot.power.cAccent14 : "transparent"
+                        border.width: sel ? 1 : 0
+                        border.color: Qt.alpha(timerRoot.power.cAccent, 0.45)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: mBtn.modelData.label
+                            textFormat: Text.PlainText
+                            font.family: timerRoot.power.fontMono
+                            font.pixelSize: 10
+                            font.weight: mBtn.sel ? Font.Bold : Font.Medium
+                            font.letterSpacing: 0.8
+                            color: mBtn.sel ? timerRoot.power.cAccent : timerRoot.power.cTextDim
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (!timerRoot.power.timerRunning) timerRoot.power.timerMode = mBtn.modelData.id
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Hero Countdown / Clock Display Card
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: heroTimerCol.implicitHeight + 24
+            radius: timerRoot.power.rad10
+            color: timerRoot.power.timerRunning ? timerRoot.power.cDanger16 : timerRoot.power.cTileBg
+            border.width: 1
+            border.color: timerRoot.power.timerRunning
+                          ? Qt.alpha(timerRoot.power.cDanger, 0.55)
+                          : timerRoot.power.cHairline
+
+            ColumnLayout {
+                id: heroTimerCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: 12
+                spacing: 8
+
+                RowLayout {
                     Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: timerView.power.timerRunning
-                          ? "PAUSE TIMER"
-                          : (timerView.power.timerMode === "at"
-                             ? ("SCHEDULE " + timerView.power.pad2(timerView.power.timerAtH) + ":" + timerView.power.pad2(timerView.power.timerAtM) + " → " + timerView.power.actionLabel(timerView.power.timerTargetAction).toUpperCase())
-                             : ("START → " + timerView.power.actionLabel(timerView.power.timerTargetAction).toUpperCase()))
-                    font.family: timerView.power.fontMono
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                    font.letterSpacing: 1
-                    color: "#FFFFFF"
+
+                    Text {
+                        text: timerRoot.power.timerRunning
+                              ? ("RUNNING · " + timerRoot.power.actionLabel(timerRoot.power.timerTargetAction).toUpperCase())
+                              : (timerRoot.power.timerMode === "in" ? "SCHEDULED COUNTDOWN" : "EXACT CLOCK TARGET")
+                        textFormat: Text.PlainText
+                        font.family: timerRoot.power.fontMono
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.9
+                        color: timerRoot.power.timerRunning ? timerRoot.power.cDanger : timerRoot.power.cTextDim
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Text {
+                        text: timerRoot.power.timerRunning
+                              ? ("ETA " + timerRoot.power.formatEta(timerRoot.power.timerRemainingSec))
+                              : (timerRoot.power.timerMode === "in"
+                                 ? ("ETA " + timerRoot.power.formatEta(timerRoot.power.timerDurationSec))
+                                 : (timerRoot.power.pad2(timerRoot.power.timerAtH) + ":" + timerRoot.power.pad2(timerRoot.power.timerAtM)))
+                        textFormat: Text.PlainText
+                        font.family: timerRoot.power.fontMono
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        color: timerRoot.power.cTextDim
+                    }
                 }
 
-                Text {
-                    text: timerView.power.timerRunning ? "[ACTIVE]" : "[READY]"
-                    font.family: timerView.power.fontMono
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                    color: Qt.rgba(1, 1, 1, 0.90)
+                // Big readout (Countdown OR Clock steppers)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        visible: timerRoot.power.timerRunning || timerRoot.power.timerMode === "in"
+                        text: timerRoot.power.formatDuration(timerRoot.power.timerRunning
+                              ? timerRoot.power.timerRemainingSec
+                              : timerRoot.power.timerDurationSec)
+                        textFormat: Text.PlainText
+                        font.family: timerRoot.power.fontMono
+                        font.pixelSize: 32
+                        font.weight: Font.Bold
+                        color: timerRoot.power.timerRunning ? timerRoot.power.cDanger : timerRoot.power.cText
+                    }
+
+                    // Exact clock H:M steppers when mode === "at" and not running
+                    RowLayout {
+                        visible: !timerRoot.power.timerRunning && timerRoot.power.timerMode === "at"
+                        spacing: 6
+
+                        Rectangle {
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 32
+                            radius: timerRoot.power.rad6
+                            color: timerRoot.power.cPanelBg
+                            border.width: 1
+                            border.color: timerRoot.power.cHairline
+                            Text { anchors.centerIn: parent; text: "−"; textFormat: Text.PlainText; font.family: timerRoot.power.fontMono; font.pixelSize: 14; color: timerRoot.power.cText }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: timerRoot.power.timerAtH = (timerRoot.power.timerAtH + 23) % 24 }
+                        }
+
+                        Text {
+                            text: timerRoot.power.pad2(timerRoot.power.timerAtH)
+                            textFormat: Text.PlainText
+                            font.family: timerRoot.power.fontMono
+                            font.pixelSize: 30
+                            font.weight: Font.Bold
+                            color: timerRoot.power.cText
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 32
+                            radius: timerRoot.power.rad6
+                            color: timerRoot.power.cPanelBg
+                            border.width: 1
+                            border.color: timerRoot.power.cHairline
+                            Text { anchors.centerIn: parent; text: "+"; textFormat: Text.PlainText; font.family: timerRoot.power.fontMono; font.pixelSize: 14; color: timerRoot.power.cText }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: timerRoot.power.timerAtH = (timerRoot.power.timerAtH + 1) % 24 }
+                        }
+
+                        Text {
+                            text: ":"
+                            textFormat: Text.PlainText
+                            font.family: timerRoot.power.fontMono
+                            font.pixelSize: 28
+                            font.weight: Font.Bold
+                            color: timerRoot.power.cTextDim
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 32
+                            radius: timerRoot.power.rad6
+                            color: timerRoot.power.cPanelBg
+                            border.width: 1
+                            border.color: timerRoot.power.cHairline
+                            Text { anchors.centerIn: parent; text: "−"; textFormat: Text.PlainText; font.family: timerRoot.power.fontMono; font.pixelSize: 14; color: timerRoot.power.cText }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: timerRoot.power.timerAtM = (timerRoot.power.timerAtM + 55) % 60 }
+                        }
+
+                        Text {
+                            text: timerRoot.power.pad2(timerRoot.power.timerAtM)
+                            textFormat: Text.PlainText
+                            font.family: timerRoot.power.fontMono
+                            font.pixelSize: 30
+                            font.weight: Font.Bold
+                            color: timerRoot.power.cText
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 32
+                            radius: timerRoot.power.rad6
+                            color: timerRoot.power.cPanelBg
+                            border.width: 1
+                            border.color: timerRoot.power.cHairline
+                            Text { anchors.centerIn: parent; text: "+"; textFormat: Text.PlainText; font.family: timerRoot.power.fontMono; font.pixelSize: 14; color: timerRoot.power.cText }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: timerRoot.power.timerAtM = (timerRoot.power.timerAtM + 5) % 60 }
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    // +5m / -5m quick nudges in countdown mode
+                    Row {
+                        visible: !timerRoot.power.timerRunning && timerRoot.power.timerMode === "in"
+                        spacing: 5
+
+                        Rectangle {
+                            width: 40
+                            height: 28
+                            radius: timerRoot.power.rad6
+                            color: timerRoot.power.cPanelBg
+                            border.width: 1
+                            border.color: timerRoot.power.cHairline
+                            Text { anchors.centerIn: parent; text: "-5m"; textFormat: Text.PlainText; font.family: timerRoot.power.fontMono; font.pixelSize: 10; font.weight: Font.Bold; color: timerRoot.power.cText }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    timerRoot.power.timerDurationSec = Math.max(60, timerRoot.power.timerDurationSec - 300);
+                                    timerRoot.power.timerRemainingSec = timerRoot.power.timerDurationSec;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 40
+                            height: 28
+                            radius: timerRoot.power.rad6
+                            color: timerRoot.power.cPanelBg
+                            border.width: 1
+                            border.color: timerRoot.power.cHairline
+                            Text { anchors.centerIn: parent; text: "+5m"; textFormat: Text.PlainText; font.family: timerRoot.power.fontMono; font.pixelSize: 10; font.weight: Font.Bold; color: timerRoot.power.cText }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    timerRoot.power.timerDurationSec = Math.min(86400, timerRoot.power.timerDurationSec + 300);
+                                    timerRoot.power.timerRemainingSec = timerRoot.power.timerDurationSec;
+                                }
+                            }
+                        }
+                    }
                 }
+
+                // Progress bar while running
+                Rectangle {
+                    visible: timerRoot.power.timerRunning
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 4
+                    radius: 2
+                    color: timerRoot.power.cHairline
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: Math.round(parent.width * timerRoot.power.timerProgress)
+                        radius: 2
+                        color: timerRoot.power.cDanger
+                    }
+                }
+            }
+        }
+
+        // 3. Duration Presets (Countdown mode)
+        RowLayout {
+            visible: timerRoot.power.timerMode === "in" && !timerRoot.power.timerRunning
+            Layout.fillWidth: true
+            spacing: 5
+
+            Repeater {
+                model: timerRoot.durationPresets
+                delegate: Rectangle {
+                    id: tPreset
+                    required property var modelData
+                    readonly property bool sel: timerRoot.power.timerDurationSec === modelData.sec
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: timerRoot.power.rad8
+                    color: sel ? timerRoot.power.cAccent14
+                         : (tpMa.containsMouse ? timerRoot.power.cHoverTint : timerRoot.power.cTileBg)
+                    border.width: 1
+                    border.color: sel ? timerRoot.power.cAccent : timerRoot.power.cHairline
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: tPreset.modelData.label
+                        textFormat: Text.PlainText
+                        font.family: timerRoot.power.fontMono
+                        font.pixelSize: 11
+                        font.weight: tPreset.sel ? Font.Bold : Font.Medium
+                        color: tPreset.sel ? timerRoot.power.cAccent : timerRoot.power.cText
+                    }
+
+                    MouseArea {
+                        id: tpMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            timerRoot.power.timerDurationSec = tPreset.modelData.sec;
+                            timerRoot.power.timerRemainingSec = tPreset.modelData.sec;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Target Action Selector
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 5
+
+            Text {
+                text: "ACTION ON COMPLETE"
+                textFormat: Text.PlainText
+                font.family: timerRoot.power.fontMono
+                font.pixelSize: 10
+                font.weight: Font.Bold
+                font.letterSpacing: 0.8
+                color: timerRoot.power.cTextDim
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 5
+
+                Repeater {
+                    model: timerRoot.power.automationActions
+                    delegate: Rectangle {
+                        id: actBtn
+                        required property var modelData
+                        readonly property bool sel: timerRoot.power.timerTargetAction === modelData.id
+
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        radius: timerRoot.power.rad8
+                        color: sel ? timerRoot.power.cAccent14
+                             : (actMa.containsMouse ? timerRoot.power.cHoverTint : timerRoot.power.cTileBg)
+                        border.width: 1
+                        border.color: sel ? timerRoot.power.cAccent : timerRoot.power.cHairline
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: actBtn.modelData.label
+                            textFormat: Text.PlainText
+                            font.family: timerRoot.power.fontSans
+                            font.pixelSize: 11
+                            font.weight: actBtn.sel ? Font.DemiBold : Font.Medium
+                            color: actBtn.sel ? timerRoot.power.cAccent : timerRoot.power.cText
+                        }
+
+                        MouseArea {
+                            id: actMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (!timerRoot.power.timerRunning) timerRoot.power.timerTargetAction = actBtn.modelData.id
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Start / Cancel Primary Button
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 38
+            radius: timerRoot.power.rad8
+            color: timerRoot.power.timerRunning
+                   ? (startMa.containsMouse ? Qt.darker(timerRoot.power.cDanger, 1.08) : timerRoot.power.cDanger)
+                   : (startMa.containsMouse ? Qt.lighter(timerRoot.power.cAccent, 1.06) : timerRoot.power.cAccent)
+
+            Text {
+                anchors.centerIn: parent
+                text: timerRoot.power.timerRunning
+                      ? "CANCEL TIMER"
+                      : ("START TIMER → " + timerRoot.power.actionLabel(timerRoot.power.timerTargetAction).toUpperCase())
+                textFormat: Text.PlainText
+                font.family: timerRoot.power.fontMono
+                font.pixelSize: 11
+                font.weight: Font.Bold
+                font.letterSpacing: 1
+                color: timerRoot.power.cOnAccent
             }
 
             MouseArea {
@@ -394,15 +415,16 @@ ColumnLayout {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    if (timerView.power.timerRunning) {
-                        timerView.power.timerRunning = false;
-                        timerView.power.flashStatus("Timer paused");
-                    } else if (timerView.power.timerMode === "at") {
-                        timerView.power.startTimerAtTarget();
+                    if (timerRoot.power.timerRunning) {
+                        timerRoot.power.timerRunning = false;
+                        timerRoot.power.timerRemainingSec = timerRoot.power.timerDurationSec;
+                        timerRoot.power.flashStatus("Timer cancelled");
+                    } else if (timerRoot.power.timerMode === "at") {
+                        timerRoot.power.startTimerAtTarget();
                     } else {
-                        if (timerView.power.timerRemainingSec <= 0) timerView.power.timerRemainingSec = timerView.power.timerDurationSec;
-                        timerView.power.timerRunning = true;
-                        timerView.power.flashStatus("Timer started");
+                        timerRoot.power.timerRemainingSec = timerRoot.power.timerDurationSec;
+                        timerRoot.power.timerRunning = true;
+                        timerRoot.power.flashStatus("Timer started · " + timerRoot.power.fmtDur(timerRoot.power.timerDurationSec));
                     }
                 }
             }

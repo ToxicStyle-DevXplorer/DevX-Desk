@@ -23,8 +23,8 @@ Singleton {
         { id: "SchemaEditor",  name: "SchemaEditor",  shortName: "Схема",    icon: "\uf0e8", desc: "Визуальный конструктор таблиц SQLite",    peers: ["DataGrid", "SchemaEditor"] },
         { id: "ArchiveStudio", name: "ArchiveStudio", shortName: "Архив",    icon: "\uf1c6", desc: "Менеджер .zip, .tar.*, .7z, .rar",        peers: ["ArchiveStudio"] },
         { id: "LogicEditor",   name: "LogicEditor",   shortName: "Логика",   icon: "\uf2db", desc: "Симулятор цифровых схем и вентилей",      peers: ["LogicEditor", "CodeEditor"] },
-        { id: "DiagramEditor", name: "DiagramEditor", shortName: "Диаграмма",icon: "\uf542", desc: "Mermaid, PlantUML и Graphviz",            peers: ["DiagramEditor", "CodeEditor"] },
-        { id: "FormulaEditor", name: "FormulaEditor", shortName: "Формула",  icon: "\uf661", desc: "Конструктор формул LaTeX и Typst",        peers: ["FormulaEditor", "CodeEditor"] },
+        { id: "DiagramEditor", name: "DiagramEditor", shortName: "Диаграмма",icon: "\uf126", desc: "Mermaid, PlantUML и Graphviz",            peers: ["DiagramEditor", "CodeEditor"] },
+        { id: "FormulaEditor", name: "FormulaEditor", shortName: "Формула",  icon: "\u2211", desc: "Конструктор формул LaTeX и Typst",        peers: ["FormulaEditor", "CodeEditor"] },
         { id: "WidgetEditor",  name: "WidgetEditor",  shortName: "Виджеты",  icon: "\uf009", desc: "Визуальный конструктор виджетов Theme",   peers: ["WidgetEditor", "CodeEditor"] }
     ]
 

@@ -18,6 +18,8 @@ var VERR = "ERR";
 
 var MULTI_INPUT_GATES = { AND: 1, OR: 1, NAND: 1, NOR: 1, XOR: 1, XNOR: 1 };
 var SEQUENTIAL_TYPES = { DFF: 1, SRFF: 1, JKFF: 1, TFF: 1, CLOCK: 1 };
+var _PIN_LETTERS = ["A", "B", "C", "D"];
+var _META_CACHE = {};
 
 function clampInputCount(type, n) {
     if (!MULTI_INPUT_GATES[type]) return 0;
@@ -28,28 +30,33 @@ function clampInputCount(type, n) {
 
 function nodeMeta(type, inputCount) {
     var t = String(type || "").toUpperCase();
-    var pinLetters = ["A", "B", "C", "D"];
+    var cnt = MULTI_INPUT_GATES[t] ? clampInputCount(t, inputCount) : 0;
+    var ckey = t + ":" + cnt;
+    if (_META_CACHE[ckey]) return _META_CACHE[ckey];
+    var res;
     if (MULTI_INPUT_GATES[t]) {
-        var cnt = clampInputCount(t, inputCount);
-        return { type: t, category: "gate", title: t, inputs: pinLetters.slice(0, cnt), outputs: ["Y"], w: 96, h: Math.max(54, 24 + cnt * 16) };
+        res = { type: t, category: "gate", title: t, inputs: _PIN_LETTERS.slice(0, cnt), outputs: ["Y"], w: 96, h: Math.max(54, 24 + cnt * 16) };
+    } else {
+        switch (t) {
+            case "INPUT":      res = { type: t, category: "io",    title: "IN",      inputs: [],                  outputs: ["OUT"],         w: 84,  h: 48 }; break;
+            case "CLOCK":      res = { type: t, category: "io",    title: "CLK",     inputs: [],                  outputs: ["CLK"],         w: 92,  h: 52 }; break;
+            case "OUTPUT":     res = { type: t, category: "io",    title: "LED",     inputs: ["IN"],              outputs: [],              w: 84,  h: 48 }; break;
+            case "SEG7":       res = { type: t, category: "io",    title: "7-SEG",   inputs: ["B3","B2","B1","B0"], outputs: [],            w: 102, h: 92 }; break;
+            case "BUF":        res = { type: t, category: "gate",  title: "BUF",     inputs: ["A"],               outputs: ["Y"],           w: 86,  h: 48 }; break;
+            case "NOT":        res = { type: t, category: "gate",  title: "NOT",     inputs: ["A"],               outputs: ["Y"],           w: 86,  h: 48 }; break;
+            case "MUX2":       res = { type: t, category: "block", title: "MUX 2:1", inputs: ["D0", "D1", "S"],   outputs: ["Y"],           w: 112, h: 74 }; break;
+            case "DEMUX2":     res = { type: t, category: "block", title: "DEMUX",   inputs: ["IN", "S"],         outputs: ["Y0", "Y1"],    w: 112, h: 66 }; break;
+            case "HALF_ADDER": res = { type: t, category: "block", title: "HALF ADD",inputs: ["A", "B"],          outputs: ["SUM", "COUT"], w: 120, h: 66 }; break;
+            case "FULL_ADDER": res = { type: t, category: "block", title: "FULL ADD",inputs: ["A", "B", "CIN"],   outputs: ["SUM", "COUT"], w: 122, h: 78 }; break;
+            case "DFF":        res = { type: t, category: "ff",    title: "D-FF",    inputs: ["D", "CLK"],        outputs: ["Q", "QN"],     w: 106, h: 66 }; break;
+            case "SRFF":       res = { type: t, category: "ff",    title: "SR-FF",   inputs: ["S", "R", "CLK"],   outputs: ["Q", "QN"],     w: 108, h: 76 }; break;
+            case "JKFF":       res = { type: t, category: "ff",    title: "JK-FF",   inputs: ["J", "K", "CLK"],   outputs: ["Q", "QN"],     w: 108, h: 76 }; break;
+            case "TFF":        res = { type: t, category: "ff",    title: "T-FF",    inputs: ["T", "CLK"],        outputs: ["Q", "QN"],     w: 106, h: 66 }; break;
+            default:           res = { type: t, category: "gate",  title: t || "?",  inputs: ["A", "B"],          outputs: ["Y"],           w: 96,  h: 56 }; break;
+        }
     }
-    switch (t) {
-        case "INPUT":      return { type: t, category: "io",    title: "IN",      inputs: [],                  outputs: ["OUT"],         w: 84,  h: 48 };
-        case "CLOCK":      return { type: t, category: "io",    title: "CLK",     inputs: [],                  outputs: ["CLK"],         w: 92,  h: 52 };
-        case "OUTPUT":     return { type: t, category: "io",    title: "LED",     inputs: ["IN"],              outputs: [],              w: 84,  h: 48 };
-        case "SEG7":       return { type: t, category: "io",    title: "7-SEG",   inputs: ["B3","B2","B1","B0"], outputs: [],            w: 102, h: 92 };
-        case "BUF":        return { type: t, category: "gate",  title: "BUF",     inputs: ["A"],               outputs: ["Y"],           w: 86,  h: 48 };
-        case "NOT":        return { type: t, category: "gate",  title: "NOT",     inputs: ["A"],               outputs: ["Y"],           w: 86,  h: 48 };
-        case "MUX2":       return { type: t, category: "block", title: "MUX 2:1", inputs: ["D0", "D1", "S"],   outputs: ["Y"],           w: 112, h: 74 };
-        case "DEMUX2":     return { type: t, category: "block", title: "DEMUX",   inputs: ["IN", "S"],         outputs: ["Y0", "Y1"],    w: 112, h: 66 };
-        case "HALF_ADDER": return { type: t, category: "block", title: "HALF ADD",inputs: ["A", "B"],          outputs: ["SUM", "COUT"], w: 120, h: 66 };
-        case "FULL_ADDER": return { type: t, category: "block", title: "FULL ADD",inputs: ["A", "B", "CIN"],   outputs: ["SUM", "COUT"], w: 122, h: 78 };
-        case "DFF":        return { type: t, category: "ff",    title: "D-FF",    inputs: ["D", "CLK"],        outputs: ["Q", "QN"],     w: 106, h: 66 };
-        case "SRFF":       return { type: t, category: "ff",    title: "SR-FF",   inputs: ["S", "R", "CLK"],   outputs: ["Q", "QN"],     w: 108, h: 76 };
-        case "JKFF":       return { type: t, category: "ff",    title: "JK-FF",   inputs: ["J", "K", "CLK"],   outputs: ["Q", "QN"],     w: 108, h: 76 };
-        case "TFF":        return { type: t, category: "ff",    title: "T-FF",    inputs: ["T", "CLK"],        outputs: ["Q", "QN"],     w: 106, h: 66 };
-        default:           return { type: t, category: "gate",  title: t || "?",  inputs: ["A", "B"],          outputs: ["Y"],           w: 96,  h: 56 };
-    }
+    _META_CACHE[ckey] = res;
+    return res;
 }
 
 function invertVal(v) {
@@ -89,13 +96,13 @@ function evalXor(vals) {
     return parity ? V1 : V0;
 }
 
-function evalCombinationalNode(node, ins) {
-    var t = String(node.type || "").toUpperCase();
-    var meta = nodeMeta(t, node.inputCount);
-    var arr = [];
+function evalCombinationalNode(node, ins, cachedMeta) {
+    var meta = cachedMeta || nodeMeta(node.type, node.inputCount);
+    var t = meta.type;
+    var arr = new Array(meta.inputs.length);
     for (var i = 0; i < meta.inputs.length; i++) {
         var pv = ins[meta.inputs[i]];
-        arr.push(pv === undefined ? VX : pv);
+        arr[i] = (pv === undefined ? VX : pv);
     }
 
     switch (t) {
@@ -201,6 +208,7 @@ function simulate(circuit, opts) {
     var wires = (circuit && Array.isArray(circuit.wires)) ? circuit.wires : [];
 
     var nodeById = {};
+    var nodeMetas = new Array(nodes.length);
     var nodeOutputs = {};
     var nodeInputs = {};
     var prevClkMap = {};
@@ -210,6 +218,7 @@ function simulate(circuit, opts) {
         var n = nodes[i];
         nodeById[n.id] = n;
         var meta = nodeMeta(n.type, n.inputCount);
+        nodeMetas[i] = meta;
         nodeOutputs[n.id] = {};
         nodeInputs[n.id] = {};
         for (var oi = 0; oi < meta.outputs.length; oi++) {
@@ -265,7 +274,7 @@ function simulate(circuit, opts) {
         // 1. Gather input pin values from wires
         for (var ni = 0; ni < nodes.length; ni++) {
             var nd = nodes[ni];
-            var nMeta = nodeMeta(nd.type, nd.inputCount);
+            var nMeta = nodeMetas[ni];
             var ins = {};
             for (var pi = 0; pi < nMeta.inputs.length; pi++) {
                 var pinName = nMeta.inputs[pi];
@@ -298,7 +307,7 @@ function simulate(circuit, opts) {
                 updatedClks[en.id] = ffRes.nextClk;
                 nextOut = ffRes.outputs;
             } else {
-                nextOut = evalCombinationalNode(en, nodeInputs[en.id]);
+                nextOut = evalCombinationalNode(en, nodeInputs[en.id], nodeMetas[ei]);
             }
             var oldOut = nodeOutputs[en.id] || {};
             for (var ok in nextOut) {

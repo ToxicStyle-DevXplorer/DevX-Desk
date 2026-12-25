@@ -8,8 +8,11 @@
 //   validated standalone *.qml (WidgetQmlValidator.js + Open in CodeEditor)
 // - Pin directly to DesktopWidgets (widgets.json + IPC widgets reload)
 // =========================================================================
+pragma ComponentBehavior: Bound
 import QtQuick
+pragma ComponentBehavior: Bound
 import QtQuick.Layouts
+pragma ComponentBehavior: Bound
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
@@ -22,8 +25,8 @@ Item {
     id: weRoot
     anchors.fill: parent
 
-    readonly property string renderScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_render.py"
-    readonly property string widgetDevicesScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/widgets_devices.py"
+    readonly property string renderHelper: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_render_helper"
+    readonly property string widgetsHelper: Quickshell.env("HOME") + "/.config/quickshell/scripts/widgets_helper"
     readonly property string customDir: Quickshell.env("HOME") + "/.config/quickshell/components/Widgets/Custom"
     readonly property string activePath: StudioRouter.activePath
 
@@ -118,10 +121,16 @@ Item {
         selectedElIdx = Math.min(idx, widgetSpec.elements.length - 1);
     }
 
-    function updateSel(field, val) {
-        if (selectedElIdx < 0) return;
-        let idx = selectedElIdx;
-        mutateSpec((sp) => { sp.elements[idx][field] = val; });
+    Component.onDestruction: {
+        statusTimer.stop();
+    }
+
+    function updateSel(field, val, explicitIdx) {
+        let idx = (explicitIdx !== undefined && explicitIdx >= 0) ? explicitIdx : selectedElIdx;
+        if (idx < 0 || !widgetSpec || !Array.isArray(widgetSpec.elements) || idx >= widgetSpec.elements.length) return;
+        mutateSpec((sp) => {
+            if (sp.elements && sp.elements[idx]) sp.elements[idx][field] = val;
+        });
     }
 
     function cycleToken(curTok) {
@@ -136,8 +145,10 @@ Item {
             : (customDir + "/" + slug + ".widget.json");
         let payload = JSON.stringify(widgetSpec, null, 2) + "\n";
         saveJsonProc.targetPath = targetP;
-        saveJsonProc.command = ["python3", renderScript, "--write-text", targetP, payload];
+        saveJsonProc.pendingContent = payload;
+        saveJsonProc.command = [renderHelper, "--write-text-stdin", targetP];
         saveJsonProc.running = false;
+        saveJsonProc.stdinEnabled = true;
         saveJsonProc.running = true;
     }
 
@@ -153,8 +164,10 @@ Item {
         let pascal = (widgetSpec.name || "CustomWidget").replace(/[^a-zA-Z0-9]+/g, " ").trim().split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("") || "CustomWidget";
         let targetP = customDir + "/" + pascal + "Widget.qml";
         exportQmlProc.targetPath = targetP;
-        exportQmlProc.command = ["python3", renderScript, "--write-text", targetP, qmlSrc];
+        exportQmlProc.pendingContent = qmlSrc;
+        exportQmlProc.command = [renderHelper, "--write-text-stdin", targetP];
         exportQmlProc.running = false;
+        exportQmlProc.stdinEnabled = true;
         exportQmlProc.running = true;
     }
 
@@ -166,12 +179,21 @@ Item {
             saveWidgetJson();
             return;
         }
-        // Single locked read-modify-write inside widgets_devices.py (dedups custom_json by specPath)
-        pinProc.command = [
-            "python3", widgetDevicesScript, "--add-widget",
-            JSON.stringify({ id: "wc_" + Date.now(), type: "custom_json", specPath: jsonP, x: 120, y: 120, scale: 1.0, opacity: 0.94, styleMode: "auto", allowCommands: weRoot.runPreviewCommands })
-        ];
+        // Single locked read-modify-write inside native widgets_helper (dedups custom_json by specPath)
+        pinProc.pendingPayload = JSON.stringify({
+            id: "wc_" + Date.now(),
+            type: "custom_json",
+            specPath: jsonP,
+            x: 120,
+            y: 120,
+            scale: 1.0,
+            opacity: 0.94,
+            styleMode: "auto",
+            allowCommands: weRoot.runPreviewCommands
+        });
+        pinProc.command = [widgetsHelper, "--add-widget-stdin"];
         pinProc.running = false;
+        pinProc.stdinEnabled = true;
         pinProc.running = true;
     }
 
@@ -182,7 +204,6 @@ Item {
         runPreviewCommands = false;
         if (activePath && activePath.toLowerCase().endsWith(".widget.json")) {
             lastSavedJsonPath = activePath;
-            specFileView.reload();
         }
     }
 
@@ -208,6 +229,12 @@ Item {
     Process {
         id: saveJsonProc
         property string targetPath: ""
+        property string pendingContent: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingContent);
+            stdinEnabled = false;
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -233,6 +260,12 @@ Item {
     Process {
         id: exportQmlProc
         property string targetPath: ""
+        property string pendingContent: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingContent);
+            stdinEnabled = false;
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -248,12 +281,18 @@ Item {
 
     Process {
         id: pinProc
+        property string pendingPayload: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingPayload);
+            stdinEnabled = false;
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     let res = JSON.parse((text || "").trim() || "{}");
                     if (res.ok) {
-                        Quickshell.execDetached(["qs", "ipc", "call", "widgets", "reload"]);
+                        Quickshell.execDetached(["quickshell", "ipc", "call", "widgets", "reload"]);
                         weRoot.showStatus("Виджет добавлен на рабочий стол (DesktopWidgets перезагружен)", false);
                     }
                 } catch (e) {}
@@ -287,42 +326,42 @@ Item {
                 anchors.leftMargin: 10; anchors.rightMargin: 10
                 spacing: 6
 
-                WeBtn {
+                StudioButton_UX {
                     label: "Сетка: " + weRoot.snapStep + "px"
                     mono: true
+                    compact: true
                     onTriggered: weRoot.snapStep = (weRoot.snapStep === 8 ? 16 : 8)
                 }
 
-                // Live / Dark / Light Theme Preview Switcher
-                Repeater {
-                    model: [
-                        { id: "live",  label: "Live Theme" },
-                        { id: "dark",  label: "Dark" },
-                        { id: "light", label: "Light" }
+                // Live / Dark / Light Theme Preview Switcher (iOS spring segmented bar)
+                StudioSegmentedBar_UX {
+                    Layout.preferredWidth: 196
+                    items: [
+                        { value: "live",  label: "Live Theme" },
+                        { value: "dark",  label: "Dark" },
+                        { value: "light", label: "Light" }
                     ]
-                    delegate: WeBtn {
-                        required property var modelData
-                        label: modelData.label
-                        primary: weRoot.previewTheme === modelData.id
-                        onTriggered: weRoot.previewTheme = modelData.id
-                    }
+                    currentValue: weRoot.previewTheme
+                    onSelected: (v) => { weRoot.previewTheme = v; }
                 }
 
-                WeBtn {
+                StudioButton_UX {
                     label: weRoot.runPreviewCommands ? "Cmd: ON" : "Cmd: OFF (safe)"
                     primary: weRoot.runPreviewCommands
                     mono: true
+                    compact: true
                     onTriggered: weRoot.runPreviewCommands = !weRoot.runPreviewCommands
                 }
 
                 Item { Layout.fillWidth: true }
 
-                WeBtn { label: "Сохранить JSON"; onTriggered: weRoot.saveWidgetJson() }
-                WeBtn { label: "На рабочий стол"; primary: true; onTriggered: weRoot.pinCurrentWidgetToDesktop() }
-                WeBtn { label: "Экспорт .qml"; onTriggered: weRoot.exportStandaloneQml() }
-                WeBtn {
+                StudioButton_UX { label: "Сохранить JSON"; compact: true; onTriggered: weRoot.saveWidgetJson() }
+                StudioButton_UX { label: "На рабочий стол"; primary: true; compact: true; onTriggered: weRoot.pinCurrentWidgetToDesktop() }
+                StudioButton_UX { label: "Экспорт .qml"; compact: true; onTriggered: weRoot.exportStandaloneQml() }
+                StudioButton_UX {
                     visible: weRoot.lastExportedQmlPath !== ""
                     label: "Открыть в CodeEditor"
+                    compact: true
                     onTriggered: {
                         StudioRouter.visible = false;
                         EditorService.openFile(weRoot.lastExportedQmlPath, 0);
@@ -355,12 +394,12 @@ Item {
                         Layout.fillWidth: true
                         columns: 2
                         columnSpacing: 4; rowSpacing: 4
-                        WeBtn { Layout.fillWidth: true; label: "Clock/Date"; onTriggered: weRoot.addElement("clock") }
-                        WeBtn { Layout.fillWidth: true; label: "Text/Cmd";   onTriggered: weRoot.addElement("text") }
-                        WeBtn { Layout.fillWidth: true; label: "Ring Meter"; onTriggered: weRoot.addElement("ring") }
-                        WeBtn { Layout.fillWidth: true; label: "Progress";   onTriggered: weRoot.addElement("bar") }
-                        WeBtn { Layout.fillWidth: true; label: "Icon/Glyph"; onTriggered: weRoot.addElement("icon") }
-                        WeBtn { Layout.fillWidth: true; label: "Container";  onTriggered: weRoot.addElement("container") }
+                        StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Clock/Date"; onTriggered: weRoot.addElement("clock") }
+                        StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Text/Cmd";   onTriggered: weRoot.addElement("text") }
+                        StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Ring Meter"; onTriggered: weRoot.addElement("ring") }
+                        StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Progress";   onTriggered: weRoot.addElement("bar") }
+                        StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Icon/Glyph"; onTriggered: weRoot.addElement("icon") }
+                        StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Container";  onTriggered: weRoot.addElement("container") }
                     }
 
                     Text { text: "СЛОИ (" + (weRoot.widgetSpec.elements ? weRoot.widgetSpec.elements.length : 0) + ")"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true }
@@ -369,6 +408,8 @@ Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
+                        reuseItems: true
+                        pixelAligned: true
                         spacing: 3
                         model: weRoot.widgetSpec.elements || []
                         delegate: Rectangle {
@@ -376,7 +417,7 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property bool isSel: index === weRoot.selectedElIdx
-                            width: ListView.view.width
+                            width: ListView.view ? ListView.view.width : 176
                             height: 26
                             radius: Theme.uiRad(6)
                             color: isSel ? Qt.alpha(Theme.uiAccent, 0.22) : Qt.alpha(Theme.uiBg, 0.45)
@@ -409,9 +450,12 @@ Item {
                 color: stageDark ? "#0b0d13" : "#e6e4de"
                 clip: true
 
-                // Subtle simulated wallpaper gradient + snap dot grid
+                // Subtle simulated wallpaper gradient + snap dot grid (GPU cached)
                 Canvas {
+                    id: stageBgCanvas
                     anchors.fill: parent
+                    renderStrategy: Canvas.Cooperative
+                    layer.enabled: true
                     onPaint: {
                         let ctx = getContext("2d");
                         ctx.clearRect(0, 0, width, height);
@@ -435,8 +479,12 @@ Item {
                     }
                     Connections {
                         target: weRoot
-                        function onPreviewThemeChanged() { parent.requestPaint(); }
-                        function onSnapStepChanged() { parent.requestPaint(); }
+                        function onPreviewThemeChanged() { stageBgCanvas.requestPaint(); }
+                        function onSnapStepChanged() { stageBgCanvas.requestPaint(); }
+                    }
+                    Connections {
+                        target: Theme
+                        function onUiIsDarkChanged() { if (weRoot.previewTheme === "live") stageBgCanvas.requestPaint(); }
                     }
                 }
 
@@ -482,21 +530,35 @@ Item {
                                 property real sy: 0
                                 property int origX: 0
                                 property int origY: 0
+                                property bool moved: false
                                 onPressed: (m) => {
                                     weRoot.selectedElIdx = elOverlay.index;
                                     let pt = mapToItem(widgetFrame, m.x, m.y);
                                     sx = pt.x; sy = pt.y;
                                     origX = elOverlay.x; origY = elOverlay.y;
+                                    moved = false;
                                 }
                                 onPositionChanged: (m) => {
                                     if (!pressed) return;
                                     let pt = mapToItem(widgetFrame, m.x, m.y);
                                     let nx = weRoot.snapVal(origX + (pt.x - sx));
                                     let ny = weRoot.snapVal(origY + (pt.y - sy));
-                                    elOverlay.x = nx; elOverlay.y = ny;
+                                    if (nx !== elOverlay.x || ny !== elOverlay.y) {
+                                        elOverlay.x = nx;
+                                        elOverlay.y = ny;
+                                        moved = true;
+                                    }
+                                }
+                                onReleased: {
+                                    if (!moved) return;
+                                    let nx = elOverlay.x;
+                                    let ny = elOverlay.y;
+                                    let idx = elOverlay.index;
                                     weRoot.mutateSpec((sp) => {
-                                        sp.elements[elOverlay.index].x = nx;
-                                        sp.elements[elOverlay.index].y = ny;
+                                        if (sp.elements && sp.elements[idx]) {
+                                            sp.elements[idx].x = nx;
+                                            sp.elements[idx].y = ny;
+                                        }
                                     });
                                 }
                             }
@@ -515,19 +577,34 @@ Item {
                                     property real sy: 0
                                     property int origW: 0
                                     property int origH: 0
+                                    property bool resized: false
                                     onPressed: (m) => {
                                         let pt = mapToItem(widgetFrame, m.x, m.y);
                                         sx = pt.x; sy = pt.y;
                                         origW = elOverlay.width; origH = elOverlay.height;
+                                        resized = false;
                                     }
                                     onPositionChanged: (m) => {
                                         if (!pressed) return;
                                         let pt = mapToItem(widgetFrame, m.x, m.y);
                                         let nw = Math.max(16, weRoot.snapVal(origW + (pt.x - sx)));
                                         let nh = Math.max(8, weRoot.snapVal(origH + (pt.y - sy)));
+                                        if (nw !== elOverlay.width || nh !== elOverlay.height) {
+                                            elOverlay.width = nw;
+                                            elOverlay.height = nh;
+                                            resized = true;
+                                        }
+                                    }
+                                    onReleased: {
+                                        if (!resized) return;
+                                        let nw = elOverlay.width;
+                                        let nh = elOverlay.height;
+                                        let idx = elOverlay.index;
                                         weRoot.mutateSpec((sp) => {
-                                            sp.elements[elOverlay.index].w = nw;
-                                            sp.elements[elOverlay.index].h = nh;
+                                            if (sp.elements && sp.elements[idx]) {
+                                                sp.elements[idx].w = nw;
+                                                sp.elements[idx].h = nh;
+                                            }
                                         });
                                     }
                                 }
@@ -558,23 +635,52 @@ Item {
                         // Widget Canvas Properties
                         Text { text: "КАРТОЧКА ВИДЖЕТА"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
 
-                        InspField {
-                            label: "Имя"
-                            val: weRoot.widgetSpec.name || ""
-                            onCommitted: (v) => weRoot.mutateSpec(sp => sp.name = v)
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 6
+                            Text { Layout.preferredWidth: 54; text: "Имя"; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 24; radius: Theme.uiRad(5)
+                                color: Qt.alpha(Theme.uiBg, 0.78); border.width: 1; border.color: nameIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
+                                TextInput {
+                                    id: nameIn
+                                    anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: weRoot.widgetSpec.name || ""
+                                    color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                    selectByMouse: true; clip: true
+                                    onEditingFinished: weRoot.mutateSpec(sp => sp.name = text)
+                                }
+                            }
                         }
 
                         RowLayout {
                             Layout.fillWidth: true; spacing: 6
-                            InspNum { label: "W"; val: weRoot.widgetSpec.width; onStepped: (d) => weRoot.mutateSpec(sp => sp.width = Math.max(96, Math.round(sp.width + d * 16))) }
-                            InspNum { label: "H"; val: weRoot.widgetSpec.height; onStepped: (d) => weRoot.mutateSpec(sp => sp.height = Math.max(64, Math.round(sp.height + d * 16))) }
-                            InspNum { label: "R"; val: weRoot.widgetSpec.radius; onStepped: (d) => weRoot.mutateSpec(sp => sp.radius = Math.max(0, Math.round(sp.radius + d * 2))) }
+                            Repeater {
+                                model: [
+                                    { label: "W", key: "width",  step: 16, min: 96 },
+                                    { label: "H", key: "height", step: 16, min: 64 },
+                                    { label: "R", key: "radius", step: 2,  min: 0  }
+                                ]
+                                delegate: Rectangle {
+                                    id: cardNum
+                                    required property var modelData
+                                    Layout.fillWidth: true; Layout.preferredHeight: 24; radius: Theme.uiRad(5)
+                                    color: Qt.alpha(Theme.uiBg, 0.72); border.width: 1; border.color: Theme.uiBorder
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: 5; anchors.rightMargin: 4; spacing: 3
+                                        Text { text: cardNum.modelData.label; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
+                                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: String(Math.round(Number(weRoot.widgetSpec[cardNum.modelData.key]) || 0)); color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
+                                        Text { text: "−"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: weRoot.mutateSpec(sp => sp[cardNum.modelData.key] = Math.max(cardNum.modelData.min, Math.round(sp[cardNum.modelData.key] - cardNum.modelData.step))) } }
+                                        Text { text: "+"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: weRoot.mutateSpec(sp => sp[cardNum.modelData.key] = Math.max(cardNum.modelData.min, Math.round(sp[cardNum.modelData.key] + cardNum.modelData.step))) } }
+                                    }
+                                }
+                            }
                         }
 
                         RowLayout {
                             Layout.fillWidth: true; spacing: 4
-                            WeBtn { Layout.fillWidth: true; label: "Фон: " + (weRoot.widgetSpec.bgToken || "uiCard"); mono: true; onTriggered: weRoot.mutateSpec(sp => sp.bgToken = weRoot.cycleToken(sp.bgToken)) }
-                            WeBtn { Layout.fillWidth: true; label: "Борд: " + (weRoot.widgetSpec.borderToken || "uiBorder"); mono: true; onTriggered: weRoot.mutateSpec(sp => sp.borderToken = weRoot.cycleToken(sp.borderToken)) }
+                            StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Фон: " + (weRoot.widgetSpec.bgToken || "uiCard"); mono: true; onTriggered: weRoot.mutateSpec(sp => sp.bgToken = weRoot.cycleToken(sp.bgToken)) }
+                            StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Борд: " + (weRoot.widgetSpec.borderToken || "uiBorder"); mono: true; onTriggered: weRoot.mutateSpec(sp => sp.borderToken = weRoot.cycleToken(sp.borderToken)) }
                         }
 
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.uiBorder }
@@ -587,15 +693,8 @@ Item {
                                 text: "ЭЛЕМЕНТ: " + (weRoot.selectedEl ? weRoot.selectedEl.type.toUpperCase() : "")
                                 color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
                             }
-                            WeBtn {
-                    label: weRoot.runPreviewCommands ? "Cmd: ON" : "Cmd: OFF (safe)"
-                    primary: weRoot.runPreviewCommands
-                    mono: true
-                    onTriggered: weRoot.runPreviewCommands = !weRoot.runPreviewCommands
-                }
-
-                Item { Layout.fillWidth: true }
-                            WeBtn { label: "Удалить"; onTriggered: weRoot.removeSelectedElement() }
+                            Item { Layout.fillWidth: true }
+                            StudioButton_UX { label: "Удалить"; danger: true; compact: true; onTriggered: weRoot.removeSelectedElement() }
                         }
 
                         ColumnLayout {
@@ -605,45 +704,90 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true; spacing: 4
-                                InspNum { label: "X"; val: weRoot.selectedEl ? weRoot.selectedEl.x : 0; onStepped: (d) => weRoot.updateSel("x", Math.max(0, Math.round(weRoot.selectedEl.x + d * weRoot.snapStep))) }
-                                InspNum { label: "Y"; val: weRoot.selectedEl ? weRoot.selectedEl.y : 0; onStepped: (d) => weRoot.updateSel("y", Math.max(0, Math.round(weRoot.selectedEl.y + d * weRoot.snapStep))) }
+                                Repeater {
+                                    model: [
+                                        { label: "X", key: "x", min: 0 },
+                                        { label: "Y", key: "y", min: 0 }
+                                    ]
+                                    delegate: Rectangle {
+                                        id: posNum
+                                        required property var modelData
+                                        Layout.fillWidth: true; Layout.preferredHeight: 24; radius: Theme.uiRad(5)
+                                        color: Qt.alpha(Theme.uiBg, 0.72); border.width: 1; border.color: Theme.uiBorder
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.leftMargin: 5; anchors.rightMargin: 4; spacing: 3
+                                            Text { text: posNum.modelData.label; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
+                                            Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: String(weRoot.selectedEl ? Math.round(Number(weRoot.selectedEl[posNum.modelData.key]) || 0) : 0); color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
+                                            Text { text: "−"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: if (weRoot.selectedEl) weRoot.updateSel(posNum.modelData.key, Math.max(posNum.modelData.min, Math.round(weRoot.selectedEl[posNum.modelData.key] - weRoot.snapStep))) } }
+                                            Text { text: "+"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: if (weRoot.selectedEl) weRoot.updateSel(posNum.modelData.key, Math.max(posNum.modelData.min, Math.round(weRoot.selectedEl[posNum.modelData.key] + weRoot.snapStep))) } }
+                                        }
+                                    }
+                                }
                             }
                             RowLayout {
                                 Layout.fillWidth: true; spacing: 4
-                                InspNum { label: "W"; val: weRoot.selectedEl ? weRoot.selectedEl.w : 100; onStepped: (d) => weRoot.updateSel("w", Math.max(16, Math.round(weRoot.selectedEl.w + d * weRoot.snapStep))) }
-                                InspNum { label: "H"; val: weRoot.selectedEl ? weRoot.selectedEl.h : 32; onStepped: (d) => weRoot.updateSel("h", Math.max(8, Math.round(weRoot.selectedEl.h + d * weRoot.snapStep))) }
+                                Repeater {
+                                    model: [
+                                        { label: "W", key: "w", min: 16, def: 100 },
+                                        { label: "H", key: "h", min: 8,  def: 32 }
+                                    ]
+                                    delegate: Rectangle {
+                                        id: szNum
+                                        required property var modelData
+                                        Layout.fillWidth: true; Layout.preferredHeight: 24; radius: Theme.uiRad(5)
+                                        color: Qt.alpha(Theme.uiBg, 0.72); border.width: 1; border.color: Theme.uiBorder
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.leftMargin: 5; anchors.rightMargin: 4; spacing: 3
+                                            Text { text: szNum.modelData.label; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
+                                            Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: String(weRoot.selectedEl ? Math.round(Number(weRoot.selectedEl[szNum.modelData.key]) || szNum.modelData.def) : szNum.modelData.def); color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
+                                            Text { text: "−"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: if (weRoot.selectedEl) weRoot.updateSel(szNum.modelData.key, Math.max(szNum.modelData.min, Math.round(weRoot.selectedEl[szNum.modelData.key] - weRoot.snapStep))) } }
+                                            Text { text: "+"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: if (weRoot.selectedEl) weRoot.updateSel(szNum.modelData.key, Math.max(szNum.modelData.min, Math.round(weRoot.selectedEl[szNum.modelData.key] + weRoot.snapStep))) } }
+                                        }
+                                    }
+                                }
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true; spacing: 4
-                                WeBtn {
+                                StudioButton_UX {
                                     Layout.fillWidth: true
+                                    compact: true
                                     label: "Цвет: " + (weRoot.selectedEl ? (weRoot.selectedEl.colorToken || "uiText") : "")
                                     mono: true
-                                    onTriggered: weRoot.updateSel("colorToken", weRoot.cycleToken(weRoot.selectedEl.colorToken))
+                                    onTriggered: if (weRoot.selectedEl) weRoot.updateSel("colorToken", weRoot.cycleToken(weRoot.selectedEl.colorToken))
                                 }
-                                InspNum {
-                                    label: "px"
-                                    val: weRoot.selectedEl ? Math.round(Number(weRoot.selectedEl.fontSize) || 14) : 14
-                                    onStepped: (d) => weRoot.updateSel("fontSize", Math.max(8, Math.min(48, Math.round((weRoot.selectedEl.fontSize || 14) + d))))
+                                Rectangle {
+                                    Layout.fillWidth: true; Layout.preferredHeight: 24; radius: Theme.uiRad(5)
+                                    color: Qt.alpha(Theme.uiBg, 0.72); border.width: 1; border.color: Theme.uiBorder
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: 5; anchors.rightMargin: 4; spacing: 3
+                                        Text { text: "px"; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
+                                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: String(weRoot.selectedEl ? Math.round(Number(weRoot.selectedEl.fontSize) || 14) : 14); color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
+                                        Text { text: "−"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: if (weRoot.selectedEl) weRoot.updateSel("fontSize", Math.max(8, Math.min(48, Math.round((weRoot.selectedEl.fontSize || 14) - 1)))) } }
+                                        Text { text: "+"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: if (weRoot.selectedEl) weRoot.updateSel("fontSize", Math.max(8, Math.min(48, Math.round((weRoot.selectedEl.fontSize || 14) + 1)))) } }
+                                    }
                                 }
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true; spacing: 4
-                                WeBtn {
+                                StudioButton_UX {
                                     Layout.fillWidth: true
+                                    compact: true
                                     label: "Вес: " + (weRoot.selectedEl ? (weRoot.selectedEl.weight || "medium") : "")
                                     onTriggered: {
+                                        if (!weRoot.selectedEl) return;
                                         const ws = ["normal", "medium", "bold"];
                                         let cur = weRoot.selectedEl.weight || "medium";
                                         weRoot.updateSel("weight", ws[(ws.indexOf(cur) + 1) % ws.length]);
                                     }
                                 }
-                                WeBtn {
+                                StudioButton_UX {
                                     Layout.fillWidth: true
+                                    compact: true
                                     label: "Выр: " + (weRoot.selectedEl ? (weRoot.selectedEl.align || "left") : "")
                                     onTriggered: {
+                                        if (!weRoot.selectedEl) return;
                                         const al = ["left", "center", "right"];
                                         let cur = weRoot.selectedEl.align || "left";
                                         weRoot.updateSel("align", al[(al.indexOf(cur) + 1) % al.length]);
@@ -652,57 +796,76 @@ Item {
                             }
 
                             // Installed Font Family Cycler
-                            WeBtn {
+                            StudioButton_UX {
                                 Layout.fillWidth: true
+                                compact: true
                                 label: "Шрифт: " + (weRoot.selectedEl && weRoot.selectedEl.fontFamily ? weRoot.selectedEl.fontFamily : "Theme Default")
                                 mono: true
                                 onTriggered: {
+                                    if (!weRoot.selectedEl) return;
                                     let cur = weRoot.selectedEl.fontFamily || "";
                                     let idx = weRoot.fontChoices.indexOf(cur);
                                     weRoot.updateSel("fontFamily", weRoot.fontChoices[(idx + 1) % weRoot.fontChoices.length]);
                                 }
                             }
 
-                            // Element-specific fields
-                            InspField {
-                                visible: weRoot.selectedEl && weRoot.selectedEl.type === "clock"
-                                label: "Формат"
-                                val: weRoot.selectedEl ? (weRoot.selectedEl.format || "HH:mm") : ""
-                                onCommitted: (v) => weRoot.updateSel("format", v)
-                            }
-                            InspField {
-                                visible: weRoot.selectedEl && weRoot.selectedEl.type === "icon"
-                                label: "Глиф"
-                                val: weRoot.selectedEl ? (weRoot.selectedEl.glyph || "") : ""
-                                onCommitted: (v) => weRoot.updateSel("glyph", v)
-                            }
-                            InspField {
-                                visible: weRoot.selectedEl && weRoot.selectedEl.type === "text"
-                                label: "Текст"
-                                val: weRoot.selectedEl ? (weRoot.selectedEl.text || "") : ""
-                                onCommitted: (v) => weRoot.updateSel("text", v)
-                            }
-                            InspField {
-                                visible: weRoot.selectedEl && weRoot.selectedEl.type === "text"
-                                label: "Cmd[]"
-                                val: (weRoot.selectedEl && Array.isArray(weRoot.selectedEl.cmdArgs)) ? weRoot.selectedEl.cmdArgs.join(" ") : ""
-                                onCommitted: (v) => {
-                                    let parts = v.trim() ? v.trim().split(/\s+/) : [];
-                                    weRoot.updateSel("cmdArgs", parts);
+                            // Element-specific fields (with boundElIdx focus guard)
+                            Repeater {
+                                model: [
+                                    { label: "Формат",   field: "format",    elType: "clock", def: "HH:mm", isCmd: false, trim: false },
+                                    { label: "Глиф",     field: "glyph",     elType: "icon",  def: "",      isCmd: false, trim: false },
+                                    { label: "Текст",    field: "text",      elType: "text",  def: "",      isCmd: false, trim: false },
+                                    { label: "Cmd[]",    field: "cmdArgs",   elType: "text",  def: "",      isCmd: true,  trim: true  },
+                                    { label: "JSON key", field: "jsonField", elType: "text",  def: "",      isCmd: false, trim: true  }
+                                ]
+                                delegate: RowLayout {
+                                    id: elFieldRow
+                                    required property var modelData
+                                    visible: weRoot.selectedEl !== null && weRoot.selectedEl.type === modelData.elType
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Text { Layout.preferredWidth: 54; text: elFieldRow.modelData.label; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
+                                    Rectangle {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 24; radius: Theme.uiRad(5)
+                                        color: Qt.alpha(Theme.uiBg, 0.78); border.width: 1; border.color: elFieldIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
+                                        TextInput {
+                                            id: elFieldIn
+                                            anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: {
+                                                if (!weRoot.selectedEl) return "";
+                                                let v = weRoot.selectedEl[elFieldRow.modelData.field];
+                                                if (elFieldRow.modelData.isCmd) return Array.isArray(v) ? v.join(" ") : "";
+                                                return (v !== undefined && v !== null) ? String(v) : elFieldRow.modelData.def;
+                                            }
+                                            color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                            selectByMouse: true; clip: true
+                                            property int boundElIdx: -1
+                                            onActiveFocusChanged: {
+                                                if (activeFocus) boundElIdx = weRoot.selectedElIdx;
+                                            }
+                                            onEditingFinished: {
+                                                let targetIdx = boundElIdx >= 0 ? boundElIdx : weRoot.selectedElIdx;
+                                                if (elFieldRow.modelData.isCmd) {
+                                                    let parts = text.trim() ? text.trim().split(/\s+/) : [];
+                                                    weRoot.updateSel("cmdArgs", parts, targetIdx);
+                                                } else {
+                                                    let out = elFieldRow.modelData.trim ? text.trim() : text;
+                                                    weRoot.updateSel(elFieldRow.modelData.field, out, targetIdx);
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            InspField {
-                                visible: weRoot.selectedEl && weRoot.selectedEl.type === "text"
-                                label: "JSON key"
-                                val: weRoot.selectedEl ? (weRoot.selectedEl.jsonField || "") : ""
-                                onCommitted: (v) => weRoot.updateSel("jsonField", v.trim())
-                            }
-                            WeBtn {
+                            StudioButton_UX {
                                 visible: weRoot.selectedEl && (weRoot.selectedEl.type === "ring" || weRoot.selectedEl.type === "bar")
                                 Layout.fillWidth: true
+                                compact: true
                                 label: "Метрика: " + (weRoot.selectedEl ? (weRoot.selectedEl.metric || "battery") : "")
                                 mono: true
                                 onTriggered: {
+                                    if (!weRoot.selectedEl) return;
                                     const ms = ["cpu", "ram", "battery", "volume", "custom"];
                                     let cur = weRoot.selectedEl.metric || "battery";
                                     weRoot.updateSel("metric", ms[(ms.indexOf(cur) + 1) % ms.length]);
@@ -733,76 +896,4 @@ Item {
         }
     }
 
-    component InspField: RowLayout {
-        id: inf
-        property string label: ""
-        property string val: ""
-        signal committed(string newVal)
-        Layout.fillWidth: true
-        spacing: 6
-        Text { Layout.preferredWidth: 54; text: inf.label; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
-        Rectangle {
-            Layout.fillWidth: true; Layout.preferredHeight: 24; radius: Theme.uiRad(5)
-            color: Qt.alpha(Theme.uiBg, 0.78); border.width: 1; border.color: infIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
-            TextInput {
-                id: infIn
-                anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
-                verticalAlignment: Text.AlignVCenter
-                text: inf.val
-                color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; clip: true
-                onEditingFinished: inf.committed(text)
-            }
-        }
-    }
-
-    component InspNum: Rectangle {
-        id: inum
-        property string label: ""
-        property int val: 0
-        signal stepped(int delta)
-        Layout.fillWidth: true
-        Layout.preferredHeight: 24
-        radius: Theme.uiRad(5)
-        color: Qt.alpha(Theme.uiBg, 0.72)
-        border.width: 1; border.color: Theme.uiBorder
-        RowLayout {
-            anchors.fill: parent; anchors.leftMargin: 5; anchors.rightMargin: 4; spacing: 3
-            Text { text: inum.label; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
-            Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: String(inum.val); color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
-            Text { text: "−"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: inum.stepped(-1) } }
-            Text { text: "+"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 11; MouseArea { anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: inum.stepped(1) } }
-        }
-    }
-
-    component WeBtn: Rectangle {
-        id: wb
-        property string label: ""
-        property bool primary: false
-        property bool mono: false
-        signal triggered()
-
-        Layout.preferredHeight: 24
-        Layout.preferredWidth: wbTxt.implicitWidth + 12
-        radius: Theme.uiRad(5)
-        color: primary
-               ? (wbM.containsMouse ? Qt.lighter(Theme.uiAccent, 1.08) : Theme.uiAccent)
-               : (wbM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : Qt.alpha(Theme.uiText, 0.06))
-        border.width: 1
-        border.color: primary ? Theme.uiAccent : (wbM.containsMouse ? Theme.uiAccent : Theme.uiBorder)
-
-        Text {
-            id: wbTxt
-            anchors.centerIn: parent
-            text: wb.label
-            color: wb.primary ? Theme.uiOnAccent : Theme.uiText
-            font.family: wb.mono ? Theme.uiFontMono : Theme.uiFontDisplay
-            font.pixelSize: 9
-            font.bold: wb.primary
-        }
-        MouseArea {
-            id: wbM
-            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            onClicked: wb.triggered()
-        }
-    }
 }

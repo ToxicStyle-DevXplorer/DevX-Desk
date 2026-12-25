@@ -7,6 +7,16 @@
 // =========================================================================
 
 var _DAY_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+var _SLUG_RE = /[^a-z0-9а-яё]+/g;
+var _SLUG_TRIM_RE = /^_+|_+$/g;
+var _YAML_BS_RE = /\\/g;
+var _YAML_Q_RE = /"/g;
+var _YAML_NL_RE = /\r?\n/g;
+var _CAT_MATH_RE = /(cal|math|алгебр|анализ|геом|мат)/;
+var _CAT_PHYS_RE = /(^p1$|phys|физ|mech)/;
+var _CAT_OOP_RE = /(oop|cpp|c\+\+|prog|algo|dev|код)/;
+var _CAT_IT_RE = /(intro\s*it|\bit\b|\bcs\b|comp|inf|информ)/;
+var _CAT_ENG_RE = /(ae1|aer|eng|ielts|writing|reading|англ)/;
 
 function _val(vals, key, fallback) {
     if (vals && vals[key] !== undefined && vals[key] !== null) {
@@ -17,21 +27,21 @@ function _val(vals, key, fallback) {
 }
 
 function _slugifyTag(value) {
-    return String(value || "").toLowerCase().replace(/[^a-z0-9а-яё]+/g, "_").replace(/^_+|_+$/g, "");
+    return String(value || "").toLowerCase().replace(_SLUG_RE, "_").replace(_SLUG_TRIM_RE, "");
 }
 
 function _yamlQuote(value) {
-    var escaped = String(value || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ");
+    var escaped = String(value || "").replace(_YAML_BS_RE, "\\\\").replace(_YAML_Q_RE, '\\"').replace(_YAML_NL_RE, " ");
     return '"' + escaped + '"';
 }
 
 function categoryForSubject(subjectName) {
     var s = String(subjectName || "").toLowerCase().trim();
-    if (/(cal|math|алгебр|анализ|геом|мат)/.test(s)) return "math";
-    if (/(^p1$|phys|физ|mech)/.test(s)) return "physics";
-    if (/(oop|cpp|c\+\+|prog|algo|dev|код)/.test(s)) return "oop";
-    if (/(intro\s*it|\bit\b|\bcs\b|comp|inf|информ)/.test(s)) return "it";
-    if (/(ae1|aer|eng|ielts|writing|reading|англ)/.test(s)) return "english";
+    if (_CAT_MATH_RE.test(s)) return "math";
+    if (_CAT_PHYS_RE.test(s)) return "physics";
+    if (_CAT_OOP_RE.test(s)) return "oop";
+    if (_CAT_IT_RE.test(s)) return "it";
+    if (_CAT_ENG_RE.test(s)) return "english";
     return "general";
 }
 

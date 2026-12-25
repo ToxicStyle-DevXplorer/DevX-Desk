@@ -1,34 +1,46 @@
 .pragma library
 
+const RAD_TO_DEG = 180.0 / Math.PI;
+const INV_255 = 1.0 / 255.0;
+
 function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
 }
 
+function _hexNibble(c) {
+    if (c >= 48 && c <= 57) return c - 48;
+    if (c >= 65 && c <= 70) return c - 55;
+    if (c >= 97 && c <= 102) return c - 87;
+    return -1;
+}
+
 function parseHex(hex) {
-    const clean = String(hex || "").trim().replace(/^#/, "");
-    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+    if (!hex) return null;
+    const s = String(hex).trim();
+    const off = (s.length > 0 && s.charCodeAt(0) === 35) ? 1 : 0;
+    if (s.length - off !== 6) return null;
+
+    const r1 = _hexNibble(s.charCodeAt(off));
+    const r2 = _hexNibble(s.charCodeAt(off + 1));
+    const g1 = _hexNibble(s.charCodeAt(off + 2));
+    const g2 = _hexNibble(s.charCodeAt(off + 3));
+    const b1 = _hexNibble(s.charCodeAt(off + 4));
+    const b2 = _hexNibble(s.charCodeAt(off + 5));
+    if ((r1 | r2 | g1 | g2 | b1 | b2) < 0) return null;
+
     return {
-        r: parseInt(clean.slice(0, 2), 16),
-        g: parseInt(clean.slice(2, 4), 16),
-        b: parseInt(clean.slice(4, 6), 16)
+        r: (r1 << 4) | r2,
+        g: (g1 << 4) | g2,
+        b: (b1 << 4) | b2
     };
 }
 
-function formatRgb(hex) {
-    const rgb = parseHex(hex);
-    if (!rgb) return "rgb(0, 0, 0)";
-    return "rgb(" + rgb.r + ", " + rgb.g + ", " + rgb.b + ")";
-}
-
 function srgbToLinear(c) {
-    const s = c / 255.0;
+    const s = c * INV_255;
     return s <= 0.04045 ? (s / 12.92) : Math.pow((s + 0.055) / 1.055, 2.4);
 }
 
-// Accurate sRGB -> linear RGB -> LMS -> OKLab -> OKLCH conversion
-function formatOklch(hex) {
-    const rgb = parseHex(hex);
-    if (!rgb) return "oklch(0% 0 0)";
+function _formatOklchFromRgb(rgb) {
     const r = srgbToLinear(rgb.r);
     const g = srgbToLinear(rgb.g);
     const b = srgbToLinear(rgb.b);
@@ -46,10 +58,41 @@ function formatOklch(hex) {
     const bv = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
 
     const C = Math.sqrt(a * a + bv * bv);
-    let H = Math.atan2(bv, a) * (180.0 / Math.PI);
+    let H = Math.atan2(bv, a) * RAD_TO_DEG;
     if (H < 0) H += 360.0;
 
     return "oklch(" + (L * 100.0).toFixed(1) + "% " + C.toFixed(3) + " " + (C < 0.0005 ? "0.0" : H.toFixed(1)) + ")";
+}
+
+function analyzeHex(hex) {
+    const cleanHex = String(hex || "#000000").trim().toUpperCase();
+    const rgb = parseHex(cleanHex);
+    if (!rgb) {
+        return {
+            hex: cleanHex,
+            rgb: "rgb(0, 0, 0)",
+            oklch: "oklch(0% 0 0)",
+            isLight: false
+        };
+    }
+    return {
+        hex: cleanHex.charCodeAt(0) === 35 ? cleanHex : ("#" + cleanHex),
+        rgb: "rgb(" + rgb.r + ", " + rgb.g + ", " + rgb.b + ")",
+        oklch: _formatOklchFromRgb(rgb),
+        isLight: (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) > 155
+    };
+}
+
+function formatRgb(hex) {
+    const rgb = parseHex(hex);
+    if (!rgb) return "rgb(0, 0, 0)";
+    return "rgb(" + rgb.r + ", " + rgb.g + ", " + rgb.b + ")";
+}
+
+function formatOklch(hex) {
+    const rgb = parseHex(hex);
+    if (!rgb) return "oklch(0% 0 0)";
+    return _formatOklchFromRgb(rgb);
 }
 
 function isLightColor(hex) {

@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [Core] STUDIO SHELL — Unified Morphing Window Frame for all 7 Studios
 // - Smooth morph from FileManager / CodeEditor sourceRect (Easing.OutExpo)
@@ -37,6 +38,25 @@ PanelWindow {
     }
 
     readonly property var activeMeta: StudioRouter.studioMeta(StudioRouter.activeStudioId)
+    readonly property bool isSqliteOrEmpty: {
+        const p = (StudioRouter.activePath || "").toLowerCase();
+        return p === "" || p.endsWith(".db") || p.endsWith(".sqlite") || p.endsWith(".sqlite3");
+    }
+    readonly property var peerBarItems: {
+        if (!activeMeta || !activeMeta.peers || activeMeta.peers.length <= 1) return [];
+        const out = [];
+        const peers = activeMeta.peers;
+        for (let i = 0; i < peers.length; i++) {
+            const pid = peers[i];
+            const pm = StudioRouter.studioMeta(pid);
+            if (!pm) continue;
+            const canShow = (pid === "CodeEditor")
+                ? (StudioRouter.activePath !== "" && EditorService.isLikelyEditableFile(StudioRouter.activePath, ""))
+                : (pid === "SchemaEditor" ? studioWin.isSqliteOrEmpty : true);
+            if (canShow) out.push({ value: pid, label: pm.shortName });
+        }
+        return out;
+    }
     readonly property real sw: Math.max(640, studioWin.width > 0 ? studioWin.width : (screen ? screen.width : 1920))
     readonly property real sh: Math.max(480, studioWin.height > 0 ? studioWin.height : (screen ? screen.height : 1200))
     readonly property real safeLeft: 74
@@ -204,6 +224,8 @@ PanelWindow {
         width: studioWin.frameW
         height: studioWin.frameH
         opacity: studioWin.frameOpacity
+        // Strictly transient FBO caching during 210-255ms morph animation only (0 VRAM / crisp text at rest)
+        layer.enabled: morphOpenAnim.running || morphCloseAnim.running
 
         Rectangle {
             x: 3
@@ -222,18 +244,22 @@ PanelWindow {
             border.color: Theme.uiBorder
             clip: true
 
-            MangaEditChrome_UI {
-                visible: studioWin.visible
-                accent: Theme.uiAccent
-                radius: Theme.uiRadOuter
-                isDark: Theme.uiIsDark
-                perfMode: Theme.uiPerfMode
-                fxEnabled: studioWin.visible && !Theme.uiPerfMode
-                showHalftone: Theme.uiIsManga
-                showBrackets: false
-                showBeams: true
-                showAmbient: true
-                tagText: StudioRouter.activeStudioId ? ("STUDIO // " + StudioRouter.activeStudioId.toUpperCase()) : ""
+            Loader {
+                anchors.fill: parent
+                active: studioWin.visible && !Theme.uiPerfMode
+                sourceComponent: MangaEditChrome_UI {
+                    visible: true
+                    accent: Theme.uiAccent
+                    radius: Theme.uiRadOuter
+                    isDark: Theme.uiIsDark
+                    perfMode: Theme.uiPerfMode
+                    fxEnabled: true
+                    showHalftone: Theme.uiIsManga
+                    showBrackets: false
+                    showBeams: true
+                    showAmbient: true
+                    tagText: StudioRouter.activeStudioId ? ("STUDIO // " + StudioRouter.activeStudioId.toUpperCase()) : ""
+                }
             }
 
             FocusScope {
@@ -302,43 +328,12 @@ PanelWindow {
                             }
 
                             // Back button (navStack)
-                            Rectangle {
+                            StudioButton_UX {
                                 visible: StudioRouter.navStack.length > 0
-                                Layout.preferredHeight: 26
-                                Layout.preferredWidth: backRow.implicitWidth + 16
-                                radius: Theme.uiRad(7)
-                                color: backM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.20) : Qt.alpha(Theme.uiText, 0.06)
-                                border.width: 1
-                                border.color: backM.containsMouse ? Theme.uiAccent : Theme.uiBorder
-
-                                Row {
-                                    id: backRow
-                                    anchors.centerIn: parent
-                                    spacing: 5
-                                    Text {
-                                        text: "←"
-                                        color: Theme.uiAccent
-                                        font.family: Theme.uiFontMono
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                        anchors.verticalCenter: parent.verticalCenter
-                                    }
-                                    Text {
-                                        text: "Назад"
-                                        color: Theme.uiText
-                                        font.family: Theme.uiFontDisplay
-                                        font.pixelSize: 11
-                                        font.weight: Font.DemiBold
-                                        anchors.verticalCenter: parent.verticalCenter
-                                    }
-                                }
-                                MouseArea {
-                                    id: backM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: StudioRouter.goBack()
-                                }
+                                implicitHeight: 26
+                                icon: "←"
+                                label: "Назад"
+                                onTriggered: StudioRouter.goBack()
                             }
 
                             // Active Studio Icon + File / Canvas Title + Dirty Dot
@@ -350,6 +345,7 @@ PanelWindow {
 
                                 Text {
                                     text: studioWin.activeMeta ? studioWin.activeMeta.icon : "\uf0ad"
+                                    textFormat: Text.PlainText
                                     color: Theme.uiAccent
                                     font.family: Theme.uiFontMono
                                     font.pixelSize: 13
@@ -366,6 +362,7 @@ PanelWindow {
                                 Text {
                                     text: (studioWin.activeMeta ? studioWin.activeMeta.name : "Studio") +
                                           (StudioRouter.activePath !== "" ? (" · " + StudioRouter.baseName(StudioRouter.activePath)) : " · Новый холст")
+                                    textFormat: Text.PlainText
                                     color: Theme.uiText
                                     font.family: Theme.uiFontDisplay
                                     font.pixelSize: 12
@@ -375,78 +372,23 @@ PanelWindow {
                             }
 
                             // Linked Peer Studio Switcher Pills ([Данные | Схема | Код], [Визуал | Код])
-                            Row {
-                                visible: studioWin.activeMeta && studioWin.activeMeta.peers && studioWin.activeMeta.peers.length > 1
+                            StudioSegmentedBar_UX {
+                                visible: studioWin.peerBarItems.length > 1
                                 Layout.alignment: Qt.AlignVCenter
-                                spacing: 4
-
-                                Repeater {
-                                    model: (studioWin.activeMeta && studioWin.activeMeta.peers) ? studioWin.activeMeta.peers : []
-                                    delegate: Rectangle {
-                                        id: peerPill
-                                        required property string modelData
-                                        readonly property var pMeta: StudioRouter.studioMeta(modelData)
-                                        readonly property bool isCur: modelData === StudioRouter.activeStudioId
-                                        readonly property bool isSqliteOrEmpty: {
-                                            let p = (StudioRouter.activePath || "").toLowerCase();
-                                            return p === "" || p.endsWith(".db") || p.endsWith(".sqlite") || p.endsWith(".sqlite3");
-                                        }
-                                        readonly property bool canShow: (modelData === "CodeEditor")
-                                            ? (StudioRouter.activePath !== "" && EditorService.isLikelyEditableFile(StudioRouter.activePath, ""))
-                                            : (modelData === "SchemaEditor" ? isSqliteOrEmpty : true)
-
-                                        visible: canShow && pMeta !== null
-                                        height: 26
-                                        width: visible ? (pTxt.implicitWidth + 16) : 0
-                                        radius: Theme.uiRad(7)
-                                        color: isCur ? (Theme.uiIsDark ? Qt.alpha(Theme.uiAccent, 0.22) : Theme.uiAccent) : (pM.containsMouse ? Qt.alpha(Theme.uiText, 0.08) : Qt.alpha(Theme.uiText, 0.04))
-                                        border.width: 1
-                                        border.color: isCur ? Theme.uiAccent : Theme.uiBorder
-
-                                        Text {
-                                            id: pTxt
-                                            anchors.centerIn: parent
-                                            text: peerPill.pMeta ? peerPill.pMeta.shortName : peerPill.modelData
-                                            color: peerPill.isCur ? (Theme.uiIsDark ? Theme.uiAccent : Theme.uiOnAccent) : Theme.uiText
-                                            font.family: Theme.uiFontDisplay
-                                            font.pixelSize: 11
-                                            font.bold: peerPill.isCur
-                                        }
-                                        MouseArea {
-                                            id: pM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: StudioRouter.switchPeerStudio(peerPill.modelData)
-                                        }
-                                    }
-                                }
+                                trackHeight: 26
+                                items: studioWin.peerBarItems
+                                currentValue: StudioRouter.activeStudioId
+                                onSelected: (pid) => StudioRouter.switchPeerStudio(pid)
                             }
 
                             // Cycle Size Mode button (CMP / EXP / MAX)
-                            Rectangle {
-                                Layout.preferredHeight: 26
-                                Layout.preferredWidth: szTxt.implicitWidth + 14
-                                radius: Theme.uiRad(7)
-                                color: szM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.18) : Qt.alpha(Theme.uiText, 0.05)
-                                border.width: 1
-                                border.color: szM.containsMouse ? Theme.uiAccent : Theme.uiBorder
-                                Text {
-                                    id: szTxt
-                                    anchors.centerIn: parent
-                                    text: StudioRouter.sizeMode === "compact" ? "CMP" : (StudioRouter.sizeMode === "expanded" ? "EXP" : "MAX")
-                                    color: szM.containsMouse ? Theme.uiAccent : Theme.uiText
-                                    font.family: Theme.uiFontMono
-                                    font.pixelSize: 10
-                                    font.bold: true
-                                }
-                                MouseArea {
-                                    id: szM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: StudioRouter.cycleSizeMode()
-                                }
+                            StudioButton_UX {
+                                implicitHeight: 26
+                                mono: true
+                                hPad: 8
+                                fontSize: 10
+                                label: StudioRouter.sizeMode === "compact" ? "CMP" : (StudioRouter.sizeMode === "expanded" ? "EXP" : "MAX")
+                                onTriggered: StudioRouter.cycleSizeMode()
                             }
                         }
                     }

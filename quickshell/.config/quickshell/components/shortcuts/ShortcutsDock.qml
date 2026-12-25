@@ -1,6 +1,9 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [Core] DEVX SHORTCUTS DOCK («Ярлыки приложений»)
 // Modular TikTok Manga-Edit bottom dock (SHATTER // KINETIC FRACTURE + Katana Slash)
+// - Native C++20 shortcuts_helper (Hyprland UNIX socket + mtime-cached .desktop index)
 // - Live syncs settings with ~/.config/quickshell/devx-ui.json (incl. independent dockTransparency)
 // - Zero hardcoded default apps: pinned zone is strictly user-managed
 // - Strict per-workspace filtering (only windows on the monitor's active workspace!)
@@ -14,13 +17,14 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../../theme"
-import "../../services"
 
 Scope {
     id: dockRoot
 
-    readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
-    readonly property string shortcutsCfgPath: Quickshell.env("HOME") + "/.config/quickshell/shortcuts.json"
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string uiCfgPath: homeDir + "/.config/quickshell/devx-ui.json"
+    readonly property string shortcutsCfgPath: homeDir + "/.config/quickshell/shortcuts.json"
+    readonly property string helperBin: homeDir + "/.config/quickshell/scripts/shortcuts_helper"
 
     // --- Dock Settings (live synced from devx-ui.json) ---
     property string dockLaunchAnim: "katana_slash"  // kinetic_bounce | katana_slash | shatter_pulse | glitch_zoom | dock_off
@@ -31,8 +35,52 @@ Scope {
     property real dockTransparency: -1              // -1 = default (~10%), 0.0 (opaque) .. 1.0 (fully transparent backing)
 
     readonly property bool dockOff: dockLaunchAnim === "dock_off"
+    readonly property bool animOk: !Theme.uiPerfMode && !Theme.uiReduceMotion
     readonly property real effectiveDockTransparency: dockTransparency >= 0 ? Math.max(0.0, Math.min(1.0, dockTransparency)) : 0.10
     readonly property real dockBgAlpha: Math.max(0.0, Math.min(1.0, 1.0 - effectiveDockTransparency))
+
+    // --- Cached Visual Tokens (computed once per Theme / dockBgAlpha change, shared by all tiles) ---
+    readonly property int dockRadius: Math.max(6, Theme.uiRad(13))
+    readonly property int tileRadius: Math.max(4, Math.min(14, Theme.uiRad(10)))
+    readonly property int tipRadius: Math.max(3, Theme.uiRad(5))
+
+    readonly property color dockShadowColor: Theme.uiIsDark
+        ? Qt.rgba(0, 0, 0, 0.72 * dockBgAlpha)
+        : Qt.alpha(Theme.uiText, 0.16 * dockBgAlpha)
+    readonly property color dockBgColor: dockBgAlpha <= 0.01
+        ? "transparent"
+        : (Theme.uiIsDark
+           ? Qt.alpha("#090A0E", dockBgAlpha)
+           : Qt.alpha(Theme.uiBg, dockBgAlpha))
+    readonly property color dockBorderColor: Theme.uiIsDark
+        ? Qt.alpha(Theme.uiAccent, 0.42 * dockBgAlpha)
+        : Qt.alpha(Theme.uiText, 0.24 * dockBgAlpha)
+    readonly property color dockBorderPulseColor: Qt.alpha(Theme.uiAccent, Math.max(0.45, dockBgAlpha))
+    readonly property color tipBgColor: Theme.uiIsDark ? "#0A0B0F" : Theme.uiCard
+
+    readonly property color tileShadowColor: Theme.uiIsDark
+        ? Qt.rgba(0, 0, 0, 0.58 * Math.max(0.35, dockBgAlpha))
+        : Qt.alpha(Theme.uiText, 0.14)
+    readonly property color tileCardBaseColor: Qt.alpha(Theme.uiCard, dockBgAlpha <= 0.05 ? 0.72 : 0.95)
+    readonly property color tileCardHoverColor: Theme.uiIsDark
+        ? Qt.lighter(Theme.uiCard, 1.26)
+        : Qt.alpha(Theme.uiAccent, 0.14)
+    readonly property color tileCardFocusColor: Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.22 : 0.16)
+    readonly property color tileBorderNormalColor: Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.16)
+    readonly property color tileBorderFocusColor: Qt.alpha(Theme.uiAccent, 0.80)
+    readonly property color tileBorderMinColor: Qt.alpha(Theme.uiWarning, 0.65)
+    readonly property color tileStaticGlowFill: Qt.alpha(Theme.uiAccent, 0.14)
+    readonly property color tileStaticGlowBorder: Qt.alpha(Theme.uiAccent, 0.75)
+    readonly property color tileFallbackFill: Qt.alpha(Theme.uiAccent, 0.18)
+    readonly property color tileFallbackBorder: Qt.alpha(Theme.uiAccent, 0.52)
+
+    readonly property color indicatorTextDim78: Qt.alpha(Theme.uiText, 0.78)
+    readonly property color indicatorTextDim72: Qt.alpha(Theme.uiText, 0.72)
+    readonly property color indicatorFocusGlow: Qt.alpha(Theme.uiAccent, 0.45)
+
+    readonly property color emptyCardNormalColor: Qt.alpha(Theme.uiCard, dockBgAlpha <= 0.05 ? 0.72 : 0.90)
+    readonly property color emptyCardHoverColor: Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.22 : 0.16)
+    readonly property color emptyBorderNormalColor: Qt.alpha(Theme.uiText, 0.22)
 
     // --- Context Menu State ---
     property bool ctxMenuOpen: false
@@ -47,8 +95,8 @@ Scope {
         NumberAnimation { target: dockRoot; property: "panelPulse"; from: 0.0; to: 1.0; duration: 48; easing.type: Easing.OutQuad }
         NumberAnimation { target: dockRoot; property: "panelPulse"; to: 0.0; duration: Math.max(120, Theme.uiDur(260)); easing.type: Easing.OutExpo }
     }
-    function triggerPanelPulse() {
-        if (dockAnimStatic || Theme.uiPerfMode || Theme.uiReduceMotion) return;
+    function triggerPanelPulse(): void {
+        if (dockAnimStatic || !animOk) return;
         panelPulseAnim.restart();
     }
 
@@ -62,15 +110,45 @@ Scope {
     property var desktopIndex: ({})         // normalized class/id -> { id, name, icon, exec, startupClass }
     property int stateRevision: 0           // bumped whenever clients/workspaces/pinned change
 
+    // O(1) lookup caches (reset on desktopIndex update)
+    property var _desktopMetaCache: Object.create(null)
+    property var _iconPathCache: Object.create(null)
+    property string _pendingSavePayload: ""
+
     // --- Normalize strings for accurate matching ---
-    function normalizeKey(str) {
+    function normalizeKey(str: string): string {
         if (!str) return "";
         return String(str).toLowerCase().replace(/\.desktop$/, "").trim();
     }
 
-    function lookupDesktopMeta(idOrClass) {
+    function resolveIconSource(ic: string): string {
+        if (!ic) return "";
+        let cached = _iconPathCache[ic];
+        if (cached !== undefined) return cached;
+
+        let res = "";
+        if (ic.startsWith("file://")) {
+            res = ic;
+        } else if (ic.startsWith("/")) {
+            res = "file://" + ic;
+        } else {
+            try {
+                let resolved = Quickshell.iconPath(ic, true);
+                if (resolved && resolved !== "") res = resolved;
+            } catch (e) {}
+        }
+        _iconPathCache[ic] = res;
+        return res;
+    }
+
+    function lookupDesktopMeta(idOrClass: string): var {
         let q = normalizeKey(idOrClass);
         if (!q) return null;
+
+        let cached = _desktopMetaCache[q];
+        if (cached !== undefined) return cached;
+
+        let found = null;
 
         // 1. Native DesktopEntries API
         try {
@@ -80,39 +158,48 @@ Scope {
                     direct = DesktopEntries.heuristicLookup(idOrClass);
                 }
                 if (direct) {
-                    return {
+                    found = {
                         id: normalizeKey(direct.id),
                         name: direct.name || idOrClass,
                         icon: direct.icon || "",
                         exec: direct.execString || "",
                         startupClass: direct.startupClass || ""
                     };
-                }
-                let vals = DesktopEntries.applications ? DesktopEntries.applications.values : [];
-                for (let i = 0; i < vals.length; i++) {
-                    let e = vals[i];
-                    if (!e) continue;
-                    if (normalizeKey(e.id) === q || normalizeKey(e.startupClass) === q || normalizeKey(e.name) === q) {
-                        return {
-                            id: normalizeKey(e.id),
-                            name: e.name || idOrClass,
-                            icon: e.icon || "",
-                            exec: e.execString || "",
-                            startupClass: e.startupClass || ""
-                        };
+                } else {
+                    let vals = DesktopEntries.applications ? DesktopEntries.applications.values : [];
+                    for (let i = 0; i < vals.length; i++) {
+                        let e = vals[i];
+                        if (!e) continue;
+                        if (normalizeKey(e.id) === q || normalizeKey(e.startupClass) === q || normalizeKey(e.name) === q) {
+                            found = {
+                                id: normalizeKey(e.id),
+                                name: e.name || idOrClass,
+                                icon: e.icon || "",
+                                exec: e.execString || "",
+                                startupClass: e.startupClass || ""
+                            };
+                            break;
+                        }
                     }
                 }
             }
         } catch (err) {}
 
-        // 2. Fallback scanned .desktop index
-        if (desktopIndex[q]) return desktopIndex[q];
-        let qCompact = q.replace(/[-_\s]+/g, "");
-        if (desktopIndex[qCompact]) return desktopIndex[qCompact];
-        return null;
+        // 2. Fallback scanned .desktop index (C++20 shortcuts_helper)
+        if (!found) {
+            if (desktopIndex[q]) {
+                found = desktopIndex[q];
+            } else {
+                let qCompact = q.replace(/[-_\s]+/g, "");
+                if (desktopIndex[qCompact]) found = desktopIndex[qCompact];
+            }
+        }
+
+        _desktopMetaCache[q] = found;
+        return found;
     }
 
-    function clientMatchesPinned(client, pinItem) {
+    function clientMatchesPinned(client: var, pinItem: var): bool {
         let cCls = normalizeKey(client["class"] || "");
         let cInit = normalizeKey(client.initialClass || "");
         if (!cCls && !cInit) return false;
@@ -135,8 +222,8 @@ Scope {
     }
 
     // Track originWorkspaceId for windows before/during special:minimized
-    function updateWorkspaceTracking(clients) {
-        let liveSet = {};
+    function updateWorkspaceTracking(clients: var): void {
+        let liveSet = Object.create(null);
         for (let i = 0; i < clients.length; i++) {
             let c = clients[i];
             if (!c || !c.address) continue;
@@ -161,18 +248,14 @@ Scope {
         }
     }
 
-    // Combine live Hyprland.toplevels (instant) + hyprctl clients -j (complete with special:minimized)
-    function effectiveClientsList() {
-        let map = {};
-        let arr = [];
-
+    // Single-pass combine: live Hyprland.toplevels (instant) + shortcuts_helper clients (complete with special:minimized)
+    function effectiveClientsList(): var {
+        let map = Object.create(null);
         let list = hyprClients || [];
         for (let i = 0; i < list.length; i++) {
             let c = list[i];
             if (!c || !c.address) continue;
-            let addr = String(c.address);
-            map[addr] = c;
-            arr.push(c);
+            map[String(c.address)] = c;
         }
 
         // Overlay instant Hyprland.toplevels updates so workspace switches never wait for subprocess
@@ -185,53 +268,51 @@ Scope {
                     let ipc = t.lastIpcObject || {};
                     let rawAddr = t.address || ipc.address || "";
                     if (!rawAddr) continue;
-                    let addr = String(rawAddr).startsWith("0x") ? String(rawAddr) : ("0x" + String(rawAddr));
+                    let addrStr = String(rawAddr);
+                    let addr = addrStr.startsWith("0x") ? addrStr : ("0x" + addrStr);
                     let wsObj = t.workspace
                                 ? { id: t.workspace.id, name: t.workspace.name || String(t.workspace.id) }
                                 : (ipc.workspace || { id: 0, name: "" });
-                    if (map[addr]) {
-                        // Update workspace immediately from live IPC object if valid
+                    let existing = map[addr];
+                    if (existing) {
                         if (wsObj && (wsObj.id > 0 || (wsObj.name && wsObj.name !== ""))) {
-                            map[addr] = Object.assign({}, map[addr], { workspace: wsObj });
+                            map[addr] = Object.assign({}, existing, { workspace: wsObj });
                         }
                     } else {
-                        let synthesized = {
+                        map[addr] = {
                             address: addr,
                             "class": ipc["class"] || ipc.initialClass || "",
                             initialClass: ipc.initialClass || ipc["class"] || "",
                             title: t.title || ipc.title || "",
                             workspace: wsObj
                         };
-                        map[addr] = synthesized;
-                        arr.push(synthesized);
                     }
                 }
             }
         } catch (err) {}
 
-        // Rebuild deduplicated array from map
         let out = [];
         for (let k in map) out.push(map[k]);
         return out;
     }
 
     // Build items STRICTLY for a given active workspace id (targetWsId)
-    function buildItemsForWorkspace(targetWsId, _rev) {
+    function buildItemsForWorkspace(targetWsId: int, _rev: int): var {
         let wsTarget = (targetWsId && targetWsId > 0) ? targetWsId : 1;
         let clients = effectiveClientsList();
         updateWorkspaceTracking(clients);
 
         let pinned = Array.isArray(pinnedList) ? pinnedList : [];
-        let matchedAddrs = {};
+        let matchedAddrs = Object.create(null);
         let out = [];
 
         // 1. LEFT ZONE — Pinned apps (ONLY user-added apps; activity lights up ONLY on wsTarget!)
         for (let i = 0; i < pinned.length; i++) {
             let raw = pinned[i];
             if (!raw || (!raw.id && !raw.desktopId && !raw.exec)) continue;
-            let meta = lookupDesktopMeta(raw.desktopId || raw.id || raw.startupClass || raw.wmClass);
+            let meta = lookupDesktopMeta(raw.desktopId || raw.id || raw.startupClass || raw.wmClass || "");
             let item = {
-                id: raw.desktopId || raw.id || normalizeKey(raw.wmClass || raw.exec),
+                id: raw.desktopId || raw.id || normalizeKey(raw.wmClass || raw.exec || ""),
                 desktopId: raw.desktopId || raw.id || "",
                 name: raw.name || (meta ? meta.name : raw.id),
                 exec: raw.exec || (meta ? meta.exec : ""),
@@ -263,7 +344,6 @@ Scope {
                 if (!clientMatchesPinned(c, item)) continue;
 
                 if (isMin) {
-                    // Show minimized badge on pinned icon if minimized from this workspace (or any pinned minimized window)
                     let origWs = minimizedOriginMap[c.address] || wsTarget;
                     if (origWs === wsTarget || item.pinned) {
                         matchedAddrs[c.address] = true;
@@ -271,7 +351,6 @@ Scope {
                         if (!item.minimizedAddress) item.minimizedAddress = c.address;
                     }
                 } else if (wsId === wsTarget) {
-                    // STRICTLY current workspace only!
                     matchedAddrs[c.address] = true;
                     item.running = true;
                     item.windowCount += 1;
@@ -284,7 +363,7 @@ Scope {
         }
 
         // 2. RIGHT ZONE — Unpinned open windows STRICTLY on wsTarget (+ windows minimized FROM wsTarget)
-        let extraByClass = {};
+        let extraByClass = Object.create(null);
         let extraOrder = [];
         for (let j = 0; j < clients.length; j++) {
             let c = clients[j];
@@ -294,7 +373,6 @@ Scope {
             let wsName = (c.workspace && c.workspace.name) ? String(c.workspace.name) : "";
             let isMin = wsName === "special:minimized";
 
-            // Filter strictly by current workspace!
             if (isMin) {
                 let origWs = minimizedOriginMap[c.address] || 0;
                 if (origWs !== wsTarget) continue;
@@ -306,7 +384,8 @@ Scope {
             if (!cls) continue;
             let key = normalizeKey(cls);
 
-            if (!extraByClass[key]) {
+            let ex = extraByClass[key];
+            if (!ex) {
                 let meta = lookupDesktopMeta(cls);
                 extraByClass[key] = {
                     id: meta ? meta.id : key,
@@ -321,7 +400,6 @@ Scope {
                     runInTerminal: false,
                     glyph: "",
                     pinned: false,
-                    // Show '/' divider ONLY when BOTH left (pinned) AND right (unpinned) are non-empty!
                     separatorBefore: (pinned.length > 0 && extraOrder.length === 0),
                     running: !isMin,
                     minimized: isMin,
@@ -333,7 +411,6 @@ Scope {
                 };
                 extraOrder.push(key);
             } else {
-                let ex = extraByClass[key];
                 if (isMin) {
                     ex.minimized = true;
                     if (!ex.minimizedAddress) ex.minimizedAddress = c.address;
@@ -354,14 +431,13 @@ Scope {
     }
 
     // --- Actions (LMB / RMB) ---
-    function launchNewInstance(app) {
+    function launchNewInstance(app: var): void {
         if (!app) return;
         let cmdStr = (app.exec || "").trim();
         if (cmdStr.startsWith("quickshell ")) {
             Quickshell.execDetached(["sh", "-c", cmdStr]);
             return;
         }
-        // Prefer native DesktopEntry.execute() if available
         try {
             if (typeof DesktopEntries !== "undefined" && DesktopEntries) {
                 let did = app.desktopId || app.id;
@@ -391,7 +467,7 @@ Scope {
         }
     }
 
-    function restoreMinimizedApp(app) {
+    function restoreMinimizedApp(app: var): void {
         if (!app || !app.minimizedAddress) return;
         let ws = (Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id > 0)
                  ? Hyprland.focusedWorkspace.id
@@ -399,46 +475,43 @@ Scope {
         let addr = app.minimizedAddress;
         delete minimizedOriginMap[addr];
         Quickshell.execDetached([
-            "hyprctl", "--batch",
+            helperBin, "batch",
             "dispatch movetoworkspace " + ws + ",address:" + addr + " ; dispatch focuswindow address:" + addr
         ]);
         refreshClientsDebounce.restart();
     }
 
-    function minimizeApp(app) {
+    function minimizeApp(app: var): void {
         if (!app) return;
         let addr = app.windowAddress || app.minimizedAddress;
         if (!addr) return;
         let origWs = windowLastWsMap[addr] || activeWorkspaceId || 1;
         minimizedOriginMap[addr] = origWs;
-        Quickshell.execDetached([
-            "hyprctl", "dispatch", "movetoworkspacesilent", "special:minimized,address:" + addr
-        ]);
+        Hyprland.dispatch("movetoworkspacesilent special:minimized,address:" + addr);
         refreshClientsDebounce.restart();
     }
 
-    function closeApp(app) {
+    function closeApp(app: var): void {
         if (!app) return;
         let addr = app.windowAddress || app.minimizedAddress;
         if (!addr) return;
-        Quickshell.execDetached(["hyprctl", "dispatch", "closewindow", "address:" + addr]);
+        Hyprland.dispatch("closewindow address:" + addr);
         refreshClientsDebounce.restart();
     }
 
-    function activateApp(app) {
+    function activateApp(app: var): void {
         if (!app) return;
         if (app.minimized && app.minimizedAddress && !app.running) {
             restoreMinimizedApp(app);
             return;
         }
         if (app.running && app.windowAddresses && app.windowAddresses.length > 0) {
-            // If multiple windows of this app exist on the workspace and one is focused, cycle to the next
             let targetAddr = app.windowAddress;
             if (app.focused && app.windowAddresses.length > 1) {
                 let idx = app.windowAddresses.indexOf(activeWindowAddr);
                 targetAddr = app.windowAddresses[(idx + 1) % app.windowAddresses.length];
             }
-            Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "address:" + targetAddr]);
+            Hyprland.dispatch("focuswindow address:" + targetAddr);
             return;
         }
         if (app.minimized && app.minimizedAddress) {
@@ -448,34 +521,46 @@ Scope {
         launchNewInstance(app);
     }
 
-    function openContextMenu(app, xPos) {
+    function openContextMenu(app: var, xPos: real): void {
         ctxApp = app;
         ctxAnchorX = xPos;
         ctxMenuOpen = true;
     }
 
-    function closeContextMenu() {
+    function closeContextMenu(): void {
         ctxMenuOpen = false;
     }
 
-    // --- Pin / Unpin Persistence (under the hood in ~/.config/quickshell/shortcuts.json) ---
-    function savePinnedList(list) {
-        pinnedList = list;
-        stateRevision++;
-        let payload = JSON.stringify({ pinned: list }, null, 2);
-        Quickshell.execDetached([
-            "sh", "-c",
-            "mkdir -p \"$HOME/.config/quickshell\" && TMP=\"$1.tmp.$$\" && printf '%s\n' \"$2\" > \"$TMP\" && mv -f \"$TMP\" \"$1\"",
-            "sh", shortcutsCfgPath, payload
-        ]);
+    // --- Pin / Unpin Persistence (atomic C++20 write via stdin) ---
+    function _flushSavePinned(): void {
+        if (savePinnedProc.running || _pendingSavePayload === "") return;
+        let payload = _pendingSavePayload;
+        _pendingSavePayload = "";
+        savePinnedProc.stdinEnabled = true;
+        savePinnedProc.running = true;
+        savePinnedProc.write(payload);
+        savePinnedProc.stdinEnabled = false;
     }
 
-    function pinApp(app) {
+    Process {
+        id: savePinnedProc
+        command: [dockRoot.helperBin, "save-pinned-stdin", dockRoot.shortcutsCfgPath]
+        onExited: dockRoot._flushSavePinned()
+    }
+
+    function savePinnedList(list: var): void {
+        pinnedList = list;
+        stateRevision++;
+        _pendingSavePayload = JSON.stringify({ pinned: list }, null, 2) + "\n";
+        _flushSavePinned();
+    }
+
+    function pinApp(app: var): void {
         if (!app) return;
         let base = Array.isArray(pinnedList) ? pinnedList.slice() : [];
-        let idNorm = normalizeKey(app.desktopId || app.id || app.wmClass);
+        let idNorm = normalizeKey(app.desktopId || app.id || app.wmClass || "");
         for (let i = 0; i < base.length; i++) {
-            if (normalizeKey(base[i].desktopId || base[i].id || base[i].wmClass) === idNorm) return;
+            if (normalizeKey(base[i].desktopId || base[i].id || base[i].wmClass || "") === idNorm) return;
         }
         base.push({
             id: app.desktopId || app.id || idNorm,
@@ -492,12 +577,12 @@ Scope {
         savePinnedList(base);
     }
 
-    function unpinApp(appId) {
+    function unpinApp(appId: string): void {
         let base = Array.isArray(pinnedList) ? pinnedList.slice() : [];
         let target = normalizeKey(appId);
         let next = [];
         for (let i = 0; i < base.length; i++) {
-            if (normalizeKey(base[i].desktopId || base[i].id || base[i].wmClass) !== target) next.push(base[i]);
+            if (normalizeKey(base[i].desktopId || base[i].id || base[i].wmClass || "") !== target) next.push(base[i]);
         }
         savePinnedList(next);
     }
@@ -580,54 +665,17 @@ Scope {
         }
     }
 
-    // --- One-shot fallback .desktop metadata index (so unpinned windows always resolve icons & names) ---
+    // --- One-shot native C++20 .desktop metadata index (mtime-cached < 1 ms warm) ---
     Process {
         id: desktopIndexProc
-        command: [
-            "python3", "-c",
-            "import json, os, pathlib, re\n" +
-            "xdg_home = pathlib.Path(os.environ.get('XDG_DATA_HOME', pathlib.Path.home() / '.local/share'))\n" +
-            "xdg_dirs = [pathlib.Path(p) for p in os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':') if p]\n" +
-            "raw_dirs = [xdg_home / 'applications'] + [d / 'applications' for d in xdg_dirs] + [\n" +
-            "    pathlib.Path.home() / '.local/share/flatpak/exports/share/applications',\n" +
-            "    pathlib.Path('/var/lib/flatpak/exports/share/applications'),\n" +
-            "]\n" +
-            "idx, field_re = {}, re.compile(r'\\s+%[a-zA-Z]')\n" +
-            "for d in raw_dirs:\n" +
-            "    if not d.exists(): continue\n" +
-            "    for f in d.rglob('*.desktop'):\n" +
-            "        try:\n" +
-            "            in_de, de = False, {}\n" +
-            "            with f.open('r', encoding='utf-8', errors='ignore') as fh:\n" +
-            "                for line in fh:\n" +
-            "                    s = line.strip()\n" +
-            "                    if not s or s.startswith('#'): continue\n" +
-            "                    if s.startswith('['):\n" +
-            "                        if in_de: break\n" +
-            "                        in_de = (s == '[Desktop Entry]'); continue\n" +
-            "                    if in_de and '=' in s:\n" +
-            "                        k, v = s.split('=', 1)\n" +
-            "                        if k.strip() not in de: de[k.strip()] = v.strip()\n" +
-            "        except Exception: continue\n" +
-            "        if de.get('Type') != 'Application': continue\n" +
-            "        name = de.get('Name', '')\n" +
-            "        if not name: continue\n" +
-            "        did = f.stem.lower()\n" +
-            "        cls = de.get('StartupWMClass', '').lower()\n" +
-            "        ex = field_re.sub('', de.get('Exec', '')).strip()\n" +
-            "        bin_name = os.path.basename(ex.split()[0]).lower() if ex else ''\n" +
-            "        rec = {'id': f.stem, 'name': name, 'icon': de.get('Icon', ''), 'exec': ex, 'startupClass': de.get('StartupWMClass', '')}\n" +
-            "        for key in filter(None, [did, cls, bin_name, did.split('.')[-1]]):\n" +
-            "            idx.setdefault(key, rec)\n" +
-            "            idx.setdefault(re.sub(r'[-_\\s]+', '', key), rec)\n" +
-            "print(json.dumps(idx, ensure_ascii=False))"
-        ]
+        command: [dockRoot.helperBin, "desktop-index"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     let parsed = JSON.parse(text.trim() || "{}");
                     if (parsed && typeof parsed === "object") {
                         dockRoot.desktopIndex = parsed;
+                        dockRoot._desktopMetaCache = Object.create(null);
                         dockRoot.stateRevision++;
                     }
                 } catch (e) {}
@@ -636,7 +684,7 @@ Scope {
     }
 
     // --- Live Hyprland Clients & Workspace Tracker (stopped completely when dockOff) ---
-    function refreshClients() {
+    function refreshClients(): void {
         if (dockOff) return;
         try {
             if (typeof Hyprland.refreshToplevels === "function") Hyprland.refreshToplevels();
@@ -653,7 +701,7 @@ Scope {
 
     Process {
         id: clientsProc
-        command: ["sh", "-c", "hyprctl clients -j 2>/dev/null || echo '[]'"]
+        command: [dockRoot.helperBin, "clients"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -673,12 +721,22 @@ Scope {
         enabled: !dockRoot.dockOff
         function onRawEvent(event) {
             let n = event.name;
+            if (n === "activewindowv2") {
+                if (event.data) {
+                    let raw = String(event.data).trim().replace(/^0x/, "");
+                    dockRoot.activeWindowAddr = raw ? ("0x" + raw) : "";
+                }
+                dockRoot.stateRevision++;
+                return;
+            }
+            if (n === "activewindow") {
+                dockRoot.stateRevision++;
+                return;
+            }
             if (n === "workspace" || n === "workspacev2" || n === "openwindow" || n === "closewindow" ||
                 n === "movewindow" || n === "movewindowv2" || n === "changefloatingmode" ||
-                n === "activewindow" || n === "activewindowv2" || n === "focusedmon" || n === "activespecial") {
-                if (n === "activewindowv2" && event.data) {
-                    dockRoot.activeWindowAddr = "0x" + String(event.data).trim().replace(/^0x/, "");
-                } else if (n === "workspace" && event.data) {
+                n === "focusedmon" || n === "activespecial") {
+                if (n === "workspace" && event.data) {
                     let parsedWs = parseInt(event.data);
                     if (parsedWs > 0) dockRoot.activeWorkspaceId = parsedWs;
                 } else if (n === "workspacev2" && event.data) {
@@ -705,6 +763,8 @@ Scope {
         if (dockOff) {
             ctxMenuOpen = false;
             refreshClientsDebounce.stop();
+            panelPulseAnim.stop();
+            panelPulse = 0.0;
         } else {
             refreshClients();
         }
@@ -713,6 +773,15 @@ Scope {
     Component.onCompleted: {
         if (!desktopIndexProc.running) desktopIndexProc.running = true;
         if (!dockOff) refreshClients();
+    }
+
+    Component.onDestruction: {
+        refreshClientsDebounce.stop();
+        uiCfgReloadTimer.stop();
+        shortcutsReloadTimer.stop();
+        panelPulseAnim.stop();
+        if (clientsProc.running) clientsProc.running = false;
+        if (desktopIndexProc.running) desktopIndexProc.running = false;
     }
 
     // =========================================================================
@@ -780,6 +849,10 @@ Scope {
                 if (!dockRevealed) dockRoot.closeContextMenu();
             }
 
+            Component.onDestruction: {
+                hideGraceTimer.stop();
+            }
+
             // Click-away backdrop ONLY active when RMB context menu is open
             MouseArea {
                 visible: dockRoot.ctxMenuOpen
@@ -817,7 +890,7 @@ Scope {
                 z: 20
 
                 Behavior on anchors.bottomMargin {
-                    enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion
+                    enabled: dockRoot.animOk
                     NumberAnimation { duration: Theme.uiDur(220); easing.type: Theme.uiEaseStd }
                 }
 
@@ -845,7 +918,7 @@ Scope {
                     height: dockWin.dockBodyH
 
                     Behavior on width {
-                        enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion
+                        enabled: dockRoot.animOk
                         NumberAnimation { duration: Theme.uiDur(140); easing.type: Easing.OutCubic }
                     }
 
@@ -856,28 +929,18 @@ Scope {
                         y: 3
                         width: parent.width
                         height: parent.height
-                        radius: Math.max(6, Theme.uiRad(13))
-                        color: Theme.uiIsDark
-                               ? Qt.rgba(0, 0, 0, 0.72 * dockRoot.dockBgAlpha)
-                               : Qt.alpha(Theme.uiText, 0.16 * dockRoot.dockBgAlpha)
+                        radius: dockRoot.dockRadius
+                        color: dockRoot.dockShadowColor
                     }
 
                     // High-contrast kinetic panel surface — transparency applies ONLY here, never to icons/tooltips
                     Rectangle {
                         id: dockPanelBg
                         anchors.fill: parent
-                        radius: Math.max(6, Theme.uiRad(13))
-                        color: dockRoot.dockBgAlpha <= 0.01
-                               ? "transparent"
-                               : (Theme.uiIsDark
-                                  ? Qt.alpha("#090A0E", dockRoot.dockBgAlpha)
-                                  : Qt.alpha(Theme.uiBg, dockRoot.dockBgAlpha))
+                        radius: dockRoot.dockRadius
+                        color: dockRoot.dockBgColor
                         border.width: dockRoot.dockBgAlpha <= 0.02 ? 0 : 1.5
-                        border.color: dockRoot.panelPulse > 0.05
-                                      ? Qt.alpha(Theme.uiAccent, Math.max(0.45, dockRoot.dockBgAlpha))
-                                      : (Theme.uiIsDark
-                                         ? Qt.alpha(Theme.uiAccent, 0.42 * dockRoot.dockBgAlpha)
-                                         : Qt.alpha(Theme.uiText, 0.24 * dockRoot.dockBgAlpha))
+                        border.color: dockRoot.panelPulse > 0.05 ? dockRoot.dockBorderPulseColor : dockRoot.dockBorderColor
                         clip: true
 
                         // Top RGB / Matugen kinetic katana light edge
@@ -922,25 +985,28 @@ Scope {
                             opacity: (0.34 + dockRoot.panelPulse * 0.45) * dockRoot.dockBgAlpha
                         }
 
-                        // SHATTER // KINETIC FRACTURE corner fracture brackets
-                        Item {
-                            visible: dockRoot.dockBgAlpha > 0.06
+                        // SHATTER // KINETIC FRACTURE corner fracture brackets (lazy Loader + single parent opacity)
+                        Loader {
+                            active: dockRoot.dockBgAlpha > 0.06 && !Theme.uiPerfMode
                             anchors.fill: parent
                             anchors.margins: 4
-                            readonly property real fracOp: (0.52 + dockRoot.panelPulse * 0.48) * dockRoot.dockBgAlpha
+                            sourceComponent: Item {
+                                opacity: (0.52 + dockRoot.panelPulse * 0.48) * dockRoot.dockBgAlpha
+                                readonly property color inkCol: Theme.uiIsDark ? "#FFFFFF" : Theme.uiText
 
-                            Rectangle { x: 0; y: 0; width: 10; height: 1.5; color: Theme.uiAccent; opacity: parent.fracOp }
-                            Rectangle { x: 0; y: 0; width: 1.5; height: 9; color: Theme.uiIsDark ? "#FFFFFF" : Theme.uiText; opacity: parent.fracOp }
-                            Rectangle { x: 10; y: 1; width: 5; height: 1; rotation: 45; color: "#FF2A6D"; opacity: parent.fracOp * 0.8 }
+                                Rectangle { x: 0; y: 0; width: 10; height: 1.5; color: Theme.uiAccent }
+                                Rectangle { x: 0; y: 0; width: 1.5; height: 9; color: parent.inkCol }
+                                Rectangle { x: 10; y: 1; width: 5; height: 1; rotation: 45; color: "#FF2A6D"; opacity: 0.8 }
 
-                            Rectangle { anchors.right: parent.right; y: 0; width: 10; height: 1.5; color: "#05D9E8"; opacity: parent.fracOp }
-                            Rectangle { anchors.right: parent.right; y: 0; width: 1.5; height: 9; color: Theme.uiIsDark ? "#FFFFFF" : Theme.uiText; opacity: parent.fracOp }
+                                Rectangle { anchors.right: parent.right; y: 0; width: 10; height: 1.5; color: "#05D9E8" }
+                                Rectangle { anchors.right: parent.right; y: 0; width: 1.5; height: 9; color: parent.inkCol }
 
-                            Rectangle { x: 0; anchors.bottom: parent.bottom; width: 10; height: 1.5; color: "#FF2A6D"; opacity: parent.fracOp }
-                            Rectangle { x: 0; anchors.bottom: parent.bottom; width: 1.5; height: 9; color: Theme.uiAccent; opacity: parent.fracOp }
+                                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 10; height: 1.5; color: "#FF2A6D" }
+                                Rectangle { x: 0; anchors.bottom: parent.bottom; width: 1.5; height: 9; color: Theme.uiAccent }
 
-                            Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 10; height: 1.5; color: Theme.uiAccent; opacity: parent.fracOp }
-                            Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1.5; height: 9; color: "#05D9E8"; opacity: parent.fracOp }
+                                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 10; height: 1.5; color: Theme.uiAccent }
+                                Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1.5; height: 9; color: "#05D9E8" }
+                            }
                         }
 
                         // Decorative stamp placed at TOP-RIGHT above icons so it NEVER overlaps bottom indicators
@@ -951,6 +1017,7 @@ Scope {
                             anchors.rightMargin: 12
                             anchors.topMargin: 3
                             text: "DOCK // WS" + dockWin.currentWsId
+                            textFormat: Text.PlainText
                             font.family: Theme.uiFontMono
                             font.pixelSize: 7
                             font.bold: true
@@ -975,64 +1042,69 @@ Scope {
                         }
                     }
 
-                    // Compact '+' button when BOTH pinned list AND current workspace have 0 windows
-                    Item {
-                        visible: dockWin.isEmptyDock
+                    // Compact '+' button when BOTH pinned list AND current workspace have 0 windows (lazy Loader)
+                    Loader {
+                        active: dockWin.isEmptyDock
                         anchors.centerIn: parent
                         width: dockRoot.dockIconSize
                         height: dockRoot.dockIconSize
-
-                        Rectangle {
+                        sourceComponent: Item {
                             anchors.fill: parent
-                            radius: Math.max(4, Math.min(14, Theme.uiRad(10)))
-                            color: emptyAddM.containsMouse
-                                   ? Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.22 : 0.16)
-                                   : Qt.alpha(Theme.uiCard, dockRoot.dockBgAlpha <= 0.05 ? 0.72 : 0.90)
-                            border.width: emptyAddM.containsMouse ? 1.5 : 1
-                            border.color: emptyAddM.containsMouse ? Theme.uiAccent : Qt.alpha(Theme.uiText, 0.22)
 
-                            scale: emptyAddM.pressed ? 0.92 : (emptyAddM.containsMouse ? 1.08 : 1.0)
-                            Behavior on scale { NumberAnimation { duration: Theme.uiDur(140); easing.type: Easing.OutBack; easing.overshoot: 1.5 } }
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: dockRoot.tileRadius
+                                color: emptyAddM.containsMouse ? dockRoot.emptyCardHoverColor : dockRoot.emptyCardNormalColor
+                                border.width: emptyAddM.containsMouse ? 1.5 : 1
+                                border.color: emptyAddM.containsMouse ? Theme.uiAccent : dockRoot.emptyBorderNormalColor
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: "+"
-                                color: emptyAddM.containsMouse ? Theme.uiAccent : Theme.uiText
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: Math.max(16, Math.round(dockRoot.dockIconSize * 0.44))
-                                font.bold: true
+                                scale: emptyAddM.pressed ? 0.92 : (emptyAddM.containsMouse ? 1.08 : 1.0)
+                                Behavior on scale {
+                                    enabled: dockRoot.animOk
+                                    NumberAnimation { duration: Theme.uiDur(140); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "+"
+                                    textFormat: Text.PlainText
+                                    color: emptyAddM.containsMouse ? Theme.uiAccent : Theme.uiText
+                                    font.family: Theme.uiFontMono
+                                    font.pixelSize: Math.max(16, Math.round(dockRoot.dockIconSize * 0.44))
+                                    font.bold: true
+                                }
                             }
-                        }
 
-                        // Tooltip for '+' button
-                        Rectangle {
-                            visible: emptyAddM.containsMouse
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.bottom: parent.top
-                            anchors.bottomMargin: 10
-                            height: 24
-                            width: addTipTxt.implicitWidth + 16
-                            radius: Math.max(3, Theme.uiRad(5))
-                            color: Theme.uiIsDark ? "#0A0B0F" : Theme.uiCard
-                            border.width: 1
-                            border.color: Theme.uiAccent
-                            Text {
-                                id: addTipTxt
-                                anchors.centerIn: parent
-                                text: "Добавить приложения"
-                                color: Theme.uiText
-                                font.family: Theme.uiFontDisplay
-                                font.pixelSize: 11
-                                font.bold: true
+                            Rectangle {
+                                visible: emptyAddM.containsMouse
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.top
+                                anchors.bottomMargin: 10
+                                height: 24
+                                width: addTipTxt.implicitWidth + 16
+                                radius: dockRoot.tipRadius
+                                color: dockRoot.tipBgColor
+                                border.width: 1
+                                border.color: Theme.uiAccent
+                                Text {
+                                    id: addTipTxt
+                                    anchors.centerIn: parent
+                                    text: "Добавить приложения"
+                                    textFormat: Text.PlainText
+                                    color: Theme.uiText
+                                    font.family: Theme.uiFontDisplay
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                }
                             }
-                        }
 
-                        MouseArea {
-                            id: emptyAddM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "tab", "appearance"])
+                            MouseArea {
+                                id: emptyAddM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "tab", "appearance"])
+                            }
                         }
                     }
 
@@ -1085,14 +1157,18 @@ Scope {
                 }
             }
 
-            // RMB Context Menu anchored right above the clicked icon
-            ShortcutsContextMenu_UI {
-                dock: dockRoot
-                anchorX: dockRoot.ctxAnchorX
-                parentWidth: dockWin.width
+            // RMB Context Menu anchored right above the clicked icon (lazy Loader: 0 nodes when closed)
+            Loader {
+                active: dockRoot.ctxMenuOpen && dockRoot.ctxApp !== null
+                x: 0
                 anchors.bottom: dockHitBox.top
                 anchors.bottomMargin: 6
                 z: 40
+                sourceComponent: ShortcutsContextMenu_UI {
+                    dock: dockRoot
+                    anchorX: dockRoot.ctxAnchorX
+                    parentWidth: dockWin.width
+                }
             }
         }
     }

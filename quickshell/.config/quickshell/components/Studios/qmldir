@@ -2,6 +2,9 @@ StudioShell 1.0 StudioShell.qml
 StudioDock 1.0 StudioDock.qml
 StudioDepCard 1.0 StudioDepCard.qml
 StudioPlaceholderView 1.0 StudioPlaceholderView.qml
+StudioButton_UX 1.0 StudioButton_UX.qml
+StudioSegmentedBar_UX 1.0 StudioSegmentedBar_UX.qml
+StudioSlider_UX 1.0 StudioSlider_UX.qml
 DataGridView 1.0 DataGridView.qml
 SchemaEditorView 1.0 SchemaEditorView.qml
 ArchiveStudioView 1.0 ArchiveStudioView.qml

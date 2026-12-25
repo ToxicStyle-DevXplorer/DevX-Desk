@@ -1,9 +1,11 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
 ScrollBar {
     id: sbRoot
     property var ui
+    readonly property bool animOn: !(ui && ui.perfMode)
     policy: ScrollBar.AsNeeded
     interactive: true
     hoverEnabled: true
@@ -13,7 +15,7 @@ ScrollBar {
     background: Rectangle {
         radius: 7
         color: (sbRoot.hovered || sbRoot.pressed) ? Qt.alpha(sbRoot.ui.cText, 0.06) : "transparent"
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on color { enabled: sbRoot.animOn; ColorAnimation { duration: 120 } }
     }
 
     contentItem: Rectangle {
@@ -23,7 +25,7 @@ ScrollBar {
         color: sbRoot.pressed
                ? sbRoot.ui.accent
                : (sbRoot.hovered ? Qt.alpha(sbRoot.ui.accent, 0.78) : Qt.alpha(sbRoot.ui.cText, 0.28))
-        Behavior on implicitWidth { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on implicitWidth { enabled: sbRoot.animOn; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on color { enabled: sbRoot.animOn; ColorAnimation { duration: 120 } }
     }
 }

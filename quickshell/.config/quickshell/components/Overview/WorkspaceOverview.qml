@@ -1682,8 +1682,8 @@ PanelWindow {
                                     MultiEffect {
                                         anchors.fill: wsBgImage
                                         source: wsBgImage
-                                        maskEnabled: true
-                                        maskSource: sharedCardMask
+                                        maskEnabled: ovWindow.visible && !ovWindow.perfMode && wsBgImage.status === Image.Ready
+                                        maskSource: (ovWindow.visible && !ovWindow.perfMode && wsBgImage.status === Image.Ready) ? sharedCardMask : null
                                         maskThresholdMin: 0.5
                                         maskSpreadAtMin: 1.0
                                         visible: ovWindow.visible && !ovWindow.perfMode && wsBgImage.status === Image.Ready

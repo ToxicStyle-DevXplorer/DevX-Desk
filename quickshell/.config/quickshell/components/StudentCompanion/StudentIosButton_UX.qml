@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UX] STUDENT COMPANION — iOS Spring Tactile Button
 // Drop-in replacement for SettingsKit_UI.SButton with always-on smooth
@@ -16,9 +18,20 @@ Item {
 
     signal clicked()
 
-    readonly property bool allowAnim: !ui.reduceMotion
+    readonly property bool allowAnim: !ui.reduceMotion && !ui.perfMode && ui.durMul > 0
     readonly property color base: tint.a > 0 ? tint : ui.accent
     readonly property color fgColor: primary ? ui.onColor(base) : (tint.a > 0 ? base : ui.cText)
+
+    // Cached state colors (0 Qt.alpha / Qt.darker / Qt.lighter calls on hover/press)
+    readonly property int btnRadius: Math.max(8, ui.r(14))
+    readonly property color cPrimPressed: Qt.darker(base, 1.08)
+    readonly property color cPrimHover: Qt.lighter(base, 1.05)
+    readonly property color cPrimBorder: Qt.alpha(ui.onColor(base), 0.12)
+    readonly property color cSecPressed: Qt.alpha(base, ui.isDark ? 0.24 : 0.16)
+    readonly property color cSecHover: Qt.alpha(ui.cText, ui.isDark ? 0.12 : 0.085)
+    readonly property color cSecNormal: Qt.alpha(ui.cText, ui.isDark ? 0.07 : 0.048)
+    readonly property color cSecBorderHover: Qt.alpha(ui.cText, ui.isDark ? 0.18 : 0.14)
+    readonly property color cSecBorderNormal: Qt.alpha(ui.cText, ui.isDark ? 0.11 : 0.09)
 
     implicitHeight: Math.round(36 * ui.densK)
     implicitWidth: btRow.implicitWidth + 32
@@ -42,20 +55,14 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: Math.max(8, bt.ui.r(14))
+        radius: bt.btnRadius
         color: bt.primary
-               ? (btM.pressed ? Qt.darker(bt.base, 1.08) : (btM.containsMouse ? Qt.lighter(bt.base, 1.05) : bt.base))
-               : (btM.pressed
-                  ? Qt.alpha(bt.base, bt.ui.isDark ? 0.24 : 0.16)
-                  : (btM.containsMouse
-                     ? Qt.alpha(bt.ui.cText, bt.ui.isDark ? 0.12 : 0.085)
-                     : (bt.ui.isDark ? Qt.alpha(bt.ui.cText, 0.07) : Qt.alpha(bt.ui.cText, 0.048))))
+               ? (btM.pressed ? bt.cPrimPressed : (btM.containsMouse ? bt.cPrimHover : bt.base))
+               : (btM.pressed ? bt.cSecPressed : (btM.containsMouse ? bt.cSecHover : bt.cSecNormal))
         border.width: 1
         border.color: bt.primary
-                      ? Qt.alpha(bt.ui.onColor(bt.base), 0.12)
-                      : (btM.containsMouse
-                         ? Qt.alpha(bt.ui.cText, bt.ui.isDark ? 0.18 : 0.14)
-                         : Qt.alpha(bt.ui.cText, bt.ui.isDark ? 0.11 : 0.09))
+                      ? bt.cPrimBorder
+                      : (btM.containsMouse ? bt.cSecBorderHover : bt.cSecBorderNormal)
 
         Behavior on color {
             enabled: bt.allowAnim
@@ -75,6 +82,7 @@ Item {
                 visible: bt.icon !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: bt.icon
+                textFormat: Text.PlainText
                 color: bt.fgColor
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: Math.max(11, bt.ui.fs(12))
@@ -84,6 +92,7 @@ Item {
                 visible: bt.text !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: bt.text
+                textFormat: Text.PlainText
                 color: bt.fgColor
                 font.family: bt.ui.fontUi
                 font.pixelSize: bt.ui.fs(12)

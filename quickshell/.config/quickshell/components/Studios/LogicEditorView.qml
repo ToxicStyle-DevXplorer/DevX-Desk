@@ -7,8 +7,11 @@
 // - Truth Table (<= 6 inputs / 64 rows), active row highlight, click-to-drive,
 //   Markdown/CSV/LaTeX copy, .logic.json save, SVG & PNG (grabToImage -> wl-copy)
 // =========================================================================
+pragma ComponentBehavior: Bound
 import QtQuick
+pragma ComponentBehavior: Bound
 import QtQuick.Layouts
+pragma ComponentBehavior: Bound
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
@@ -20,7 +23,7 @@ Item {
     id: lgRoot
     anchors.fill: parent
 
-    readonly property string renderScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_render.py"
+    readonly property string renderHelper: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_render_helper"
     readonly property string activePath: StudioRouter.activePath
 
     // --- Circuit & Simulation State ---
@@ -57,6 +60,17 @@ Item {
     property bool statusIsErr: false
 
     readonly property var builtInPresets: LogicEngine.presets()
+    readonly property var paletteGroups: [
+        { title: "ВХОДЫ / ВЫХОДЫ", items: ["INPUT", "CLOCK", "OUTPUT", "SEG7"] },
+        { title: "ВЕНТИЛИ", items: ["BUF", "NOT", "AND", "OR", "NAND", "NOR", "XOR", "XNOR"] },
+        { title: "БЛОКИ", items: ["MUX2", "DEMUX2", "HALF_ADDER", "FULL_ADDER"] },
+        { title: "ТРИГГЕРЫ (EDGE)", items: ["DFF", "SRFF", "JKFF", "TFF"] }
+    ]
+
+    Component.onDestruction: {
+        statusTimer.stop();
+        clockTimer.stop();
+    }
 
     function showStatus(msg, isErr) {
         statusMsg = msg || "";
@@ -203,14 +217,16 @@ Item {
     }
 
     function toggleInputNode(nid) {
-        let copy = JSON.parse(JSON.stringify(nodes));
-        for (let i = 0; i < copy.length; i++) {
-            if (copy[i].id === nid && (copy[i].type === "INPUT" || copy[i].type === "CLOCK")) {
-                copy[i].value = copy[i].value ? 0 : 1;
-                break;
+        let changed = false;
+        let next = nodes.map(n => {
+            if (n.id === nid && (n.type === "INPUT" || n.type === "CLOCK")) {
+                changed = true;
+                return Object.assign({}, n, { value: n.value ? 0 : 1 });
             }
-        }
-        nodes = copy;
+            return n;
+        });
+        if (!changed) return;
+        nodes = next;
         StudioRouter.activeDirty = true;
         runSimulation(true);
     }
@@ -221,27 +237,16 @@ Item {
             runSimulation(true);
             return;
         }
-        let copy = JSON.parse(JSON.stringify(nodes));
-        for (let i = 0; i < copy.length; i++) {
-            if (copy[i].type === "CLOCK") copy[i].value = copy[i].value ? 0 : 1;
-        }
-        nodes = copy;
+        nodes = nodes.map(n => n.type === "CLOCK" ? Object.assign({}, n, { value: n.value ? 0 : 1 }) : n);
         runSimulation(true);
     }
 
     function applyTruthTableRow(rowObj) {
         if (!rowObj || !truthTableData || !truthTableData.ok) return;
         let ids = truthTableData.inputIds || [];
-        let copy = JSON.parse(JSON.stringify(nodes));
-        for (let i = 0; i < ids.length; i++) {
-            for (let j = 0; j < copy.length; j++) {
-                if (copy[j].id === ids[i]) {
-                    copy[j].value = rowObj.inputs[i] ? 1 : 0;
-                    break;
-                }
-            }
-        }
-        nodes = copy;
+        let valMap = {};
+        for (let i = 0; i < ids.length; i++) valMap[ids[i]] = rowObj.inputs[i] ? 1 : 0;
+        nodes = nodes.map(n => (valMap[n.id] !== undefined) ? Object.assign({}, n, { value: valMap[n.id] }) : n);
         runSimulation(true);
     }
 
@@ -319,8 +324,10 @@ Item {
             wires: wires
         }, null, 2) + "\n";
         saveProc.targetPath = targetP;
-        saveProc.command = ["python3", renderScript, "--write-text", targetP, payload];
+        saveProc.pendingContent = payload;
+        saveProc.command = [renderHelper, "--write-text-stdin", targetP];
         saveProc.running = false;
+        saveProc.stdinEnabled = true;
         saveProc.running = true;
     }
 
@@ -340,8 +347,10 @@ Item {
         );
         let outP = Quickshell.env("HOME") + "/Downloads/" + (circuitName || "circuit").replace(/[^a-zA-Z0-9_-]+/g, "_") + ".svg";
         svgSaveProc.targetPath = outP;
-        svgSaveProc.command = ["python3", renderScript, "--write-text", outP, svgText];
+        svgSaveProc.pendingContent = svgText;
+        svgSaveProc.command = [renderHelper, "--write-text-stdin", outP];
         svgSaveProc.running = false;
+        svgSaveProc.stdinEnabled = true;
         svgSaveProc.running = true;
     }
 
@@ -349,7 +358,7 @@ Item {
         let tmpPng = Quickshell.env("HOME") + "/.cache/devx-studio/render-tmp/logic_" + Date.now() + ".png";
         canvasViewport.grabToImage(function(res) {
             if (res && res.saveToFile(tmpPng)) {
-                copyPngProc.command = ["python3", lgRoot.renderScript, "--copy-png", tmpPng];
+                copyPngProc.command = [lgRoot.renderHelper, "--copy-png", tmpPng];
                 copyPngProc.running = false;
                 copyPngProc.running = true;
             } else {
@@ -368,9 +377,7 @@ Item {
     function initFromRouter() {
         undoStack = [];
         redoStack = [];
-        if (activePath !== "") {
-            circuitFileView.reload();
-        } else {
+        if (activePath === "") {
             let p = builtInPresets[0];
             let c = JSON.parse(JSON.stringify(p.circuit));
             circuitName = c.name;
@@ -407,6 +414,12 @@ Item {
     Process {
         id: saveProc
         property string targetPath: ""
+        property string pendingContent: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingContent);
+            stdinEnabled = false;
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -427,6 +440,12 @@ Item {
     Process {
         id: svgSaveProc
         property string targetPath: ""
+        property string pendingContent: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingContent);
+            stdinEnabled = false;
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -487,15 +506,17 @@ Item {
                 anchors.leftMargin: 10; anchors.rightMargin: 10
                 spacing: 6
 
-                LgBtn {
+                StudioButton_UX {
                     label: lgRoot.clockPlaying ? "⏸ Pause" : "▶ Play"
                     primary: lgRoot.clockPlaying
+                    compact: true
                     onTriggered: lgRoot.clockPlaying = !lgRoot.clockPlaying
                 }
-                LgBtn { label: "⏭ Step"; onTriggered: lgRoot.stepClock() }
-                LgBtn {
+                StudioButton_UX { label: "⏭ Step"; compact: true; onTriggered: lgRoot.stepClock() }
+                StudioButton_UX {
                     label: lgRoot.clockFreqHz + " Hz"
                     mono: true
+                    compact: true
                     onTriggered: {
                         const freqs = [0.5, 1.0, 2.0, 4.0];
                         let i = freqs.indexOf(lgRoot.clockFreqHz);
@@ -508,8 +529,9 @@ Item {
                 // Built-in presets
                 Repeater {
                     model: lgRoot.builtInPresets
-                    delegate: LgBtn {
+                    delegate: StudioButton_UX {
                         required property var modelData
+                        compact: true
                         label: modelData.id === "half_adder" ? "Полусумматор" : (modelData.id === "full_adder" ? "Полный сумм." : "D-триггер")
                         onTriggered: lgRoot.loadPreset(modelData)
                     }
@@ -517,17 +539,18 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                LgBtn {
+                StudioButton_UX {
                     label: "Таблица"
                     primary: lgRoot.truthTableOpen
+                    compact: true
                     onTriggered: {
                         lgRoot.truthTableOpen = !lgRoot.truthTableOpen;
                         if (lgRoot.truthTableOpen) lgRoot.refreshTruthTable();
                     }
                 }
-                LgBtn { label: "SVG"; onTriggered: lgRoot.exportSvg() }
-                LgBtn { label: "PNG → Буфер"; onTriggered: lgRoot.copyCanvasPng() }
-                LgBtn { label: "Сохранить"; primary: true; onTriggered: lgRoot.saveCircuitFile() }
+                StudioButton_UX { label: "SVG"; compact: true; onTriggered: lgRoot.exportSvg() }
+                StudioButton_UX { label: "PNG → Буфер"; compact: true; onTriggered: lgRoot.copyCanvasPng() }
+                StudioButton_UX { label: "Сохранить"; primary: true; compact: true; onTriggered: lgRoot.saveCircuitFile() }
             }
         }
 
@@ -560,23 +583,50 @@ Item {
                             Layout.fillWidth: true
                             spacing: 4
                             Text { text: "Входы:"; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 9 }
-                            Repeater {
-                                model: [2, 3, 4]
-                                delegate: LgBtn {
-                                    required property int modelData
-                                    Layout.fillWidth: true
-                                    label: String(modelData)
-                                    mono: true
-                                    primary: lgRoot.gateInputCount === modelData
-                                    onTriggered: lgRoot.gateInputCount = modelData
-                                }
+                            StudioSegmentedBar_UX {
+                                Layout.fillWidth: true
+                                mono: true
+                                items: [
+                                    { value: "2", label: "2" },
+                                    { value: "3", label: "3" },
+                                    { value: "4", label: "4" }
+                                ]
+                                currentValue: String(lgRoot.gateInputCount)
+                                onSelected: (v) => { lgRoot.gateInputCount = parseInt(v, 10) || 2; }
                             }
                         }
 
-                        PaletteGroup { title: "ВХОДЫ / ВЫХОДЫ"; items: ["INPUT", "CLOCK", "OUTPUT", "SEG7"] }
-                        PaletteGroup { title: "ВЕНТИЛИ"; items: ["BUF", "NOT", "AND", "OR", "NAND", "NOR", "XOR", "XNOR"] }
-                        PaletteGroup { title: "БЛОКИ"; items: ["MUX2", "DEMUX2", "HALF_ADDER", "FULL_ADDER"] }
-                        PaletteGroup { title: "ТРИГГЕРЫ (EDGE)"; items: ["DFF", "SRFF", "JKFF", "TFF"] }
+                        Repeater {
+                            model: lgRoot.paletteGroups
+                            delegate: ColumnLayout {
+                                id: pgCol
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                Text {
+                                    text: pgCol.modelData.title
+                                    color: Theme.uiAccent
+                                    font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
+                                }
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    columnSpacing: 4; rowSpacing: 4
+                                    Repeater {
+                                        model: pgCol.modelData.items
+                                        delegate: StudioButton_UX {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            compact: true
+                                            label: modelData.replace("_", " ")
+                                            mono: true
+                                            onTriggered: lgRoot.addNode(modelData)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -628,22 +678,38 @@ Item {
                     scale: lgRoot.zoomLevel
                     transformOrigin: Item.TopLeft
 
-                    // Dotted Grid + Bezier Signal Wires Canvas
+                    // Static Dotted Grid Canvas (GPU cached, repainted only on theme change)
                     Canvas {
-                        id: wireCanvas
+                        id: gridBgCanvas
                         anchors.fill: parent
-                        z: 1
+                        z: 0
+                        renderStrategy: Canvas.Cooperative
+                        layer.enabled: true
                         onPaint: {
                             let ctx = getContext("2d");
                             ctx.clearRect(0, 0, width, height);
-
-                            // Dotted grid (20px)
                             ctx.fillStyle = Theme.uiIsDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)";
                             for (let gx = 20; gx < width; gx += 24) {
                                 for (let gy = 20; gy < height; gy += 24) {
                                     ctx.fillRect(gx, gy, 1.5, 1.5);
                                 }
                             }
+                        }
+                        Connections {
+                            target: Theme
+                            function onUiIsDarkChanged() { gridBgCanvas.requestPaint(); }
+                        }
+                    }
+
+                    // Dynamic Bezier Signal Wires Canvas (no grid redraw on tick/drag!)
+                    Canvas {
+                        id: wireCanvas
+                        anchors.fill: parent
+                        z: 1
+                        renderStrategy: Canvas.Cooperative
+                        onPaint: {
+                            let ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
 
                             let nMap = {};
                             for (let i = 0; i < lgRoot.nodes.length; i++) nMap[lgRoot.nodes[i].id] = lgRoot.nodes[i];
@@ -759,6 +825,7 @@ Item {
                                 property real pressX: 0
                                 property real pressY: 0
                                 property bool moved: false
+                                property bool _dragSnapTaken: false
                                 onPressed: (mouse) => {
                                     lgRoot.forceActiveFocus();
                                     if (mouse.button === Qt.RightButton) {
@@ -770,13 +837,21 @@ Item {
                                     pressX = pt.x - ndBox.x;
                                     pressY = pt.y - ndBox.y;
                                     moved = false;
+                                    _dragSnapTaken = false;
                                 }
                                 onPositionChanged: (mouse) => {
                                     if (!pressed || mouse.button === Qt.RightButton) return;
                                     let pt = mapToItem(schematicWorld, mouse.x, mouse.y);
                                     let nx = Math.max(12, Math.round((pt.x - pressX) / 8) * 8);
                                     let ny = Math.max(12, Math.round((pt.y - pressY) / 8) * 8);
-                                    if (Math.abs(nx - ndBox.x) > 2 || Math.abs(ny - ndBox.y) > 2) moved = true;
+                                    if (Math.abs(nx - ndBox.x) > 2 || Math.abs(ny - ndBox.y) > 2) {
+                                        if (!_dragSnapTaken) {
+                                            _dragSnapTaken = true;
+                                            lgRoot.pushUndoSnapshot();
+                                            StudioRouter.activeDirty = true;
+                                        }
+                                        moved = true;
+                                    }
                                     ndBox.x = nx;
                                     ndBox.y = ny;
                                     lgRoot.nodes[ndBox.index].x = nx;
@@ -878,120 +953,125 @@ Item {
                 }
             }
 
-            // RIGHT TRUTH TABLE DRAWER
-            Rectangle {
-                visible: lgRoot.truthTableOpen
+            // RIGHT TRUTH TABLE DRAWER (Lazy Loader)
+            Loader {
+                active: lgRoot.truthTableOpen
+                visible: active
                 Layout.preferredWidth: 270
                 Layout.fillHeight: true
-                color: Qt.alpha(Theme.uiCard, 0.85)
-                Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 1; color: Theme.uiBorder }
+                sourceComponent: Rectangle {
+                    color: Qt.alpha(Theme.uiCard, 0.85)
+                    Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 1; color: Theme.uiBorder }
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 8
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 8
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text { text: "ТАБЛИЦА ИСТИННОСТИ"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
-                        Item { Layout.fillWidth: true }
-                        LgBtn { label: "↻"; mono: true; onTriggered: lgRoot.refreshTruthTable() }
-                    }
-
-                    // Sequential / Too-Many-Inputs Notice
-                    Rectangle {
-                        visible: lgRoot.truthTableData.isSequential || !lgRoot.truthTableData.ok
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: ttNoteTxt.implicitHeight + 12
-                        radius: Theme.uiRad(7)
-                        color: Qt.alpha(Theme.uiWarning, 0.16)
-                        border.width: 1; border.color: Qt.alpha(Theme.uiWarning, 0.5)
-                        Text {
-                            id: ttNoteTxt
-                            anchors.fill: parent; anchors.margins: 6
-                            text: !lgRoot.truthTableData.ok
-                                  ? (lgRoot.truthTableData.error || "Нет данных")
-                                  : "Последовательная схема (триггеры/циклы): значения зависят от такта."
-                            color: Theme.uiWarning
-                            font.family: Theme.uiFontDisplay; font.pixelSize: 10; wrapMode: Text.WordWrap
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "ТАБЛИЦА ИСТИННОСТИ"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
+                            Item { Layout.fillWidth: true }
+                            StudioButton_UX { label: "↻"; mono: true; compact: true; onTriggered: lgRoot.refreshTruthTable() }
                         }
-                    }
 
-                    // Table Header
-                    Row {
-                        visible: lgRoot.truthTableData.ok
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Repeater {
-                            model: (lgRoot.truthTableData.inputNames || []).concat(lgRoot.truthTableData.outputNames || [])
-                            delegate: Text {
-                                required property string modelData
-                                required property int index
-                                readonly property int totalC: (lgRoot.truthTableData.inputNames || []).length + (lgRoot.truthTableData.outputNames || []).length
-                                readonly property bool isOut: index >= (lgRoot.truthTableData.inputNames || []).length
-                                width: Math.max(24, Math.floor(246 / Math.max(1, totalC)))
-                                horizontalAlignment: Text.AlignHCenter
-                                text: modelData
-                                color: isOut ? Theme.uiAccent : Theme.uiTextDim
-                                font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
-                                elide: Text.ElideRight
+                        // Sequential / Too-Many-Inputs Notice
+                        Rectangle {
+                            visible: lgRoot.truthTableData.isSequential || !lgRoot.truthTableData.ok
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: ttNoteTxt.implicitHeight + 12
+                            radius: Theme.uiRad(7)
+                            color: Qt.alpha(Theme.uiWarning, 0.16)
+                            border.width: 1; border.color: Qt.alpha(Theme.uiWarning, 0.5)
+                            Text {
+                                id: ttNoteTxt
+                                anchors.fill: parent; anchors.margins: 6
+                                text: !lgRoot.truthTableData.ok
+                                      ? (lgRoot.truthTableData.error || "Нет данных")
+                                      : "Последовательная схема (триггеры/циклы): значения зависят от такта."
+                                color: Theme.uiWarning
+                                font.family: Theme.uiFontDisplay; font.pixelSize: 10; wrapMode: Text.WordWrap
                             }
                         }
-                    }
 
-                    // Table Rows (click row -> drives inputs on canvas!)
-                    ListView {
-                        visible: lgRoot.truthTableData.ok
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: 2
-                        model: lgRoot.truthTableData.rows || []
-                        delegate: Rectangle {
-                            id: ttRow
-                            required property var modelData
-                            readonly property bool isAct: lgRoot.isTruthRowActive(modelData)
-                            width: ListView.view.width
-                            height: 24
-                            radius: Theme.uiRad(4)
-                            color: isAct ? Qt.alpha(Theme.uiAccent, 0.22) : (ttM.containsMouse ? Qt.alpha(Theme.uiText, 0.06) : "transparent")
-                            border.width: isAct ? 1 : 0; border.color: Theme.uiAccent
-
-                            Row {
-                                anchors.fill: parent
-                                spacing: 2
-                                Repeater {
-                                    model: ttRow.modelData.inputs.concat(ttRow.modelData.outputs)
-                                    delegate: Text {
-                                        required property var modelData
-                                        required property int index
-                                        readonly property int totalC: ttRow.modelData.inputs.length + ttRow.modelData.outputs.length
-                                        width: Math.max(24, Math.floor(246 / Math.max(1, totalC)))
-                                        height: 24
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: String(modelData)
-                                        color: lgRoot.signalColor(modelData)
-                                        font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: modelData === 1 || modelData === "ERR"
-                                    }
+                        // Table Header
+                        Row {
+                            visible: lgRoot.truthTableData.ok
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Repeater {
+                                model: (lgRoot.truthTableData.inputNames || []).concat(lgRoot.truthTableData.outputNames || [])
+                                delegate: Text {
+                                    required property string modelData
+                                    required property int index
+                                    readonly property int totalC: (lgRoot.truthTableData.inputNames || []).length + (lgRoot.truthTableData.outputNames || []).length
+                                    readonly property bool isOut: index >= (lgRoot.truthTableData.inputNames || []).length
+                                    width: Math.max(24, Math.floor(246 / Math.max(1, totalC)))
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: modelData
+                                    color: isOut ? Theme.uiAccent : Theme.uiTextDim
+                                    font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
+                                    elide: Text.ElideRight
                                 }
                             }
-                            MouseArea {
-                                id: ttM
-                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: lgRoot.applyTruthTableRow(ttRow.modelData)
+                        }
+
+                        // Table Rows (click row -> drives inputs on canvas!)
+                        ListView {
+                            visible: lgRoot.truthTableData.ok
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            reuseItems: true
+                            pixelAligned: true
+                            spacing: 2
+                            model: lgRoot.truthTableData.rows || []
+                            delegate: Rectangle {
+                                id: ttRow
+                                required property var modelData
+                                readonly property bool isAct: lgRoot.isTruthRowActive(modelData)
+                                width: ListView.view ? ListView.view.width : 246
+                                height: 24
+                                radius: Theme.uiRad(4)
+                                color: isAct ? Qt.alpha(Theme.uiAccent, 0.22) : (ttM.containsMouse ? Qt.alpha(Theme.uiText, 0.06) : "transparent")
+                                border.width: isAct ? 1 : 0; border.color: Theme.uiAccent
+
+                                Row {
+                                    anchors.fill: parent
+                                    spacing: 2
+                                    Repeater {
+                                        model: ttRow.modelData.inputs.concat(ttRow.modelData.outputs)
+                                        delegate: Text {
+                                            required property var modelData
+                                            required property int index
+                                            readonly property int totalC: ttRow.modelData.inputs.length + ttRow.modelData.outputs.length
+                                            width: Math.max(24, Math.floor(246 / Math.max(1, totalC)))
+                                            height: 24
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: String(modelData)
+                                            color: lgRoot.signalColor(modelData)
+                                            font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: modelData === 1 || modelData === "ERR"
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    id: ttM
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: lgRoot.applyTruthTableRow(ttRow.modelData)
+                                }
                             }
                         }
-                    }
 
-                    // Copy Table buttons
-                    RowLayout {
-                        visible: lgRoot.truthTableData.ok
-                        Layout.fillWidth: true
-                        spacing: 4
-                        LgBtn { Layout.fillWidth: true; label: "MD"; mono: true; onTriggered: lgRoot.copyTruthTable("markdown") }
-                        LgBtn { Layout.fillWidth: true; label: "CSV"; mono: true; onTriggered: lgRoot.copyTruthTable("csv") }
-                        LgBtn { Layout.fillWidth: true; label: "LaTeX"; mono: true; onTriggered: lgRoot.copyTruthTable("latex") }
+                        // Copy Table buttons
+                        RowLayout {
+                            visible: lgRoot.truthTableData.ok
+                            Layout.fillWidth: true
+                            spacing: 4
+                            StudioButton_UX { Layout.fillWidth: true; compact: true; label: "MD"; mono: true; onTriggered: lgRoot.copyTruthTable("markdown") }
+                            StudioButton_UX { Layout.fillWidth: true; compact: true; label: "CSV"; mono: true; onTriggered: lgRoot.copyTruthTable("csv") }
+                            StudioButton_UX { Layout.fillWidth: true; compact: true; label: "LaTeX"; mono: true; onTriggered: lgRoot.copyTruthTable("latex") }
+                        }
                     }
                 }
             }
@@ -1024,64 +1104,4 @@ Item {
         }
     }
 
-    component PaletteGroup: ColumnLayout {
-        id: pg
-        property string title: ""
-        property var items: []
-        Layout.fillWidth: true
-        spacing: 4
-
-        Text {
-            text: pg.title
-            color: Theme.uiAccent
-            font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
-        }
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 2
-            columnSpacing: 4; rowSpacing: 4
-            Repeater {
-                model: pg.items
-                delegate: LgBtn {
-                    required property string modelData
-                    Layout.fillWidth: true
-                    label: modelData.replace("_", " ")
-                    mono: true
-                    onTriggered: lgRoot.addNode(modelData)
-                }
-            }
-        }
-    }
-
-    component LgBtn: Rectangle {
-        id: lb
-        property string label: ""
-        property bool primary: false
-        property bool mono: false
-        signal triggered()
-
-        Layout.preferredHeight: 24
-        Layout.preferredWidth: lbTxt.implicitWidth + 12
-        radius: Theme.uiRad(5)
-        color: primary
-               ? (lbM.containsMouse ? Qt.lighter(Theme.uiAccent, 1.08) : Theme.uiAccent)
-               : (lbM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : Qt.alpha(Theme.uiText, 0.06))
-        border.width: 1
-        border.color: primary ? Theme.uiAccent : (lbM.containsMouse ? Theme.uiAccent : Theme.uiBorder)
-
-        Text {
-            id: lbTxt
-            anchors.centerIn: parent
-            text: lb.label
-            color: lb.primary ? Theme.uiOnAccent : Theme.uiText
-            font.family: lb.mono ? Theme.uiFontMono : Theme.uiFontDisplay
-            font.pixelSize: 9
-            font.bold: lb.primary
-        }
-        MouseArea {
-            id: lbM
-            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            onClicked: lb.triggered()
-        }
-    }
 }

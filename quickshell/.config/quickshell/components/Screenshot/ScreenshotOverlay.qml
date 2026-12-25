@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -11,6 +12,30 @@ Item {
 
     // Режимы: "region", "window", "screen", "color"
     property string mode: "region"
+    readonly property var modeOrder: ["region", "window", "screen", "color"]
+
+    readonly property var quickPrefItems: [
+        { "key": "showCrosshair",   "label": "Crosshair guides"  },
+        { "key": "showLoupe",       "label": "Pixel loupe 9×9"   },
+        { "key": "saveToFile",      "label": "Save to Pictures"  },
+        { "key": "copyToClipboard", "label": "Copy to clipboard" },
+        { "key": "includeCursor",   "label": "Include cursor"    }
+    ]
+
+    readonly property var presetAccentMap: ({
+        "oneui": "#3e91ff", "material": "#6750a4", "coloros": "#1cb36b",
+        "hyperos": "#3482ff", "ios": "#0a84ff", "nothing": "#d71921",
+        "fluent": "#4cc2ff", "macos": "#0a84ff", "gnome": "#3584e4",
+        "kde": "#3daee9", "lite": "#22c55e"
+    })
+
+    readonly property var presetRadiusMap: ({
+        "system": 0.48, "oneui": 1.0, "material": 1.2, "coloros": 1.1,
+        "hyperos": 1.05, "ios": 1.1, "nothing": 0.7, "fluent": 0.32,
+        "macos": 0.55, "gnome": 0.55, "kde": 0.25, "lite": 0.35
+    })
+
+    readonly property int nowHour: new Date().getHours()
 
     // Параметры из Settings -> Screenshot (screenshot.json)
     property string defaultMode: "region"
@@ -50,28 +75,13 @@ Item {
         if (!followSystemStyle) return false;
         if (uiColorMode === "light") return true;
         if (uiColorMode === "dark") return false;
-        let h = (new Date()).getHours();
+        let h = nowHour;
         return (uiAutoDarkFrom > uiAutoDarkTo)
             ? !(h >= uiAutoDarkFrom || h < uiAutoDarkTo)
             : !(h >= uiAutoDarkFrom && h < uiAutoDarkTo);
     }
 
-    readonly property color presetAccentColor: {
-        switch (uiStylePreset) {
-        case "oneui":    return "#3e91ff";
-        case "material": return "#6750a4";
-        case "coloros":  return "#1cb36b";
-        case "hyperos":  return "#3482ff";
-        case "ios":      return "#0a84ff";
-        case "nothing":  return "#d71921";
-        case "fluent":   return "#4cc2ff";
-        case "macos":    return "#0a84ff";
-        case "gnome":    return "#3584e4";
-        case "kde":      return "#3daee9";
-        case "lite":     return "#22c55e";
-        default:         return Theme.accentPrimary;
-        }
-    }
+    readonly property color presetAccentColor: presetAccentMap[uiStylePreset] || Theme.accentPrimary
 
     readonly property color accent: {
         if (!followSystemStyle) return Theme.accentPrimary;
@@ -81,6 +91,11 @@ Item {
         }
         return Theme.accentPrimary;
     }
+
+    // Contrast-safe accent for icons/text on light surfaces
+    readonly property color accentFg: (isLight && accent.hslLightness > 0.52)
+                                      ? Qt.hsla(Math.max(0, accent.hslHue), Math.min(0.85, Math.max(accent.hslSaturation, 0.50)), 0.36, 1.0)
+                                      : accent
 
     readonly property real surfaceAlpha: {
         if (!followSystemStyle) return 0.94;
@@ -121,23 +136,14 @@ Item {
     readonly property bool accentIsLight: (0.299 * accent.r + 0.587 * accent.g + 0.114 * accent.b) > 0.58
     readonly property color onAccentColor: accentIsLight ? "#111318" : "#FFFFFF"
 
-    readonly property real presetRadiusMul: {
-        switch (uiStylePreset) {
-        case "system":   return 0.48;
-        case "oneui":    return 1.0;
-        case "material": return 1.2;
-        case "coloros":  return 1.1;
-        case "hyperos":  return 1.05;
-        case "ios":      return 1.1;
-        case "nothing":  return 0.7;
-        case "fluent":   return 0.32;
-        case "macos":    return 0.55;
-        case "gnome":    return 0.55;
-        case "kde":      return 0.25;
-        case "lite":     return 0.35;
-        default:         return 1.0;
-        }
-    }
+    // Cached overlay/FX colors (never recomputed in delegates or 5x backdrop rects)
+    readonly property color cBackdropDim: Qt.rgba(0.02, 0.03, 0.06, backdropDim)
+    readonly property color cSelGlow: Qt.rgba(accent.r, accent.g, accent.b, 0.30)
+    readonly property color cCrosshair: Qt.rgba(1.0, 1.0, 1.0, 0.45)
+    readonly property color cAccentLight: Qt.lighter(accent, 1.12)
+    readonly property color cCloseHoverBg: Qt.rgba(0.95, 0.25, 0.35, 0.22)
+
+    readonly property real presetRadiusMul: presetRadiusMap[uiStylePreset] !== undefined ? presetRadiusMap[uiStylePreset] : 1.0
 
     readonly property int cardRadius: {
         if (!followSystemStyle) return 18;
@@ -147,13 +153,13 @@ Item {
     readonly property int pillRadius: Math.max(4, Math.round(cardRadius * 0.65))
     readonly property string fontSansName: "Sans"
 
-    function dur(ms) {
+    function dur(ms: int): int {
         if (followSystemMotion && uiReduceMotion) return 0;
         let spd = (followSystemMotion && uiAnimSpeed > 0) ? uiAnimSpeed : 1.0;
         return Math.max(0, Math.round(ms / spd));
     }
 
-    function applyUiJson(raw) {
+    function applyUiJson(raw: string): void {
         if (!raw || raw.trim() === "") return;
         try {
             let u = JSON.parse(raw);
@@ -173,7 +179,7 @@ Item {
         } catch (e) {}
     }
 
-    function applyShotJson(raw) {
+    function applyShotJson(raw: string): void {
         if (!raw || raw.trim() === "") return;
         try {
             let c = JSON.parse(raw);
@@ -196,12 +202,15 @@ Item {
         } catch (e) {}
     }
 
-    readonly property string cfgFilePath: Quickshell.env("HOME") + "/.config/quickshell/screenshot.json"
-    readonly property string uiCfgFilePath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string helperBin: homeDir + "/.config/quickshell/scripts/screenshot_helper"
+    readonly property string cfgFilePath: homeDir + "/.config/quickshell/screenshot.json"
+    readonly property string uiCfgFilePath: homeDir + "/.config/quickshell/devx-ui.json"
 
     FileView {
         id: uiCfgView
         path: root.uiCfgFilePath
+        blockLoading: false
         watchChanges: true
         onFileChanged: reload()
         onLoaded: root.applyUiJson(text())
@@ -210,14 +219,31 @@ Item {
     FileView {
         id: shotCfgView
         path: root.cfgFilePath
+        blockLoading: false
         watchChanges: true
         onFileChanged: reload()
         onLoaded: root.applyShotJson(text())
     }
 
+    // Native FileView for monitor & window metadata (0 `cat` process spawn!)
+    FileView {
+        id: metaView
+        path: "/tmp/devx-shot-meta.json"
+        blockLoading: false
+        onLoaded: {
+            try {
+                let obj = JSON.parse(text());
+                root.imgWidth = obj.width || 1920;
+                root.imgHeight = obj.height || 1200;
+                root.windowsList = obj.windows || [];
+                if (root.mode === "window") root.updateHoveredWindow(root.curX, root.curY);
+            } catch (e) {}
+        }
+    }
+
     Process { id: cfgSaver }
 
-    function saveQuickSettings() {
+    function saveQuickSettings(): void {
         let payload = JSON.stringify({
             defaultMode: root.defaultMode,
             followSystemStyle: root.followSystemStyle,
@@ -234,21 +260,22 @@ Item {
             includeCursor: root.includeCursor,
             playShutterSound: root.playShutterSound,
             showNotification: root.showNotification
-        }, null, 2);
+        });
 
-        cfgSaver.command = [
-            "python3", "-c",
-            "import os, sys, pathlib; p = pathlib.Path(os.path.realpath(sys.argv[1])); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(sys.argv[2], encoding='utf-8')",
-            root.cfgFilePath,
-            payload
-        ];
+        if (cfgSaver.running) cfgSaver.running = false;
+        cfgSaver.stdinEnabled = true;
+        cfgSaver.command = [root.helperBin, "--save-cfg-stdin", root.cfgFilePath];
         cfgSaver.running = true;
+        cfgSaver.write(payload);
+        cfgSaver.stdinEnabled = false;
     }
 
     // Метаданные монитора и окон Hyprland
     property var windowsList: []
     property int imgWidth: 1920
     property int imgHeight: 1200
+    readonly property real scaleX: root.width > 0 ? (root.imgWidth / root.width) : 1.0
+    readonly property real scaleY: root.height > 0 ? (root.imgHeight / root.height) : 1.0
 
     property bool hasSelection: false
     property real selX: 0
@@ -263,7 +290,10 @@ Item {
     property string pickedHex: "#FFFFFF"
     property color pickedColor: "#FFFFFF"
     property bool colorCanvasReady: false
-    property var loupePixels: []
+    property int samplePx: 0
+    property int samplePy: 0
+    property int _lastSamplePx: -1
+    property int _lastSamplePy: -1
 
     property real curX: width / 2
     property real curY: height / 2
@@ -290,23 +320,6 @@ Item {
         }
     }
 
-    Process {
-        id: metaLoader
-        command: ["cat", "/tmp/devx-shot-meta.json"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    let obj = JSON.parse(text);
-                    root.imgWidth = obj.width || 1920;
-                    root.imgHeight = obj.height || 1200;
-                    root.windowsList = obj.windows || [];
-                    if (root.mode === "window") root.updateHoveredWindow(root.curX, root.curY);
-                } catch (e) {}
-            }
-        }
-    }
-
     property bool actionRunning: false
     property string pendingAction: ""
     property real flashOpacity: 0.0
@@ -323,18 +336,16 @@ Item {
         ScriptAction { script: root.runActionProcess(root.pendingAction) }
     }
 
-    function scaleRectToImage(rx, ry, rw, rh) {
-        let sx = root.width > 0 ? (root.imgWidth / root.width) : 1.0;
-        let sy = root.height > 0 ? (root.imgHeight / root.height) : 1.0;
+    function scaleRectToImage(rx: real, ry: real, rw: real, rh: real): var {
         return {
-            x: Math.round(rx * sx),
-            y: Math.round(ry * sy),
-            w: Math.max(1, Math.round(rw * sx)),
-            h: Math.max(1, Math.round(rh * sy))
+            x: Math.round(rx * root.scaleX),
+            y: Math.round(ry * root.scaleY),
+            w: Math.max(1, Math.round(rw * root.scaleX)),
+            h: Math.max(1, Math.round(rh * root.scaleY))
         };
     }
 
-    function executeAction(act) {
+    function executeAction(act: string): void {
         if (root.actionRunning) return;
         if (act === "cleanup") {
             root.actionRunning = true;
@@ -354,8 +365,13 @@ Item {
         }
     }
 
-    function runActionProcess(act) {
-        let scriptPath = Quickshell.env("HOME") + "/.config/scripts/screenshot_action.py";
+    function runActionProcess(act: string): void {
+        if (act === "cleanup") {
+            actionProc.command = [root.helperBin, "--action", "cleanup"];
+            actionProc.running = true;
+            return;
+        }
+
         let envPrefix = [
             "env",
             "DEVX_SHOT_COPY=" + (root.copyToClipboard ? "1" : "0"),
@@ -365,20 +381,15 @@ Item {
             "DEVX_SHOT_NOTIFY=" + (root.showNotification ? "1" : "0")
         ];
 
-        if (act === "cleanup") {
-            actionProc.command = envPrefix.concat(["python3", scriptPath, "--action", "cleanup"]);
-            actionProc.running = true;
-            return;
-        }
         if (root.mode === "color") {
-            actionProc.command = envPrefix.concat(["python3", scriptPath, "--action", "color", "--hex", root.pickedHex]);
+            actionProc.command = envPrefix.concat([root.helperBin, "--action", "color", "--hex", root.pickedHex]);
             actionProc.running = true;
             return;
         }
 
         let r = scaleRectToImage(root.selX, root.selY, root.selW, root.selH);
         actionProc.command = envPrefix.concat([
-            "python3", scriptPath,
+            root.helperBin,
             "--action", act,
             "--x", String(r.x),
             "--y", String(r.y),
@@ -388,7 +399,7 @@ Item {
         actionProc.running = true;
     }
 
-    function switchMode(newMode) {
+    function switchMode(newMode: string): void {
         mode = newMode;
         dragAction = "none";
         windowLocked = false;
@@ -413,10 +424,10 @@ Item {
         root.forceActiveFocus();
     }
 
-    function updateHoveredWindow(mx, my) {
+    function updateHoveredWindow(mx: real, my: real): void {
         if (root.mode !== "window" || root.windowLocked) return;
-        let sx = root.width > 0 ? (root.imgWidth / root.width) : 1.0;
-        let sy = root.height > 0 ? (root.imgHeight / root.height) : 1.0;
+        let sx = root.scaleX;
+        let sy = root.scaleY;
         let ix = mx * sx;
         let iy = my * sy;
 
@@ -443,62 +454,52 @@ Item {
         }
     }
 
-    Canvas {
-        id: pixelProbe
-        width: root.imgWidth
-        height: root.imgHeight
-        visible: false
-        readonly property string freezeUrl: "file:///tmp/devx-shot-freeze.png"
-        Component.onCompleted: loadImage(freezeUrl)
-        onImageLoaded: requestPaint()
-        onPaint: {
-            if (!isImageLoaded(freezeUrl)) return;
-            var ctx = getContext("2d");
-            ctx.drawImage(freezeUrl, 0, 0, width, height);
-            root.colorCanvasReady = true;
-            root.samplePixelAt(root.curX, root.curY);
+    // Lazy 1x1 pixel color probe (loaded only when loupe or color mode is active)
+    Loader {
+        id: pixelProbeLoader
+        active: !root.actionRunning && (root.mode === "color" || root.showLoupe)
+        sourceComponent: Canvas {
+            id: probeCanvas
+            width: root.imgWidth
+            height: root.imgHeight
+            visible: false
+            readonly property string freezeUrl: "file:///tmp/devx-shot-freeze.png"
+            Component.onCompleted: loadImage(freezeUrl)
+            onImageLoaded: requestPaint()
+            onPaint: {
+                if (!isImageLoaded(freezeUrl)) return;
+                var ctx = getContext("2d");
+                ctx.drawImage(freezeUrl, 0, 0, width, height);
+                root.colorCanvasReady = true;
+                root._lastSamplePx = -1;
+                root.samplePixelAt(root.curX, root.curY);
+            }
+            function readPixel(px: int, py: int): var {
+                return getContext("2d").getImageData(px, py, 1, 1).data;
+            }
         }
     }
 
-    function samplePixelAt(mx, my) {
-        if (!root.colorCanvasReady) return;
-        let sx = root.width > 0 ? (root.imgWidth / root.width) : 1.0;
-        let sy = root.height > 0 ? (root.imgHeight / root.height) : 1.0;
-        let px = Math.max(0, Math.min(root.imgWidth - 1, Math.round(mx * sx)));
-        let py = Math.max(0, Math.min(root.imgHeight - 1, Math.round(my * sy)));
+    function samplePixelAt(mx: real, my: real): void {
+        let px = Math.max(0, Math.min(root.imgWidth - 1, Math.round(mx * root.scaleX)));
+        let py = Math.max(0, Math.min(root.imgHeight - 1, Math.round(my * root.scaleY)));
+        root.samplePx = px;
+        root.samplePy = py;
+
+        if (!root.colorCanvasReady || !pixelProbeLoader.item) return;
+        if (px === root._lastSamplePx && py === root._lastSamplePy) return;
+        root._lastSamplePx = px;
+        root._lastSamplePy = py;
+
         try {
-            let ctx = pixelProbe.getContext("2d");
-            if (root.showLoupe) {
-                let x0 = Math.max(0, Math.min(root.imgWidth - 9, px - 4));
-                let y0 = Math.max(0, Math.min(root.imgHeight - 9, py - 4));
-                let block = ctx.getImageData(x0, y0, 9, 9).data;
-                let grid = [];
-                for (let dy = -4; dy <= 4; dy++) {
-                    for (let dx = -4; dx <= 4; dx++) {
-                        let gx = Math.max(0, Math.min(root.imgWidth - 1, px + dx)) - x0;
-                        let gy = Math.max(0, Math.min(root.imgHeight - 1, py + dy)) - y0;
-                        let idx = (gy * 9 + gx) * 4;
-                        let r = block[idx], g = block[idx + 1], b = block[idx + 2];
-                        let col = Qt.rgba(r / 255.0, g / 255.0, b / 255.0, 1.0);
-                        grid.push(col);
-                        if (dx === 0 && dy === 0) {
-                            let hex = "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
-                            root.pickedHex = hex;
-                            root.pickedColor = col;
-                        }
-                    }
-                }
-                root.loupePixels = grid;
-            } else {
-                let d = ctx.getImageData(px, py, 1, 1).data;
-                let hex = "#" + ((1 << 24) + (d[0] << 16) + (d[1] << 8) + d[2]).toString(16).slice(1).toUpperCase();
-                root.pickedHex = hex;
-                root.pickedColor = Qt.rgba(d[0] / 255.0, d[1] / 255.0, d[2] / 255.0, 1.0);
-            }
+            let d = pixelProbeLoader.item.readPixel(px, py);
+            let r = d[0], g = d[1], b = d[2];
+            root.pickedHex = "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
+            root.pickedColor = Qt.rgba(r / 255.0, g / 255.0, b / 255.0, 1.0);
         } catch (e) {}
     }
 
-    function hitTestHandle(mx, my) {
+    function hitTestHandle(mx: real, my: real): string {
         if (root.mode !== "region" || !root.hasSelection) return "none";
         let pad = 10;
         let x1 = root.selX, y1 = root.selY;
@@ -518,10 +519,12 @@ Item {
         return "none";
     }
 
-    Component.onCompleted: {
-        uiCfgView.reload();
-        shotCfgView.reload();
-        root.forceActiveFocus();
+    Component.onCompleted: root.forceActiveFocus()
+
+    Component.onDestruction: {
+        shutterAnim.stop();
+        if (actionProc.running) actionProc.running = false;
+        if (cfgSaver.running) cfgSaver.running = false;
     }
 
     Keys.onPressed: (e) => {
@@ -554,9 +557,8 @@ Item {
             root.executeAction("ocr");
             e.accepted = true;
         } else if (e.key === Qt.Key_Tab) {
-            let order = ["region", "window", "screen", "color"];
-            let nextIdx = (order.indexOf(root.mode) + 1) % order.length;
-            root.switchMode(order[nextIdx]);
+            let nextIdx = (root.modeOrder.indexOf(root.mode) + 1) % root.modeOrder.length;
+            root.switchMode(root.modeOrder[nextIdx]);
             e.accepted = true;
         }
     }
@@ -567,11 +569,11 @@ Item {
         anchors.fill: parent
         source: "file:///tmp/devx-shot-freeze.png"
         fillMode: Image.Stretch
-        cache: false
+        cache: true
         asynchronous: false
     }
 
-    // 2. Затемнение вокруг выделенной области
+    // 2. Затемнение вокруг выделенной области (кэшированный cBackdropDim)
     Item {
         anchors.fill: parent
         visible: !root.actionRunning
@@ -579,69 +581,65 @@ Item {
         Rectangle {
             anchors.fill: parent
             visible: !root.hasSelection
-            color: Qt.rgba(0.02, 0.03, 0.06, root.backdropDim)
+            color: root.cBackdropDim
         }
         Rectangle {
             visible: root.hasSelection
             x: 0; y: 0
             width: parent.width
             height: Math.max(0, root.selY)
-            color: Qt.rgba(0.02, 0.03, 0.06, root.backdropDim)
+            color: root.cBackdropDim
         }
         Rectangle {
             visible: root.hasSelection
             x: 0; y: root.selY + root.selH
             width: parent.width
             height: Math.max(0, parent.height - (root.selY + root.selH))
-            color: Qt.rgba(0.02, 0.03, 0.06, root.backdropDim)
+            color: root.cBackdropDim
         }
         Rectangle {
             visible: root.hasSelection
             x: 0; y: root.selY
             width: Math.max(0, root.selX)
             height: Math.max(0, root.selH)
-            color: Qt.rgba(0.02, 0.03, 0.06, root.backdropDim)
+            color: root.cBackdropDim
         }
         Rectangle {
             visible: root.hasSelection
             x: root.selX + root.selW; y: root.selY
             width: Math.max(0, parent.width - (root.selX + root.selW))
             height: Math.max(0, root.selH)
-            color: Qt.rgba(0.02, 0.03, 0.06, root.backdropDim)
+            color: root.cBackdropDim
         }
     }
 
-    // 3. Полноэкранные направляющие прицела
-    Canvas {
+    // 3. Полноэкранные направляющие прицела (2 чистых GPU Rectangle, 0% CPU!)
+    Item {
         id: crosshairGuides
         anchors.fill: parent
-        visible: !root.actionRunning && root.showCrosshair && root.pointerInside && root.dragAction === "none" && (root.mode === "region" || root.mode === "color")
-        property real mx: root.curX
-        property real my: root.curY
-        onMxChanged: requestPaint()
-        onMyChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        onPaint: {
-            var ctx = getContext("2d");
-            ctx.clearRect(0, 0, width, height);
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
-            ctx.lineWidth = 1;
-            ctx.setLineDash([4, 4]);
+        visible: !root.actionRunning && root.showCrosshair && root.pointerInside
+                 && root.dragAction === "none" && (root.mode === "region" || root.mode === "color")
 
-            ctx.beginPath();
-            ctx.moveTo(Math.round(mx) + 0.5, 0);
-            ctx.lineTo(Math.round(mx) + 0.5, height);
-            ctx.stroke();
+        Rectangle {
+            x: 0
+            y: 0
+            width: 1
+            height: crosshairGuides.height
+            color: root.cCrosshair
+            transform: Translate { x: Math.round(root.curX) }
+        }
 
-            ctx.beginPath();
-            ctx.moveTo(0, Math.round(my) + 0.5);
-            ctx.lineTo(width, Math.round(my) + 0.5);
-            ctx.stroke();
+        Rectangle {
+            x: 0
+            y: 0
+            width: crosshairGuides.width
+            height: 1
+            color: root.cCrosshair
+            transform: Translate { y: Math.round(root.curY) }
         }
     }
 
-    // 4. Рамка выделения + маркеры + плашка размеров в стиле Settings
+    // 4. Рамка выделения + маркеры + плашка размеров
     ScreenshotSelection_UX { host: root }
 
     // 5. Интерактивная область мыши
@@ -776,7 +774,7 @@ Item {
             }
         }
 
-        onReleased: (mouse) => {
+        onReleased: () => {
             if (root.mode === "region" && root.dragAction !== "none") {
                 root.dragAction = "none";
                 if (root.selW < 4 || root.selH < 4) {
@@ -792,82 +790,93 @@ Item {
         }
     }
 
-    // 6. Пиксельная лупа 9x9
+    // 6. GPU-лупа 9x9
     ScreenshotLoupe_UX { host: root }
 
-    // 7. Верхняя карточка в стиле Settings + быстрые опции
+    // 7. Верхняя карточка + быстрые опции
     ScreenshotTopCard_UI { id: topHeaderCard; host: root }
 
-    // Всплывающая панель быстрых опций
-    Rectangle {
-        visible: !root.actionRunning && root.quickPrefsOpen
+    // Ленивая всплывающая панель быстрых опций (статическая модель, 0 пересозданий тумблеров!)
+    Loader {
+        id: quickPrefsLoader
+        active: !root.actionRunning && root.quickPrefsOpen
         anchors.horizontalCenter: topHeaderCard.horizontalCenter
         anchors.top: root.dockPosition === "top" ? undefined : topHeaderCard.bottom
         anchors.bottom: root.dockPosition === "top" ? topHeaderCard.top : undefined
         anchors.topMargin: 8
         anchors.bottomMargin: 8
-        width: 268
-        height: quickCol.implicitHeight + 24
-        radius: root.cardRadius
-        color: root.bgCard
-        border.width: 1
-        border.color: root.borderCard
         z: 30
 
-        Column {
-            id: quickCol
-            anchors.fill: parent
-            anchors.margins: 12
-            spacing: 10
+        sourceComponent: Rectangle {
+            width: 268
+            height: quickCol.implicitHeight + 24
+            radius: root.cardRadius
+            color: root.bgCard
+            border.width: 1
+            border.color: root.borderCard
 
-            Repeater {
-                model: [
-                    { key: "showCrosshair", label: "Crosshair guides", val: root.showCrosshair },
-                    { key: "showLoupe", label: "Pixel loupe 9×9", val: root.showLoupe },
-                    { key: "saveToFile", label: "Save to Pictures", val: root.saveToFile },
-                    { key: "copyToClipboard", label: "Copy to clipboard", val: root.copyToClipboard },
-                    { key: "includeCursor", label: "Include cursor", val: root.includeCursor }
-                ]
-                delegate: Item {
-                    required property var modelData
-                    width: parent.width
-                    height: 26
+            Column {
+                id: quickCol
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 10
 
-                    Text {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.label
-                        font { family: root.fontSansName; pixelSize: 12 }
-                        color: root.fg
-                    }
+                Repeater {
+                    model: root.quickPrefItems
+                    delegate: Item {
+                        id: prefRow
+                        required property var modelData
+                        readonly property bool isOn: Boolean(root[modelData.key])
+                        width: quickCol.width
+                        height: 26
 
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 42
-                        height: 24
-                        radius: 12
-                        color: modelData.val ? root.accent : root.bgSubtle
-                        border.width: 1
-                        border.color: modelData.val ? root.accent : root.borderCard
-                        Behavior on color { ColorAnimation { duration: root.dur(140) } }
-
-                        Rectangle {
-                            width: 16
-                            height: 16
-                            radius: 8
+                        Text {
+                            anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            x: modelData.val ? parent.width - width - 4 : 4
-                            color: modelData.val ? root.onAccentColor : root.fgMuted
-                            Behavior on x { NumberAnimation { duration: root.dur(150); easing.type: Easing.OutCubic } }
+                            text: prefRow.modelData.label
+                            textFormat: Text.PlainText
+                            font.family: root.fontSansName
+                            font.pixelSize: 12
+                            color: root.fg
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root[modelData.key] = !root[modelData.key];
-                                root.saveQuickSettings();
+                        Rectangle {
+                            id: swTrack
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 42
+                            height: 24
+                            radius: 12
+                            color: prefRow.isOn ? root.accent : root.bgSubtle
+                            border.width: 1
+                            border.color: prefRow.isOn ? root.accent : root.borderCard
+
+                            Behavior on color {
+                                enabled: root.dur(140) > 0
+                                ColorAnimation { duration: root.dur(140) }
+                            }
+
+                            Rectangle {
+                                width: 16
+                                height: 16
+                                radius: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: prefRow.isOn ? swTrack.width - width - 4 : 4
+                                color: prefRow.isOn ? root.onAccentColor : root.fgMuted
+
+                                Behavior on x {
+                                    enabled: root.dur(150) > 0
+                                    NumberAnimation { duration: root.dur(150); easing.type: Easing.OutCubic }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root[prefRow.modelData.key] = !root[prefRow.modelData.key];
+                                    root.saveQuickSettings();
+                                }
                             }
                         }
                     }

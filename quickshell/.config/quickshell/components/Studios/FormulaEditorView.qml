@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [Studio] FORMULA EDITOR — Visual LaTeX & Typst Formula Constructor
 // - Independent LaTeX | Typst engine switcher with graceful StudioDepCard
@@ -20,7 +21,7 @@ Item {
     id: fmRoot
     anchors.fill: parent
 
-    readonly property string renderScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_render.py"
+    readonly property string renderHelper: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_render_helper"
     readonly property string libPath: Quickshell.env("HOME") + "/.config/quickshell/config/formula_library.json"
     readonly property string activePath: StudioRouter.activePath
     readonly property bool fromCodeEditor: !!(StudioRouter.activePayload && StudioRouter.activePayload.fromCodeEditor)
@@ -198,13 +199,12 @@ Item {
             return;
         }
         if (activePath !== "") {
-            let low = activePath.toLowerCase();
+            const low = activePath.toLowerCase();
             if (low.endsWith(".tex")) engine = "latex";
             else if (low.endsWith(".typ")) engine = "typst";
-            srcFileView.reload();
         } else {
-            let defEng = StudioDepsService.has("typst") ? "typst" : (StudioDepsService.has("latex") && StudioDepsService.has("dvisvgm") ? "latex" : "typst");
-            let sample = defEng === "typst"
+            const defEng = StudioDepsService.has("typst") ? "typst" : (StudioDepsService.has("latex") && StudioDepsService.has("dvisvgm") ? "latex" : "typst");
+            const sample = defEng === "typst"
                 ? "integral_0^oo e^(-x^2) dif x = sqrt(pi)/2"
                 : "\\int_{0}^{\\infty} e^{-x^2} \\, dx = \\frac{\\sqrt{\\pi}}{2}";
             setFormulaCode(sample, defEng);
@@ -212,9 +212,10 @@ Item {
     }
 
     onActivePathChanged: initFromRouter()
-    Component.onCompleted: {
-        libFileView.reload();
-        initFromRouter();
+    Component.onCompleted: initFromRouter()
+    Component.onDestruction: {
+        statusTimer.stop();
+        renderDebounce.stop();
     }
 
     onEngineChanged: { renderError = ""; renderDebounce.restart(); }
@@ -261,11 +262,13 @@ Item {
     }
 
     function persistLibrary() {
-        let payload = JSON.stringify({
+        if (!_libLoaded) return;
+        const payload = JSON.stringify({
             history: historyList.slice(0, 20),
             favorites: favoritesList
         }, null, 2);
-        libSaveProc.command = ["python3", renderScript, "--write-text", libPath, payload];
+        libSaveProc.pendingStdin = payload;
+        libSaveProc.command = [renderHelper, "--write-text-stdin", libPath];
         libSaveProc.running = false;
         libSaveProc.running = true;
     }
@@ -303,12 +306,12 @@ Item {
             rendering = false;
             return;
         }
-        let code = (formulaEdit.text || "").trim();
+        const code = (formulaEdit.text || "").trim();
         if (!code) return;
         renderGen++;
-        let myGen = renderGen;
+        const myGen = renderGen;
         rendering = true;
-        let opts = {
+        const opts = {
             engine: engine,
             code: code,
             format: "svg",
@@ -317,7 +320,8 @@ Item {
             gen: myGen
         };
         renderProc.expectedGen = myGen;
-        renderProc.command = ["python3", renderScript, "--render-formula", JSON.stringify(opts)];
+        renderProc.pendingStdin = JSON.stringify(opts);
+        renderProc.command = [renderHelper, "--render-formula-stdin"];
         renderProc.running = false;
         renderProc.running = true;
     }
@@ -354,13 +358,14 @@ Item {
             outPath: outP
         };
         exportProc.copyMode = !!copyClipboard;
-        exportProc.command = ["python3", renderScript, "--render-formula", JSON.stringify(opts)];
+        exportProc.pendingStdin = JSON.stringify(opts);
+        exportProc.command = [renderHelper, "--render-formula-stdin"];
         exportProc.running = false;
         exportProc.running = true;
     }
 
     function saveFormulaFile() {
-        let c = (formulaEdit.text || "").trim();
+        const c = (formulaEdit.text || "").trim();
         if (fromCodeEditor) {
             recordHistory(c, engine);
             StudioRouter.applyBlockBack(c);
@@ -373,7 +378,8 @@ Item {
             if (!targetP) targetP = Quickshell.env("HOME") + "/Documents/formula_" + Date.now() + ".math.json";
             payload = JSON.stringify({ engine: engine, code: c, updatedAt: Date.now() }, null, 2) + "\n";
         }
-        saveFileProc.command = ["python3", renderScript, "--write-text", targetP, payload];
+        saveFileProc.pendingStdin = payload;
+        saveFileProc.command = [renderHelper, "--write-text-stdin", targetP];
         saveFileProc.running = false;
         saveFileProc.running = true;
     }
@@ -394,6 +400,10 @@ Item {
     Process {
         id: renderProc
         property int expectedGen: 0
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { write(pendingStdin); pendingStdin = ""; stdinEnabled = false; }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 if (renderProc.expectedGen !== fmRoot.renderGen) return;
@@ -418,16 +428,20 @@ Item {
     Process {
         id: exportProc
         property bool copyMode: false
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { write(pendingStdin); pendingStdin = ""; stdinEnabled = false; }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    let res = JSON.parse((text || "").trim() || "{}");
+                    const res = JSON.parse((text || "").trim() || "{}");
                     if (!res.ok) {
                         fmRoot.showStatus(res.error || "Ошибка рендера", true);
                         return;
                     }
                     if (exportProc.copyMode) {
-                        copyPngProc.command = ["python3", fmRoot.renderScript, "--copy-png", res.outPath];
+                        copyPngProc.command = [fmRoot.renderHelper, "--copy-png", res.outPath];
                         copyPngProc.running = false;
                         copyPngProc.running = true;
                     } else {
@@ -453,6 +467,10 @@ Item {
 
     Process {
         id: saveFileProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { write(pendingStdin); pendingStdin = ""; stdinEnabled = false; }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -471,7 +489,13 @@ Item {
         }
     }
 
-    Process { id: libSaveProc }
+    Process {
+        id: libSaveProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { write(pendingStdin); pendingStdin = ""; stdinEnabled = false; }
+        onRunningChanged: if (!running) stdinEnabled = true
+    }
 
     // =========================================================================
     // MAIN UI LAYOUT
@@ -492,47 +516,21 @@ Item {
                 anchors.leftMargin: 10; anchors.rightMargin: 10
                 spacing: 6
 
-                // Engine Switcher: Typst | LaTeX
-                Repeater {
-                    model: [
-                        { id: "typst", label: "Typst", ok: StudioDepsService.has("typst") },
-                        { id: "latex", label: "LaTeX", ok: StudioDepsService.hasAny(["latex", "pdflatex"]) && StudioDepsService.has("dvisvgm") }
+                // Engine Switcher: Typst | LaTeX (iOS sliding pill)
+                StudioSegmentedBar_UX {
+                    trackHeight: 26
+                    fontSize: 10
+                    items: [
+                        { value: "typst", label: "Typst", showDot: true, dotColor: StudioDepsService.has("typst") ? Theme.uiSuccess : Qt.alpha(Theme.uiTextDim, 0.45) },
+                        { value: "latex", label: "LaTeX", showDot: true, dotColor: (StudioDepsService.hasAny(["latex", "pdflatex"]) && StudioDepsService.has("dvisvgm")) ? Theme.uiSuccess : Qt.alpha(Theme.uiTextDim, 0.45) }
                     ]
-                    delegate: Rectangle {
-                        id: fEng
-                        required property var modelData
-                        readonly property bool isCur: fmRoot.engine === modelData.id
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: feRow.implicitWidth + 14
-                        radius: Theme.uiRad(6)
-                        color: isCur ? Qt.alpha(Theme.uiAccent, 0.22) : Qt.alpha(Theme.uiText, 0.05)
-                        border.width: 1; border.color: isCur ? Theme.uiAccent : Theme.uiBorder
-
-                        Row {
-                            id: feRow
-                            anchors.centerIn: parent
-                            spacing: 5
-                            Rectangle {
-                                width: 6; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter
-                                color: fEng.modelData.ok ? Theme.uiSuccess : Theme.uiTextDim
-                                opacity: fEng.modelData.ok ? 1.0 : 0.45
-                            }
-                            Text {
-                                text: fEng.modelData.label
-                                color: fEng.isCur ? Theme.uiAccent : Theme.uiText
-                                font.family: Theme.uiFontDisplay; font.pixelSize: 10; font.bold: fEng.isCur
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: fmRoot.engine = fEng.modelData.id
-                        }
-                    }
+                    currentValue: fmRoot.engine
+                    onSelected: (v) => fmRoot.engine = v
                 }
 
                 // Preview Background Cycler
-                FmBtn {
+                StudioButton_UX {
+                    implicitHeight: 26; fontSize: 10
                     label: "Фон: " + (fmRoot.previewBg === "checker" ? "Шахматка" : (fmRoot.previewBg === "dark" ? "Тёмный" : "Светлый"))
                     onTriggered: {
                         if (fmRoot.previewBg === "checker") fmRoot.previewBg = "dark";
@@ -542,7 +540,8 @@ Item {
                 }
 
                 // Ink Color Cycler
-                FmBtn {
+                StudioButton_UX {
+                    implicitHeight: 26; fontSize: 10
                     label: "Цвет: " + (fmRoot.inkMode === "white" ? "Белый" : (fmRoot.inkMode === "black" ? "Чёрный" : "Акцент"))
                     onTriggered: {
                         if (fmRoot.inkMode === "accent") fmRoot.inkMode = "white";
@@ -552,7 +551,8 @@ Item {
                 }
 
                 // DPI Cycler
-                FmBtn {
+                StudioButton_UX {
+                    implicitHeight: 26; hPad: 8; fontSize: 10
                     label: fmRoot.renderDpi + " DPI"
                     mono: true
                     onTriggered: {
@@ -563,26 +563,27 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                FmBtn {
+                StudioButton_UX {
+                    implicitHeight: 26; fontSize: 10
                     visible: fmRoot.fromCodeEditor
                     label: "✓ Применить в CodeEditor"
                     primary: true
                     onTriggered: fmRoot.saveFormulaFile()
                 }
-                FmBtn { label: "★"; onTriggered: fmRoot.addFavorite() }
-                FmBtn { label: "Raw"; mono: true; onTriggered: fmRoot.copyFormulaCode("raw") }
-                FmBtn { label: "$…$"; mono: true; onTriggered: fmRoot.copyFormulaCode("inline") }
-                FmBtn { label: "$$…$$"; mono: true; onTriggered: fmRoot.copyFormulaCode("block") }
-                FmBtn { label: "PNG → Буфер"; primary: !fmRoot.fromCodeEditor; onTriggered: fmRoot.exportFormula("png", true) }
-                FmBtn { label: "SVG"; onTriggered: fmRoot.exportFormula("svg", false) }
-                FmBtn { label: "PNG"; onTriggered: fmRoot.exportFormula("png", false) }
+                StudioButton_UX { implicitHeight: 26; hPad: 8; fontSize: 10; label: "★"; onTriggered: fmRoot.addFavorite() }
+                StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "Raw"; mono: true; onTriggered: fmRoot.copyFormulaCode("raw") }
+                StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "$…$"; mono: true; onTriggered: fmRoot.copyFormulaCode("inline") }
+                StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "$$…$$"; mono: true; onTriggered: fmRoot.copyFormulaCode("block") }
+                StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "PNG → Буфер"; primary: !fmRoot.fromCodeEditor; onTriggered: fmRoot.exportFormula("png", true) }
+                StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "SVG"; onTriggered: fmRoot.exportFormula("svg", false) }
+                StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "PNG"; onTriggered: fmRoot.exportFormula("png", false) }
             }
         }
 
         // 2. Visual Symbol & Construct Palette (4 Tabs)
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 82
+            Layout.preferredHeight: 84
             color: Qt.alpha(Theme.uiBg, 0.52)
             Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.uiBorder }
 
@@ -594,19 +595,22 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 4
-                    Repeater {
-                        model: fmRoot.paletteTabs
-                        delegate: FmBtn {
-                            required property var modelData
-                            required property int index
-                            label: modelData.name
-                            primary: fmRoot.paletteTab === index
-                            onTriggered: fmRoot.paletteTab = index
-                        }
+                    StudioSegmentedBar_UX {
+                        trackHeight: 26
+                        fontSize: 10
+                        items: [
+                            { value: "0", label: "Обычные" },
+                            { value: "1", label: "Матанализ" },
+                            { value: "2", label: "Линал / Матрицы" },
+                            { value: "3", label: "Греческий и логика" }
+                        ]
+                        currentValue: String(fmRoot.paletteTab)
+                        onSelected: (v) => fmRoot.paletteTab = Number(v)
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: "Клик вставляет конструкцию в курсор"
+                        textFormat: Text.PlainText
                         color: Theme.uiTextDim
                         font.family: Theme.uiFontDisplay; font.pixelSize: 10
                     }
@@ -675,18 +679,22 @@ Item {
                     color: fmRoot.previewBg === "dark" ? "#0f1117" : (fmRoot.previewBg === "light" ? "#f8f9fb" : (Theme.uiIsDark ? "#13151b" : "#e5e7eb"))
                     clip: true
 
-                    // Checkerboard background
-                    Canvas {
-                        visible: fmRoot.previewBg === "checker"
+                    // Lazy GPU-cached checkerboard background
+                    Loader {
+                        active: fmRoot.previewBg === "checker"
                         anchors.fill: parent
-                        onPaint: {
-                            let ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            let sz = 14;
-                            ctx.fillStyle = Theme.uiIsDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
-                            for (let y = 0; y < height; y += sz) {
-                                for (let x = ((y / sz) % 2 === 0 ? 0 : sz); x < width; x += sz * 2) {
-                                    ctx.fillRect(x, y, sz, sz);
+                        sourceComponent: Canvas {
+                            renderStrategy: Canvas.Cooperative
+                            layer.enabled: true
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                const sz = 14;
+                                ctx.fillStyle = Theme.uiIsDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
+                                for (let y = 0; y < height; y += sz) {
+                                    for (let x = ((y / sz) % 2 === 0 ? 0 : sz); x < width; x += sz * 2) {
+                                        ctx.fillRect(x, y, sz, sz);
+                                    }
                                 }
                             }
                         }
@@ -738,6 +746,7 @@ Item {
                             id: formulaEdit
                             width: parent.width
                             height: Math.max(parent.height, paintedHeight + 16)
+                            textFormat: TextEdit.PlainText
                             color: Theme.uiText
                             selectionColor: Qt.alpha(Theme.uiAccent, 0.35)
                             selectByMouse: true
@@ -766,17 +775,25 @@ Item {
                     anchors.margins: 10
                     spacing: 8
 
-                    RowLayout {
+                    StudioSegmentedBar_UX {
                         Layout.fillWidth: true
-                        spacing: 4
-                        FmBtn { Layout.fillWidth: true; label: "История (" + fmRoot.historyList.length + ")"; primary: fmRoot.sideTab === 0; onTriggered: fmRoot.sideTab = 0 }
-                        FmBtn { Layout.fillWidth: true; label: "★ (" + fmRoot.favoritesList.length + ")"; primary: fmRoot.sideTab === 1; onTriggered: fmRoot.sideTab = 1 }
+                        trackHeight: 28
+                        fontSize: 10
+                        items: [
+                            { value: "0", label: "История (" + fmRoot.historyList.length + ")" },
+                            { value: "1", label: "★ (" + fmRoot.favoritesList.length + ")" }
+                        ]
+                        currentValue: String(fmRoot.sideTab)
+                        onSelected: (v) => fmRoot.sideTab = Number(v)
                     }
 
                     ListView {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
+                        reuseItems: true
+                        pixelAligned: true
+                        boundsBehavior: Flickable.StopAtBounds
                         spacing: 5
                         model: fmRoot.sideTab === 0 ? fmRoot.historyList : fmRoot.favoritesList
                         delegate: Rectangle {
@@ -868,38 +885,6 @@ Item {
                 font.family: Theme.uiFontMono; font.pixelSize: 10
                 elide: Text.ElideRight
             }
-        }
-    }
-
-    component FmBtn: Rectangle {
-        id: fb
-        property string label: ""
-        property bool primary: false
-        property bool mono: false
-        signal triggered()
-
-        Layout.preferredHeight: 24
-        Layout.preferredWidth: fbTxt.implicitWidth + 12
-        radius: Theme.uiRad(5)
-        color: primary
-               ? (fbM.containsMouse ? Qt.lighter(Theme.uiAccent, 1.08) : Theme.uiAccent)
-               : (fbM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : Qt.alpha(Theme.uiText, 0.06))
-        border.width: 1
-        border.color: primary ? Theme.uiAccent : (fbM.containsMouse ? Theme.uiAccent : Theme.uiBorder)
-
-        Text {
-            id: fbTxt
-            anchors.centerIn: parent
-            text: fb.label
-            color: fb.primary ? Theme.uiOnAccent : Theme.uiText
-            font.family: fb.mono ? Theme.uiFontMono : Theme.uiFontDisplay
-            font.pixelSize: 10
-            font.bold: fb.primary
-        }
-        MouseArea {
-            id: fbM
-            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            onClicked: fb.triggered()
         }
     }
 }

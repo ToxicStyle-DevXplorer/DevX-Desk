@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UI] STUDENT COMPANION — CH.02 Obsidian Markdown Notes (SettingsKit_UI)
 // Dynamic subject filter chips, live JSON metadata (room/professor/section),
@@ -103,6 +105,21 @@ Item {
         const t = topicInput.text.trim();
         const baseName = t !== "" ? (d + " — " + safeSubj + " — " + t + ".md") : (d + " — " + safeSubj + ".md");
         return StudentService.groupBySubjectFolder ? (safeSubj + "/" + baseName) : baseName;
+    }
+
+    readonly property var formattedRecentNotes: {
+        const list = StudentService.recentNotes || [];
+        const out = new Array(list.length);
+        const datePrefixRe = /^\d{4}-\d{2}-\d{2}\s*[—–-]\s*/;
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i] || ({});
+            out[i] = {
+                shortName: String(it.name || "").replace(datePrefixRe, ""),
+                mtimeLabel: String(it.mtimeLabel || ""),
+                path: String(it.path || "")
+            };
+        }
+        return out;
     }
 
     onEffectiveSubjectChanged: notes.refreshRecent()
@@ -513,7 +530,7 @@ Item {
                         }
 
                         Repeater {
-                            model: StudentService.recentNotes
+                            model: notes.formattedRecentNotes
                             delegate: Rectangle {
                                 id: recChip
                                 required property var modelData
@@ -535,7 +552,8 @@ Item {
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: String(recChip.modelData.name || "").replace(/^\d{4}-\d{2}-\d{2}\s*[—–-]\s*/, "")
+                                        text: recChip.modelData.shortName
+                                        textFormat: Text.PlainText
                                         color: notes.ui.cText
                                         font.family: notes.ui.fontUi
                                         font.pixelSize: notes.ui.fs(11)
@@ -545,7 +563,8 @@ Item {
 
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: String(recChip.modelData.mtimeLabel || "")
+                                        text: recChip.modelData.mtimeLabel
+                                        textFormat: Text.PlainText
                                         color: notes.ui.cTextDim
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: 9
@@ -799,77 +818,81 @@ Item {
                 Item { Layout.fillWidth: true }
             }
 
-            // Quick-Fill Micro-Bar for parameterized templates (e.g. f(x), Matrix, C++ Class)
-            Rectangle {
-                visible: notes.activeTemplate !== null && notes.activeTemplate.fields && notes.activeTemplate.fields.length > 0
+            // Quick-Fill Micro-Bar for parameterized templates (lazy Loader: 0 nodes when inactive)
+            Loader {
+                active: notes.activeTemplate !== null && notes.activeTemplate.fields && notes.activeTemplate.fields.length > 0
+                visible: active
                 Layout.fillWidth: true
-                implicitHeight: quickRow.implicitHeight + 12
-                radius: notes.ui.r(14)
-                color: notes.ui.glass(notes.ui.accent, notes.ui.isDark ? 0.14 : 0.09)
-                border.width: 1
-                border.color: Qt.alpha(notes.ui.accent, 0.42)
+                sourceComponent: Rectangle {
+                    implicitHeight: quickRow.implicitHeight + 12
+                    radius: notes.ui.r(14)
+                    color: notes.ui.glass(notes.ui.accent, notes.ui.isDark ? 0.14 : 0.09)
+                    border.width: 1
+                    border.color: Qt.alpha(notes.ui.accent, 0.42)
 
-                RowLayout {
-                    id: quickRow
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 8
-                    anchors.topMargin: 6
-                    anchors.bottomMargin: 6
-                    spacing: 8
+                    RowLayout {
+                        id: quickRow
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        anchors.topMargin: 6
+                        anchors.bottomMargin: 6
+                        spacing: 8
 
-                    Repeater {
-                        model: (notes.activeTemplate && notes.activeTemplate.fields) ? notes.activeTemplate.fields : []
-                        delegate: RowLayout {
-                            id: qFieldWrap
-                            required property var modelData
-                            Layout.fillWidth: true
-                            spacing: 5
-                            Text {
-                                text: qFieldWrap.modelData.label + ":"
-                                color: notes.ui.cText
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: notes.ui.fs(10)
-                                font.bold: true
-                            }
-                            SettingsKit_UI.SField {
-                                id: qField
-                                ui: notes.ui
-                                implicitHeight: 28
-                                placeholder: qFieldWrap.modelData.placeholder || ""
-                                onTextChanged: notes.setFieldValue(qFieldWrap.modelData.key, qField.text)
-                                onAccepted: {
-                                    notes.setFieldValue(qFieldWrap.modelData.key, qField.text);
-                                    if (notes.activeTemplate) {
-                                        notes.insertSnippet(Templates.renderTemplate(notes.activeTemplate, notes.fieldValues));
-                                        notes.ui.notify("Шаблон вставлен: " + notes.activeTemplate.label);
+                        Repeater {
+                            model: (notes.activeTemplate && notes.activeTemplate.fields) ? notes.activeTemplate.fields : []
+                            delegate: RowLayout {
+                                id: qFieldWrap
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 5
+                                Text {
+                                    text: qFieldWrap.modelData.label + ":"
+                                    textFormat: Text.PlainText
+                                    color: notes.ui.cText
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: notes.ui.fs(10)
+                                    font.bold: true
+                                }
+                                SettingsKit_UI.SField {
+                                    id: qField
+                                    ui: notes.ui
+                                    implicitHeight: 28
+                                    placeholder: qFieldWrap.modelData.placeholder || ""
+                                    onTextChanged: notes.setFieldValue(qFieldWrap.modelData.key, qField.text)
+                                    onAccepted: {
+                                        notes.setFieldValue(qFieldWrap.modelData.key, qField.text);
+                                        if (notes.activeTemplate) {
+                                            notes.insertSnippet(Templates.renderTemplate(notes.activeTemplate, notes.fieldValues));
+                                            notes.ui.notify("Шаблон вставлен: " + notes.activeTemplate.label);
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    StudentIosButton_UX {
-                        ui: notes.ui
-                        implicitHeight: 28
-                        text: "Вставить"
-                        onClicked: {
-                            if (notes.activeTemplate) {
-                                notes.insertSnippet(Templates.renderTemplate(notes.activeTemplate, notes.fieldValues));
-                                notes.ui.notify("Шаблон вставлен: " + notes.activeTemplate.label);
+                        StudentIosButton_UX {
+                            ui: notes.ui
+                            implicitHeight: 28
+                            text: "Вставить"
+                            onClicked: {
+                                if (notes.activeTemplate) {
+                                    notes.insertSnippet(Templates.renderTemplate(notes.activeTemplate, notes.fieldValues));
+                                    notes.ui.notify("Шаблон вставлен: " + notes.activeTemplate.label);
+                                }
                             }
                         }
-                    }
 
-                    StudentIosButton_UX {
-                        ui: notes.ui
-                        primary: false
-                        implicitHeight: 28
-                        text: "Копировать"
-                        onClicked: {
-                            if (notes.activeTemplate) {
-                                StudentService.copyTextToClipboard(Templates.renderTemplate(notes.activeTemplate, notes.fieldValues));
-                                notes.ui.notify("Фрагмент скопирован");
+                        StudentIosButton_UX {
+                            ui: notes.ui
+                            primary: false
+                            implicitHeight: 28
+                            text: "Копировать"
+                            onClicked: {
+                                if (notes.activeTemplate) {
+                                    StudentService.copyTextToClipboard(Templates.renderTemplate(notes.activeTemplate, notes.fieldValues));
+                                    notes.ui.notify("Фрагмент скопирован");
+                                }
                             }
                         }
                     }
@@ -888,10 +911,9 @@ Item {
                 border.color: notes.pageFlashed
                               ? notes.ui.cSuccess
                               : (noteEdit.activeFocus ? notes.ui.accent : (notes.ui.isManga ? notes.ui.inkBorder : notes.ui.glass(notes.ui.cText, 0.10)))
-                clip: true
 
-                Behavior on color { ColorAnimation { duration: notes.ui.dur(140) } }
-                Behavior on border.color { ColorAnimation { duration: notes.ui.dur(140) } }
+                Behavior on color { enabled: !notes.ui.perfMode && !notes.ui.reduceMotion; ColorAnimation { duration: notes.ui.dur(140) } }
+                Behavior on border.color { enabled: !notes.ui.perfMode && !notes.ui.reduceMotion; ColorAnimation { duration: notes.ui.dur(140) } }
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -900,6 +922,7 @@ Item {
 
                     Text {
                         text: "YAML: subject · date · professor · room · section · day · time_start · time_end · tags"
+                        textFormat: Text.PlainText
                         color: notes.ui.cTextDim
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: notes.ui.fs(10)
@@ -917,12 +940,15 @@ Item {
                         contentWidth: width - 24
                         contentHeight: Math.max(height, noteEdit.contentHeight + 16)
                         clip: true
+                        pixelAligned: true
+                        boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.vertical: SScrollBar { ui: notes.ui }
 
                         TextEdit {
                             id: noteEdit
                             width: noteFlick.width - 28
                             height: Math.max(noteFlick.height, contentHeight)
+                            textFormat: TextEdit.PlainText
                             color: notes.ui.cText
                             selectionColor: notes.ui.accent
                             selectedTextColor: notes.ui.onAccent
@@ -958,6 +984,7 @@ Item {
                             anchors.left: parent.left
                             anchors.top: parent.top
                             text: "# Выбери шаблон выше или начни писать конспект..."
+                            textFormat: Text.PlainText
                             color: Qt.alpha(notes.ui.cTextDim, 0.65)
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: notes.ui.fs(13)
@@ -965,53 +992,32 @@ Item {
                     }
                 }
 
-                // SAVED badge
-                Rectangle {
-                    visible: notes.showSavedStamp
+                // SAVED / ERROR stamp (lazy Loader: 0 nodes at rest)
+                Loader {
+                    active: notes.showSavedStamp || notes.showErrorStamp
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.rightMargin: 20
                     anchors.topMargin: 20
-                    rotation: notes.ui.isManga ? -6 : 0
-                    radius: notes.ui.r(12)
-                    color: notes.ui.cSuccess
-                    implicitWidth: savedLbl.implicitWidth + 24
-                    implicitHeight: savedLbl.implicitHeight + 12
                     z: 10
-                    Text {
-                        id: savedLbl
-                        anchors.centerIn: parent
-                        text: "SAVED"
-                        color: notes.ui.onColor(notes.ui.cSuccess)
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: notes.ui.fs(13)
-                        font.bold: true
-                        font.letterSpacing: 1.8
-                    }
-                }
-
-                // ERROR badge
-                Rectangle {
-                    visible: notes.showErrorStamp
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.rightMargin: 20
-                    anchors.topMargin: 20
-                    rotation: notes.ui.isManga ? -5 : 0
-                    radius: notes.ui.r(12)
-                    color: notes.ui.cDanger
-                    implicitWidth: errLbl.implicitWidth + 24
-                    implicitHeight: errLbl.implicitHeight + 12
-                    z: 10
-                    Text {
-                        id: errLbl
-                        anchors.centerIn: parent
-                        text: "ERROR"
-                        color: notes.ui.onColor(notes.ui.cDanger)
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: notes.ui.fs(13)
-                        font.bold: true
-                        font.letterSpacing: 1.8
+                    sourceComponent: Rectangle {
+                        readonly property bool isErr: notes.showErrorStamp
+                        rotation: notes.ui.isManga ? (isErr ? -5 : -6) : 0
+                        radius: notes.ui.r(12)
+                        color: isErr ? notes.ui.cDanger : notes.ui.cSuccess
+                        implicitWidth: stampLbl.implicitWidth + 24
+                        implicitHeight: stampLbl.implicitHeight + 12
+                        Text {
+                            id: stampLbl
+                            anchors.centerIn: parent
+                            text: parent.isErr ? "ERROR" : "SAVED"
+                            textFormat: Text.PlainText
+                            color: notes.ui.onColor(parent.isErr ? notes.ui.cDanger : notes.ui.cSuccess)
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: notes.ui.fs(13)
+                            font.bold: true
+                            font.letterSpacing: 1.8
+                        }
                     }
                 }
             }

@@ -513,21 +513,13 @@ PanelWindow {
                                        : (accentMode === "custom" ? customAccent : sty.accent)
 
     readonly property color accent: {
-
         const c = baseAccent
-
         const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness
-
         if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1)
-
+        if (!isDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0)
         if (sty.id === "system" && accentMode !== "custom") return c
-
-        if (!isDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1)
-
         if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1)
-
         return c
-
     }
 
     readonly property var pal: {
@@ -677,11 +669,7 @@ PanelWindow {
     }
 
     function onColor(c) {
-
-        const col = Qt.lighter(c, 1.0)
-
-        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#101114" : "#ffffff"
-
+        return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#101114" : "#ffffff"
     }
 
     function r(n) { return Math.max(0, Math.round(n * rMul)) }
@@ -1127,9 +1115,8 @@ PanelWindow {
 
 
 
-    readonly property string scriptPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/settings_manager.py"
-
-    readonly property string widgetsScriptPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/widgets_devices.py"
+    readonly property string scriptPath: (Quickshell.env("HOME") || "") + "/.config/quickshell/scripts/settings_helper"
+    readonly property string widgetsScriptPath: (Quickshell.env("HOME") || "") + "/.config/quickshell/scripts/widgets_helper"
 
 
 
@@ -1250,9 +1237,12 @@ PanelWindow {
 
         }, extra || {})
 
-        wSaveProc.command = ["python3", root.widgetsScriptPath, "--save-config", JSON.stringify(payload)]
-
-        wSaveProc.running = false; wSaveProc.running = true
+        wSaveProc.running = false
+        wSaveProc.stdinEnabled = true
+        wSaveProc.command = [root.widgetsScriptPath, "--save-config-stdin"]
+        wSaveProc.running = true
+        wSaveProc.write(JSON.stringify(payload))
+        wSaveProc.stdinEnabled = false
 
     }
 
@@ -1278,9 +1268,12 @@ PanelWindow {
 
         const payload = JSON.stringify(obj)
 
-        wAddProc.command = ["python3", root.widgetsScriptPath, "--add-widget", payload]
-
-        wAddProc.running = false; wAddProc.running = true
+        wAddProc.running = false
+        wAddProc.stdinEnabled = true
+        wAddProc.command = [root.widgetsScriptPath, "--add-widget-stdin"]
+        wAddProc.running = true
+        wAddProc.write(payload)
+        wAddProc.stdinEnabled = false
 
     }
 
@@ -1394,7 +1387,7 @@ PanelWindow {
 
         applyProc.actionLabel = "Display saved"
 
-        applyProc.command = ["python3", root.scriptPath, "--set-display", "--monitor", activeMonitor.name, "--mode", draftMode, "--scale", draftScale.toFixed(2)]
+        applyProc.command = [root.scriptPath, "--set-display", "--monitor", activeMonitor.name, "--mode", draftMode, "--scale", draftScale.toFixed(2)]
 
         applyProc.running = false; applyProc.running = true
 
@@ -1408,7 +1401,7 @@ PanelWindow {
 
         applyProc.actionLabel = "Cursor updated"
 
-        applyProc.command = ["python3", root.scriptPath, "--set-cursor", "--theme", draftCursorTheme, "--size", String(draftCursorSize)]
+        applyProc.command = [root.scriptPath, "--set-cursor", "--theme", draftCursorTheme, "--size", String(draftCursorSize)]
 
         applyProc.running = false; applyProc.running = true
 
@@ -1422,7 +1415,7 @@ PanelWindow {
 
         applyProc.actionLabel = "Shortcut updated"
 
-        applyProc.command = ["python3", root.scriptPath, "--set-keybind", "--line", String(editingBindLine), "--combo", capturedCombo]
+        applyProc.command = [root.scriptPath, "--set-keybind", "--line", String(editingBindLine), "--combo", capturedCombo]
 
         applyProc.running = false; applyProc.running = true; cancelCapture()
 
@@ -1440,14 +1433,17 @@ PanelWindow {
         }
     }
 
+    Process { id: dockSaveProc }
+
     function saveDockPinnedApps(list) {
         dockPinnedApps = list
-        const payload = JSON.stringify({ pinned: list }, null, 2)
-        Quickshell.execDetached([
-            "sh", "-c",
-            "mkdir -p \"$HOME/.config/quickshell\" && TMP=\"$1.tmp.$$\" && printf '%s\n' \"$2\" > \"$TMP\" && mv -f \"$TMP\" \"$1\"",
-            "sh", root.shortcutsCfgPath, payload
-        ])
+        const payload = JSON.stringify({ pinned: list }, null, 2) + "\n"
+        if (dockSaveProc.running) dockSaveProc.running = false
+        dockSaveProc.stdinEnabled = true
+        dockSaveProc.command = [root.scriptPath, "--save-file-stdin", root.shortcutsCfgPath]
+        dockSaveProc.running = true
+        dockSaveProc.write(payload)
+        dockSaveProc.stdinEnabled = false
     }
 
     function isDockAppPinned(desktopId, wmClass) {
@@ -1630,66 +1626,7 @@ PanelWindow {
 
     Process {
         id: installedAppsProc
-        command: [
-            "python3", "-c",
-            "import json, os, pathlib, re\n" +
-            "xdg_home = pathlib.Path(os.environ.get('XDG_DATA_HOME', pathlib.Path.home() / '.local/share'))\n" +
-            "xdg_dirs = [pathlib.Path(p) for p in os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':') if p]\n" +
-            "raw_dirs = [xdg_home / 'applications'] + [d / 'applications' for d in xdg_dirs] + [\n" +
-            "    pathlib.Path.home() / '.local/share/flatpak/exports/share/applications',\n" +
-            "    pathlib.Path('/var/lib/flatpak/exports/share/applications'),\n" +
-            "]\n" +
-            "dirs, seen_dirs = [], set()\n" +
-            "for d in raw_dirs:\n" +
-            "    try:\n" +
-            "        rp = str(d.resolve())\n" +
-            "        if rp not in seen_dirs and d.exists():\n" +
-            "            seen_dirs.add(rp); dirs.append(d)\n" +
-            "    except Exception: continue\n" +
-            "seen, field_re = {}, re.compile(r'\\s+%[a-zA-Z]')\n" +
-            "for d in dirs:\n" +
-            "    for f in d.rglob('*.desktop'):\n" +
-            "        did = f.stem\n" +
-            "        if did.lower() in seen: continue\n" +
-            "        try:\n" +
-            "            in_de, de = False, {}\n" +
-            "            with f.open('r', encoding='utf-8', errors='ignore') as fh:\n" +
-            "                for line in fh:\n" +
-            "                    s = line.strip()\n" +
-            "                    if not s or s.startswith('#'): continue\n" +
-            "                    if s.startswith('['):\n" +
-            "                        if in_de: break\n" +
-            "                        in_de = (s == '[Desktop Entry]')\n" +
-            "                        continue\n" +
-            "                    if in_de and '=' in s:\n" +
-            "                        k, v = s.split('=', 1)\n" +
-            "                        k = k.strip()\n" +
-            "                        if k not in de: de[k] = v.strip()\n" +
-            "        except Exception: continue\n" +
-            "        if de.get('Type') != 'Application': continue\n" +
-            "        if de.get('NoDisplay', '').lower() == 'true' or de.get('Hidden', '').lower() == 'true': continue\n" +
-            "        name, raw_exec = de.get('Name', ''), de.get('Exec', '')\n" +
-            "        if not name or not raw_exec: continue\n" +
-            "        kw = ' '.join(filter(None, [de.get('Keywords', ''), de.get('Keywords[ru]', ''), de.get('Categories', '')])).replace(';', ' ')\n" +
-            "        seen[did.lower()] = {\n" +
-            "            'id': did,\n" +
-            "            'name': name,\n" +
-            "            'nameRu': de.get('Name[ru]', ''),\n" +
-            "            'genericName': de.get('GenericName', ''),\n" +
-            "            'genericNameRu': de.get('GenericName[ru]', ''),\n" +
-            "            'comment': de.get('Comment', ''),\n" +
-            "            'commentRu': de.get('Comment[ru]', ''),\n" +
-            "            'keywords': kw,\n" +
-            "            'icon': de.get('Icon', ''),\n" +
-            "            'execString': field_re.sub('', raw_exec).strip(),\n" +
-            "            'command': [],\n" +
-            "            'workingDirectory': de.get('Path', ''),\n" +
-            "            'startupClass': de.get('StartupWMClass', ''),\n" +
-            "            'runInTerminal': de.get('Terminal', '').lower() == 'true'\n" +
-            "        }\n" +
-            "apps = sorted(seen.values(), key=lambda x: x['name'].lower())\n" +
-            "print(json.dumps(apps, ensure_ascii=False))"
-        ]
+        command: [root.scriptPath, "--scan-apps"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -1782,87 +1719,50 @@ PanelWindow {
 
     // =====================================================================
 
-    Process {
-
-        id: cfgLoadProc
-
-        running: true
-
-        command: ["sh", "-c", "cat \"$1\" 2>/dev/null || echo '{}'", "sh", root.uiCfgPath]
-
-        stdout: StdioCollector {
-
-            onStreamFinished: {
-
-                try { root.applyCfg(JSON.parse(this.text || "{}")) } catch (e) {}
-
-                root.cfgLoaded = true
-
-            }
-
+    FileView {
+        id: uiCfgLoadView
+        path: root.uiCfgPath
+        blockLoading: false
+        onLoaded: {
+            try { root.applyCfg(JSON.parse(text() || "{}")) } catch (e) {}
+            root.cfgLoaded = true
         }
-
+        onLoadFailed: root.cfgLoaded = true
     }
 
     Process { id: cfgSaveProc }
 
     Timer {
-
         id: cfgSaveTimer; interval: 120
-
         onTriggered: {
-
             if (cfgSaveProc.running) { restart(); return }
-            // Atomic: temp file in the same dir + rename (FileView watchers never see a truncated file)
-            cfgSaveProc.command = ["sh", "-c", "d=\"$(dirname \"$1\")\"; mkdir -p \"$d\" && t=\"$(mktemp \"$d/.devx-ui.XXXXXX\")\" && printf '%s' \"$2\" > \"$t\" && mv -f \"$t\" \"$1\" || { rm -f \"$t\"; exit 1; }", "sh", root.uiCfgPath, root.cfgSnapshot]
-
+            cfgSaveProc.stdinEnabled = true
+            cfgSaveProc.command = [root.scriptPath, "--save-file-stdin", root.uiCfgPath]
             cfgSaveProc.running = true
-
+            cfgSaveProc.write(root.cfgSnapshot)
+            cfgSaveProc.stdinEnabled = false
         }
-
     }
-
-
 
     Process {
-
         id: hwProc
-
-        command: ["sh", "-c", "echo \"$(nproc 2>/dev/null || echo 4) $(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 4096)\""]
-
+        command: [root.scriptPath, "--hw"]
         stdout: StdioCollector {
-
             onStreamFinished: {
-
                 const parts = this.text.trim().split(/\s+/)
-
                 const cores = parseInt(parts[0]) || 4, mem = parseInt(parts[1]) || 4096
-
                 root.hwInfo = cores + " CPU threads · " + (mem / 1024).toFixed(1) + " GB RAM"
-
                 root.hwTier = (cores <= 4 || mem < 6000) ? "lite" : ((cores <= 8 || mem < 12000) ? "balanced" : "ultra")
-
             }
-
         }
-
     }
 
-
-
     Timer {
-
         id: clockTimer
-
-        running: true; repeat: true; triggeredOnStart: true
-
-        interval: (root.schedTarget > 0 || root.open || root.keepAwakeUntil > 0) ? 1000 : 30000
-
-        onTriggered: {
-
-            root.nowMs = Date.now()
-        }
-
+        running: root.open || root.schedTarget > 0 || root.keepAwakeUntil > 0
+        repeat: true; triggeredOnStart: true
+        interval: 1000
+        onTriggered: root.nowMs = Date.now()
     }
 
 
@@ -1908,35 +1808,26 @@ PanelWindow {
             return
         }
         ghSaveProc.running = false
-        ghSaveProc.command = [
-            "python3", "-c",
-            "import glob, os, re, sys, tempfile\n" +
-            "u = sys.argv[1].strip()\n" +
-            "if u and not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?', u):\n" +
-            "    sys.exit(2)\n" +
-            "cfg_dir = os.path.expanduser('~/.config/quickshell')\n" +
-            "os.makedirs(cfg_dir, exist_ok=True)\n" +
-            "target = os.path.join(cfg_dir, 'github_user.txt')\n" +
-            "fd, tmp = tempfile.mkstemp(dir=cfg_dir, prefix='.github_user_')\n" +
-            "try:\n" +
-            "    with os.fdopen(fd, 'w', encoding='utf-8') as f:\n" +
-            "        f.write(u)\n" +
-            "    os.replace(tmp, target)\n" +
-            "except Exception:\n" +
-            "    try: os.unlink(tmp)\n" +
-            "    except OSError: pass\n" +
-            "    raise\n" +
-            "for p in glob.glob('/tmp/devx_gh_*.json'):\n" +
-            "    try: os.unlink(p)\n" +
-            "    except OSError: pass\n",
-            clean
-        ]
+        ghSaveProc.command = [root.scriptPath, "--save-gh", clean]
         ghSaveProc.running = true
+    }
+    Component.onDestruction: {
+        statusClearTimer.stop(); cfgSaveTimer.stop(); clockTimer.stop()
+        if (cfgSaveProc.running) cfgSaveProc.running = false
+        if (dockSaveProc.running) dockSaveProc.running = false
+        if (hwProc.running) hwProc.running = false
+        if (stateProc.running) stateProc.running = false
+        if (applyProc.running) applyProc.running = false
+        if (wCfgProc.running) wCfgProc.running = false
+        if (wAddProc.running) wAddProc.running = false
+        if (wDevProc.running) wDevProc.running = false
+        if (wSaveProc.running) wSaveProc.running = false
+        if (installedAppsProc.running) installedAppsProc.running = false
     }
     function replayTabReveal() { tabReveal = 0.0; tabRevealAnim.restart() }
     function redetectHardware() { hwProc.running = false; hwProc.running = true }
     Process {
-        id: stateProc; command: ["python3", root.scriptPath, "--state"]
+        id: stateProc; command: [root.scriptPath, "--state"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -1970,7 +1861,7 @@ PanelWindow {
 
     Process {
 
-        id: wCfgProc; command: ["python3", root.widgetsScriptPath, "--get-config"]
+        id: wCfgProc; command: [root.widgetsScriptPath, "--get-config"]
 
         stdout: StdioCollector {
 
@@ -2016,7 +1907,7 @@ PanelWindow {
 
     Process {
 
-        id: wDevProc; command: ["python3", root.widgetsScriptPath]
+        id: wDevProc; command: [root.widgetsScriptPath]
 
         stdout: StdioCollector { onStreamFinished: { try { root.widgetDevices = JSON.parse(this.text).devices || [] } catch (e) {} } }
 
@@ -2356,8 +2247,6 @@ PanelWindow {
 
                                                     radius: root.r(18)
 
-                                                    clip: true
-
                                                     color: navDel.isSel
 
                                                         ? (navDel.mangaSel ? Qt.alpha(root.accent, 0.13)
@@ -2692,8 +2581,8 @@ PanelWindow {
                             visible: root.isManga && root.slashProg >= 0.0
 
                             y: -14
-
-                            x: -50 + root.slashProg * (headerBar.width + 100)
+                            x: 0
+                            transform: Translate { x: Math.round(-50 + root.slashProg * (headerBar.width + 100)) }
 
                             width: 28
 
@@ -2957,7 +2846,7 @@ PanelWindow {
 
                                 ListView {
 
-                                    id: modeList; anchors.fill: parent; anchors.margins: 12; spacing: 4; model: root.filteredModes(); clip: true
+                                    id: modeList; anchors.fill: parent; anchors.margins: 12; spacing: 4; model: root.filteredModes(); clip: true; reuseItems: true; pixelAligned: true; boundsBehavior: Flickable.StopAtBounds
 
                                     delegate: Rectangle {
 
@@ -3051,7 +2940,7 @@ PanelWindow {
 
                                 ListView {
 
-                                    id: cursorList; anchors.fill: parent; anchors.margins: 12; spacing: 4; model: root.filteredCursors(); clip: true
+                                    id: cursorList; anchors.fill: parent; anchors.margins: 12; spacing: 4; model: root.filteredCursors(); clip: true; reuseItems: true; pixelAligned: true; boundsBehavior: Flickable.StopAtBounds
 
                                     delegate: Rectangle {
 
@@ -3127,7 +3016,7 @@ PanelWindow {
 
                                 ListView {
 
-                                    id: bindsList; anchors.fill: parent; anchors.margins: 12; spacing: 4; model: root.filteredKeybinds(); clip: true
+                                    id: bindsList; anchors.fill: parent; anchors.margins: 12; spacing: 4; model: root.filteredKeybinds(); clip: true; reuseItems: true; pixelAligned: true; boundsBehavior: Flickable.StopAtBounds
 
                                     delegate: Rectangle {
 

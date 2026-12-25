@@ -81,7 +81,8 @@ PanelWindow {
     property string _lastGitRepo: ""
     property bool _lastGitWithDiff: false
 
-    visible: overlayVisible || drawerSlideAnim.running
+    property bool _closing: false
+    visible: overlayVisible || animShown || _closing
     color: "transparent"
     anchors { top: true; bottom: true; left: true; right: true }
 
@@ -95,7 +96,15 @@ PanelWindow {
         updateGitDisplayText();
     }
 
+    Timer {
+        id: closeHideTimer
+        interval: Math.max(16, root.d(220))
+        repeat: false
+        onTriggered: root._closing = false
+    }
+
     Component.onDestruction: {
+        closeHideTimer.stop();
         statusTimer.stop();
         gitDeferTimer.stop();
         if (gitProc.running) gitProc.running = false;
@@ -213,6 +222,8 @@ PanelWindow {
             Qt.callLater(() => { if (root.overlayVisible && promptInput) promptInput.forceActiveFocus(); });
             return;
         }
+        closeHideTimer.stop();
+        _closing = false;
         overlayVisible = true;
         animShown = true;
         if (!configLoaded) loadConfigNative();
@@ -225,6 +236,12 @@ PanelWindow {
     }
 
     function close(): void {
+        if (root.d(210) > 0) {
+            _closing = true;
+            closeHideTimer.restart();
+        } else {
+            _closing = false;
+        }
         overlayVisible = false;
         animShown = false;
         gitDeferTimer.stop();

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UI] STUDENT COMPANION — Adaptive Hourglass Timer (SettingsKit_UI Native)
 // Supports both compactMode (sidebar widget on Schedule tab) and full tab.
@@ -21,6 +23,21 @@ Item {
     readonly property bool isFinished: StudentService.hourglassFinished
     readonly property bool isPaused: !card.isRunning && !card.isFinished && card.remainingMs < card.totalMs
     readonly property real progress: card.totalMs > 0 ? Math.max(0.0, Math.min(1.0, 1.0 - (card.remainingMs / card.totalMs))) : 0.0
+
+    readonly property var compactPresets: [
+        { value: 5, label: "5м" },
+        { value: 15, label: "15м" },
+        { value: 25, label: "25м" },
+        { value: 45, label: "45м" }
+    ]
+    readonly property var fullPresets: [
+        { value: 5, label: "5м" },
+        { value: 15, label: "15м" },
+        { value: 25, label: "25м" },
+        { value: 45, label: "45м" },
+        { value: 60, label: "60м" }
+    ]
+    readonly property bool allowAnim: !StudentService.reduceMotion && !card.ui.reduceMotion && !card.ui.perfMode
 
     readonly property int dispHours: Math.floor(Math.round(card.totalMs / 60000) / 60)
     readonly property int dispMinutes: Math.round(card.totalMs / 60000) % 60
@@ -75,15 +92,15 @@ Item {
         onFinished: hourglassCanvas.rotation = 0
     }
 
-    function triggerFlip() {
-        if (StudentService.reduceMotion || card.ui.reduceMotion) return;
+    function triggerFlip(): void {
+        if (!card.allowAnim) return;
         flipAnim.restart();
     }
 
     Timer {
         interval: 50
         repeat: true
-        running: card.visible && card.isRunning
+        running: card.visible && card.isRunning && !card.ui.perfMode && !card.ui.reduceMotion
         onTriggered: hourglassCanvas.requestPaint()
     }
 
@@ -105,8 +122,8 @@ Item {
                       : (card.isRunning ? Qt.alpha(card.ui.accent, 0.65) : (card.ui.isManga ? card.ui.inkBorder : card.ui.glass(card.ui.cText, 0.07)))
         clip: true
 
-        Behavior on color { ColorAnimation { duration: card.ui.dur(150) } }
-        Behavior on border.color { ColorAnimation { duration: card.ui.dur(150) } }
+        Behavior on color { enabled: card.allowAnim; ColorAnimation { duration: card.ui.dur(150) } }
+        Behavior on border.color { enabled: card.allowAnim; ColorAnimation { duration: card.ui.dur(150) } }
 
         ColumnLayout {
             anchors.fill: parent
@@ -166,8 +183,10 @@ Item {
                     anchors.centerIn: parent
                     width: card.compactMode ? 114 : 210
                     height: card.compactMode ? 112 : 210
+                    renderStrategy: Canvas.Cooperative
 
                     onPaint: {
+                        if (!card.visible || width <= 0 || height <= 0) return;
                         const ctx = getContext("2d");
                         ctx.reset();
 
@@ -507,20 +526,7 @@ Item {
                     fontSize: card.ui.fs(11)
                     enabled: !card.isRunning
                     currentValue: Math.round(card.totalMs / 60000)
-                    items: card.compactMode
-                           ? [
-                               { value: 5, label: "5м" },
-                               { value: 15, label: "15м" },
-                               { value: 25, label: "25м" },
-                               { value: 45, label: "45м" }
-                             ]
-                           : [
-                               { value: 5, label: "5м" },
-                               { value: 15, label: "15м" },
-                               { value: 25, label: "25м" },
-                               { value: 45, label: "45м" },
-                               { value: 60, label: "60м" }
-                             ]
+                    items: card.compactMode ? card.compactPresets : card.fullPresets
                     onSelected: (v) => StudentService.setHourglassDuration(0, Number(v))
                 }
 

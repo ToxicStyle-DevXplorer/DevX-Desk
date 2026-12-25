@@ -1,8 +1,10 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [Core] DEVX STUDENT COMPANION OVERLAY (Super + D)
 // Built on the exact DevX-Desk Settings.qml architecture & SettingsKit_UI:
 // - Full 12 OS/phone style presets + live devx-ui.json & Matugen sync
-// - 4 clean chapters: Расписание, Конспекты, Таймер, Журнал (no simulation tab)
+// - 7 lazy-loaded chapters: Расписание, Конспекты, Граф, Таймер, Журнал, Карточки, Успеваемость
 // - Clean Hero class card with inset rounded progress bar (zero speedlines)
 // =========================================================================
 import QtQuick
@@ -15,7 +17,6 @@ import "../../theme"
 import "../../services"
 import "../Shared"
 import "../Settings"
-import "StudentGradesMath.js" as GradesMath
 
 PanelWindow {
     id: root
@@ -32,7 +33,19 @@ PanelWindow {
     property bool winMaximized: true
     property real _savedWinScale: 1.0
     property bool tuiQuickToggle: false
-    property real nowMs: Date.now()
+    property int nowHour: (new Date()).getHours()
+
+    // Lazy tab visit flags & pending cross-tab navigation payloads
+    property bool visitedTab0: false
+    property bool visitedTab1: false
+    property bool visitedTab2: false
+    property bool visitedTab3: false
+    property bool visitedTab4: false
+    property bool visitedTab5: false
+    property bool visitedTab6: false
+    property var _pendingNoteArgs: null      // { subject, absPath }
+    property var _pendingClassArgs: null     // { subject, classId }
+    property string _pendingFlashcardsSubj: ""
 
     // --- Full devx-ui.json Style Engine (1:1 with Settings.qml) ---
     readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
@@ -141,18 +154,30 @@ PanelWindow {
 
     readonly property var dayShortRu: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 
+    // O(1) lookup maps for style presets & animation profiles
+    readonly property var stylePresetMap: {
+        const m = Object.create(null);
+        for (let i = 0; i < stylePresets.length; i++) m[stylePresets[i].id] = stylePresets[i];
+        return m;
+    }
+    readonly property var animProfileMap: {
+        const m = Object.create(null);
+        for (let i = 0; i < animProfiles.length; i++) m[animProfiles[i].id] = animProfiles[i];
+        return m;
+    }
+
     // Computed design tokens (exact match with Settings.qml + SettingsKit_UI + Neovim TUI)
     readonly property string effectiveStylePreset: tuiQuickToggle ? "tui" : stylePreset
-    readonly property var sty: findById(stylePresets, effectiveStylePreset, 1)
+    readonly property var sty: stylePresetMap[effectiveStylePreset] || stylePresets[1]
     readonly property bool isManga: effectiveStylePreset === "system"
     readonly property bool isTui: effectiveStylePreset === "tui"
-    function subjectColor(idx) {
+    function subjectColor(idx: int): color {
         const palArr = isDark ? tuiPaletteDark : tuiPaletteLight;
         const n = Math.abs(Math.floor(Number(idx) || 0)) % palArr.length;
         return palArr[n];
     }
-    readonly property var mot: findById(animProfiles, (reduceMotion || StudentService.fxOverrideOff) ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
-    readonly property int nowHour: new Date(nowMs).getHours()
+    readonly property string _effectiveAnimId: (reduceMotion || StudentService.fxOverrideOff) ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
+    readonly property var mot: animProfileMap[_effectiveAnimId] || animProfiles[0]
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
     readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? Theme.accentPrimary
                                        : (accentMode === "custom" ? customAccent : sty.accent)
@@ -160,8 +185,7 @@ PanelWindow {
         const c = baseAccent;
         const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
         if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1);
-        if (sty.id === "system" && accentMode !== "custom") return c;
-        if (!isDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1);
+        if (!isDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0);
         if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1);
         return c;
     }
@@ -192,6 +216,17 @@ PanelWindow {
     readonly property color inkBorderActive: isManga ? Qt.alpha(accent, 0.55) : accent
     readonly property color hardShadow: isManga ? Qt.alpha(cText, 0.07) : "transparent"
     readonly property color hardShadowActive: isManga ? Qt.alpha(accent, 0.16) : "transparent"
+    readonly property color glassText06: glass(cText, 0.06)
+    readonly property color glassText07: glass(cText, 0.07)
+    readonly property color glassText08: glass(cText, 0.08)
+    readonly property color glassBg55: glass(cBg, 0.55)
+    readonly property color cSurfaceRow: isManga ? cSurface : glassBg55
+    readonly property color cAccentTint16: Qt.alpha(accent, 0.16)
+    readonly property color cAccentTint45: Qt.alpha(accent, 0.45)
+    readonly property int radCard: isManga ? r(20) : r(26)
+    readonly property int rad18: r(18)
+    readonly property int rad16: r(16)
+    readonly property int rad14: r(14)
 
     readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
     readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
@@ -212,38 +247,45 @@ PanelWindow {
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
 
     // --- Style helpers ---
-    function findById(list, id, fallbackIdx) {
-        for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
-        return list[fallbackIdx];
-    }
-    function inRange(h, from, to) {
+    function inRange(h: int, from: int, to: int): bool {
         if (from === to) return false;
         return from < to ? (h >= from && h < to) : (h >= from || h < to);
     }
-    function onColor(c) {
-        const col = Qt.lighter(c, 1.0);
-        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#101114" : "#ffffff";
+    function onColor(c: color): color {
+        return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#101114" : "#ffffff";
     }
-    function r(n) { return Math.max(0, Math.round(n * rMul)); }
-    function fs(n) { return Math.max(8, Math.round(n * fontScale)); }
-    function dur(ms) { return Math.round(ms * durMul); }
-    function pad2(n) { return (n < 10 ? "0" : "") + n; }
-    function glass(c, alpha) { return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card))); }
+    function r(n: real): int { return Math.max(0, Math.round(n * rMul)); }
+    function fs(n: real): int { return Math.max(8, Math.round(n * fontScale)); }
+    function dur(ms: int): int { return Math.round(ms * durMul); }
+    function pad2(n: int): string { return (n < 10 ? "0" : "") + n; }
+    function glass(c: color, alpha: real): color { return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card))); }
 
-    function triggerSlash() {
+    function _markTabVisited(idx: int): void {
+        if (idx === 0) visitedTab0 = true;
+        else if (idx === 1) visitedTab1 = true;
+        else if (idx === 2) visitedTab2 = true;
+        else if (idx === 3) visitedTab3 = true;
+        else if (idx === 4) visitedTab4 = true;
+        else if (idx === 5) visitedTab5 = true;
+        else if (idx === 6) visitedTab6 = true;
+    }
+
+    function triggerSlash(): void {
         if (isManga && !reduceMotion && !perfMode && !StudentService.fxOverrideOff) {
             slashAnim.restart();
         }
     }
 
-    function notify(msg) {
+    function notify(msg: string): void {
         statusMsg = msg;
         statusClearTimer.restart();
         triggerSlash();
     }
 
-    function switchTab(idx) {
-        if (idx < 0 || idx >= navItems.length || currentTab === idx) return;
+    function switchTab(idx: int): void {
+        if (idx < 0 || idx >= navItems.length) return;
+        _markTabVisited(idx);
+        if (currentTab === idx) return;
         tabDir = idx > currentTab ? 1 : -1;
         currentTab = idx;
         tabReveal = 0.0;
@@ -262,19 +304,31 @@ PanelWindow {
         }
     }
 
-    function openNoteFromGraph(subject, absPath) {
+    function openNoteFromGraph(subject: string, absPath: string): void {
         root.switchTab(1);
-        notesView.loadNoteFromPath(subject, absPath);
+        if (notesLoader.item) {
+            notesLoader.item.loadNoteFromPath(subject, absPath);
+        } else {
+            root._pendingNoteArgs = { subject: subject, absPath: absPath };
+        }
     }
 
-    function openFlashcardsForSubject(subject) {
+    function openFlashcardsForSubject(subject: string): void {
         root.switchTab(5);
-        flashcardsView.focusSubject(subject);
+        if (flashcardsLoader.item) {
+            flashcardsLoader.item.focusSubject(subject);
+        } else {
+            root._pendingFlashcardsSubj = subject;
+        }
     }
 
-    function openNotesForClass(subject, classId) {
+    function openNotesForClass(subject: string, classId: string): void {
         root.switchTab(1);
-        notesView.selectClass(subject, classId);
+        if (notesLoader.item) {
+            notesLoader.item.selectClass(subject, classId);
+        } else {
+            root._pendingClassArgs = { subject: subject, classId: classId };
+        }
     }
 
     function toggleWinMaximize() {
@@ -334,10 +388,7 @@ PanelWindow {
         { title: "Успеваемость", sub: "Баллы, лабы и GPA",       icon: "\uf19d", badge: "#06b6d4" }
     ]
 
-    readonly property string sidebarGpaBadge: {
-        const res = GradesMath.calcSemesterSummary(StudentService.gradesData, StudentService.uniqueSubjects(), false, ({}));
-        return res.hasAnyGrade ? GradesMath.formatGpa(res.semesterGpa, res.scale) : "";
-    }
+    readonly property string sidebarGpaBadge: StudentService.cachedSemesterGpaBadge
 
     // --- Derived class tension / progress ---
     readonly property int tensionLevel: {
@@ -418,7 +469,10 @@ PanelWindow {
             }
         }
         function onClockTextChanged() {
-            root.nowMs = Date.now();
+            if (root.open && root.colorMode === "auto") {
+                const h = (new Date()).getHours();
+                if (h !== root.nowHour) root.nowHour = h;
+            }
         }
         function onObsidianPushFinished(ok, savedPath, action, errorMsg) {
             if (ok) root.notify("Конспект сохранён в Obsidian");
@@ -438,12 +492,21 @@ PanelWindow {
         if (root.windowAnimating) windowAnimTimer.restart();
         else windowAnimTimer.stop();
         if (open) {
-            root.nowMs = Date.now();
+            root._markTabVisited(root.currentTab);
+            if (root.colorMode === "auto") root.nowHour = (new Date()).getHours();
             root.animShown = true;
             keyScope.forceActiveFocus();
         } else {
             root.animShown = false;
         }
+    }
+
+    Component.onDestruction: {
+        uiCfgReloadDebounce.stop();
+        statusClearTimer.stop();
+        windowAnimTimer.stop();
+        tabRevealAnim.stop();
+        slashAnim.stop();
     }
 
     Timer { id: statusClearTimer; interval: 2800; onTriggered: root.statusMsg = "" }
@@ -472,12 +535,12 @@ PanelWindow {
 
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_Escape) {
-                if (root.currentTab === 5 && flashcardsView.creatorOpen) {
-                    flashcardsView.closeCreator();
+                if (root.currentTab === 5 && flashcardsLoader.item && flashcardsLoader.item.creatorOpen) {
+                    flashcardsLoader.item.closeCreator();
                     event.accepted = true;
                     return;
                 }
-                if (root.currentTab === 2 && graphView.handleKey(event)) {
+                if (root.currentTab === 2 && graphLoader.item && graphLoader.item.handleKey(event)) {
                     event.accepted = true;
                     return;
                 }
@@ -489,9 +552,9 @@ PanelWindow {
             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Tab) {
                 root.switchTab((root.currentTab + ((event.modifiers & Qt.ShiftModifier) ? root.navItems.length - 1 : 1)) % root.navItems.length);
                 event.accepted = true;
-            } else if (root.currentTab === 5 && flashcardsView.handleKey(event)) {
+            } else if (root.currentTab === 5 && flashcardsLoader.item && flashcardsLoader.item.handleKey(event)) {
                 event.accepted = true;
-            } else if (root.currentTab === 2 && graphView.handleKey(event)) {
+            } else if (root.currentTab === 2 && graphLoader.item && graphLoader.item.handleKey(event)) {
                 event.accepted = true;
             }
         }
@@ -532,16 +595,20 @@ PanelWindow {
             }
             Behavior on color { ColorAnimation { duration: root.dur(300) } }
 
-            // DND corner accent wedges (non-interactive overlay)
-            StudentInkFx_UI {
+            // DND corner accent wedges (lazy Loader, 0-VRAM GPU wedges)
+            Loader {
+                active: root.open && StudentService.dndActive && !root.reduceMotion && !root.perfMode && !StudentService.fxOverrideOff
                 anchors.fill: parent
                 z: 50
-                enabled: false
-                mode: "dndWedges"
-                inkColor: StudentService.dryRunDnd ? root.cWarning : root.cDanger
-                fillColor: root.cBg
-                wedgeLeg: 30
-                suppressed: !StudentService.dndActive || root.reduceMotion || root.perfMode || StudentService.fxOverrideOff
+                sourceComponent: StudentInkFx_UI {
+                    anchors.fill: parent
+                    enabled: false
+                    mode: "dndWedges"
+                    inkColor: StudentService.dryRunDnd ? root.cWarning : root.cDanger
+                    fillColor: root.cBg
+                    wedgeLeg: 30
+                    suppressed: false
+                }
             }
 
             RowLayout {
@@ -572,15 +639,19 @@ PanelWindow {
                         border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.06)
                         clip: true
 
-                        StudentInkFx_UI {
+                        Loader {
+                            active: root.open && root.isManga && !root.perfMode && !StudentService.fxOverrideOff
                             anchors.fill: parent
                             z: 0
-                            enabled: false
-                            mode: "screentone"
-                            corner: "bottomRight"
-                            baseOpacity: 0.06
-                            inkColor: root.cText
-                            suppressed: !root.isManga || root.perfMode || StudentService.fxOverrideOff
+                            sourceComponent: StudentInkFx_UI {
+                                anchors.fill: parent
+                                enabled: false
+                                mode: "screentone"
+                                corner: "bottomRight"
+                                baseOpacity: 0.06
+                                inkColor: root.cText
+                                suppressed: false
+                            }
                         }
 
                         ColumnLayout {
@@ -659,24 +730,28 @@ PanelWindow {
                                         onTriggered: navFlick.navAnimReady = true
                                     }
 
-                                    // Vertical iOS spring sliding selection pill
+                                    // Vertical iOS spring sliding selection pill (GPU Translate)
                                     Item {
                                         id: navSlider
                                         readonly property Item targetItem: (root.currentTab >= 0 && navRep.count > root.currentTab)
                                                                            ? navRep.itemAt(root.currentTab) : null
+                                        readonly property real targetY: targetItem ? targetItem.y : 0
                                         z: 0
                                         x: 0
-                                        y: targetItem ? targetItem.y : 0
+                                        y: 0
                                         width: targetItem ? targetItem.width : navFlick.width
                                         height: targetItem ? targetItem.height : Math.round(56 * root.densK)
                                         visible: targetItem !== null
 
-                                        Behavior on y {
-                                            enabled: !root.reduceMotion && navFlick.navAnimReady
-                                            NumberAnimation {
-                                                duration: 290
-                                                easing.type: Easing.OutBack
-                                                easing.overshoot: 0.72
+                                        transform: Translate {
+                                            y: navSlider.targetY
+                                            Behavior on y {
+                                                enabled: !root.reduceMotion && !root.perfMode && navFlick.navAnimReady
+                                                NumberAnimation {
+                                                    duration: 290
+                                                    easing.type: Easing.OutBack
+                                                    easing.overshoot: 0.72
+                                                }
                                             }
                                         }
 
@@ -1058,11 +1133,14 @@ PanelWindow {
                         Item {
                             visible: root.isManga && root.slashProg >= 0.0
                             y: -14
-                            x: -50 + root.slashProg * (headerBar.width + 100)
+                            x: -50
                             width: 28
                             height: headerBar.height + 28
                             rotation: -18
                             z: 20
+                            transform: Translate {
+                                x: root.slashProg * (headerBar.width + 100)
+                            }
                             Rectangle {
                                 anchors.fill: parent
                                 color: Qt.alpha(root.accent, 0.28)
@@ -1426,7 +1504,7 @@ PanelWindow {
                     }
 
                     // =========================================================
-                    // ANIMATED TAB HOST (4 clean full-width tabs)
+                    // ANIMATED TAB HOST (7 lazy-loaded full-width tabs)
                     // =========================================================
                     Item {
                         id: tabHost
@@ -1440,374 +1518,444 @@ PanelWindow {
                         }
 
                         // TAB 0: FULL-WIDTH WEEKLY UNIVERSITY SCHEDULE
-                        StudentSchedule_UI {
-                            ui: root
+                        Loader {
+                            id: scheduleLoader
+                            active: root.open && (root.currentTab === 0 || (root.visitedTab0 && !root.perfMode))
                             visible: root.currentTab === 0
                             anchors.fill: parent
                             opacity: root.tabReveal
+                            sourceComponent: StudentSchedule_UI {
+                                ui: root
+                                anchors.fill: parent
+                            }
                         }
 
                         // TAB 1: OBSIDIAN NOTES STUDIO
-                        StudentNotes_UI {
-                            id: notesView
-                            ui: root
+                        Loader {
+                            id: notesLoader
+                            active: root.open && (root.currentTab === 1 || (root.visitedTab1 && !root.perfMode))
                             visible: root.currentTab === 1
                             anchors.fill: parent
                             opacity: root.tabReveal
+                            onLoaded: {
+                                if (root._pendingNoteArgs && item) {
+                                    const a = root._pendingNoteArgs;
+                                    root._pendingNoteArgs = null;
+                                    item.loadNoteFromPath(a.subject, a.absPath);
+                                }
+                                if (root._pendingClassArgs && item) {
+                                    const c = root._pendingClassArgs;
+                                    root._pendingClassArgs = null;
+                                    item.selectClass(c.subject, c.classId);
+                                }
+                            }
+                            sourceComponent: StudentNotes_UI {
+                                ui: root
+                                anchors.fill: parent
+                            }
+                        }
+
+                        // TAB 2: INTERACTIVE OBSIDIAN KNOWLEDGE GRAPH
+                        Loader {
+                            id: graphLoader
+                            active: root.open && (root.currentTab === 2 || (root.visitedTab2 && !root.perfMode))
+                            visible: root.currentTab === 2
+                            anchors.fill: parent
+                            opacity: root.tabReveal
+                            sourceComponent: StudentGraph_UI {
+                                ui: root
+                                anchors.fill: parent
+                                onOpenNoteRequested: (subject, absPath) => root.openNoteFromGraph(subject, absPath)
+                                onOpenFlashcardsRequested: (subject) => root.openFlashcardsForSubject(subject)
+                                onOpenTabRequested: (tabIdx) => root.switchTab(tabIdx)
+                            }
                         }
 
                         // TAB 3: FULL HOURGLASS STUDIO
-                        StudentHourglass_UI {
-                            ui: root
-                            compactMode: false
+                        Loader {
+                            id: hourglassLoader
+                            active: root.open && (root.currentTab === 3 || (root.visitedTab3 && !root.perfMode))
                             visible: root.currentTab === 3
                             anchors.fill: parent
                             opacity: root.tabReveal
+                            sourceComponent: StudentHourglass_UI {
+                                ui: root
+                                compactMode: false
+                                anchors.fill: parent
+                            }
                         }
 
                         // TAB 4: HOMEWORK & TASKS + ALERTS & AUTO-DND LOG
-                        ColumnLayout {
+                        Loader {
+                            id: journalLoader
+                            active: root.open && (root.currentTab === 4 || (root.visitedTab4 && !root.perfMode))
                             visible: root.currentTab === 4
                             anchors.fill: parent
                             opacity: root.tabReveal
-                            spacing: 12
+                            sourceComponent: ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 12
 
-                            // Homework / Tasks Card (collected from `- [ ] ...` on Push)
-                            Rectangle {
-                                id: hwCard
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: StudentService.homeworkList.length === 0
-                                                        ? 96
-                                                        : Math.min(240, Math.max(128, StudentService.homeworkList.length * 46 + 68))
-                                radius: root.isManga ? root.r(20) : root.r(26)
-                                color: root.cardColor
-                                border.width: root.isManga ? 1 : root.cardBorderW
-                                border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.07)
-                                clip: true
+                                // Homework / Tasks Card (collected from `- [ ] ...` on Push)
+                                Rectangle {
+                                    id: hwCard
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: StudentService.homeworkList.length === 0
+                                                            ? 96
+                                                            : Math.min(240, Math.max(128, StudentService.homeworkList.length * 46 + 68))
+                                    radius: root.radCard
+                                    color: root.cardColor
+                                    border.width: root.isManga ? 1 : root.cardBorderW
+                                    border.color: root.isManga ? root.inkBorder : root.glassText07
+                                    clip: true
 
-                                readonly property bool hasDone: {
-                                    const list = StudentService.homeworkList || [];
-                                    for (let i = 0; i < list.length; i++) {
-                                        if (list[i] && list[i].done) return true;
+                                    readonly property bool hasDone: {
+                                        const list = StudentService.homeworkList || [];
+                                        for (let i = 0; i < list.length; i++) {
+                                            if (list[i] && list[i].done) return true;
+                                        }
+                                        return false;
                                     }
-                                    return false;
-                                }
 
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 16
-                                    spacing: 10
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 16
+                                        spacing: 10
 
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        Text {
-                                            text: "Задачи и ДЗ (" + StudentService.activeHomeworkCount + ")"
-                                            color: root.cText
-                                            font.family: root.fontUi
-                                            font.pixelSize: root.fs(15)
-                                            font.bold: true
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                        }
-                                        StudentIosButton_UX {
-                                            ui: root
-                                            primary: false
-                                            implicitHeight: 30
-                                            enabled: hwCard.hasDone
-                                            text: "Очистить выполненные"
-                                            onClicked: {
-                                                StudentService.clearDoneHomework();
-                                                root.notify("Выполненные задачи удалены");
+                                            spacing: 8
+                                            Text {
+                                                text: "Задачи и ДЗ (" + StudentService.activeHomeworkCount + ")"
+                                                textFormat: Text.PlainText
+                                                color: root.cText
+                                                font.family: root.fontUi
+                                                font.pixelSize: root.fs(15)
+                                                font.bold: true
+                                                Layout.fillWidth: true
                                             }
-                                        }
-                                    }
-
-                                    ListView {
-                                        id: hwList
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        Layout.rightMargin: -10
-                                        clip: true
-                                        spacing: 6
-                                        model: StudentService.homeworkList
-                                        ScrollBar.vertical: SScrollBar { ui: root }
-
-                                        delegate: Rectangle {
-                                            id: hwRow
-                                            required property var modelData
-                                            width: hwList.width - 28
-                                            implicitHeight: hwRowLay.implicitHeight + 12
-                                            height: implicitHeight
-                                            radius: root.r(14)
-                                            color: root.isManga ? root.cSurface : root.glass(root.cBg, 0.55)
-                                            border.width: root.isManga ? 1 : 0
-                                            border.color: root.inkBorder
-                                            opacity: hwRow.modelData.done ? 0.60 : 1.0
-
-                                            RowLayout {
-                                                id: hwRowLay
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 10
-                                                anchors.rightMargin: 8
-                                                anchors.topMargin: 6
-                                                anchors.bottomMargin: 6
-                                                spacing: 10
-
-                                                // Checkbox
-                                                Rectangle {
-                                                    implicitWidth: 22
-                                                    implicitHeight: 22
-                                                    radius: root.r(7)
-                                                    color: hwRow.modelData.done ? root.cSuccess : "transparent"
-                                                    border.width: 1.5
-                                                    border.color: hwRow.modelData.done ? root.cSuccess : Qt.alpha(root.cTextDim, 0.65)
-                                                    scale: chkM.pressed ? 0.86 : 1.0
-                                                    Behavior on scale {
-                                                        enabled: !root.reduceMotion
-                                                        NumberAnimation { duration: 110; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-                                                    }
-                                                    Text {
-                                                        visible: Boolean(hwRow.modelData.done)
-                                                        anchors.centerIn: parent
-                                                        text: "✓"
-                                                        color: root.onColor(root.cSuccess)
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 12
-                                                        font.bold: true
-                                                    }
-                                                    MouseArea {
-                                                        id: chkM
-                                                        anchors.fill: parent
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: StudentService.toggleHomework(hwRow.modelData.id)
-                                                    }
-                                                }
-
-                                                // Subject badge
-                                                Rectangle {
-                                                    visible: (hwRow.modelData.subject || "") !== ""
-                                                    radius: root.r(8)
-                                                    color: Qt.alpha(root.accent, root.isDark ? 0.20 : 0.14)
-                                                    implicitWidth: hwSubjTxt.implicitWidth + 12
-                                                    implicitHeight: 20
-                                                    Text {
-                                                        id: hwSubjTxt
-                                                        anchors.centerIn: parent
-                                                        text: hwRow.modelData.subject || ""
-                                                        color: root.accent
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 9
-                                                        font.bold: true
-                                                    }
-                                                }
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: hwRow.modelData.text || ""
-                                                    color: hwRow.modelData.done ? root.cTextDim : root.cText
-                                                    font.family: root.fontUi
-                                                    font.pixelSize: root.fs(12)
-                                                    font.strikeout: Boolean(hwRow.modelData.done)
-                                                    elide: Text.ElideRight
-                                                }
-
-                                                Text {
-                                                    visible: (hwRow.modelData.date || "") !== ""
-                                                    text: hwRow.modelData.date || ""
-                                                    color: root.cTextDim
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: root.fs(10)
-                                                }
-
-                                                // Delete button
-                                                Rectangle {
-                                                    implicitWidth: 26
-                                                    implicitHeight: 26
-                                                    radius: root.r(9)
-                                                    color: hwDelM.containsMouse ? Qt.alpha(root.cDanger, 0.22) : root.glass(root.cText, 0.05)
-                                                    scale: hwDelM.pressed ? 0.86 : (hwDelM.containsMouse ? 1.07 : 1.0)
-                                                    Behavior on scale {
-                                                        enabled: !root.reduceMotion
-                                                        NumberAnimation { duration: 110; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-                                                    }
-                                                    Text {
-                                                        anchors.centerIn: parent
-                                                        text: "×"
-                                                        color: hwDelM.containsMouse ? root.cDanger : root.cTextDim
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 13
-                                                        font.bold: true
-                                                    }
-                                                    MouseArea {
-                                                        id: hwDelM
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: StudentService.removeHomework(hwRow.modelData.id)
-                                                    }
+                                            StudentIosButton_UX {
+                                                ui: root
+                                                primary: false
+                                                implicitHeight: 30
+                                                enabled: hwCard.hasDone
+                                                text: "Очистить выполненные"
+                                                onClicked: {
+                                                    StudentService.clearDoneHomework();
+                                                    root.notify("Выполненные задачи удалены");
                                                 }
                                             }
                                         }
 
-                                        Text {
-                                            visible: hwList.count === 0
-                                            anchors.centerIn: parent
-                                            text: "Нет задач — строки «- [ ] ...» автоматически собираются при Push в Obsidian"
-                                            color: root.cTextDim
-                                            font.family: root.fontUi
-                                            font.pixelSize: root.fs(11)
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Alerts & DND Log Card
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                radius: root.isManga ? root.r(20) : root.r(26)
-                                color: root.cardColor
-                                border.width: root.isManga ? 1 : root.cardBorderW
-                                border.color: root.isManga ? root.inkBorder : root.glass(root.cText, 0.07)
-                                clip: true
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 16
-                                    spacing: 10
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Text {
-                                            text: "Журнал уведомлений и DND (" + StudentService.alertLog.length + ")"
-                                            color: root.cText
-                                            font.family: root.fontUi
-                                            font.pixelSize: root.fs(15)
-                                            font.bold: true
+                                        ListView {
+                                            id: hwList
                                             Layout.fillWidth: true
-                                        }
-                                        StudentIosButton_UX {
-                                            ui: root
-                                            primary: false
-                                            implicitHeight: 32
-                                            text: "Очистить"
-                                            onClicked: { StudentService.clearAlertLog(); root.notify("Журнал очищен"); }
-                                        }
-                                    }
-
-                                    ListView {
-                                        id: logList
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        Layout.rightMargin: -10
-                                        clip: true
-                                        spacing: 8
-                                        model: StudentService.alertLog
-                                        ScrollBar.vertical: SScrollBar { ui: root }
-
-                                        delegate: Rectangle {
-                                            id: logRow
-                                            required property var modelData
-                                            readonly property bool isCrit: logRow.modelData.urgency === "critical"
-                                            width: logList.width - 28
-                                            implicitHeight: logCol.implicitHeight + 16
-                                            radius: root.r(16)
-                                            color: logRow.isCrit
-                                                   ? Qt.alpha(root.cDanger, root.isDark ? 0.14 : 0.09)
-                                                   : (root.isManga ? root.cSurface : root.glass(root.cBg, 0.55))
-                                            border.width: logRow.isCrit ? 1 : (root.isManga ? 1 : 0)
-                                            border.color: logRow.isCrit ? Qt.alpha(root.cDanger, 0.55) : root.inkBorder
+                                            Layout.fillHeight: true
+                                            Layout.rightMargin: -10
                                             clip: true
+                                            reuseItems: true
+                                            pixelAligned: true
+                                            boundsBehavior: Flickable.StopAtBounds
+                                            cacheBuffer: 240
+                                            spacing: 6
+                                            model: StudentService.homeworkList
+                                            ScrollBar.vertical: SScrollBar { ui: root }
 
-                                            Rectangle {
-                                                visible: logRow.isCrit
-                                                anchors.left: parent.left
-                                                anchors.top: parent.top
-                                                anchors.bottom: parent.bottom
-                                                width: 4
-                                                color: root.cDanger
-                                            }
-
-                                            ColumnLayout {
-                                                id: logCol
-                                                anchors.fill: parent
-                                                anchors.leftMargin: logRow.isCrit ? 14 : 12
-                                                anchors.rightMargin: 12
-                                                anchors.topMargin: 8
-                                                anchors.bottomMargin: 8
-                                                spacing: 2
+                                            delegate: Rectangle {
+                                                id: hwRow
+                                                required property var modelData
+                                                width: ListView.view ? ListView.view.width - 28 : 0
+                                                implicitHeight: hwRowLay.implicitHeight + 12
+                                                height: implicitHeight
+                                                radius: root.rad14
+                                                color: root.cSurfaceRow
+                                                border.width: root.isManga ? 1 : 0
+                                                border.color: root.inkBorder
+                                                opacity: hwRow.modelData.done ? 0.60 : 1.0
 
                                                 RowLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 8
+                                                    id: hwRowLay
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 10
+                                                    anchors.rightMargin: 8
+                                                    anchors.topMargin: 6
+                                                    anchors.bottomMargin: 6
+                                                    spacing: 10
+
+                                                    Rectangle {
+                                                        implicitWidth: 22
+                                                        implicitHeight: 22
+                                                        radius: root.r(7)
+                                                        color: hwRow.modelData.done ? root.cSuccess : "transparent"
+                                                        border.width: 1.5
+                                                        border.color: hwRow.modelData.done ? root.cSuccess : Qt.alpha(root.cTextDim, 0.65)
+                                                        scale: chkM.pressed ? 0.86 : 1.0
+                                                        Behavior on scale {
+                                                            enabled: !root.reduceMotion && !root.perfMode
+                                                            NumberAnimation { duration: 110; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+                                                        }
+                                                        Text {
+                                                            visible: Boolean(hwRow.modelData.done)
+                                                            anchors.centerIn: parent
+                                                            text: "✓"
+                                                            textFormat: Text.PlainText
+                                                            color: root.onColor(root.cSuccess)
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 12
+                                                            font.bold: true
+                                                        }
+                                                        MouseArea {
+                                                            id: chkM
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: StudentService.toggleHomework(hwRow.modelData.id)
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        visible: (hwRow.modelData.subject || "") !== ""
+                                                        radius: root.r(8)
+                                                        color: root.cAccentTint16
+                                                        implicitWidth: hwSubjTxt.implicitWidth + 12
+                                                        implicitHeight: 20
+                                                        Text {
+                                                            id: hwSubjTxt
+                                                            anchors.centerIn: parent
+                                                            text: hwRow.modelData.subject || ""
+                                                            textFormat: Text.PlainText
+                                                            color: root.accent
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                        }
+                                                    }
+
                                                     Text {
-                                                        text: logRow.modelData.time || ""
+                                                        Layout.fillWidth: true
+                                                        text: hwRow.modelData.text || ""
+                                                        textFormat: Text.PlainText
+                                                        color: hwRow.modelData.done ? root.cTextDim : root.cText
+                                                        font.family: root.fontUi
+                                                        font.pixelSize: root.fs(12)
+                                                        font.strikeout: Boolean(hwRow.modelData.done)
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    Text {
+                                                        visible: (hwRow.modelData.date || "") !== ""
+                                                        text: hwRow.modelData.date || ""
+                                                        textFormat: Text.PlainText
                                                         color: root.cTextDim
                                                         font.family: "JetBrainsMono Nerd Font"
                                                         font.pixelSize: root.fs(10)
                                                     }
-                                                    Text {
-                                                        text: logRow.modelData.title || ""
-                                                        color: logRow.isCrit ? root.cDanger : root.cText
-                                                        font.family: root.fontUi
-                                                        font.pixelSize: root.fs(13)
-                                                        font.bold: true
-                                                        Layout.fillWidth: true
-                                                        elide: Text.ElideRight
+
+                                                    Rectangle {
+                                                        implicitWidth: 26
+                                                        implicitHeight: 26
+                                                        radius: root.r(9)
+                                                        color: hwDelM.containsMouse ? Qt.alpha(root.cDanger, 0.22) : root.glassText06
+                                                        scale: hwDelM.pressed ? 0.86 : (hwDelM.containsMouse ? 1.07 : 1.0)
+                                                        Behavior on scale {
+                                                            enabled: !root.reduceMotion && !root.perfMode
+                                                            NumberAnimation { duration: 110; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+                                                        }
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: "×"
+                                                            textFormat: Text.PlainText
+                                                            color: hwDelM.containsMouse ? root.cDanger : root.cTextDim
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 13
+                                                            font.bold: true
+                                                        }
+                                                        MouseArea {
+                                                            id: hwDelM
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: StudentService.removeHomework(hwRow.modelData.id)
+                                                        }
                                                     }
                                                 }
-                                                Text {
-                                                    text: logRow.modelData.body || ""
-                                                    color: root.cTextDim
-                                                    font.family: root.fontUi
-                                                    font.pixelSize: root.fs(11)
-                                                    wrapMode: Text.WrapAnywhere
-                                                    Layout.fillWidth: true
-                                                }
+                                            }
+
+                                            Text {
+                                                visible: hwList.count === 0
+                                                anchors.centerIn: parent
+                                                text: "Нет задач — строки «- [ ] ...» автоматически собираются при Push в Obsidian"
+                                                textFormat: Text.PlainText
+                                                color: root.cTextDim
+                                                font.family: root.fontUi
+                                                font.pixelSize: root.fs(11)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Alerts & DND Log Card
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: root.radCard
+                                    color: root.cardColor
+                                    border.width: root.isManga ? 1 : root.cardBorderW
+                                    border.color: root.isManga ? root.inkBorder : root.glassText07
+                                    clip: true
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 16
+                                        spacing: 10
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Text {
+                                                text: "Журнал уведомлений и DND (" + StudentService.alertLog.length + ")"
+                                                textFormat: Text.PlainText
+                                                color: root.cText
+                                                font.family: root.fontUi
+                                                font.pixelSize: root.fs(15)
+                                                font.bold: true
+                                                Layout.fillWidth: true
+                                            }
+                                            StudentIosButton_UX {
+                                                ui: root
+                                                primary: false
+                                                implicitHeight: 32
+                                                text: "Очистить"
+                                                onClicked: { StudentService.clearAlertLog(); root.notify("Журнал очищен"); }
                                             }
                                         }
 
-                                        Text {
-                                            visible: logList.count === 0
-                                            anchors.centerIn: parent
-                                            text: "Событий пока нет — здесь появятся уведомления о парах и Auto-DND"
-                                            color: root.cTextDim
-                                            font.family: root.fontUi
-                                            font.pixelSize: root.fs(13)
+                                        ListView {
+                                            id: logList
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            Layout.rightMargin: -10
+                                            clip: true
+                                            reuseItems: true
+                                            pixelAligned: true
+                                            boundsBehavior: Flickable.StopAtBounds
+                                            cacheBuffer: 240
+                                            spacing: 8
+                                            model: StudentService.alertLog
+                                            ScrollBar.vertical: SScrollBar { ui: root }
+
+                                            delegate: Rectangle {
+                                                id: logRow
+                                                required property var modelData
+                                                readonly property bool isCrit: logRow.modelData.urgency === "critical"
+                                                width: ListView.view ? ListView.view.width - 28 : 0
+                                                implicitHeight: logCol.implicitHeight + 16
+                                                radius: root.rad16
+                                                color: logRow.isCrit
+                                                       ? Qt.alpha(root.cDanger, root.isDark ? 0.14 : 0.09)
+                                                       : root.cSurfaceRow
+                                                border.width: logRow.isCrit ? 1 : (root.isManga ? 1 : 0)
+                                                border.color: logRow.isCrit ? Qt.alpha(root.cDanger, 0.55) : root.inkBorder
+
+                                                Rectangle {
+                                                    visible: logRow.isCrit
+                                                    anchors.left: parent.left
+                                                    anchors.top: parent.top
+                                                    anchors.bottom: parent.bottom
+                                                    anchors.topMargin: 4
+                                                    anchors.bottomMargin: 4
+                                                    width: 4
+                                                    radius: 2
+                                                    color: root.cDanger
+                                                }
+
+                                                ColumnLayout {
+                                                    id: logCol
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: logRow.isCrit ? 14 : 12
+                                                    anchors.rightMargin: 12
+                                                    anchors.topMargin: 8
+                                                    anchors.bottomMargin: 8
+                                                    spacing: 2
+
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 8
+                                                        Text {
+                                                            text: logRow.modelData.time || ""
+                                                            textFormat: Text.PlainText
+                                                            color: root.cTextDim
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: root.fs(10)
+                                                        }
+                                                        Text {
+                                                            text: logRow.modelData.title || ""
+                                                            textFormat: Text.PlainText
+                                                            color: logRow.isCrit ? root.cDanger : root.cText
+                                                            font.family: root.fontUi
+                                                            font.pixelSize: root.fs(13)
+                                                            font.bold: true
+                                                            Layout.fillWidth: true
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+                                                    Text {
+                                                        text: logRow.modelData.body || ""
+                                                        textFormat: Text.PlainText
+                                                        color: root.cTextDim
+                                                        font.family: root.fontUi
+                                                        font.pixelSize: root.fs(11)
+                                                        wrapMode: Text.Wrap
+                                                        Layout.fillWidth: true
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                visible: logList.count === 0
+                                                anchors.centerIn: parent
+                                                text: "Событий пока нет — здесь появятся уведомления о парах и Auto-DND"
+                                                textFormat: Text.PlainText
+                                                color: root.cTextDim
+                                                font.family: root.fontUi
+                                                font.pixelSize: root.fs(13)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+
                         // TAB 5: FLASHCARDS TRAINER
-                        StudentFlashcards_UI {
-                            id: flashcardsView
-                            ui: root
+                        Loader {
+                            id: flashcardsLoader
+                            active: root.open && (root.currentTab === 5 || (root.visitedTab5 && !root.perfMode))
                             visible: root.currentTab === 5
                             anchors.fill: parent
                             opacity: root.tabReveal
-                            onOpenNotesRequested: root.switchTab(1)
+                            onLoaded: {
+                                if (root._pendingFlashcardsSubj !== "" && item) {
+                                    const s = root._pendingFlashcardsSubj;
+                                    root._pendingFlashcardsSubj = "";
+                                    item.focusSubject(s);
+                                }
+                            }
+                            sourceComponent: StudentFlashcards_UI {
+                                ui: root
+                                anchors.fill: parent
+                                onOpenNotesRequested: root.switchTab(1)
+                            }
                         }
 
                         // TAB 6: GRADES, LABS, ATTENDANCE & GPA TRACKER
-                        StudentGrades_UI {
-                            id: gradesView
-                            ui: root
+                        Loader {
+                            id: gradesLoader
+                            active: root.open && (root.currentTab === 6 || (root.visitedTab6 && !root.perfMode))
                             visible: root.currentTab === 6
                             anchors.fill: parent
                             opacity: root.tabReveal
-                        }
-
-                        // TAB 2: INTERACTIVE OBSIDIAN KNOWLEDGE GRAPH
-                        StudentGraph_UI {
-                            id: graphView
-                            ui: root
-                            visible: root.currentTab === 2
-                            anchors.fill: parent
-                            opacity: root.tabReveal
-                            onOpenNoteRequested: (subject, absPath) => root.openNoteFromGraph(subject, absPath)
-                            onOpenFlashcardsRequested: (subject) => root.openFlashcardsForSubject(subject)
-                            onOpenTabRequested: (tabIdx) => root.switchTab(tabIdx)
+                            sourceComponent: StudentGrades_UI {
+                                ui: root
+                                anchors.fill: parent
+                            }
                         }
                     }
                 }

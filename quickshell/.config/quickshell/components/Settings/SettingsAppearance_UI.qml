@@ -6,17 +6,27 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import "../../theme"
-import "../../services"
 
-                        Flickable {
-                            id: appFlick
+Flickable {
+    id: appFlick
     required property var host
-                            anchors.fill: parent
-                            anchors.rightMargin: -12
-                            contentHeight: appCol.implicitHeight + 16
-                            clip: true
-                            boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: SScrollBar { ui: host }
+    readonly property var previewRows: ["wifi", "bt", "bat"]
+    readonly property var colorModes: [ { "id": "light", "t": "Light", "i": "" }, { "id": "dark", "t": "Dark", "i": "" }, { "id": "auto", "t": "Auto", "i": "" } ]
+    readonly property var accentSources: [ { "id": "preset", "t": "Style" }, { "id": "system", "t": "Theme" }, { "id": "custom", "t": "Custom" } ]
+    readonly property var densities: [ { "id": "compact", "t": "Compact" }, { "id": "normal", "t": "Normal" }, { "id": "comfy", "t": "Comfy" } ]
+    readonly property var winSizes: [ { "v": 0.85, "t": "S" }, { "v": 1.0, "t": "M" }, { "v": 1.15, "t": "L" }, { "v": 1.3, "t": "XL" } ]
+    readonly property var iconShapes: [ { "id": "preset", "t": "Auto" }, { "id": "circle", "t": "Circle" }, { "id": "squircle", "t": "Squircle" }, { "id": "square", "t": "Square" }, { "id": "plain", "t": "Plain" }, { "id": "manga", "t": "Manga Pop" } ]
+    readonly property var selStyles: [ { "id": "preset", "t": "Auto" }, { "id": "tint", "t": "Tint (One UI)" }, { "id": "fill", "t": "Pill (M3 / iOS)" }, { "id": "indicator", "t": "Bar (Fluent)" }, { "id": "outline", "t": "Outline (Nothing)" }, { "id": "manga", "t": "Manga Pop" } ]
+    readonly property var switchStyles: [ { "id": "preset", "t": "Auto" }, { "id": "m3", "t": "Material 3" }, { "id": "oneui", "t": "One UI" }, { "id": "ios", "t": "iOS" }, { "id": "fluent", "t": "Fluent" }, { "id": "manga", "t": "Manga Pop" } ]
+    readonly property var fontPresets: ["", "Inter", "Roboto", "Google Sans", "SF Pro Display", "Noto Sans", "Ubuntu", "Cantarell", "JetBrains Mono"]
+    anchors.fill: parent
+    anchors.rightMargin: -12
+    contentHeight: appCol.implicitHeight + 16
+    clip: true
+    pixelAligned: true
+    interactive: contentHeight > height
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: SScrollBar { ui: host }
 
                             ColumnLayout {
 
@@ -127,142 +137,63 @@ import "../../services"
 
 
                                                 Repeater {
-
-                                                    model: [
-
-                                                        {
-
-                                                            title: "Wi-Fi",
-
-                                                            sub: prevBox.prevWifi ? "Home_5G · Connected" : "Off",
-
-                                                            ico: "\uf1eb",
-
-                                                            bg: prevBox.prevWifi ? host.accent : host.glass(host.cText, 0.12),
-
-                                                            fg: prevBox.prevWifi ? host.onAccent : host.cTextDim
-
-                                                        },
-
-                                                        {
-
-                                                            title: "Bluetooth",
-
-                                                            sub: prevBox.prevBt ? "2 devices" : "Off",
-
-                                                            ico: "\uf293",
-
-                                                            bg: prevBox.prevBt ? "#8b5cf6" : host.glass(host.cText, 0.12),
-
-                                                            fg: prevBox.prevBt ? "#ffffff" : host.cTextDim
-
-                                                        },
-
-                                                        {
-
-                                                            title: "Battery",
-
-                                                            sub: prevBox.prevBat + "% · " + Math.max(1, Math.round(prevBox.prevBat * 7 / 100)) + " h left",
-
-                                                            ico: "\uf240",
-
-                                                            bg: prevBox.prevBat <= 20 ? "#ef4444" : (prevBox.prevBat <= 45 ? "#f59e0b" : "#10b981"),
-
-                                                            fg: "#ffffff"
-
-                                                        }
-
-                                                    ]
-
-
-
+                                                    model: appFlick.previewRows
                                                     delegate: Rectangle {
+                                                        id: prevRowItem
+                                                        required property string modelData
+                                                        required property int index
+                                                        readonly property string rTitle: modelData === "wifi" ? "Wi-Fi" : (modelData === "bt" ? "Bluetooth" : "Battery")
+                                                        readonly property string rSub: modelData === "wifi"
+                                                            ? (prevBox.prevWifi ? "Home_5G · Connected" : "Off")
+                                                            : (modelData === "bt"
+                                                               ? (prevBox.prevBt ? "2 devices" : "Off")
+                                                               : (prevBox.prevBat + "% · " + Math.max(1, Math.round(prevBox.prevBat * 7 / 100)) + " h left"))
+                                                        readonly property string rIco: modelData === "wifi" ? "\uf1eb" : (modelData === "bt" ? "\uf293" : "\uf240")
+                                                        readonly property color rBg: modelData === "wifi"
+                                                            ? (prevBox.prevWifi ? host.accent : host.glass(host.cText, 0.12))
+                                                            : (modelData === "bt"
+                                                               ? (prevBox.prevBt ? "#8b5cf6" : host.glass(host.cText, 0.12))
+                                                               : (prevBox.prevBat <= 20 ? "#ef4444" : (prevBox.prevBat <= 45 ? "#f59e0b" : "#10b981")))
+                                                        readonly property color rFg: modelData === "wifi"
+                                                            ? (prevBox.prevWifi ? host.onAccent : host.cTextDim)
+                                                            : (modelData === "bt" ? (prevBox.prevBt ? "#ffffff" : host.cTextDim) : "#ffffff")
 
                                                         Layout.fillWidth: true
-
                                                         Layout.preferredHeight: 42
-
                                                         radius: host.r(14)
-
                                                         color: prevBox.prevSel === index ? (host.selKind === "manga" ? Qt.alpha(host.accent, 0.13) : host.glass(host.accent, 0.16)) : "transparent"
-
                                                         border.width: (prevBox.prevSel === index && (host.selKind === "outline" || host.selKind === "manga")) ? 1 : 0
-
                                                         border.color: host.selKind === "manga" ? Qt.alpha(host.accent, 0.45) : host.accent
 
-
-
                                                         Rectangle {
-
-                                                            visible: prevBox.prevSel === index && host.selKind === "manga"
-
-                                                            width: 3; radius: 1.5
-
-                                                            height: parent.height * 0.5
-
-                                                            anchors.left: parent.left; anchors.leftMargin: 3
-
-                                                            anchors.verticalCenter: parent.verticalCenter
-
+                                                            visible: prevBox.prevSel === prevRowItem.index && host.selKind === "manga"
+                                                            width: 3; radius: 1.5; height: parent.height * 0.5
+                                                            anchors.left: parent.left; anchors.leftMargin: 3; anchors.verticalCenter: parent.verticalCenter
                                                             color: host.accent
-
                                                         }
 
-
-
                                                         RowLayout {
-
                                                             anchors.fill: parent
-
                                                             anchors.leftMargin: host.selKind === "manga" ? 11 : 8
-
-                                                            anchors.rightMargin: 8
-
-                                                            spacing: 10
-
-
+                                                            anchors.rightMargin: 8; spacing: 10
 
                                                             Rectangle {
-
-                                                                Layout.preferredWidth: 28
-
-                                                                Layout.preferredHeight: 28
-
+                                                                Layout.preferredWidth: 28; Layout.preferredHeight: 28
                                                                 radius: host.iconKind === "circle" ? 14 : (host.iconKind === "squircle" ? 8 : (host.iconKind === "square" ? 4 : (host.iconKind === "manga" ? 7 : 0)))
-
-                                                                color: host.iconKind === "plain" ? "transparent" : (host.iconKind === "manga" ? Qt.alpha(modelData.bg, 0.16) : modelData.bg)
-
+                                                                color: host.iconKind === "plain" ? "transparent" : (host.iconKind === "manga" ? Qt.alpha(prevRowItem.rBg, 0.16) : prevRowItem.rBg)
                                                                 border.width: host.iconKind === "manga" ? 1 : 0
-
-                                                                border.color: Qt.alpha(modelData.bg, 0.4)
-
+                                                                border.color: Qt.alpha(prevRowItem.rBg, 0.4)
                                                                 Text {
-
-                                                                    anchors.centerIn: parent
-
-                                                                    text: modelData.ico
-
-                                                                    color: host.iconKind === "plain" ? (prevBox.prevSel === index ? host.accent : host.cTextDim) : (host.iconKind === "manga" ? modelData.bg : modelData.fg)
-
-                                                                    font.family: "JetBrainsMono Nerd Font"
-
-                                                                    font.pixelSize: 13
-
+                                                                    anchors.centerIn: parent; text: prevRowItem.rIco; textFormat: Text.PlainText
+                                                                    color: host.iconKind === "plain" ? (prevBox.prevSel === prevRowItem.index ? host.accent : host.cTextDim) : (host.iconKind === "manga" ? prevRowItem.rBg : prevRowItem.rFg)
+                                                                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13
                                                                 }
-
                                                             }
 
-
-
                                                             Column {
-
-                                                                Layout.fillWidth: true
-
-                                                                spacing: 1
-
+                                                                Layout.fillWidth: true; spacing: 1
                                                                 Text {
-
-                                                                    text: modelData.title
+                                                                    text: prevRowItem.rTitle; textFormat: Text.PlainText
 
                                                                     color: host.cText
 
@@ -276,7 +207,7 @@ import "../../services"
 
                                                                 Text {
 
-                                                                    text: modelData.sub
+                                                                    text: prevRowItem.rSub; textFormat: Text.PlainText
 
                                                                     color: host.cTextDim
 
@@ -1058,7 +989,13 @@ import "../../services"
                                                     font.family: host.fontUi
                                                     font.pixelSize: host.fs(12)
                                                     clip: true
-                                                    onTextChanged: dockSettingsCard.appSearchQuery = text
+                                                    Timer {
+                                                        id: appSearchDebounce
+                                                        interval: 50
+                                                        repeat: false
+                                                        onTriggered: dockSettingsCard.appSearchQuery = appSearchInput.text
+                                                    }
+                                                    onTextChanged: appSearchDebounce.restart()
                                                     onActiveFocusChanged: {
                                                         if (activeFocus && !host.installedAppsLoaded) host.loadInstalledApps()
                                                     }
@@ -1149,15 +1086,18 @@ import "../../services"
                                                 font.pixelSize: host.fs(12)
                                             }
 
-                                            ListView {
-                                                id: searchDropList
-                                                visible: dockSettingsCard.appSearchResults.length > 0
-                                                anchors.fill: parent
-                                                anchors.margins: 4
-                                                model: dockSettingsCard.appSearchResults
-                                                spacing: 2
-                                                clip: true
-                                                boundsBehavior: Flickable.StopAtBounds
+                                                ListView {
+                                                    id: searchDropList
+                                                    visible: dockSettingsCard.appSearchResults.length > 0
+                                                    anchors.fill: parent
+                                                    anchors.margins: 4
+                                                    model: dockSettingsCard.appSearchResults
+                                                    spacing: 2
+                                                    clip: true
+                                                    reuseItems: true
+                                                    pixelAligned: true
+                                                    cacheBuffer: 180
+                                                    boundsBehavior: Flickable.StopAtBounds
                                                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                                                 delegate: Rectangle {
@@ -1194,6 +1134,7 @@ import "../../services"
                                                                 sourceSize.width: 48
                                                                 sourceSize.height: 48
                                                                 smooth: true
+                                                                cache: true
                                                                 asynchronous: true
                                                                 fillMode: Image.PreserveAspectFit
                                                                 visible: status === Image.Ready
@@ -1331,6 +1272,7 @@ import "../../services"
                                                                 sourceSize.width: 32
                                                                 sourceSize.height: 32
                                                                 smooth: true
+                                                                cache: true
                                                                 asynchronous: true
                                                                 fillMode: Image.PreserveAspectFit
                                                                 visible: status === Image.Ready
@@ -1474,7 +1416,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: [ { id: "light", t: "Light", i: "" }, { id: "dark", t: "Dark", i: "" }, { id: "auto", t: "Auto", i: "" } ]
+                                            model: appFlick.colorModes
 
                                             delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; icon: modelData.i; selected: host.colorMode === modelData.id; onClicked: host.colorMode = modelData.id }
 
@@ -1508,7 +1450,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: [ { id: "preset", t: "Style" }, { id: "system", t: "Theme" }, { id: "custom", t: "Custom" } ]
+                                            model: appFlick.accentSources
 
                                             delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.accentMode === modelData.id; onClicked: host.accentMode = modelData.id }
 
@@ -1603,20 +1545,15 @@ import "../../services"
                                         }
 
                                         Rectangle {
-
+                                            id: hueMarker
+                                            x: 0
                                             width: 8; height: 30; radius: 4
-
                                             anchors.verticalCenter: parent.verticalCenter
-
-                                            x: Math.max(0, host.customAccent.hslHue) * (hueBar.width - width)
-
+                                            transform: Translate { x: Math.round(Math.max(0, host.customAccent.hslHue) * (hueBar.width - hueMarker.width)) }
                                             color: "#ffffff"; border.width: 1.5; border.color: "#18181b"
-
                                         }
-
                                         MouseArea {
-
-                                            anchors.fill: parent; preventStealing: true; cursorShape: Qt.PointingHandCursor
+                                            anchors.fill: parent; hoverEnabled: false; preventStealing: true; cursorShape: Qt.PointingHandCursor
 
                                             function pick(mx) {
 
@@ -1714,7 +1651,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: [ { id: "compact", t: "Compact" }, { id: "normal", t: "Normal" }, { id: "comfy", t: "Comfy" } ]
+                                            model: appFlick.densities
 
                                             delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.density === modelData.id; onClicked: host.density = modelData.id }
 
@@ -1730,7 +1667,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: [ { v: 0.85, t: "S" }, { v: 1.0, t: "M" }, { v: 1.15, t: "L" }, { v: 1.3, t: "XL" } ]
+                                            model: appFlick.winSizes
 
                                             delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: Math.abs(host.winScale - modelData.v) < 0.01; onClicked: host.winScale = modelData.v }
 
@@ -1748,7 +1685,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: [ { id: "preset", t: "Auto" }, { id: "circle", t: "Circle" }, { id: "squircle", t: "Squircle" }, { id: "square", t: "Square" }, { id: "plain", t: "Plain" }, { id: "manga", t: "Manga Pop" } ]
+                                            model: appFlick.iconShapes
 
                                             delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.iconStyle === modelData.id; onClicked: host.iconStyle = modelData.id }
 
@@ -1764,7 +1701,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: [ { id: "preset", t: "Auto" }, { id: "tint", t: "Tint (One UI)" }, { id: "fill", t: "Pill (M3 / iOS)" }, { id: "indicator", t: "Bar (Fluent)" }, { id: "outline", t: "Outline (Nothing)" }, { id: "manga", t: "Manga Pop" } ]
+                                            model: appFlick.selStyles
 
                                             delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.selStyle === modelData.id; onClicked: host.selStyle = modelData.id }
 
@@ -1780,7 +1717,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: [ { id: "preset", t: "Auto" }, { id: "m3", t: "Material 3" }, { id: "oneui", t: "One UI" }, { id: "ios", t: "iOS" }, { id: "fluent", t: "Fluent" }, { id: "manga", t: "Manga Pop" } ]
+                                            model: appFlick.switchStyles
 
                                             delegate: SettingsKit_UI.SChip { required property var modelData; ui: host; text: modelData.t; selected: host.switchStyle === modelData.id; onClicked: host.switchStyle = modelData.id }
 
@@ -1796,7 +1733,7 @@ import "../../services"
 
                                         Repeater {
 
-                                            model: ["", "Inter", "Roboto", "Google Sans", "SF Pro Display", "Noto Sans", "Ubuntu", "Cantarell", "JetBrains Mono"]
+                                            model: appFlick.fontPresets
 
                                             delegate: SettingsKit_UI.SChip { required property string modelData; ui: host; text: modelData === "" ? "From style" : modelData; selected: host.fontOverride === modelData; onClicked: host.fontOverride = modelData }
 

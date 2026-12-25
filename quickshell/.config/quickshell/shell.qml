@@ -358,7 +358,7 @@ ShellRoot {
         id: powerLoader
         active: false
         sourceComponent: PowerMenu {}
-        readonly property bool hasBackgroundJob: item !== null && (item.timerRunning || item.watcherArmed || item.isGraceActive)
+        readonly property bool hasBackgroundJob: item !== null && (item.timerRunning || item.watcherArmed || item.isGraceActive || item.keepAwake)
         Component.onCompleted: if (SystemState.powerMenuOpen) active = true
         onHasBackgroundJobChanged: {
             if (!hasBackgroundJob && !SystemState.powerMenuOpen) {

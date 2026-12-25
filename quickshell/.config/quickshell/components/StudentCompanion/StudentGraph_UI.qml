@@ -1,10 +1,12 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UI] STUDENT COMPANION — CH.03 Interactive Obsidian Knowledge Graph
 // 5 unique mode animations (GIT GRAPH, SKILL TREE, RADIAL, METRO MAP,
 // CONSTELLATION), direct Obsidian click navigation with ripple feedback,
-// smooth morph transitions, live physics node dragging, and collapsible
+// smooth morph transitions, live physics node dragging, and lazy collapsible
 // Obsidian-style Settings Drawer (Filters / Display / Forces).
-// Zero idle CPU: single Timer auto-stops when animations/physics settle.
+// Zero idle CPU: VSync FrameAnimation auto-stops when animations/physics settle.
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
@@ -135,8 +137,8 @@ ColumnLayout {
         return map;
     }
 
-    function _ensureAnimTimer() {
-        if (!animTimer.running) animTimer.start();
+    function _ensureAnimTimer(): void {
+        if (!animLoop.running) animLoop.running = true;
     }
 
     function wakePhysics(alphaVal) {
@@ -230,8 +232,9 @@ ColumnLayout {
         }
     }
 
-    function fitToView() {
-        if (!gr.layoutModel || !gr.layoutModel.bounds) return;
+    function fitToView(): void {
+        if (!gr.layoutModel || !Array.isArray(gr.layoutModel.nodes)) return;
+        gr.layoutModel.bounds = GraphLayout.calcBounds(gr.layoutModel.nodes);
         const w = Math.max(100, graphCanvas.width);
         const h = Math.max(100, graphCanvas.height);
         const b = gr.layoutModel.bounds;
@@ -398,8 +401,13 @@ ColumnLayout {
             if (!gr.layoutModel) gr.recomputeLayout(true, false, true);
             else gr.playAnimation();
         } else {
-            animTimer.stop();
+            animLoop.running = false;
         }
+    }
+
+    Component.onDestruction: {
+        animLoop.running = false;
+        toastTimer.stop();
     }
 
     Component.onCompleted: {
@@ -417,15 +425,14 @@ ColumnLayout {
 
     Timer { id: toastTimer; interval: 2600; onTriggered: gr.toastMsg = "" }
 
-    // SINGLE Unified Bounded Animation Timer (auto-stops when all channels finish!)
-    Timer {
-        id: animTimer
-        interval: 16
-        repeat: true
+    // SINGLE Unified Bounded VSync FrameAnimation (auto-stops when all channels finish!)
+    FrameAnimation {
+        id: animLoop
         running: false
         onTriggered: {
             let needMore = false;
-            const dt = 0.016 * gr.speedMul;
+            const rawDt = Math.min(0.05, frameTime > 0 ? frameTime : 0.016);
+            const dt = rawDt * gr.speedMul;
 
             // 1. Mode morph (~420ms)
             if (gr.morphProg < 1.0) {
@@ -433,7 +440,7 @@ ColumnLayout {
                 needMore = true;
             }
 
-            // 2. Mode unique reveal (~1.15s, or ~2.2s in Timelapse)
+            // 2. Mode unique reveal (~1.05s, or ~2.1s in Timelapse)
             if (gr.revealProg < 1.0) {
                 const durSec = gr.timelapseActive ? 2.1 : 1.05;
                 gr.revealProg = Math.min(1.0, gr.revealProg + dt / durSec);
@@ -443,14 +450,14 @@ ColumnLayout {
 
             // 3. Click ripple (240ms)
             if (gr.rippleProg < 1.0) {
-                gr.rippleProg = Math.min(1.0, gr.rippleProg + 0.016 / 0.24);
+                gr.rippleProg = Math.min(1.0, gr.rippleProg + rawDt / 0.24);
                 needMore = true;
             }
 
             // 4. Smooth hover focus blend (140ms)
             const targetFocus = (gr.hoveredNodeId !== "" || gr.selectedNodeId !== "") ? 1.0 : 0.0;
             if (Math.abs(gr.focusBlend - targetFocus) > 0.02) {
-                const stepF = 0.016 / 0.14;
+                const stepF = rawDt / 0.14;
                 gr.focusBlend = targetFocus > gr.focusBlend
                                 ? Math.min(1.0, gr.focusBlend + stepF)
                                 : Math.max(0.0, gr.focusBlend - stepF);
@@ -468,12 +475,13 @@ ColumnLayout {
                     needMore = true;
                 } else {
                     gr.physAlpha = 0.0;
+                    gr.layoutModel.bounds = GraphLayout.calcBounds(gr.layoutModel.nodes);
                 }
             }
 
             graphCanvas.requestPaint();
             if (!needMore) {
-                stop();
+                running = false;
             }
         }
     }
@@ -751,7 +759,33 @@ ColumnLayout {
                 }
             }
 
-            // Optimized Canvas (0% idle CPU)
+            // Static GPU-cached background dot grid (paints once on resize/theme change, 0 cost during pan/zoom/morph!)
+            Loader {
+                active: gr.visible && (gr.ui.isTui || gr.activeMode === "constellation")
+                anchors.fill: parent
+                sourceComponent: Canvas {
+                    anchors.fill: parent
+                    renderStrategy: Canvas.Cooperative
+                    layer.enabled: true
+                    readonly property color dotCol: Qt.alpha(gr.ui.cText, gr.ui.isDark ? 0.07 : 0.06)
+                    onDotColChanged: requestPaint()
+                    onWidthChanged: if (width > 0 && height > 0) requestPaint()
+                    onHeightChanged: if (width > 0 && height > 0) requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        if (width <= 0 || height <= 0) return;
+                        ctx.fillStyle = dotCol;
+                        for (let gx = 16; gx < width; gx += 32) {
+                            for (let gy = 16; gy < height; gy += 32) {
+                                ctx.fillRect(gx, gy, 1.5, 1.5);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Optimized Graph Canvas (0% idle CPU, hoisted palette strings)
             Canvas {
                 id: graphCanvas
                 anchors.fill: parent
@@ -768,17 +802,26 @@ ColumnLayout {
                     const H = height;
                     if (W <= 0 || H <= 0) return;
 
-                    if (gr.ui.isTui || gr.activeMode === "constellation") {
-                        ctx.fillStyle = Qt.alpha(gr.ui.cText, gr.ui.isDark ? 0.07 : 0.06);
-                        for (let gx = 16; gx < W; gx += 32) {
-                            for (let gy = 16; gy < H; gy += 32) {
-                                ctx.fillRect(gx, gy, 1.5, 1.5);
-                            }
-                        }
-                    }
-
                     const lm = gr.layoutModel;
                     if (!lm || !Array.isArray(lm.nodes) || lm.nodes.length === 0) return;
+
+                    // Hoist all theme & palette color strings once per frame (0 String()/Qt.alpha() in loops!)
+                    const colText = String(gr.ui.cText);
+                    const colTextDim = String(gr.ui.cTextDim);
+                    const colBg = String(gr.ui.cBg);
+                    const colAccent = String(gr.ui.accent);
+                    const colSuccess = String(gr.ui.cSuccess);
+                    const colWarning = String(gr.ui.cWarning);
+                    const rawPal = gr.ui.isDark ? gr.ui.tuiPaletteDark : gr.ui.tuiPaletteLight;
+                    const palLen = rawPal.length;
+                    function fastSubjCol(idx) {
+                        return rawPal[Math.abs(Math.floor(idx || 0)) % palLen];
+                    }
+                    function fastNodeCol(n) {
+                        if (n.type === "root") return colAccent;
+                        if (n.type === "tag") return n.crossSubject ? colText : colTextDim;
+                        return fastSubjCol(n.colorIdx);
+                    }
 
                     const nodes = lm.nodes;
                     const edges = lm.edges;
@@ -818,12 +861,7 @@ ColumnLayout {
 
                     function isSearchMatch(n) {
                         if (q === "") return false;
-                        if (n.label.toLowerCase().indexOf(q) !== -1) return true;
-                        if (n.subject.toLowerCase().indexOf(q) !== -1) return true;
-                        for (let i = 0; i < n.tags.length; i++) {
-                            if (n.tags[i].toLowerCase().indexOf(q) !== -1) return true;
-                        }
-                        return false;
+                        return n._searchHay ? (n._searchHay.indexOf(q) !== -1) : false;
                     }
 
                     function drawArrowHead(x1, y1, x2, y2, targetR, col, alphaVal) {
@@ -968,13 +1006,13 @@ ColumnLayout {
                         const baseAlpha = ed.kind === "wikilink" ? 0.85 : 0.54;
                         const edgeAlpha = subjOk ? (directHit ? baseAlpha : (baseAlpha * (1 - fb) + 0.14 * fb)) : 0.12;
 
-                        let col = String(gr.ui.cTextDim);
+                        let col = colTextDim;
                         if (mode === "skill") {
-                            col = (v.unlocked || inChain) ? gr.nodeColor(v) : String(gr.ui.cTextDim);
+                            col = (v.unlocked || inChain) ? fastNodeCol(v) : colTextDim;
                         } else if (ed.kind === "wikilink") {
-                            col = String(gr.ui.accent);
+                            col = colAccent;
                         } else if (ed.kind === "hierarchy") {
-                            col = gr.nodeColor(v);
+                            col = fastNodeCol(v);
                         }
 
                         let segProg = 1.0;
@@ -1071,7 +1109,7 @@ ColumnLayout {
                         const lit = isNodeLit(nd);
                         const matched = isSearchMatch(nd);
                         const isFocused = (nd.id === gr.hoveredNodeId || nd.id === gr.selectedNodeId);
-                        const nCol = gr.nodeColor(nd);
+                        const nCol = fastNodeCol(nd);
                         const hoverMag = isFocused ? 1.25 : 1.0;
                         const drawR = Math.max(2, nd.r * popScale * hoverMag);
 
@@ -1080,7 +1118,7 @@ ColumnLayout {
 
                         // Hover halo / search match ring
                         if (matched || isFocused) {
-                            ctx.strokeStyle = matched ? String(gr.ui.cWarning) : nCol;
+                            ctx.strokeStyle = matched ? colWarning : nCol;
                             ctx.lineWidth = matched ? 2.6 : 2.2;
                             ctx.globalAlpha = (matched ? 0.92 : 0.45) * nodeAlphaMul;
                             ctx.beginPath();
@@ -1091,8 +1129,8 @@ ColumnLayout {
 
                         // Node body
                         if (mode === "metro" && nd.isTransfer) {
-                            ctx.fillStyle = String(gr.ui.cBg);
-                            ctx.strokeStyle = String(gr.ui.cText);
+                            ctx.fillStyle = colBg;
+                            ctx.strokeStyle = colText;
                             ctx.lineWidth = 2.6;
                             ctx.beginPath();
                             ctx.arc(rp.x, rp.y, drawR + 2, 0, Math.PI * 2);
@@ -1103,26 +1141,28 @@ ColumnLayout {
                             ctx.arc(rp.x, rp.y, Math.max(3, drawR - 3), 0, Math.PI * 2);
                             ctx.fill();
                         } else if (mode === "skill" && !nd.unlocked && nd.type !== "subject") {
-                            ctx.fillStyle = String(gr.ui.cBg);
-                            ctx.strokeStyle = Qt.alpha(nCol, 0.55);
+                            ctx.fillStyle = colBg;
+                            ctx.strokeStyle = nCol;
                             ctx.lineWidth = 2;
                             ctx.beginPath();
                             ctx.arc(rp.x, rp.y, drawR, 0, Math.PI * 2);
                             ctx.fill();
+                            ctx.globalAlpha = targetNodeAlpha * nodeAlphaMul * 0.55;
                             ctx.stroke();
+                            ctx.globalAlpha = targetNodeAlpha * nodeAlphaMul;
                         } else {
                             ctx.fillStyle = nCol;
                             ctx.beginPath();
                             ctx.arc(rp.x, rp.y, drawR, 0, Math.PI * 2);
                             ctx.fill();
-                            ctx.strokeStyle = String(gr.ui.cBg);
+                            ctx.strokeStyle = colBg;
                             ctx.lineWidth = 1.8;
                             ctx.stroke();
                         }
 
                         // Progress arc directly around note circle
                         if (nd.type === "note" && nd.cardCount > 0 && nd.mastery > 0) {
-                            ctx.strokeStyle = String(gr.ui.cSuccess);
+                            ctx.strokeStyle = colSuccess;
                             ctx.lineWidth = 2.2;
                             ctx.beginPath();
                             ctx.arc(rp.x, rp.y, drawR + 2.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nd.mastery);
@@ -1131,7 +1171,7 @@ ColumnLayout {
 
                         // Open HW indicator dot on rim
                         if (nd.type === "note" && nd.hasOpenHw) {
-                            ctx.fillStyle = String(gr.ui.cWarning);
+                            ctx.fillStyle = colWarning;
                             ctx.beginPath();
                             ctx.arc(rp.x + drawR * 0.78, rp.y - drawR * 0.78, 3.2, 0, Math.PI * 2);
                             ctx.fill();
@@ -1143,8 +1183,8 @@ ColumnLayout {
                         const labelAlpha = forceLabel ? 1.0 : baseTextAlpha;
                         if (labelAlpha > 0.04) {
                             ctx.globalAlpha = targetNodeAlpha * nodeAlphaMul * labelAlpha;
-                            const textCol = String(gr.ui.cText);
-                            const dimCol = String(gr.ui.cTextDim);
+                            const textCol = colText;
+                            const dimCol = colTextDim;
                             ctx.font = (nd.type === "subject" || nd.type === "root")
                                        ? "bold 12px 'JetBrainsMono Nerd Font', monospace"
                                        : "11px 'JetBrainsMono Nerd Font', monospace";
@@ -1333,54 +1373,60 @@ ColumnLayout {
                 }
             }
 
-            // Empty State
-            Rectangle {
-                visible: !StudentService.graphLoading && !gr.hasVaultNotes
+            // Empty State (lazy Loader: 0 nodes when notes exist)
+            Loader {
+                active: !StudentService.graphLoading && !gr.hasVaultNotes
                 anchors.centerIn: parent
                 width: Math.min(parent.width - 40, 440)
-                implicitHeight: emptyGCol.implicitHeight + 36
-                radius: gr.ui.r(16)
-                color: Qt.alpha(gr.ui.cardColor, 0.94)
-                border.width: 1
-                border.color: gr.ui.glass(gr.ui.cText, 0.14)
-                ColumnLayout {
-                    id: emptyGCol
-                    anchors.fill: parent
-                    anchors.margins: 18
-                    spacing: 8
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "\uf126"
-                        color: gr.ui.accent
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 28
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: "Граф пуст — конспекты ещё не найдены"
-                        color: gr.ui.cText
-                        font.family: gr.ui.fontUi
-                        font.pixelSize: gr.ui.fs(15)
-                        font.bold: true
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        text: "Проверь путь Obsidian Vault во вкладке «Конспекты» или нажми «Обновить»."
-                        color: gr.ui.cTextDim
-                        font.family: gr.ui.fontUi
-                        font.pixelSize: gr.ui.fs(12)
-                    }
-                    StudentIosButton_UX {
-                        Layout.alignment: Qt.AlignHCenter
-                        ui: gr.ui
-                        primary: true
-                        implicitHeight: 32
-                        icon: "\uf021"
-                        text: "Обновить граф"
-                        onClicked: StudentService.refreshGraphData()
+                sourceComponent: Rectangle {
+                    width: Math.min(gr.width - 40, 440)
+                    implicitHeight: emptyGCol.implicitHeight + 36
+                    radius: gr.ui.r(16)
+                    color: Qt.alpha(gr.ui.cardColor, 0.94)
+                    border.width: 1
+                    border.color: gr.ui.glass(gr.ui.cText, 0.14)
+                    ColumnLayout {
+                        id: emptyGCol
+                        anchors.fill: parent
+                        anchors.margins: 18
+                        spacing: 8
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "\uf126"
+                            textFormat: Text.PlainText
+                            color: gr.ui.accent
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 28
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "Граф пуст — конспекты ещё не найдены"
+                            textFormat: Text.PlainText
+                            color: gr.ui.cText
+                            font.family: gr.ui.fontUi
+                            font.pixelSize: gr.ui.fs(15)
+                            font.bold: true
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            text: "Проверь путь Obsidian Vault во вкладке «Конспекты» или нажми «Обновить»."
+                            textFormat: Text.PlainText
+                            color: gr.ui.cTextDim
+                            font.family: gr.ui.fontUi
+                            font.pixelSize: gr.ui.fs(12)
+                        }
+                        StudentIosButton_UX {
+                            Layout.alignment: Qt.AlignHCenter
+                            ui: gr.ui
+                            primary: true
+                            implicitHeight: 32
+                            icon: "\uf021"
+                            text: "Обновить граф"
+                            onClicked: StudentService.refreshGraphData()
+                        }
                     }
                 }
             }
@@ -1494,152 +1540,161 @@ ColumnLayout {
                 }
             }
 
-            // Floating Node Inspector Card (bottom-right)
-            Rectangle {
-                visible: gr.selectedNode !== null && !(gr.timelapseActive && gr.timelapseDateText !== "")
+            // Floating Node Inspector Card (lazy Loader: 0 nodes when nothing selected)
+            Loader {
+                active: gr.selectedNode !== null && !(gr.timelapseActive && gr.timelapseDateText !== "")
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 14
                 width: Math.min(340, parent.width - 28)
-                implicitHeight: inspCol.implicitHeight + 24
-                radius: gr.ui.isTui ? 8 : gr.ui.r(16)
-                color: Qt.alpha(gr.ui.cSurface, gr.ui.isDark ? 0.94 : 0.96)
-                border.width: 1
-                border.color: gr.selectedNode ? Qt.alpha(gr.nodeColor(gr.selectedNode), 0.55) : gr.ui.inkBorder
+                sourceComponent: Rectangle {
+                    width: Math.min(340, gr.width - 28)
+                    implicitHeight: inspCol.implicitHeight + 24
+                    radius: gr.ui.isTui ? 8 : gr.ui.r(16)
+                    color: Qt.alpha(gr.ui.cSurface, gr.ui.isDark ? 0.94 : 0.96)
+                    border.width: 1
+                    border.color: gr.selectedNode ? Qt.alpha(gr.nodeColor(gr.selectedNode), 0.55) : gr.ui.inkBorder
 
-                ColumnLayout {
-                    id: inspCol
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 8
+                    ColumnLayout {
+                        id: inspCol
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Rectangle {
-                            radius: 4
-                            implicitHeight: 18
-                            implicitWidth: typeLbl.implicitWidth + 10
-                            color: gr.selectedNode ? Qt.alpha(gr.nodeColor(gr.selectedNode), 0.22) : "transparent"
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Rectangle {
+                                radius: 4
+                                implicitHeight: 18
+                                implicitWidth: typeLbl.implicitWidth + 10
+                                color: gr.selectedNode ? Qt.alpha(gr.nodeColor(gr.selectedNode), 0.22) : "transparent"
+                                Text {
+                                    id: typeLbl
+                                    anchors.centerIn: parent
+                                    text: gr.selectedNode ? String(gr.selectedNode.type || "").toUpperCase() : ""
+                                    textFormat: Text.PlainText
+                                    color: gr.selectedNode ? gr.nodeColor(gr.selectedNode) : gr.ui.cTextDim
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                }
+                            }
                             Text {
-                                id: typeLbl
-                                anchors.centerIn: parent
-                                text: gr.selectedNode ? String(gr.selectedNode.type || "").toUpperCase() : ""
-                                color: gr.selectedNode ? gr.nodeColor(gr.selectedNode) : gr.ui.cTextDim
+                                visible: gr.selectedNode !== null && gr.selectedNode.subject !== ""
+                                text: gr.selectedNode ? gr.selectedNode.subject : ""
+                                textFormat: Text.PlainText
+                                color: gr.ui.cTextDim
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 9
+                                font.pixelSize: 10
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: "×"
+                                textFormat: Text.PlainText
+                                color: gr.ui.cTextDim
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 14
                                 font.bold: true
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: { gr.selectedNodeId = ""; gr._ensureAnimTimer(); graphCanvas.requestPaint(); }
+                                }
                             }
                         }
+
                         Text {
-                            visible: gr.selectedNode !== null && gr.selectedNode.subject !== ""
-                            text: gr.selectedNode ? gr.selectedNode.subject : ""
+                            Layout.fillWidth: true
+                            text: gr.selectedNode ? gr.selectedNode.label : ""
+                            textFormat: Text.PlainText
+                            color: gr.ui.cText
+                            font.family: gr.ui.fontUi
+                            font.pixelSize: gr.ui.fs(13)
+                            font.bold: true
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Text {
+                            visible: gr.selectedNode !== null && (
+                                gr.selectedNode.date !== ""
+                                || (gr.selectedNode.cardCount && gr.selectedNode.cardCount > 0)
+                                || gr.selectedNode.hasOpenHw
+                            )
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
                             color: gr.ui.cTextDim
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 10
+                            textFormat: Text.PlainText
+                            text: {
+                                if (!gr.selectedNode) return "";
+                                const parts = [];
+                                if (gr.selectedNode.date) parts.push(gr.selectedNode.date);
+                                if (gr.selectedNode.cardCount > 0) {
+                                    parts.push("Карточки: " + gr.selectedNode.knownCount + "/" + gr.selectedNode.cardCount
+                                               + " (" + Math.round(gr.selectedNode.mastery * 100) + "%)");
+                                }
+                                if (gr.selectedNode.hasOpenHw) parts.push("Есть открытое ДЗ");
+                                if (gr.selectedNode.type === "lab" && gr.selectedNode.status) parts.push("Статус: " + gr.selectedNode.status);
+                                return parts.join(" · ");
+                            }
                         }
-                        Item { Layout.fillWidth: true }
+
                         Text {
-                            text: "×"
-                            color: gr.ui.cTextDim
+                            visible: gr.selectedNode !== null && gr.selectedNode.tags && gr.selectedNode.tags.length > 0
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: gr.ui.accent
                             font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 14
-                            font.bold: true
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: { gr.selectedNodeId = ""; gr._ensureAnimTimer(); graphCanvas.requestPaint(); }
+                            font.pixelSize: 10
+                            textFormat: Text.PlainText
+                            text: gr.selectedNode && gr.selectedNode.tags ? gr.selectedNode.tags.map(t => "#" + t).join("  ") : ""
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            StudentIosButton_UX {
+                                visible: gr.selectedNode !== null && gr.selectedNode.path !== ""
+                                ui: gr.ui
+                                primary: true
+                                implicitHeight: 28
+                                text: "В Конспектах"
+                                onClicked: gr.openNoteRequested(gr.selectedNode.subject, gr.selectedNode.path)
                             }
-                        }
-                    }
 
-                    Text {
-                        Layout.fillWidth: true
-                        text: gr.selectedNode ? gr.selectedNode.label : ""
-                        color: gr.ui.cText
-                        font.family: gr.ui.fontUi
-                        font.pixelSize: gr.ui.fs(13)
-                        font.bold: true
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Text {
-                        visible: gr.selectedNode !== null && (
-                            gr.selectedNode.date !== ""
-                            || (gr.selectedNode.cardCount && gr.selectedNode.cardCount > 0)
-                            || gr.selectedNode.hasOpenHw
-                        )
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: gr.ui.cTextDim
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 10
-                        text: {
-                            if (!gr.selectedNode) return "";
-                            const parts = [];
-                            if (gr.selectedNode.date) parts.push(gr.selectedNode.date);
-                            if (gr.selectedNode.cardCount > 0) {
-                                parts.push("Карточки: " + gr.selectedNode.knownCount + "/" + gr.selectedNode.cardCount
-                                           + " (" + Math.round(gr.selectedNode.mastery * 100) + "%)");
+                            StudentIosButton_UX {
+                                visible: gr.selectedNode !== null && gr.selectedNode.path !== ""
+                                ui: gr.ui
+                                primary: false
+                                implicitHeight: 28
+                                icon: "\uf08e"
+                                text: "Obsidian"
+                                onClicked: StudentService.openInObsidian(gr.selectedNode.path)
                             }
-                            if (gr.selectedNode.hasOpenHw) parts.push("Есть открытое ДЗ");
-                            if (gr.selectedNode.type === "lab" && gr.selectedNode.status) parts.push("Статус: " + gr.selectedNode.status);
-                            return parts.join(" · ");
-                        }
-                    }
 
-                    Text {
-                        visible: gr.selectedNode !== null && gr.selectedNode.tags && gr.selectedNode.tags.length > 0
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: gr.ui.accent
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 10
-                        text: gr.selectedNode && gr.selectedNode.tags ? gr.selectedNode.tags.map(t => "#" + t).join("  ") : ""
-                    }
+                            StudentIosButton_UX {
+                                visible: gr.selectedNode !== null && gr.selectedNode.subject !== ""
+                                ui: gr.ui
+                                primary: false
+                                implicitHeight: 28
+                                text: "Карточки"
+                                onClicked: gr.openFlashcardsRequested(gr.selectedNode.subject)
+                            }
 
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        StudentIosButton_UX {
-                            visible: gr.selectedNode !== null && gr.selectedNode.path !== ""
-                            ui: gr.ui
-                            primary: true
-                            implicitHeight: 28
-                            text: "В Конспектах"
-                            onClicked: gr.openNoteRequested(gr.selectedNode.subject, gr.selectedNode.path)
-                        }
-
-                        StudentIosButton_UX {
-                            visible: gr.selectedNode !== null && gr.selectedNode.path !== ""
-                            ui: gr.ui
-                            primary: false
-                            implicitHeight: 28
-                            icon: "\uf08e"
-                            text: "Obsidian"
-                            onClicked: StudentService.openInObsidian(gr.selectedNode.path)
-                        }
-
-                        StudentIosButton_UX {
-                            visible: gr.selectedNode !== null && gr.selectedNode.subject !== ""
-                            ui: gr.ui
-                            primary: false
-                            implicitHeight: 28
-                            text: "Карточки"
-                            onClicked: gr.openFlashcardsRequested(gr.selectedNode.subject)
-                        }
-
-                        StudentIosButton_UX {
-                            visible: gr.activeMode === "radial" && gr.selectedNode !== null && gr.selectedNode.type === "subject"
-                            ui: gr.ui
-                            primary: true
-                            implicitHeight: 28
-                            text: "В центр"
-                            onClicked: {
-                                gr.radialCenterId = gr.selectedNode.id;
-                                gr.recomputeLayout(true, true, false);
+                            StudentIosButton_UX {
+                                visible: gr.activeMode === "radial" && gr.selectedNode !== null && gr.selectedNode.type === "subject"
+                                ui: gr.ui
+                                primary: true
+                                implicitHeight: 28
+                                text: "В центр"
+                                onClicked: {
+                                    gr.radialCenterId = gr.selectedNode.id;
+                                    gr.recomputeLayout(true, true, false);
+                                }
                             }
                         }
                     }
@@ -1647,389 +1702,291 @@ ColumnLayout {
             }
         }
 
-        // --- COLLAPSIBLE RIGHT SETTINGS DRAWER (290px) ---
-        Rectangle {
-            id: settingsDrawer
-            visible: gr.settingsOpen
+        // --- COLLAPSIBLE RIGHT SETTINGS DRAWER (lazy Loader: 0 nodes when closed!) ---
+        Loader {
+            id: settingsDrawerLoader
+            active: gr.settingsOpen
+            visible: active
             Layout.preferredWidth: 290
             Layout.fillHeight: true
-            radius: gr.ui.isManga ? gr.ui.r(18) : (gr.ui.isTui ? gr.ui.r(10) : gr.ui.r(24))
-            color: gr.ui.cardColor
-            border.width: 1
-            border.color: gr.ui.isTui ? Qt.alpha(gr.ui.cText, 0.16) : (gr.ui.isManga ? gr.ui.inkBorder : gr.ui.glass(gr.ui.cText, 0.08))
-            clip: true
-
-            Flickable {
-                id: gsFlick
-                anchors.fill: parent
-                anchors.margins: 12
-                contentWidth: width
-                contentHeight: gsCol.implicitHeight + 12
+            sourceComponent: Rectangle {
+                id: settingsDrawer
+                radius: gr.ui.isManga ? gr.ui.r(18) : (gr.ui.isTui ? gr.ui.r(10) : gr.ui.r(24))
+                color: gr.ui.cardColor
+                border.width: 1
+                border.color: gr.ui.isTui ? Qt.alpha(gr.ui.cText, 0.16) : (gr.ui.isManga ? gr.ui.inkBorder : gr.ui.glass(gr.ui.cText, 0.08))
                 clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: SScrollBar { ui: gr.ui }
 
-                ColumnLayout {
-                    id: gsCol
-                    width: gsFlick.width - 10
-                    spacing: 10
-
-                    // Drawer Header
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text {
-                            text: "── GRAPH SETTINGS ──"
-                            color: gr.ui.accent
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 10
-                            font.bold: true
-                            font.letterSpacing: 1.0
-                            Layout.fillWidth: true
-                        }
-                        Text {
-                            text: "×"
-                            color: gr.ui.cTextDim
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 14
-                            font.bold: true
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: gr.settingsOpen = false
-                            }
-                        }
-                    }
-
-                    // --- SECTION 1: FILTERS ---
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: fSecCol.implicitHeight + 16
-                        radius: gr.ui.r(12)
-                        color: gr.ui.glass(gr.ui.cBg, 0.50)
-                        border.width: 1
-                        border.color: gr.ui.glass(gr.ui.cText, 0.08)
-
-                        ColumnLayout {
-                            id: fSecCol
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 8
-
-                            Item {
-                                Layout.fillWidth: true
-                                implicitHeight: 20
-                                RowLayout {
-                                    anchors.fill: parent
-                                    Text {
-                                        text: "── Фильтры ──"
-                                        color: gr.ui.cText
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        Layout.fillWidth: true
-                                    }
-                                    Text {
-                                        text: gr.secFiltersOpen ? "▾" : "▸"
-                                        color: gr.ui.cTextDim
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: gr.secFiltersOpen = !gr.secFiltersOpen
-                                }
-                            }
-
-                            ColumnLayout {
-                                visible: gr.secFiltersOpen
-                                Layout.fillWidth: true
-                                spacing: 7
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Показать теги"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    SettingsKit_UI.SToggle {
-                                        ui: gr.ui
-                                        checked: Boolean(gr.gs.showTags)
-                                        onToggled: (v) => gr.applySetting({ showTags: v }, true, false)
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Показать ДЗ и лабы"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    SettingsKit_UI.SToggle {
-                                        ui: gr.ui
-                                        checked: Boolean(gr.gs.showTasks)
-                                        onToggled: (v) => gr.applySetting({ showTasks: v }, true, false)
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Скрыть без связей"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    SettingsKit_UI.SToggle {
-                                        ui: gr.ui
-                                        checked: Boolean(gr.gs.hideOrphans)
-                                        onToggled: (v) => gr.applySetting({ hideOrphans: v }, true, false)
-                                    }
-                                }
-                                Text { text: "Статус изучения"; color: gr.ui.cTextDim; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(10) }
-                                StudentSegmentedBar_UX {
-                                    ui: gr.ui
-                                    Layout.fillWidth: true
-                                    proportionalWidth: true
-                                    trackHeight: 28
-                                    fontSize: gr.ui.fs(10)
-                                    items: gr.studyStatusItems
-                                    currentValue: String(gr.gs.studyStatus || "all")
-                                    onSelected: (v) => gr.applySetting({ studyStatus: String(v) }, true, false)
-                                }
-                            }
-                        }
-                    }
-
-                    // --- SECTION 2: DISPLAY ---
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: dSecCol.implicitHeight + 16
-                        radius: gr.ui.r(12)
-                        color: gr.ui.glass(gr.ui.cBg, 0.50)
-                        border.width: 1
-                        border.color: gr.ui.glass(gr.ui.cText, 0.08)
-
-                        ColumnLayout {
-                            id: dSecCol
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 8
-
-                            Item {
-                                Layout.fillWidth: true
-                                implicitHeight: 20
-                                RowLayout {
-                                    anchors.fill: parent
-                                    Text {
-                                        text: "── Отображение ──"
-                                        color: gr.ui.cText
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        Layout.fillWidth: true
-                                    }
-                                    Text {
-                                        text: gr.secDisplayOpen ? "▾" : "▸"
-                                        color: gr.ui.cTextDim
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: gr.secDisplayOpen = !gr.secDisplayOpen
-                                }
-                            }
-
-                            ColumnLayout {
-                                visible: gr.secDisplayOpen
-                                Layout.fillWidth: true
-                                spacing: 7
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Направление связей"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    SettingsKit_UI.SToggle {
-                                        ui: gr.ui
-                                        checked: Boolean(gr.gs.showArrows)
-                                        onToggled: (v) => gr.applySetting({ showArrows: v }, false, false)
-                                    }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Порог текста"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    Text { text: Number(gr.gs.textFadeThreshold).toFixed(2); color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: gr.ui; from: -3.0; to: 3.0; stepSize: 0.05
-                                    value: Number(gr.gs.textFadeThreshold)
-                                    onMoved: (v) => gr.applySetting({ textFadeThreshold: Math.round(v * 20) / 20 }, false, false)
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Размер узла"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    Text { text: Number(gr.gs.nodeSizeScale).toFixed(2); color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: gr.ui; from: 0.50; to: 2.20; stepSize: 0.05
-                                    value: Number(gr.gs.nodeSizeScale)
-                                    onMoved: (v) => gr.applySetting({ nodeSizeScale: Math.round(v * 20) / 20 }, true, false)
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Размер от связей"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    SettingsKit_UI.SToggle {
-                                        ui: gr.ui
-                                        checked: Boolean(gr.gs.scaleByDegree)
-                                        onToggled: (v) => gr.applySetting({ scaleByDegree: v }, true, false)
-                                    }
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Толщина линий"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    Text { text: Number(gr.gs.lineThickness).toFixed(2); color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: gr.ui; from: 0.50; to: 3.50; stepSize: 0.05
-                                    value: Number(gr.gs.lineThickness)
-                                    onMoved: (v) => gr.applySetting({ lineThickness: Math.round(v * 20) / 20 }, false, false)
-                                }
-
-                                Text { text: "Действие при клике"; color: gr.ui.cTextDim; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(10) }
-                                StudentSegmentedBar_UX {
-                                    ui: gr.ui
-                                    Layout.fillWidth: true
-                                    proportionalWidth: true
-                                    trackHeight: 28
-                                    fontSize: gr.ui.fs(10)
-                                    items: gr.clickActionItems
-                                    currentValue: String(gr.gs.clickAction || "obsidian")
-                                    onSelected: (v) => gr.applySetting({ clickAction: String(v) }, false, false)
-                                }
-
-                                StudentIosButton_UX {
-                                    ui: gr.ui
-                                    Layout.fillWidth: true
-                                    primary: true
-                                    implicitHeight: 32
-                                    icon: "\uf04b"
-                                    text: "Запустить анимацию"
-                                    onClicked: gr.playAnimation()
-                                }
-                            }
-                        }
-                    }
-
-                    // --- SECTION 3: FORCES ---
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: pSecCol.implicitHeight + 16
-                        radius: gr.ui.r(12)
-                        color: gr.ui.glass(gr.ui.cBg, 0.50)
-                        border.width: 1
-                        border.color: gr.ui.glass(gr.ui.cText, 0.08)
-
-                        ColumnLayout {
-                            id: pSecCol
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 7
-
-                            Item {
-                                Layout.fillWidth: true
-                                implicitHeight: 20
-                                RowLayout {
-                                    anchors.fill: parent
-                                    Text {
-                                        text: "── Силы ──"
-                                        color: gr.ui.cText
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        Layout.fillWidth: true
-                                    }
-                                    Text {
-                                        text: gr.secForcesOpen ? "▾" : "▸"
-                                        color: gr.ui.cTextDim
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: gr.secForcesOpen = !gr.secForcesOpen
-                                }
-                            }
-
-                            ColumnLayout {
-                                visible: gr.secForcesOpen
-                                Layout.fillWidth: true
-                                spacing: 6
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Сила притяжения"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    Text { text: Number(gr.gs.centerForce).toFixed(2); color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: gr.ui; from: 0.0; to: 1.0; stepSize: 0.02
-                                    value: Number(gr.gs.centerForce)
-                                    onMoved: (v) => gr.applySetting({ centerForce: Math.round(v * 50) / 50 }, false, true)
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Сила отталкивания"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    Text { text: Number(gr.gs.repelForce).toFixed(1); color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: gr.ui; from: 1.0; to: 25.0; stepSize: 0.5
-                                    value: Number(gr.gs.repelForce)
-                                    onMoved: (v) => gr.applySetting({ repelForce: Math.round(v * 2) / 2 }, false, true)
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Сила связи"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    Text { text: Number(gr.gs.linkForce).toFixed(2); color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: gr.ui; from: 0.05; to: 1.0; stepSize: 0.02
-                                    value: Number(gr.gs.linkForce)
-                                    onMoved: (v) => gr.applySetting({ linkForce: Math.round(v * 50) / 50 }, false, true)
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Расстояние"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    Text { text: Math.round(Number(gr.gs.linkDistance)) + " px"; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: gr.ui; from: 60; to: 500; stepSize: 10
-                                    value: Number(gr.gs.linkDistance)
-                                    onMoved: (v) => gr.applySetting({ linkDistance: Math.round(v / 10) * 10 }, gr.activeMode !== "constellation", true)
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text { text: "Скорость анимаций"; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
-                                    Text { text: Number(gr.gs.animSpeedMul).toFixed(1) + "×"; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: gr.ui; from: 0.5; to: 2.0; stepSize: 0.1
-                                    value: Number(gr.gs.animSpeedMul)
-                                    onMoved: (v) => gr.applySetting({ animSpeedMul: Math.round(v * 10) / 10 }, false, false)
-                                }
-                            }
-                        }
-                    }
-
-                    StudentIosButton_UX {
+                Flickable {
+                    id: gsFlick
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.topMargin: 12
+                    anchors.bottomMargin: 12
+                    anchors.rightMargin: 2
+                    readonly property bool needsScroll: gsCol.implicitHeight > gsFlick.height + 4
+                    contentWidth: width
+                    contentHeight: needsScroll ? (gsCol.implicitHeight + 12) : height
+                    clip: true
+                    pixelAligned: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: needsScroll
+                    ScrollBar.vertical: SScrollBar {
                         ui: gr.ui
-                        Layout.fillWidth: true
-                        primary: false
-                        implicitHeight: 32
-                        icon: "\uf0e2"
-                        text: "Сбросить настройки"
-                        onClicked: {
-                            StudentService.resetGraphSettings();
-                            gr.recomputeLayout(true, true, false);
-                            gr.showToast("Настройки графа сброшены");
+                        visible: gsFlick.needsScroll
+                        enabled: gsFlick.needsScroll
+                        policy: gsFlick.needsScroll ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                    }
+
+                    ColumnLayout {
+                        id: gsCol
+                        width: gsFlick.needsScroll ? (gsFlick.width - 22) : (gsFlick.width - 10)
+                        spacing: 10
+
+                        // Drawer Header
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "── GRAPH SETTINGS ──"
+                                textFormat: Text.PlainText
+                                color: gr.ui.accent
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                                font.letterSpacing: 1.0
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: "×"
+                                textFormat: Text.PlainText
+                                color: gr.ui.cTextDim
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 14
+                                font.bold: true
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: gr.settingsOpen = false
+                                }
+                            }
+                        }
+
+                        // --- SECTION 1: FILTERS ---
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: fSecCol.implicitHeight + 16
+                            radius: gr.ui.r(12)
+                            color: gr.ui.glass(gr.ui.cBg, 0.50)
+                            border.width: 1
+                            border.color: gr.ui.glass(gr.ui.cText, 0.08)
+
+                            ColumnLayout {
+                                id: fSecCol
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 8
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 20
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        Text { text: "── Фильтры ──"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true }
+                                        Text { text: gr.secFiltersOpen ? "▾" : "▸"; textFormat: Text.PlainText; color: gr.ui.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: gr.secFiltersOpen = !gr.secFiltersOpen }
+                                }
+
+                                ColumnLayout {
+                                    visible: gr.secFiltersOpen
+                                    Layout.fillWidth: true
+                                    spacing: 7
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Показать теги"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        SettingsKit_UI.SToggle { ui: gr.ui; checked: Boolean(gr.gs.showTags); onToggled: (v) => gr.applySetting({ showTags: v }, true, false) }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Показать ДЗ и лабы"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        SettingsKit_UI.SToggle { ui: gr.ui; checked: Boolean(gr.gs.showTasks); onToggled: (v) => gr.applySetting({ showTasks: v }, true, false) }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Скрыть без связей"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        SettingsKit_UI.SToggle { ui: gr.ui; checked: Boolean(gr.gs.hideOrphans); onToggled: (v) => gr.applySetting({ hideOrphans: v }, true, false) }
+                                    }
+                                    Text { text: "Статус изучения"; textFormat: Text.PlainText; color: gr.ui.cTextDim; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(10) }
+                                    StudentSegmentedBar_UX {
+                                        ui: gr.ui; Layout.fillWidth: true; proportionalWidth: true; trackHeight: 28; fontSize: gr.ui.fs(10)
+                                        items: gr.studyStatusItems; currentValue: String(gr.gs.studyStatus || "all")
+                                        onSelected: (v) => gr.applySetting({ studyStatus: String(v) }, true, false)
+                                    }
+                                }
+                            }
+                        }
+
+                        // --- SECTION 2: DISPLAY ---
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: dSecCol.implicitHeight + 16
+                            radius: gr.ui.r(12)
+                            color: gr.ui.glass(gr.ui.cBg, 0.50)
+                            border.width: 1
+                            border.color: gr.ui.glass(gr.ui.cText, 0.08)
+
+                            ColumnLayout {
+                                id: dSecCol
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 8
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 20
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        Text { text: "── Отображение ──"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true }
+                                        Text { text: gr.secDisplayOpen ? "▾" : "▸"; textFormat: Text.PlainText; color: gr.ui.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: gr.secDisplayOpen = !gr.secDisplayOpen }
+                                }
+
+                                ColumnLayout {
+                                    visible: gr.secDisplayOpen
+                                    Layout.fillWidth: true
+                                    spacing: 7
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Направление связей"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        SettingsKit_UI.SToggle { ui: gr.ui; checked: Boolean(gr.gs.showArrows); onToggled: (v) => gr.applySetting({ showArrows: v }, false, false) }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Порог текста"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        Text { text: Number(gr.gs.textFadeThreshold).toFixed(2); textFormat: Text.PlainText; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    SettingsKit_UI.SSlider { ui: gr.ui; from: -3.0; to: 3.0; stepSize: 0.05; value: Number(gr.gs.textFadeThreshold); onMoved: (v) => gr.applySetting({ textFadeThreshold: Math.round(v * 20) / 20 }, false, false) }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Размер узла"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        Text { text: Number(gr.gs.nodeSizeScale).toFixed(2); textFormat: Text.PlainText; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    SettingsKit_UI.SSlider { ui: gr.ui; from: 0.50; to: 2.20; stepSize: 0.05; value: Number(gr.gs.nodeSizeScale); onMoved: (v) => gr.applySetting({ nodeSizeScale: Math.round(v * 20) / 20 }, true, false) }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Размер от связей"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        SettingsKit_UI.SToggle { ui: gr.ui; checked: Boolean(gr.gs.scaleByDegree); onToggled: (v) => gr.applySetting({ scaleByDegree: v }, true, false) }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Толщина линий"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        Text { text: Number(gr.gs.lineThickness).toFixed(2); textFormat: Text.PlainText; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    SettingsKit_UI.SSlider { ui: gr.ui; from: 0.50; to: 3.50; stepSize: 0.05; value: Number(gr.gs.lineThickness); onMoved: (v) => gr.applySetting({ lineThickness: Math.round(v * 20) / 20 }, false, false) }
+
+                                    Text { text: "Действие при клике"; textFormat: Text.PlainText; color: gr.ui.cTextDim; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(10) }
+                                    StudentSegmentedBar_UX {
+                                        ui: gr.ui; Layout.fillWidth: true; proportionalWidth: true; trackHeight: 28; fontSize: gr.ui.fs(10)
+                                        items: gr.clickActionItems; currentValue: String(gr.gs.clickAction || "obsidian")
+                                        onSelected: (v) => gr.applySetting({ clickAction: String(v) }, false, false)
+                                    }
+
+                                    StudentIosButton_UX {
+                                        ui: gr.ui; Layout.fillWidth: true; primary: true; implicitHeight: 32; icon: "\uf04b"; text: "Запустить анимацию"
+                                        onClicked: gr.playAnimation()
+                                    }
+                                }
+                            }
+                        }
+
+                        // --- SECTION 3: FORCES ---
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: pSecCol.implicitHeight + 16
+                            radius: gr.ui.r(12)
+                            color: gr.ui.glass(gr.ui.cBg, 0.50)
+                            border.width: 1
+                            border.color: gr.ui.glass(gr.ui.cText, 0.08)
+
+                            ColumnLayout {
+                                id: pSecCol
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 7
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 20
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        Text { text: "── Силы ──"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true }
+                                        Text { text: gr.secForcesOpen ? "▾" : "▸"; textFormat: Text.PlainText; color: gr.ui.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: gr.secForcesOpen = !gr.secForcesOpen }
+                                }
+
+                                ColumnLayout {
+                                    visible: gr.secForcesOpen
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Сила притяжения"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        Text { text: Number(gr.gs.centerForce).toFixed(2); textFormat: Text.PlainText; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    SettingsKit_UI.SSlider { ui: gr.ui; from: 0.0; to: 1.0; stepSize: 0.02; value: Number(gr.gs.centerForce); onMoved: (v) => gr.applySetting({ centerForce: Math.round(v * 50) / 50 }, false, true) }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Сила отталкивания"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        Text { text: Number(gr.gs.repelForce).toFixed(1); textFormat: Text.PlainText; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    SettingsKit_UI.SSlider { ui: gr.ui; from: 1.0; to: 25.0; stepSize: 0.5; value: Number(gr.gs.repelForce); onMoved: (v) => gr.applySetting({ repelForce: Math.round(v * 2) / 2 }, false, true) }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Сила связи"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        Text { text: Number(gr.gs.linkForce).toFixed(2); textFormat: Text.PlainText; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    SettingsKit_UI.SSlider { ui: gr.ui; from: 0.05; to: 1.0; stepSize: 0.02; value: Number(gr.gs.linkForce); onMoved: (v) => gr.applySetting({ linkForce: Math.round(v * 50) / 50 }, false, true) }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Расстояние"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        Text { text: Math.round(Number(gr.gs.linkDistance)) + " px"; textFormat: Text.PlainText; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    SettingsKit_UI.SSlider { ui: gr.ui; from: 60; to: 500; stepSize: 10; value: Number(gr.gs.linkDistance); onMoved: (v) => gr.applySetting({ linkDistance: Math.round(v / 10) * 10 }, gr.activeMode !== "constellation", true) }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text { text: "Скорость анимаций"; textFormat: Text.PlainText; color: gr.ui.cText; font.family: gr.ui.fontUi; font.pixelSize: gr.ui.fs(11); Layout.fillWidth: true }
+                                        Text { text: Number(gr.gs.animSpeedMul).toFixed(1) + "×"; textFormat: Text.PlainText; color: gr.ui.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    SettingsKit_UI.SSlider { ui: gr.ui; from: 0.5; to: 2.0; stepSize: 0.1; value: Number(gr.gs.animSpeedMul); onMoved: (v) => gr.applySetting({ animSpeedMul: Math.round(v * 10) / 10 }, false, false) }
+                                }
+                            }
+                        }
+
+                        StudentIosButton_UX {
+                            ui: gr.ui
+                            Layout.fillWidth: true
+                            primary: false
+                            implicitHeight: 32
+                            icon: "\uf0e2"
+                            text: "Сбросить настройки"
+                            onClicked: {
+                                StudentService.resetGraphSettings();
+                                gr.recomputeLayout(true, true, false);
+                                gr.showToast("Настройки графа сброшены");
+                            }
                         }
                     }
                 }

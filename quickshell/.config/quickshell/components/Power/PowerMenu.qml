@@ -1,5 +1,5 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -35,42 +35,63 @@ PanelWindow {
     color: "transparent"
 
     // =========================================================================
-    // KINETIC DRUM — DESIGN SYSTEM TOKENS (from HTML reference)
+    // DEVX LIVE THEME TOKENS (zero hardcoded palettes, zero Qt.fontFamilies())
     // =========================================================================
-    readonly property color kSurface: "#EAEBEF"
-    readonly property color kInk: "#1B1C1E"
-    readonly property color kMuted: "#565960"
-    readonly property color kOutline: "#CFD2D7"
-    readonly property color kHairline: Qt.rgba(27 / 255, 28 / 255, 30 / 255, 0.12)
-    readonly property color kPanelBg: Qt.rgba(1.0, 1.0, 1.0, hyprEcoMode ? 0.80 : 0.28)
-    readonly property color kCrimson: "#9E2A2B"
-    readonly property int animMs: Theme.uiAllowAnims ? 135 : 0
+    readonly property bool isDark: Theme.uiIsDark
+    readonly property color cBg: Theme.uiBg
+    readonly property color cCard: Theme.uiCard
+    readonly property color cElevated: Theme.uiElevated
+    readonly property color cText: Theme.uiText
+    readonly property color cTextDim: Theme.uiTextDim
+    readonly property color cAccent: (!isDark && Theme.uiAccent.hslLightness > 0.48)
+                                     ? Qt.darker(Theme.uiAccent, 1.45)
+                                     : Theme.uiAccent
+    readonly property color cOnAccent: Theme.uiOnAccent
+    readonly property color cBorder: Theme.uiBorder
+    readonly property color cBorderActive: Theme.uiBorderActive
+    readonly property color cDanger: Theme.uiDanger
+    readonly property color cSuccess: Theme.uiSuccess
+    readonly property color cWarning: Theme.uiWarning
+    readonly property color cInfo: Theme.uiInfo
+
+    // Cached alpha & geometry tokens
+    readonly property color cBackdrop: Qt.alpha(cBg, peekMode ? 0.05 : (hyprEcoMode ? 0.94 : (isDark ? 0.78 : 0.80)))
+    readonly property color cPanelBg: Qt.alpha(cCard, hyprEcoMode ? 0.96 : (isDark ? 0.88 : 0.92))
+    readonly property color cTileBg: Qt.alpha(cElevated, isDark ? 0.62 : 0.72)
+    readonly property color cAccent14: Qt.alpha(cAccent, isDark ? 0.16 : 0.13)
+    readonly property color cAccent22: Qt.alpha(cAccent, isDark ? 0.24 : 0.19)
+    readonly property color cDanger16: Qt.alpha(cDanger, isDark ? 0.18 : 0.13)
+    readonly property color cWarning16: Qt.alpha(cWarning, isDark ? 0.18 : 0.14)
+    readonly property color cSuccess16: Qt.alpha(cSuccess, isDark ? 0.18 : 0.14)
+    readonly property color cHairline: Qt.alpha(cBorder, isDark ? 0.55 : 0.75)
+    readonly property color cHoverTint: Qt.alpha(cText, isDark ? 0.07 : 0.05)
+
+    readonly property int rad6: Theme.uiRad(6)
+    readonly property int rad8: Theme.uiRad(8)
+    readonly property int rad10: Theme.uiRad(10)
+    readonly property int radOuter: Theme.uiRadOuter
+
+    readonly property int animMs: (Theme.uiAllowAnims && !Theme.uiPerfMode) ? 135 : 0
     readonly property int safeInset: Math.round(Math.max(18, Math.min(28, width * 0.018)))
 
-    // Runtime font auto-detection with clean installed fallbacks
-    readonly property var installedFonts: Qt.fontFamilies()
-    function pickFont(candidates, fallback) {
-        for (let i = 0; i < candidates.length; i++) {
-            if (installedFonts.indexOf(candidates[i]) >= 0) return candidates[i];
-        }
-        return fallback;
-    }
-
-    readonly property string fontDrum: pickFont(["Barlow Condensed", "Nimbus Sans Narrow", "DejaVu Sans Condensed"], "DejaVu Sans")
-    readonly property string fontSans: pickFont(["Instrument Sans", "Adwaita Sans", "Space Grotesk"], Theme.uiFontDisplay)
-    readonly property string fontMono: pickFont(["Source Code Pro", "JetBrainsMono Nerd Font", "Space Mono"], Theme.uiFontMono)
+    readonly property string fontDrum: Theme.uiFontDisplay
+    readonly property string fontSans: Theme.uiFontDisplay
+    readonly property string fontMono: Theme.uiFontMono
     readonly property string fontIcon: Theme.uiFontMono
 
     // Battery helper (never named "onBattery" to avoid Qt signal-handler clash)
     readonly property bool isOnBattery: SystemState.hasBattery && SystemState.batteryStatus.toLowerCase() === "discharging"
 
     // =========================================================================
-    // CONFIG & BACKEND PATHS (devx-power.json)
+    // CONFIG & C++20 BACKEND PATHS (devx-power.json + power_helper)
     // =========================================================================
-    readonly property string statusScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/power_status.py"
-    readonly property string powerCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-power.json"
-    readonly property string legacyUiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string helperBin: homeDir + "/.config/quickshell/scripts/power_helper"
+    readonly property string powerCfgPath: homeDir + "/.config/quickshell/devx-power.json"
+    readonly property string legacyUiCfgPath: homeDir + "/.config/quickshell/devx-ui.json"
     readonly property var powerProfiles: ["performance", "balanced", "power-saver"]
+    readonly property var dayNames: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    readonly property var monthNames: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
     // Strict 01..06 order for circular PathView drum
     readonly property var actions: [
@@ -92,7 +113,7 @@ PanelWindow {
     readonly property var processPresets: ["pacman", "yay", "ffmpeg", "steam", "rsync"]
 
     // =========================================================================
-    // IDLE, SCHEDULE & CAFFEINE STATE
+    // IDLE, SCHEDULE & COFFEE / LID INHIBIT STATE
     // =========================================================================
     property bool powerCfgLoaded: false
     property bool idleEnabled: true
@@ -107,6 +128,9 @@ PanelWindow {
     property bool keepAwake: false
     property real keepAwakeUntil: 0
     property int keepAwakeMins: -1
+    property bool coffeeBlockScreen: true
+    property bool coffeeBlockLock: true
+    property bool coffeeBlockLid: true
     property int confirmSec: 4
     property string cmdScreenOff: ""
     property string cmdScreenOn: ""
@@ -122,10 +146,24 @@ PanelWindow {
     readonly property int effScreenOff: (adaptiveIdle && isNight) ? nightScreenOffSec : screenOffSec
     readonly property bool idleActive: idleEnabled && !keepAwake
 
+    readonly property string coffeeInhibitWhat: {
+        let parts = [];
+        if (coffeeBlockScreen || coffeeBlockLock) parts.push("idle");
+        if (coffeeBlockLid) {
+            parts.push("sleep");
+            parts.push("handle-lid-switch");
+        }
+        return parts.join(":");
+    }
+    readonly property bool coffeeShouldInhibit: keepAwake && coffeeInhibitWhat !== ""
+    readonly property bool coffeeInhibitRunning: coffeeInhibitProc.running
+    property string _activeInhibitWhat: ""
+    property string _pendingSaveJson: ""
+
     // =========================================================================
     // UI STATE
     // =========================================================================
-    property int centerTab: 0               // 0 = Triggers, 1 = Display, 2 = Timer
+    property int centerTab: 0               // 0 = Triggers, 1 = Display, 2 = Timer, 3 = Coffee
     property real tabReveal: 1.0
     property int currentIndex: 0
     property bool peekMode: false
@@ -151,7 +189,7 @@ PanelWindow {
     // =========================================================================
     // TIMER STATE (IN / AT TIME)
     // =========================================================================
-    property string timerMode: "in"         // "in" | "at"
+    property string timerMode: "in"
     property int timerAtH: 23
     property int timerAtM: 30
     property int timerDurationSec: 1800
@@ -160,9 +198,9 @@ PanelWindow {
     readonly property real timerProgress: timerDurationSec > 0 ? Math.max(0.0, Math.min(1.0, 1.0 - (timerRemainingSec / timerDurationSec))) : 0.0
 
     // =========================================================================
-    // SMART AUTOMATION TRIGGERS (MULTI-SELECTABLE + BACKWARD-COMPATIBLE)
+    // SMART AUTOMATION TRIGGERS
     // =========================================================================
-    property string watcherMode: "torrent"  // kept for compatibility; active set controlled by flags below
+    property string watcherMode: "torrent"
     property string watcherTargetAction: "lock"
 
     property bool triggerTorrentEnabled: true
@@ -171,32 +209,27 @@ PanelWindow {
     property bool triggerBatteryEnabled: false
     readonly property bool anyTriggerEnabled: triggerTorrentEnabled || triggerWifiEnabled || triggerProcessEnabled || triggerBatteryEnabled
 
-    // Torrent / download finish
-    property int torrentHoldSec: 60         // 30 / 60 / 180
+    property int torrentHoldSec: 60
     property bool torrentWasBusy: false
     property int torrentActiveCount: 0
     property int idleHoldElapsedSec: 0
 
-    // Full Wi-Fi / network stop (0 KB/s or disconnected)
-    property int wifiStopMinutes: 10        // 5 / 10 / 15 / 30
+    property int wifiStopMinutes: 10
     property bool wifiConnected: true
     property string wifiSsid: ""
     property int zeroTrafficElapsedSec: 0
 
-    // Watched processes (individual toggle chips)
     property var watchedProcesses: ["pacman"]
     property string watchedProcessName: "pacman"
     property var runningProcesses: []
     property int procHoldElapsedSec: 0
 
-    // Battery threshold
     property int batteryThresholdPct: 15
 
-    // Live network & process telemetry
     property real currentRxKBs: 0.0
     property real currentTxKBs: 0.0
-    property int prevRxBytes: -1
-    property int prevTxBytes: -1
+    property real prevRxBytes: -1
+    property real prevTxBytes: -1
     property real prevNetStampMs: 0
     property string activeDownloadsList: "none active"
     property bool torrentClientBusy: false
@@ -223,17 +256,17 @@ PanelWindow {
     // =========================================================================
     // FORMATTING & HELPER FUNCTIONS
     // =========================================================================
-    function inRange(h, from, to) {
+    function inRange(h: int, from: int, to: int): bool {
         if (from === to) return false;
         return from < to ? (h >= from && h < to) : (h >= from || h < to);
     }
 
-    function pad2(n) {
+    function pad2(n: real): string {
         let v = Math.max(0, Math.floor(n));
         return v < 10 ? "0" + v : "" + v;
     }
 
-    function fmtDur(sec) {
+    function fmtDur(sec: int): string {
         if (sec <= 0) return "Never";
         if (sec < 60) return sec + "s";
         if (sec < 3600) return Math.round(sec / 60) + "m";
@@ -242,12 +275,12 @@ PanelWindow {
         return m > 0 ? (h + "h " + m + "m") : (h + "h");
     }
 
-    function fmtClock(ms) {
+    function fmtClock(ms: real): string {
         let d = new Date(ms);
         return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
     }
 
-    function fmtLeft(ms) {
+    function fmtLeft(ms: real): string {
         let s = Math.max(0, Math.ceil(ms / 1000));
         let h = Math.floor(s / 3600);
         let m = Math.floor((s % 3600) / 60);
@@ -255,7 +288,7 @@ PanelWindow {
         return h > 0 ? (h + ":" + pad2(m) + ":" + pad2(r)) : (pad2(m) + ":" + pad2(r));
     }
 
-    function formatDuration(sec) {
+    function formatDuration(sec: int): string {
         let s = Math.max(0, Math.floor(sec));
         let h = Math.floor(s / 3600);
         let m = Math.floor((s % 3600) / 60);
@@ -263,69 +296,54 @@ PanelWindow {
         return pad2(h) + ":" + pad2(m) + ":" + pad2(r);
     }
 
-    function formatSpeed(kbs) {
+    function formatSpeed(kbs: real): string {
         if (kbs >= 1024) return (kbs / 1024.0).toFixed(1) + " MB/s";
         if (kbs < 1.5) return "0 KB/s";
         return Math.round(kbs) + " KB/s";
     }
 
-    function formatEta(secFromNow) {
+    function formatEta(secFromNow: int): string {
         let target = new Date(Date.now() + Math.max(0, secFromNow) * 1000);
         return pad2(target.getHours()) + ":" + pad2(target.getMinutes());
     }
 
-    function actionLabel(id) {
+    function actionLabel(id: string): string {
         for (let i = 0; i < automationActions.length; i++) {
             if (automationActions[i].id === id) return automationActions[i].label;
         }
         return id.toUpperCase();
     }
 
-    function isProcessWatched(name) {
+    function isProcessWatched(name: string): bool {
         return Array.isArray(watchedProcesses) && watchedProcesses.indexOf(name) >= 0;
     }
 
-    function isProcessRunning(name) {
+    function isProcessRunning(name: string): bool {
         return Array.isArray(runningProcesses) && runningProcesses.indexOf(name) >= 0;
     }
 
-    function toggleWatchedProcess(name) {
+    function toggleWatchedProcess(name: string): void {
         let list = Array.isArray(watchedProcesses) ? watchedProcesses.slice() : [];
         let idx = list.indexOf(name);
-        if (idx >= 0) {
-            list.splice(idx, 1);
-        } else {
-            list.push(name);
-        }
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(name);
         watchedProcesses = list;
         watchedProcessName = list.length > 0 ? list[0] : "";
-        if (list.length > 0 && !triggerProcessEnabled) {
-            triggerProcessEnabled = true;
-        } else if (list.length === 0) {
-            triggerProcessEnabled = false;
-        }
+        if (list.length > 0 && !triggerProcessEnabled) triggerProcessEnabled = true;
+        else if (list.length === 0) triggerProcessEnabled = false;
         watcherMode = "process";
         procHoldElapsedSec = 0;
         savePowerCfg();
     }
 
-    function activeTriggerSummary() {
-        let parts = [];
-        if (triggerTorrentEnabled) parts.push("Torrent " + fmtDur(torrentHoldSec));
-        if (triggerWifiEnabled) parts.push("Wi-Fi " + wifiStopMinutes + "m");
-        if (triggerProcessEnabled && watchedProcesses.length > 0) parts.push(watchedProcesses.join(","));
-        if (triggerBatteryEnabled) parts.push("Bat " + batteryThresholdPct + "%");
-        return parts.length > 0 ? parts.join(" · ") : "Off";
-    }
-
-    function resetWatcherCounters() {
+    function resetWatcherCounters(): void {
         idleHoldElapsedSec = 0;
         zeroTrafficElapsedSec = 0;
         procHoldElapsedSec = 0;
         torrentWasBusy = false;
     }
 
-    function toggleTriggerArm() {
+    function toggleTriggerArm(): void {
         if (watcherArmed) {
             watcherArmed = false;
             resetWatcherCounters();
@@ -343,7 +361,7 @@ PanelWindow {
         flashStatus("Armed → " + actionLabel(watcherTargetAction));
     }
 
-    function powerCmd(id) {
+    function powerCmd(id: string): string {
         let c = compositor;
         switch (id) {
         case "screenoff":
@@ -360,33 +378,63 @@ PanelWindow {
         }
     }
 
-    function screenOn() {
+    function screenOn(): void {
         if (!screenIsOff) return;
         screenIsOff = false;
         Quickshell.execDetached(["sh", "-c", powerCmd("screenon")]);
     }
 
-    function setKeepAwake(mins) {
+    function syncCoffeeInhibitor(): void {
+        if (!coffeeShouldInhibit) {
+            if (coffeeInhibitProc.running) coffeeInhibitProc.running = false;
+            _activeInhibitWhat = "";
+            return;
+        }
+        let what = coffeeInhibitWhat;
+        if (coffeeInhibitProc.running && _activeInhibitWhat === what) return;
+        if (coffeeInhibitProc.running) coffeeInhibitProc.running = false;
+        _activeInhibitWhat = what;
+        coffeeInhibitProc.command = [
+            "systemd-inhibit",
+            "--what=" + what,
+            "--who=DevX-Coffee",
+            "--why=DevX Coffee Mode active",
+            "--mode=block",
+            "sleep", "infinity"
+        ];
+        coffeeInhibitProc.running = true;
+    }
+
+    onCoffeeShouldInhibitChanged: syncCoffeeInhibitor()
+    onCoffeeInhibitWhatChanged: if (coffeeShouldInhibit) syncCoffeeInhibitor()
+
+    function setKeepAwake(mins: int): void {
         if (mins < 0) {
             keepAwake = false;
             keepAwakeUntil = 0;
             keepAwakeMins = -1;
-            flashStatus("Caffeine off");
+            flashStatus("Coffee Mode off");
         } else if (mins === 0) {
             keepAwake = true;
             keepAwakeUntil = 0;
             keepAwakeMins = 0;
-            flashStatus("Caffeine on (∞)");
+            flashStatus("☕ Coffee Mode on (∞)");
         } else {
             keepAwake = true;
             keepAwakeUntil = Date.now() + mins * 60000;
             keepAwakeMins = mins;
-            flashStatus("Caffeine " + fmtDur(mins * 60));
+            flashStatus("☕ Coffee " + fmtDur(mins * 60));
         }
+        syncCoffeeInhibitor();
         savePowerCfg();
     }
 
-    function startTimerAtTarget() {
+    function toggleCoffeeQuick(): void {
+        if (keepAwake) setKeepAwake(-1);
+        else setKeepAwake(0);
+    }
+
+    function startTimerAtTarget(): void {
         let now = new Date();
         let target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), timerAtH, timerAtM, 0, 0);
         if (target.getTime() <= now.getTime()) target = new Date(target.getTime() + 86400000);
@@ -398,18 +446,20 @@ PanelWindow {
     }
 
     // =========================================================================
-    // PERSISTENCE (devx-power.json)
+    // PERSISTENCE (devx-power.json via C++20 power_helper)
     // =========================================================================
     readonly property var powerCfgKeys: [
         "idleEnabled", "screenOffSec", "lockSec", "suspendSec", "respectInhibit",
         "adaptiveIdle", "nightFrom", "nightTo", "nightScreenOffSec",
-        "keepAwake", "keepAwakeUntil", "confirmSec", "cmdScreenOff", "cmdScreenOn", "cmdLock",
+        "keepAwake", "keepAwakeUntil", "keepAwakeMins",
+        "coffeeBlockScreen", "coffeeBlockLock", "coffeeBlockLid",
+        "confirmSec", "cmdScreenOff", "cmdScreenOn", "cmdLock",
         "wifiStopMinutes", "torrentHoldSec",
         "triggerTorrentEnabled", "triggerWifiEnabled", "triggerProcessEnabled", "triggerBatteryEnabled",
         "watchedProcesses", "batteryThresholdPct"
     ]
 
-    function applyPowerCfg(d) {
+    function applyPowerCfg(d: var): void {
         if (!d) return;
         for (let i = 0; i < powerCfgKeys.length; i++) {
             let k = powerCfgKeys[i];
@@ -426,10 +476,12 @@ PanelWindow {
         if (keepAwake && keepAwakeUntil > 0 && keepAwakeUntil <= Date.now()) {
             keepAwake = false;
             keepAwakeUntil = 0;
+            keepAwakeMins = -1;
         }
+        syncCoffeeInhibitor();
     }
 
-    function savePowerCfg() {
+    function savePowerCfg(): void {
         if (!powerCfgLoaded) return;
         saveCfgTimer.restart();
     }
@@ -444,26 +496,26 @@ PanelWindow {
                 let k = powerWindow.powerCfgKeys[i];
                 obj[k] = powerWindow[k];
             }
-            saveCfgProc.command = [
-                "python3", "-c",
-                "import os, sys, pathlib; p = pathlib.Path(os.path.realpath(sys.argv[1])); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(sys.argv[2], encoding='utf-8')",
-                powerWindow.powerCfgPath,
-                JSON.stringify(obj, null, 2)
-            ];
+            powerWindow._pendingSaveJson = JSON.stringify(obj);
+            if (saveCfgProc.running) saveCfgProc.running = false;
+            saveCfgProc.stdinEnabled = true;
+            saveCfgProc.command = [powerWindow.helperBin, "save-cfg-stdin", powerWindow.powerCfgPath];
             saveCfgProc.running = true;
+            saveCfgProc.write(powerWindow._pendingSaveJson);
+            saveCfgProc.stdinEnabled = false;
         }
     }
 
     Process { id: saveCfgProc }
 
     Process {
+        id: coffeeInhibitProc
+    }
+
+    Process {
         id: loadCfgProc
         running: true
-        command: [
-            "sh", "-c",
-            "if [ -f \"$1\" ]; then cat \"$1\"; elif [ -f \"$2\" ]; then cat \"$2\"; else echo '{}'; fi",
-            "sh", powerWindow.powerCfgPath, powerWindow.legacyUiCfgPath
-        ]
+        command: [powerWindow.helperBin, "load-cfg", powerWindow.powerCfgPath, powerWindow.legacyUiCfgPath]
         stdout: StdioCollector {
             onStreamFinished: {
                 try { powerWindow.applyPowerCfg(JSON.parse(text.trim() || "{}")); } catch (e) {}
@@ -472,11 +524,18 @@ PanelWindow {
         }
     }
 
+    Component.onDestruction: {
+        if (coffeeInhibitProc.running) coffeeInhibitProc.running = false;
+        if (statusProc.running) statusProc.running = false;
+        if (watcherProbeProc.running) watcherProbeProc.running = false;
+        if (saveCfgProc.running) saveCfgProc.running = false;
+    }
+
     // =========================================================================
-    // IDLE MONITORS (ext-idle-notify)
+    // IDLE MONITORS (ext-idle-notify, respecting individual Coffee policies)
     // =========================================================================
     IdleMonitor {
-        enabled: powerWindow.idleActive && powerWindow.effScreenOff > 0
+        enabled: powerWindow.idleEnabled && !(powerWindow.keepAwake && powerWindow.coffeeBlockScreen) && powerWindow.effScreenOff > 0
         timeout: Math.max(1, powerWindow.effScreenOff)
         respectInhibitors: powerWindow.respectInhibit
         onIsIdleChanged: {
@@ -490,14 +549,14 @@ PanelWindow {
     }
 
     IdleMonitor {
-        enabled: powerWindow.idleActive && powerWindow.lockSec > 0
+        enabled: powerWindow.idleEnabled && !(powerWindow.keepAwake && powerWindow.coffeeBlockLock) && powerWindow.lockSec > 0
         timeout: Math.max(1, powerWindow.lockSec)
         respectInhibitors: powerWindow.respectInhibit
         onIsIdleChanged: if (isIdle) Quickshell.execDetached(["sh", "-c", powerWindow.powerCmd("lock")])
     }
 
     IdleMonitor {
-        enabled: powerWindow.idleActive && powerWindow.suspendSec > 0
+        enabled: powerWindow.idleEnabled && !(powerWindow.keepAwake && powerWindow.coffeeBlockLid) && powerWindow.suspendSec > 0
         timeout: Math.max(1, powerWindow.suspendSec)
         respectInhibitors: powerWindow.respectInhibit
         onIsIdleChanged: if (isIdle) powerWindow.executeAction("suspend")
@@ -511,11 +570,11 @@ PanelWindow {
     }
 
     // =========================================================================
-    // TELEMETRY & SMART WATCHER PROCESSES
+    // TELEMETRY & SMART WATCHER (C++20 power_helper, 0 Python/pgrep spawns)
     // =========================================================================
     Process {
         id: statusProc
-        command: ["python3", powerWindow.statusScript]
+        command: [powerWindow.helperBin, "status"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -535,47 +594,7 @@ PanelWindow {
 
     Process {
         id: watcherProbeProc
-        command: [
-            "python3", "-c",
-            "import json, subprocess, urllib.request\n" +
-            "rx = tx = 0\n" +
-            "try:\n" +
-            "  with open('/proc/net/dev') as f:\n" +
-            "    for line in f.readlines()[2:]:\n" +
-            "      p = line.split()\n" +
-            "      if not p: continue\n" +
-            "      iface = p[0].rstrip(':')\n" +
-            "      if iface == 'lo' or iface.startswith(('docker','veth','br-','virbr')): continue\n" +
-            "      rx += int(p[1]); tx += int(p[9])\n" +
-            "except Exception: pass\n" +
-            "wifi_ok, ssid = False, ''\n" +
-            "try:\n" +
-            "  out = subprocess.check_output(['nmcli', '-t', '-f', 'TYPE,STATE,CONNECTION', 'dev'], timeout=0.8, stderr=subprocess.DEVNULL).decode()\n" +
-            "  for ln in out.splitlines():\n" +
-            "    parts = ln.split(':')\n" +
-            "    if len(parts) >= 3 and parts[1] == 'connected':\n" +
-            "      wifi_ok = True\n" +
-            "      if parts[0] == 'wifi' or not ssid: ssid = parts[2]\n" +
-            "except Exception: wifi_ok = True\n" +
-            "procs = []\n" +
-            "for name in ['qbittorrent','transmission-daemon','transmission-gtk','deluge','deluged','aria2c','curl','wget','pacman','yay','paru','ffmpeg','rsync','steam','blender']:\n" +
-            "  r = subprocess.run(['pgrep', '-x', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n" +
-            "  if r.returncode == 0: procs.append(name)\n" +
-            "tor_count = 0\n" +
-            "if 'qbittorrent' in procs:\n" +
-            "  try:\n" +
-            "    with urllib.request.urlopen('http://127.0.0.1:8080/api/v2/torrents/info?filter=downloading', timeout=0.6) as resp:\n" +
-            "      items = json.loads(resp.read().decode())\n" +
-            "      tor_count += len(items)\n" +
-            "  except Exception: pass\n" +
-            "if 'transmission-daemon' in procs or 'transmission-gtk' in procs:\n" +
-            "  try:\n" +
-            "    out = subprocess.check_output(['transmission-remote', '-l'], timeout=0.8, stderr=subprocess.DEVNULL).decode()\n" +
-            "    for ln in out.splitlines()[1:-1]:\n" +
-            "      if 'Downloading' in ln or 'Up & Down' in ln: tor_count += 1\n" +
-            "  except Exception: pass\n" +
-            "print(json.dumps({'rx': rx, 'tx': tx, 'wifi': wifi_ok, 'ssid': ssid, 'procs': procs, 'torCount': tor_count}))"
-        ]
+        command: [powerWindow.helperBin, "probe"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -599,7 +618,7 @@ PanelWindow {
                     powerWindow.runningProcesses = plist;
                     powerWindow.activeDownloadsList = plist.length > 0 ? plist.join(", ") : "none active";
                     powerWindow.torrentActiveCount = d.torCount || 0;
-                    let hasDownloaderProc = plist.some(p => ["qbittorrent", "transmission-daemon", "transmission-gtk", "deluge", "deluged", "aria2c", "steam", "wget", "curl"].indexOf(p) >= 0);
+                    let hasDownloaderProc = !!d.hasDownloader;
                     powerWindow.torrentClientBusy = (powerWindow.torrentActiveCount > 0) || (hasDownloaderProc && powerWindow.currentRxKBs >= 30);
                     let wList = Array.isArray(powerWindow.watchedProcesses) ? powerWindow.watchedProcesses : [];
                     powerWindow.watchedProcessRunning = wList.some(p => plist.indexOf(p) >= 0);
@@ -612,28 +631,27 @@ PanelWindow {
         }
     }
 
-    function updateClock() {
+    function updateClock(): void {
         let now = new Date();
         powerWindow.nowMs = now.getTime();
         powerWindow.clockTimeStr = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
-        let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        powerWindow.clockDateStr = days[now.getDay()] + ", " + now.getDate() + " " + months[now.getMonth()];
+        powerWindow.clockDateStr = dayNames[now.getDay()] + ", " + now.getDate() + " " + monthNames[now.getMonth()];
         if (keepAwake && keepAwakeUntil > 0 && nowMs >= keepAwakeUntil) {
             keepAwake = false;
             keepAwakeUntil = 0;
             keepAwakeMins = -1;
+            syncCoffeeInhibitor();
             savePowerCfg();
-            flashStatus("Caffeine finished");
+            flashStatus("Coffee Mode finished");
         }
     }
 
-    function refreshStatus() {
+    function refreshStatus(): void {
         updateClock();
         if (!statusProc.running) statusProc.running = true;
     }
 
-    function evaluateWatcher() {
+    function evaluateWatcher(): void {
         let statuses = [];
 
         if (triggerTorrentEnabled) {
@@ -692,8 +710,7 @@ PanelWindow {
         }
 
         if (triggerBatteryEnabled) {
-            let discharging = isOnBattery;
-            if (discharging && SystemState.batteryPercent <= batteryThresholdPct) {
+            if (isOnBattery && SystemState.batteryPercent <= batteryThresholdPct) {
                 watcherArmed = false;
                 resetWatcherCounters();
                 beginGraceCountdown(watcherTargetAction, "Battery <= " + batteryThresholdPct + "%");
@@ -706,24 +723,24 @@ PanelWindow {
         watcherStatusText = statuses.length > 0 ? statuses.join(" · ") : "Monitoring";
     }
 
-    function beginGraceCountdown(actionId, reason) {
+    function beginGraceCountdown(actionId: string, reason: string): void {
         gracePendingAction = actionId;
         graceReasonText = reason;
         graceRemainingSec = graceDurationSec;
         SystemState.powerMenuOpen = true;
     }
 
-    function cancelGraceCountdown() {
+    function cancelGraceCountdown(): void {
         gracePendingAction = "";
         graceReasonText = "";
         graceRemainingSec = 0;
         flashStatus("Automation cancelled");
     }
 
-    // Clock & Caffeine expiry timer
+    // Clock & Coffee expiry timer (0% CPU when closed with no timed Coffee)
     Timer {
-        interval: (powerWindow.visible || powerWindow.keepAwakeUntil > 0) ? 1000 : 30000
-        running: true
+        interval: 1000
+        running: powerWindow.visible || powerWindow.keepAwakeUntil > 0
         repeat: true
         triggeredOnStart: true
         onTriggered: powerWindow.updateClock()
@@ -786,12 +803,12 @@ PanelWindow {
         onTriggered: powerWindow.statusFlashText = ""
     }
 
-    function flashStatus(msg) {
+    function flashStatus(msg: string): void {
         statusFlashText = msg;
         statusFlashTimer.restart();
     }
 
-    // Click Guard countdown timer (50ms precision; NEVER auto-starts from scrolling!)
+    // Click Guard countdown timer (50ms precision; NEVER auto-starts from scrolling)
     Timer {
         interval: 50
         running: powerWindow.confirmActionId !== ""
@@ -805,42 +822,27 @@ PanelWindow {
         }
     }
 
-    function cancelConfirmation() {
+    function cancelConfirmation(): void {
         confirmActionId = "";
         confirmRemainingMs = 0;
     }
 
-    function cyclePowerProfile() {
+    function cyclePowerProfile(): void {
         let idx = powerProfiles.indexOf(SystemState.powerProfile);
         let next = powerProfiles[(idx + 1 + powerProfiles.length) % powerProfiles.length];
         SystemState.setPowerProfile(next);
         flashStatus("CPU: " + (next === "power-saver" ? "Eco" : (next === "performance" ? "Turbo" : "Balanced")));
     }
 
-    function toggleHyprEcoMode() {
+    function toggleHyprEcoMode(): void {
         let next = !hyprEcoMode;
         hyprEcoMode = next;
-        if (next) {
-            Quickshell.execDetached([
-                "sh", "-c",
-                "mkdir -p \"$HOME/.cache\" && echo 1 > \"$HOME/.cache/devx-on-battery\"; " +
-                "hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1; " +
-                "hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1"
-            ]);
-            flashStatus("Hypr Eco enabled");
-        } else {
-            Quickshell.execDetached([
-                "sh", "-c",
-                "mkdir -p \"$HOME/.cache\" && echo 0 > \"$HOME/.cache/devx-on-battery\"; " +
-                "hyprctl keyword decoration:blur:enabled true >/dev/null 2>&1; " +
-                "hyprctl keyword decoration:shadow:enabled true >/dev/null 2>&1"
-            ]);
-            flashStatus("Hypr Eco disabled");
-        }
+        Quickshell.execDetached([helperBin, "eco", next ? "1" : "0"]);
+        flashStatus(next ? "Hypr Eco enabled" : "Hypr Eco disabled");
     }
 
-    function switchCenterTab(idx) {
-        let clamped = Math.max(0, Math.min(2, idx));
+    function switchCenterTab(idx: int): void {
+        let clamped = Math.max(0, Math.min(3, idx));
         if (centerTab === clamped) return;
         centerTab = clamped;
         if (animMs <= 0) {
@@ -862,14 +864,14 @@ PanelWindow {
         easing.type: Easing.OutCubic
     }
 
-    function isAutomationAction(id) {
+    function isAutomationAction(id: string): bool {
         for (let i = 0; i < automationActions.length; i++) {
             if (automationActions[i].id === id) return true;
         }
         return false;
     }
 
-    function selectIndex(idx) {
+    function selectIndex(idx: int): void {
         if (idx < 0 || idx >= actions.length) return;
         if (currentIndex !== idx) {
             currentIndex = idx;
@@ -882,7 +884,7 @@ PanelWindow {
         }
     }
 
-    function selectActionById(id) {
+    function selectActionById(id: string): void {
         let idx = actions.findIndex(a => a.id === id);
         if (idx >= 0) {
             selectIndex(idx);
@@ -890,7 +892,7 @@ PanelWindow {
         }
     }
 
-    function triggerAction(act) {
+    function triggerAction(act: var): void {
         if (!act) return;
         let idx = actions.findIndex(a => a.id === act.id);
         if (idx >= 0) {
@@ -911,7 +913,7 @@ PanelWindow {
         }
     }
 
-    function executeAction(actionId) {
+    function executeAction(actionId: string): void {
         if (actionId === "lock" && cmdLock !== "") {
             SystemState.powerMenuOpen = false;
             Quickshell.execDetached(["sh", "-c", cmdLock]);
@@ -920,7 +922,7 @@ PanelWindow {
         SystemState.runPowerAction(actionId);
     }
 
-    function handleEscape() {
+    function handleEscape(): void {
         if (isGraceActive) cancelGraceCountdown();
         else if (confirmActionId !== "") cancelConfirmation();
         else SystemState.powerMenuOpen = false;
@@ -943,7 +945,7 @@ PanelWindow {
     }
 
     // =========================================================================
-    // FULLSCREEN FROSTED OVERLAY
+    // FULLSCREEN DEVX OVERLAY
     // =========================================================================
     FocusScope {
         id: keyScope
@@ -955,8 +957,8 @@ PanelWindow {
         Keys.onEnterPressed: powerWindow.triggerAction(powerWindow.selectedAction)
         Keys.onUpPressed: drumInst.decrement()
         Keys.onDownPressed: drumInst.increment()
-        Keys.onTabPressed: powerWindow.switchCenterTab((powerWindow.centerTab + 1) % 3)
-        Keys.onBacktabPressed: powerWindow.switchCenterTab((powerWindow.centerTab + 2) % 3)
+        Keys.onTabPressed: powerWindow.switchCenterTab((powerWindow.centerTab + 1) % 4)
+        Keys.onBacktabPressed: powerWindow.switchCenterTab((powerWindow.centerTab + 3) % 4)
 
         Keys.onPressed: (event) => {
             if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
@@ -971,6 +973,12 @@ PanelWindow {
                 event.accepted = true;
             } else if (event.key === Qt.Key_3) {
                 powerWindow.switchCenterTab(2);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_4) {
+                powerWindow.switchCenterTab(3);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_C) {
+                powerWindow.toggleCoffeeQuick();
                 event.accepted = true;
             } else if (event.key === Qt.Key_L) {
                 powerWindow.selectActionById("lock");
@@ -1003,28 +1011,36 @@ PanelWindow {
             id: overlayRoot
             anchors.fill: parent
             opacity: powerWindow.animShown ? 1.0 : 0.0
+            layer.enabled: overlayOpacityAnim.running
+
             Behavior on opacity {
-                NumberAnimation { duration: powerWindow.animMs; easing.type: Easing.OutCubic }
+                NumberAnimation {
+                    id: overlayOpacityAnim
+                    duration: powerWindow.animMs
+                    easing.type: Easing.OutCubic
+                }
             }
 
-            readonly property int rightPanelW: Math.round(Math.max(480, Math.min(width * 0.46, 840)))
+            readonly property int rightPanelW: Math.round(Math.max(480, Math.min(width * 0.46, 820)))
 
-            // 1. Soft frosted backdrop (compositor blur via Hyprland layerrule)
+            // 1. Live DevX Frosted Backdrop (compositor blur via Hyprland layerrule)
             Rectangle {
                 anchors.fill: parent
-                color: powerWindow.peekMode
-                       ? Qt.alpha(powerWindow.kSurface, 0.05)
-                       : Qt.alpha(powerWindow.kSurface, powerWindow.hyprEcoMode ? 0.94 : 0.76)
-                Behavior on color { ColorAnimation { duration: powerWindow.animMs; easing.type: Easing.OutCubic } }
+                color: powerWindow.cBackdrop
+
+                Behavior on color {
+                    enabled: powerWindow.animMs > 0
+                    ColorAnimation { duration: powerWindow.animMs; easing.type: Easing.OutCubic }
+                }
 
                 Rectangle {
                     anchors.fill: parent
                     visible: !powerWindow.peekMode
                     gradient: Gradient {
                         orientation: Gradient.Vertical
-                        GradientStop { position: 0.0; color: Qt.rgba(1.0, 1.0, 1.0, 0.34) }
-                        GradientStop { position: 0.52; color: Qt.rgba(242 / 255, 243 / 255, 246 / 255, 0.14) }
-                        GradientStop { position: 1.0; color: Qt.rgba(206 / 255, 210 / 255, 218 / 255, 0.28) }
+                        GradientStop { position: 0.0; color: Qt.alpha(powerWindow.cAccent, powerWindow.isDark ? 0.06 : 0.05) }
+                        GradientStop { position: 0.55; color: "transparent" }
+                        GradientStop { position: 1.0; color: Qt.alpha(powerWindow.cBg, powerWindow.isDark ? 0.32 : 0.14) }
                     }
                 }
 
@@ -1034,32 +1050,33 @@ PanelWindow {
                 }
             }
 
-            // 2. Top-right: grace alert / flash / quiet battery + speed / eye / close
+            // 2. Top-right DevX telemetry pills: grace / flash / coffee / bat+net / peek / close
             Row {
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.margins: powerWindow.safeInset
-                spacing: 14
+                spacing: 8
                 z: 40
 
-                // Active grace countdown banner (sharp 0px crimson)
+                // Active grace countdown pill
                 Rectangle {
                     visible: powerWindow.isGraceActive
-                    height: 24
+                    height: 26
                     width: graceBannerTxt.implicitWidth + 20
-                    radius: 0
-                    color: powerWindow.kCrimson
+                    radius: powerWindow.rad8
+                    color: powerWindow.cDanger
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
                         id: graceBannerTxt
                         anchors.centerIn: parent
-                        text: powerWindow.graceReasonText.toUpperCase() + " → " + powerWindow.gracePendingAction.toUpperCase() + " " + powerWindow.graceRemainingSec + "S · [ESC] CANCEL"
+                        text: powerWindow.graceReasonText.toUpperCase() + " → " + powerWindow.gracePendingAction.toUpperCase() + " " + powerWindow.graceRemainingSec + "S · [ESC]"
+                        textFormat: Text.PlainText
                         font.family: powerWindow.fontMono
                         font.pixelSize: 11
-                        font.weight: Font.Medium
-                        font.letterSpacing: 1
-                        color: "#FFFFFF"
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.8
+                        color: powerWindow.cOnAccent
                     }
 
                     MouseArea {
@@ -1069,45 +1086,103 @@ PanelWindow {
                     }
                 }
 
-                // Flash confirmation status text
-                Text {
+                // Flash status pill
+                Rectangle {
                     visible: !powerWindow.isGraceActive && powerWindow.statusFlashText !== "" && !powerWindow.peekMode
+                    height: 26
+                    width: flashTxt.implicitWidth + 16
+                    radius: powerWindow.rad8
+                    color: powerWindow.cAccent14
+                    border.width: 1
+                    border.color: Qt.alpha(powerWindow.cAccent, 0.45)
                     anchors.verticalCenter: parent.verticalCenter
-                    text: powerWindow.statusFlashText
-                    font.family: powerWindow.fontMono
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                    color: powerWindow.kInk
+
+                    Text {
+                        id: flashTxt
+                        anchors.centerIn: parent
+                        text: powerWindow.statusFlashText
+                        textFormat: Text.PlainText
+                        font.family: powerWindow.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        color: powerWindow.cAccent
+                    }
                 }
 
-                // Quiet battery & network speed readout
-                Text {
+                // Active Coffee Mode pill (click to open Coffee tab)
+                Rectangle {
+                    visible: powerWindow.keepAwake && !powerWindow.peekMode
+                    height: 26
+                    width: coffeePillTxt.implicitWidth + 16
+                    radius: powerWindow.rad8
+                    color: powerWindow.cWarning16
+                    border.width: 1
+                    border.color: Qt.alpha(powerWindow.cWarning, 0.55)
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                        id: coffeePillTxt
+                        anchors.centerIn: parent
+                        text: "☕ AWAKE " + (powerWindow.keepAwakeUntil > 0
+                              ? powerWindow.fmtLeft(powerWindow.keepAwakeUntil - powerWindow.nowMs)
+                              : "∞")
+                        textFormat: Text.PlainText
+                        font.family: powerWindow.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: powerWindow.cWarning
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: powerWindow.switchCenterTab(3)
+                    }
+                }
+
+                // Battery & network speed pill
+                Rectangle {
                     visible: !powerWindow.peekMode
+                    height: 26
+                    width: teleTxt.implicitWidth + 16
+                    radius: powerWindow.rad8
+                    color: powerWindow.cTileBg
+                    border.width: 1
+                    border.color: powerWindow.cHairline
                     anchors.verticalCenter: parent.verticalCenter
-                    text: (SystemState.hasBattery
-                           ? (SystemState.batteryPercent + "% " + (powerWindow.isOnBattery ? "BAT" : "AC"))
-                           : "AC")
-                          + " · " + powerWindow.formatSpeed(powerWindow.currentRxKBs)
-                    font.family: powerWindow.fontMono
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                    font.letterSpacing: 1
-                    color: powerWindow.kMuted
+
+                    Text {
+                        id: teleTxt
+                        anchors.centerIn: parent
+                        text: (SystemState.hasBattery
+                               ? (SystemState.batteryPercent + "% " + (powerWindow.isOnBattery ? "BAT" : "AC"))
+                               : "AC")
+                              + " · " + powerWindow.formatSpeed(powerWindow.currentRxKBs)
+                        textFormat: Text.PlainText
+                        font.family: powerWindow.fontMono
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: powerWindow.cTextDim
+                    }
                 }
 
-                // Minimalist Eye (Peek / blur bypass preview)
-                Item {
-                    width: 24
-                    height: 24
+                // Peek (blur bypass) pill button
+                Rectangle {
+                    width: 26
+                    height: 26
+                    radius: powerWindow.rad8
+                    color: (powerWindow.peekMode || eyeMa.containsMouse) ? powerWindow.cAccent14 : powerWindow.cTileBg
+                    border.width: 1
+                    border.color: (powerWindow.peekMode || eyeMa.containsMouse) ? powerWindow.cAccent : powerWindow.cHairline
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
                         anchors.centerIn: parent
                         text: "\uDB80\uDE08"
+                        textFormat: Text.PlainText
                         font.family: powerWindow.fontIcon
-                        font.pixelSize: 14
-                        color: (powerWindow.peekMode || eyeMa.containsMouse) ? powerWindow.kInk : powerWindow.kMuted
-                        Behavior on color { ColorAnimation { duration: powerWindow.animMs; easing.type: Easing.OutCubic } }
+                        font.pixelSize: 13
+                        color: (powerWindow.peekMode || eyeMa.containsMouse) ? powerWindow.cAccent : powerWindow.cTextDim
                     }
 
                     MouseArea {
@@ -1121,19 +1196,23 @@ PanelWindow {
                     }
                 }
 
-                // Minimalist Close button
-                Item {
-                    width: 24
-                    height: 24
+                // Close pill button
+                Rectangle {
+                    width: 26
+                    height: 26
+                    radius: powerWindow.rad8
+                    color: closeMa.containsMouse ? powerWindow.cDanger16 : powerWindow.cTileBg
+                    border.width: 1
+                    border.color: closeMa.containsMouse ? powerWindow.cDanger : powerWindow.cHairline
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
                         anchors.centerIn: parent
                         text: "×"
+                        textFormat: Text.PlainText
                         font.family: powerWindow.fontMono
-                        font.pixelSize: 18
-                        color: closeMa.containsMouse ? powerWindow.kCrimson : powerWindow.kMuted
-                        Behavior on color { ColorAnimation { duration: powerWindow.animMs; easing.type: Easing.OutCubic } }
+                        font.pixelSize: 16
+                        color: closeMa.containsMouse ? powerWindow.cDanger : powerWindow.cTextDim
                     }
 
                     MouseArea {
@@ -1146,7 +1225,7 @@ PanelWindow {
                 }
             }
 
-            // 3. Kinetic Vertical Drum (always positioned on the left half)
+            // 3. Kinetic Vertical Drum (preserved 1-to-1 on the left half)
             PowerKineticDrum_UI {
                 id: drumInst
                 power: powerWindow
@@ -1159,11 +1238,12 @@ PanelWindow {
                 z: 10
 
                 Behavior on opacity {
+                    enabled: powerWindow.animMs > 0
                     NumberAnimation { duration: powerWindow.animMs; easing.type: Easing.OutCubic }
                 }
             }
 
-            // 4. Borderless Right Automation Panel (always visible alongside drum)
+            // 4. Right DevX Automation & Coffee Panel
             PowerAutomationPanel_UI {
                 id: autoPanel
                 power: powerWindow
@@ -1171,13 +1251,14 @@ PanelWindow {
                 anchors.rightMargin: powerWindow.safeInset
                 anchors.verticalCenter: parent.verticalCenter
                 width: overlayRoot.rightPanelW
-                height: Math.min(implicitHeight, Math.max(360, overlayRoot.height - powerWindow.safeInset * 2 - 72))
+                height: Math.min(implicitHeight, Math.max(380, overlayRoot.height - powerWindow.safeInset * 2 - 72))
                 visible: !powerWindow.peekMode || opacity > 0.01
                 enabled: !powerWindow.peekMode
                 opacity: powerWindow.peekMode ? 0.0 : 1.0
                 z: 20
 
                 Behavior on opacity {
+                    enabled: powerWindow.animMs > 0
                     NumberAnimation { duration: powerWindow.animMs; easing.type: Easing.OutCubic }
                 }
             }

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UI] SHORTCUTS CONTEXT MENU — Manga-Edit RMB Menu for Dock Items
 // Actions: Открыть новое окно / Свернуть или развернуть / Закрыть / Открепить
@@ -19,6 +21,70 @@ Item {
     readonly property bool hasMinimized: app ? !!app.minimized : false
     readonly property bool isPinned: app ? !!app.pinned : false
 
+    // Cached visual tokens
+    readonly property int cardRadius: Math.max(4, Theme.uiRad(10))
+    readonly property int btnRadius: Math.max(3, Theme.uiRad(6))
+    readonly property color shadowColor: Theme.uiIsDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.alpha(Theme.uiText, 0.18)
+    readonly property color cardBgColor: Theme.uiIsDark ? Qt.alpha("#0B0C10", 0.97) : Qt.alpha(Theme.uiBg, 0.98)
+    readonly property color dividerColor10: Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
+    readonly property color dividerColor08: Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+    readonly property real hoverAlpha: Theme.uiIsDark ? 0.22 : 0.16
+
+    readonly property var menuActions: [
+        {
+            actionId: "new",
+            shown: true,
+            dividerBefore: false,
+            iconText: "\uf067",
+            label: "Открыть новое окно",
+            danger: false,
+            warnTint: false
+        },
+        {
+            actionId: "toggle_min",
+            shown: hasRunning || hasMinimized,
+            dividerBefore: false,
+            iconText: hasMinimized ? "\uf2d0" : "\uf2d1",
+            label: hasMinimized ? "Развернуть окно" : "Свернуть окно",
+            danger: false,
+            warnTint: hasMinimized
+        },
+        {
+            actionId: "close",
+            shown: hasRunning || hasMinimized,
+            dividerBefore: false,
+            iconText: "\uf00d",
+            label: "Закрыть",
+            danger: true,
+            warnTint: false
+        },
+        {
+            actionId: "toggle_pin",
+            shown: true,
+            dividerBefore: true,
+            iconText: "\uf08d",
+            label: isPinned ? "Открепить" : "Закрепить на панели",
+            danger: false,
+            warnTint: false
+        }
+    ]
+
+    function triggerAction(actionId: string): void {
+        if (!app) return;
+        if (actionId === "new") {
+            dock.launchNewInstance(app);
+        } else if (actionId === "toggle_min") {
+            if (hasMinimized) dock.restoreMinimizedApp(app);
+            else dock.minimizeApp(app);
+        } else if (actionId === "close") {
+            dock.closeApp(app);
+        } else if (actionId === "toggle_pin") {
+            if (isPinned) dock.unpinApp(app.id);
+            else dock.pinApp(app);
+        }
+        dock.closeContextMenu();
+    }
+
     width: 224
     height: menuCol.implicitHeight + 16
     x: Math.max(12, Math.min(parentWidth - width - 12, Math.round(anchorX - width * 0.5)))
@@ -29,15 +95,15 @@ Item {
         y: 3
         width: parent.width
         height: parent.height
-        radius: Math.max(4, Theme.uiRad(10))
-        color: Theme.uiIsDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.alpha(Theme.uiText, 0.18)
+        radius: ctxRoot.cardRadius
+        color: ctxRoot.shadowColor
     }
 
     Rectangle {
         id: menuCard
         anchors.fill: parent
-        radius: Math.max(4, Theme.uiRad(10))
-        color: Theme.uiIsDark ? Qt.alpha("#0B0C10", 0.97) : Qt.alpha(Theme.uiBg, 0.98)
+        radius: ctxRoot.cardRadius
+        color: ctxRoot.cardBgColor
         border.width: 1.5
         border.color: Theme.uiAccent
         clip: true
@@ -81,6 +147,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: (ctxRoot.app && ctxRoot.app.name) ? ctxRoot.app.name : "Приложение"
+                    textFormat: Text.PlainText
                     color: Theme.uiText
                     font.family: Theme.uiFontDisplay
                     font.pixelSize: 12
@@ -89,6 +156,7 @@ Item {
                 }
                 Text {
                     text: ctxRoot.hasMinimized ? "MIN" : (ctxRoot.hasRunning ? "RUN" : "PIN")
+                    textFormat: Text.PlainText
                     color: ctxRoot.hasMinimized ? Theme.uiWarning : Theme.uiAccent
                     font.family: Theme.uiFontMono
                     font.pixelSize: 9
@@ -98,110 +166,74 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 1
-                color: Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
+                Layout.preferredHeight: 1
+                color: ctxRoot.dividerColor10
             }
 
-            // Action 1: Открыть новое окно
-            MenuActionBtn {
-                iconText: "\uf067"
-                label: "Открыть новое окно"
-                onTriggered: {
-                    dock.launchNewInstance(ctxRoot.app);
-                    dock.closeContextMenu();
+            Repeater {
+                model: ctxRoot.menuActions
+                delegate: ColumnLayout {
+                    id: actWrap
+                    required property var modelData
+                    visible: !!modelData.shown
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Rectangle {
+                        visible: !!actWrap.modelData.dividerBefore
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        color: ctxRoot.dividerColor08
+                    }
+
+                    Rectangle {
+                        id: mBtn
+                        readonly property color tintColor: actWrap.modelData.danger
+                            ? Theme.uiDanger
+                            : (actWrap.modelData.warnTint ? Theme.uiWarning : Theme.uiAccent)
+
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        radius: ctxRoot.btnRadius
+                        color: mArea.containsMouse ? Qt.alpha(tintColor, ctxRoot.hoverAlpha) : "transparent"
+                        border.width: mArea.containsMouse ? 1 : 0
+                        border.color: Qt.alpha(tintColor, 0.65)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 8
+
+                            Text {
+                                text: actWrap.modelData.iconText
+                                textFormat: Text.PlainText
+                                color: actWrap.modelData.danger ? Theme.uiDanger : (mArea.containsMouse ? mBtn.tintColor : Theme.uiTextDim)
+                                font.family: Theme.uiFontMono
+                                font.pixelSize: 11
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: actWrap.modelData.label
+                                textFormat: Text.PlainText
+                                color: actWrap.modelData.danger ? Theme.uiDanger : Theme.uiText
+                                font.family: Theme.uiFontDisplay
+                                font.pixelSize: 12
+                                font.weight: mArea.containsMouse ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        MouseArea {
+                            id: mArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ctxRoot.triggerAction(actWrap.modelData.actionId)
+                        }
+                    }
                 }
             }
-
-            // Action 2: Свернуть / Развернуть (connected to special:minimized)
-            MenuActionBtn {
-                visible: ctxRoot.hasRunning || ctxRoot.hasMinimized
-                iconText: ctxRoot.hasMinimized ? "\uf2d0" : "\uf2d1"
-                label: ctxRoot.hasMinimized ? "Развернуть окно" : "Свернуть окно"
-                accentTint: ctxRoot.hasMinimized ? Theme.uiWarning : Theme.uiAccent
-                onTriggered: {
-                    if (ctxRoot.hasMinimized) dock.restoreMinimizedApp(ctxRoot.app);
-                    else dock.minimizeApp(ctxRoot.app);
-                    dock.closeContextMenu();
-                }
-            }
-
-            // Action 3: Закрыть
-            MenuActionBtn {
-                visible: ctxRoot.hasRunning || ctxRoot.hasMinimized
-                iconText: "\uf00d"
-                label: "Закрыть"
-                danger: true
-                onTriggered: {
-                    dock.closeApp(ctxRoot.app);
-                    dock.closeContextMenu();
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
-            }
-
-            // Action 4: Открепить / Закрепить
-            MenuActionBtn {
-                iconText: ctxRoot.isPinned ? "\uf08d" : "\uf08d"
-                label: ctxRoot.isPinned ? "Открепить" : "Закрепить на панели"
-                onTriggered: {
-                    if (ctxRoot.isPinned) dock.unpinApp(ctxRoot.app.id);
-                    else dock.pinApp(ctxRoot.app);
-                    dock.closeContextMenu();
-                }
-            }
-        }
-    }
-
-    component MenuActionBtn: Rectangle {
-        id: mBtn
-        property string iconText: ""
-        property string label: ""
-        property bool danger: false
-        property color accentTint: Theme.uiAccent
-        signal triggered()
-
-        Layout.fillWidth: true
-        Layout.preferredHeight: 30
-        radius: Math.max(3, Theme.uiRad(6))
-        color: mArea.containsMouse
-               ? Qt.alpha(danger ? Theme.uiDanger : accentTint, Theme.uiIsDark ? 0.22 : 0.16)
-               : "transparent"
-        border.width: mArea.containsMouse ? 1 : 0
-        border.color: Qt.alpha(danger ? Theme.uiDanger : accentTint, 0.65)
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
-            spacing: 8
-
-            Text {
-                text: mBtn.iconText
-                color: mBtn.danger ? Theme.uiDanger : (mArea.containsMouse ? mBtn.accentTint : Theme.uiTextDim)
-                font.family: Theme.uiFontMono
-                font.pixelSize: 11
-            }
-            Text {
-                Layout.fillWidth: true
-                text: mBtn.label
-                color: mBtn.danger ? Theme.uiDanger : Theme.uiText
-                font.family: Theme.uiFontDisplay
-                font.pixelSize: 12
-                font.weight: mArea.containsMouse ? Font.DemiBold : Font.Normal
-                elide: Text.ElideRight
-            }
-        }
-
-        MouseArea {
-            id: mArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: mBtn.triggered()
         }
     }
 }

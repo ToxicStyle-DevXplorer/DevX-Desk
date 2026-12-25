@@ -1,125 +1,119 @@
 // =========================================================================
 // [UI] DEVX SCREENSHOT — TOP OPTIONS & QUICK TOGGLES CARD
 // =========================================================================
+pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
-import QtQuick.Controls
-import Quickshell
-import Quickshell.Io
 import "../../theme"
-import "../../services"
-import "../Shared"
 
-    Rectangle {
-        id: topHeaderCard
+Rectangle {
+    id: topHeaderCard
     required property var host
-        visible: !host.actionRunning
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: host.dockPosition === "top" ? undefined : parent.top
-        anchors.bottom: host.dockPosition === "top" ? parent.bottom : undefined
-        anchors.topMargin: host.dockPosition === "top" ? 0 : 20
-        anchors.bottomMargin: host.dockPosition === "top" ? 20 : 0
-        height: 44
-        width: topHeaderRow.implicitWidth + 20
-        radius: host.cardRadius
-        color: host.bgCard
-        border.width: 1
-        border.color: host.borderCard
 
-        Row {
-            id: topHeaderRow
-            anchors.centerIn: parent
-            spacing: 10
+    visible: !host.actionRunning
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.top: host.dockPosition === "top" ? undefined : parent.top
+    anchors.bottom: host.dockPosition === "top" ? parent.bottom : undefined
+    anchors.topMargin: host.dockPosition === "top" ? 0 : 20
+    anchors.bottomMargin: host.dockPosition === "top" ? 20 : 0
+    height: 44
+    width: topHeaderRow.implicitWidth + 20
+    radius: host.cardRadius
+    color: host.bgCard
+    border.width: 1
+    border.color: host.borderCard
 
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 28
-                height: 28
-                radius: 8
-                color: host.accentSoft
+    Row {
+        id: topHeaderRow
+        anchors.centerIn: parent
+        spacing: 10
 
-                Canvas {
-                    anchors.centerIn: parent
-                    width: 15
-                    height: 15
-                    property color c: host.accent
-                    onCChanged: requestPaint()
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.clearRect(0, 0, 15, 15);
-                        ctx.strokeStyle = c;
-                        ctx.lineWidth = 1.6;
-                        ctx.beginPath();
-                        ctx.moveTo(2, 5); ctx.lineTo(2, 2); ctx.lineTo(5, 2);
-                        ctx.moveTo(10, 2); ctx.lineTo(13, 2); ctx.lineTo(13, 5);
-                        ctx.moveTo(13, 10); ctx.lineTo(13, 13); ctx.lineTo(10, 13);
-                        ctx.moveTo(5, 13); ctx.lineTo(2, 13); ctx.lineTo(2, 10);
-                        ctx.stroke();
-                        ctx.beginPath();
-                        ctx.arc(7.5, 7.5, 2.2, 0, Math.PI * 2);
-                        ctx.stroke();
-                    }
-                }
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 28
+            height: 28
+            radius: 8
+            color: topHeaderCard.host.accentSoft
+
+            Text {
+                anchors.centerIn: parent
+                text: "\uf030"
+                textFormat: Text.PlainText
+                font.family: Theme.fontMono
+                font.pixelSize: 13
+                color: topHeaderCard.host.accentFg
             }
+        }
 
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 0
+        Column {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 0
 
+            Text {
+                text: "Screenshot"
+                textFormat: Text.PlainText
+                font.family: topHeaderCard.host.fontSansName
+                font.pixelSize: 12
+                font.bold: true
+                color: topHeaderCard.host.fg
+            }
+            Text {
+                text: topHeaderCard.host.imgWidth + "×" + topHeaderCard.host.imgHeight + " · "
+                      + (topHeaderCard.host.saveToFile ? "Save" : "Clipboard only")
+                textFormat: Text.PlainText
+                font.family: topHeaderCard.host.fontSansName
+                font.pixelSize: 10
+                color: topHeaderCard.host.fgMuted
+            }
+        }
+
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 1
+            height: 20
+            color: topHeaderCard.host.borderCard
+        }
+
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            height: 28
+            width: prefsBtnRow.implicitWidth + 16
+            radius: 9
+            color: topHeaderCard.host.quickPrefsOpen
+                   ? topHeaderCard.host.accentSoftHover
+                   : (prefsMa.containsMouse ? topHeaderCard.host.accentSoft : "transparent")
+            border.width: topHeaderCard.host.quickPrefsOpen ? 1 : 0
+            border.color: topHeaderCard.host.accent
+
+            Row {
+                id: prefsBtnRow
+                anchors.centerIn: parent
+                spacing: 5
                 Text {
-                    text: "Screenshot"
-                    font { family: host.fontSansName; pixelSize: 12; bold: true }
-                    color: host.fg
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "⚙"
+                    textFormat: Text.PlainText
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    color: topHeaderCard.host.accentFg
                 }
                 Text {
-                    text: host.imgWidth + "×" + host.imgHeight + " · " + (host.saveToFile ? "Save" : "Clipboard only")
-                    font { family: host.fontSansName; pixelSize: 10 }
-                    color: host.fgMuted
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Options"
+                    textFormat: Text.PlainText
+                    font.family: topHeaderCard.host.fontSansName
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: topHeaderCard.host.fg
                 }
             }
 
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1
-                height: 20
-                color: host.borderCard
-            }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: 28
-                width: prefsBtnRow.implicitWidth + 16
-                radius: 9
-                color: host.quickPrefsOpen ? host.accentSoftHover : (prefsMa.containsMouse ? host.accentSoft : "transparent")
-                border.width: host.quickPrefsOpen ? 1 : 0
-                border.color: host.accent
-
-                Row {
-                    id: prefsBtnRow
-                    anchors.centerIn: parent
-                    spacing: 5
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "⚙"
-                        font { family: Theme.fontMono; pixelSize: 12 }
-                        color: host.accent
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Options"
-                        font { family: host.fontSansName; pixelSize: 11; bold: true }
-                        color: host.fg
-                    }
-                }
-
-                MouseArea {
-                    id: prefsMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: host.quickPrefsOpen = !host.quickPrefsOpen
-                }
+            MouseArea {
+                id: prefsMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: topHeaderCard.host.quickPrefsOpen = !topHeaderCard.host.quickPrefsOpen
             }
         }
     }
-
+}

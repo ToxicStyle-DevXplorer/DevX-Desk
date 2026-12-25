@@ -1,152 +1,15 @@
 {
-  "schemaVersion": 2,
   "config": {
-    "vaultPath": "/home/noname/Documents/Obsidian/Obsidian_Vault/Study areas/",
     "autoDnd": true,
     "dryRunDnd": false,
+    "graphMode": "constellation",
+    "groupBySubjectFolder": true,
     "obsidianMode": "separate_per_class",
     "pushMode": "overwrite",
-    "groupBySubjectFolder": true,
-    "graphMode": "metro"
+    "vaultPath": "/home/noname/Documents/Obsidian/Obsidian_Vault/Study areas/"
   },
-  "schedule": [
-    {
-      "id": "mon_1",
-      "subject": "CAL1",
-      "room": "B202",
-      "type": "SEC005",
-      "start": "13:30",
-      "end": "15:00",
-      "teacher": "Safarov Utkir",
-      "weekday": 0
-    },
-    {
-      "id": "mon_2",
-      "subject": "P1",
-      "room": "A606",
-      "type": "SEC005",
-      "start": "17:00",
-      "end": "18:30",
-      "teacher": "Tashkhodjayev Rustam",
-      "weekday": 0
-    },
-    {
-      "id": "tue_1",
-      "subject": "INTRO IT",
-      "room": "A203",
-      "type": "SEC005",
-      "start": "08:00",
-      "end": "09:30",
-      "teacher": "Abdullaev Sarvar",
-      "weekday": 1
-    },
-    {
-      "id": "tue_2",
-      "subject": "AER",
-      "room": "A614",
-      "type": "SEC009",
-      "start": "11:00",
-      "end": "13:00",
-      "teacher": "Neyaskulova Rano",
-      "weekday": 1
-    },
-    {
-      "id": "tue_3",
-      "subject": "AE1",
-      "room": "A706",
-      "type": "SEC009",
-      "start": "13:30",
-      "end": "15:00",
-      "teacher": "Ergasheva Nazima",
-      "weekday": 1
-    },
-    {
-      "id": "wed_1",
-      "subject": "P1",
-      "room": "A606",
-      "type": "SEC005",
-      "start": "08:00",
-      "end": "09:30",
-      "teacher": "Tashkhodjayev Rustam",
-      "weekday": 2
-    },
-    {
-      "id": "wed_2",
-      "subject": "OOP1",
-      "room": "B103 PC LAB",
-      "type": "SEC005",
-      "start": "11:00",
-      "end": "12:30",
-      "teacher": "Suvanov Sharof",
-      "weekday": 2
-    },
-    {
-      "id": "wed_3",
-      "subject": "CAL1",
-      "room": "B209",
-      "type": "SEC005",
-      "start": "12:30",
-      "end": "14:00",
-      "teacher": "Safarov Utkir",
-      "weekday": 2
-    },
-    {
-      "id": "thu_1",
-      "subject": "MENTAL EDUCATION",
-      "room": "B304 CONF",
-      "type": "SEC001",
-      "start": "11:00",
-      "end": "12:00",
-      "teacher": "",
-      "weekday": 3
-    },
-    {
-      "id": "thu_2",
-      "subject": "PE1",
-      "room": "A502/A504",
-      "type": "SEC010",
-      "start": "12:00",
-      "end": "14:00",
-      "teacher": "Tashkhodjayev Rustam",
-      "weekday": 3
-    },
-    {
-      "id": "fri_1",
-      "subject": "INTRO IT",
-      "room": "B103 PC LAB",
-      "type": "SEC005",
-      "start": "08:00",
-      "end": "09:30",
-      "teacher": "Anvarov Akobirkhuja",
-      "weekday": 4
-    },
-    {
-      "id": "fri_2",
-      "subject": "OOP1",
-      "room": "B103 PC LAB",
-      "type": "SEC005",
-      "start": "09:30",
-      "end": "11:00",
-      "teacher": "Suvanov Sharof",
-      "weekday": 4
-    },
-    {
-      "id": "fri_3",
-      "subject": "AE1",
-      "room": "A705",
-      "type": "SEC009",
-      "start": "11:30",
-      "end": "13:00",
-      "teacher": "Ergasheva Nazima",
-      "weekday": 4
-    }
-  ],
-  "tasks": [],
+  "customFlashcards": [],
   "draftsBySubject": {
-    "OOP1": {
-      "text": "# Тема (OOP)\n\n## Концепция\n- \n\n## Принципы\n- **Encapsulation:** \n- **Inheritance:** \n- **Polymorphism:** \n- **Abstraction:** \n\n## Замечания и частые ошибки\n- \n\n## Разбор ошибки\n\n- **Проблема:** \n- **Причина:** \n- **Фикс:** \n\n# Тема (OOP)\n\n## Концепция\n- \n\n## Принципы\n- **Encapsulation:** \n- **Inheritance:** \n- **Polymorphism:** \n- **Abstraction:** \n\n## Замечания и частые ошибки\n- \n",
-      "topic": ""
-    },
     "CAL1": {
       "text": "",
       "topic": "Calculus 1 — Lecture 1: Integration, Series & Divisor Functions"
@@ -154,370 +17,507 @@
     "MENTAL EDUCATION": {
       "text": "adsfasdf",
       "topic": "asdfas"
+    },
+    "OOP1": {
+      "text": "# Тема (OOP)\n\n## Концепция\n- \n\n## Принципы\n- **Encapsulation:** \n- **Inheritance:** \n- **Polymorphism:** \n- **Abstraction:** \n\n## Замечания и частые ошибки\n- \n\n## Разбор ошибки\n\n- **Проблема:** \n- **Причина:** \n- **Фикс:** \n\n# Тема (OOP)\n\n## Концепция\n- \n\n## Принципы\n- **Encapsulation:** \n- **Inheritance:** \n- **Polymorphism:** \n- **Abstraction:** \n\n## Замечания и частые ошибки\n- \n",
+      "topic": ""
     }
   },
-  "homeworkList": [],
   "flashcardStats": {
-    "fc_7be844b10e8b": "known",
-    "fc_fc8b5387c9f8": "known",
+    "fc_0b299e245998": "known",
+    "fc_1e77e499dfb8": "known",
     "fc_24f851ea4012": "known",
     "fc_2e355fc3919c": "known",
-    "fc_6ec8c3f8b849": "known",
-    "fc_baa04e650347": "known",
-    "fc_c0aac3a9faf2": "known",
     "fc_4eb421419f42": "known",
-    "fc_b9144904629d": "known",
-    "fc_bc850ae9ffa5": "known",
-    "fc_bc33e5be2aab": "known",
-    "fc_aaf9558793ee": "known",
-    "fc_0b299e245998": "known",
+    "fc_61ba71e51f6f": "known",
+    "fc_6ec8c3f8b849": "known",
+    "fc_7be844b10e8b": "known",
     "fc_8ed9893c7932": "known",
-    "fc_1e77e499dfb8": "known",
-    "fc_61ba71e51f6f": "known"
+    "fc_aaf9558793ee": "known",
+    "fc_b9144904629d": "known",
+    "fc_baa04e650347": "known",
+    "fc_bc33e5be2aab": "known",
+    "fc_bc850ae9ffa5": "known",
+    "fc_c0aac3a9faf2": "known",
+    "fc_fc8b5387c9f8": "known"
   },
-  "customFlashcards": [],
   "gradesData": {
-    "scale": "4.5",
-    "prevGpa": 0.0,
     "prevCredits": 0,
+    "prevGpa": 0.0,
+    "scale": "4.5",
     "subjects": {
-      "CAL1": {
-        "credits": 3,
+      "AE1": {
         "absences": 0,
-        "maxAbsences": 4,
-        "targetGrade": "A",
         "categories": [
           {
+            "dropLowest": false,
             "id": "labs",
-            "name": "Labs",
-            "weight": 30.0,
-            "dropLowest": false,
             "isLab": true,
-            "items": []
-          },
-          {
-            "id": "quizzes",
-            "name": "Quizzes",
-            "weight": 20.0,
-            "dropLowest": false,
-            "isLab": false,
-            "items": []
-          },
-          {
-            "id": "midterm",
-            "name": "Midterm",
-            "weight": 20.0,
-            "dropLowest": false,
-            "isLab": false,
-            "items": []
-          },
-          {
-            "id": "final",
-            "name": "Final",
-            "weight": 30.0,
-            "dropLowest": false,
-            "isLab": false,
-            "items": []
-          }
-        ]
-      },
-      "P1": {
-        "credits": 3,
-        "absences": 0,
-        "maxAbsences": 4,
-        "targetGrade": "A",
-        "categories": [
-          {
-            "id": "labs",
+            "items": [],
             "name": "Labs",
-            "weight": 30.0,
-            "dropLowest": false,
-            "isLab": true,
-            "items": []
+            "weight": 30.0
           },
           {
-            "id": "quizzes",
-            "name": "Quizzes",
-            "weight": 20.0,
             "dropLowest": true,
-            "isLab": false,
-            "items": []
-          },
-          {
-            "id": "midterm",
-            "name": "Midterm",
-            "weight": 20.0,
-            "dropLowest": false,
-            "isLab": false,
-            "items": []
-          },
-          {
-            "id": "final",
-            "name": "Final",
-            "weight": 30.0,
-            "dropLowest": false,
-            "isLab": false,
-            "items": []
-          }
-        ]
-      },
-      "INTRO IT": {
-        "credits": 3,
-        "absences": 0,
-        "maxAbsences": 4,
-        "targetGrade": "A",
-        "categories": [
-          {
-            "id": "labs",
-            "name": "Labs",
-            "weight": 30.0,
-            "dropLowest": false,
-            "isLab": true,
-            "items": []
-          },
-          {
             "id": "quizzes",
+            "isLab": false,
+            "items": [],
             "name": "Quizzes",
-            "weight": 20.0,
-            "dropLowest": true,
-            "isLab": false,
-            "items": []
+            "weight": 20.0
           },
           {
+            "dropLowest": false,
             "id": "midterm",
-            "name": "Midterm",
-            "weight": 20.0,
-            "dropLowest": false,
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Midterm",
+            "weight": 20.0
           },
           {
-            "id": "final",
-            "name": "Final",
-            "weight": 30.0,
             "dropLowest": false,
+            "id": "final",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Final",
+            "weight": 30.0
           }
-        ]
+        ],
+        "credits": 3,
+        "maxAbsences": 4,
+        "targetGrade": "A"
       },
       "AER": {
-        "credits": 3,
         "absences": 0,
-        "maxAbsences": 4,
-        "targetGrade": "A",
         "categories": [
           {
+            "dropLowest": false,
             "id": "labs",
-            "name": "Labs",
-            "weight": 30.0,
-            "dropLowest": false,
             "isLab": true,
-            "items": []
+            "items": [],
+            "name": "Labs",
+            "weight": 30.0
           },
           {
-            "id": "quizzes",
-            "name": "Quizzes",
-            "weight": 20.0,
             "dropLowest": true,
+            "id": "quizzes",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Quizzes",
+            "weight": 20.0
           },
           {
+            "dropLowest": false,
             "id": "midterm",
-            "name": "Midterm",
-            "weight": 20.0,
-            "dropLowest": false,
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Midterm",
+            "weight": 20.0
           },
           {
-            "id": "final",
-            "name": "Final",
-            "weight": 30.0,
             "dropLowest": false,
+            "id": "final",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Final",
+            "weight": 30.0
           }
-        ]
+        ],
+        "credits": 3,
+        "maxAbsences": 4,
+        "targetGrade": "A"
       },
-      "AE1": {
-        "credits": 3,
+      "CAL1": {
         "absences": 0,
-        "maxAbsences": 4,
-        "targetGrade": "A",
         "categories": [
           {
+            "dropLowest": false,
             "id": "labs",
-            "name": "Labs",
-            "weight": 30.0,
-            "dropLowest": false,
             "isLab": true,
-            "items": []
+            "items": [],
+            "name": "Labs",
+            "weight": 30.0
           },
           {
+            "dropLowest": false,
             "id": "quizzes",
+            "isLab": false,
+            "items": [],
             "name": "Quizzes",
-            "weight": 20.0,
-            "dropLowest": true,
-            "isLab": false,
-            "items": []
+            "weight": 20.0
           },
           {
+            "dropLowest": false,
             "id": "midterm",
-            "name": "Midterm",
-            "weight": 20.0,
-            "dropLowest": false,
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Midterm",
+            "weight": 20.0
           },
           {
-            "id": "final",
-            "name": "Final",
-            "weight": 30.0,
             "dropLowest": false,
+            "id": "final",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Final",
+            "weight": 30.0
           }
-        ]
+        ],
+        "credits": 3,
+        "maxAbsences": 4,
+        "targetGrade": "A"
       },
-      "OOP1": {
-        "credits": 3,
+      "INTRO IT": {
         "absences": 0,
-        "maxAbsences": 4,
-        "targetGrade": "A",
         "categories": [
           {
+            "dropLowest": false,
             "id": "labs",
-            "name": "Labs",
-            "weight": 30.0,
-            "dropLowest": false,
             "isLab": true,
-            "items": []
+            "items": [],
+            "name": "Labs",
+            "weight": 30.0
           },
           {
-            "id": "quizzes",
-            "name": "Quizzes",
-            "weight": 20.0,
             "dropLowest": true,
+            "id": "quizzes",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Quizzes",
+            "weight": 20.0
           },
           {
+            "dropLowest": false,
             "id": "midterm",
-            "name": "Midterm",
-            "weight": 20.0,
-            "dropLowest": false,
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Midterm",
+            "weight": 20.0
           },
           {
-            "id": "final",
-            "name": "Final",
-            "weight": 30.0,
             "dropLowest": false,
+            "id": "final",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Final",
+            "weight": 30.0
           }
-        ]
+        ],
+        "credits": 3,
+        "maxAbsences": 4,
+        "targetGrade": "A"
       },
       "MENTAL EDUCATION": {
-        "credits": 3,
         "absences": 0,
-        "maxAbsences": 4,
-        "targetGrade": "A",
         "categories": [
           {
+            "dropLowest": false,
             "id": "labs",
-            "name": "Labs",
-            "weight": 30.0,
-            "dropLowest": false,
             "isLab": true,
-            "items": []
+            "items": [],
+            "name": "Labs",
+            "weight": 30.0
           },
           {
-            "id": "quizzes",
-            "name": "Quizzes",
-            "weight": 20.0,
             "dropLowest": true,
+            "id": "quizzes",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Quizzes",
+            "weight": 20.0
           },
           {
+            "dropLowest": false,
             "id": "midterm",
-            "name": "Midterm",
-            "weight": 20.0,
-            "dropLowest": false,
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Midterm",
+            "weight": 20.0
           },
           {
-            "id": "final",
-            "name": "Final",
-            "weight": 30.0,
             "dropLowest": false,
+            "id": "final",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Final",
+            "weight": 30.0
           }
-        ]
+        ],
+        "credits": 3,
+        "maxAbsences": 4,
+        "targetGrade": "A"
+      },
+      "OOP1": {
+        "absences": 0,
+        "categories": [
+          {
+            "dropLowest": false,
+            "id": "labs",
+            "isLab": true,
+            "items": [],
+            "name": "Labs",
+            "weight": 30.0
+          },
+          {
+            "dropLowest": true,
+            "id": "quizzes",
+            "isLab": false,
+            "items": [],
+            "name": "Quizzes",
+            "weight": 20.0
+          },
+          {
+            "dropLowest": false,
+            "id": "midterm",
+            "isLab": false,
+            "items": [],
+            "name": "Midterm",
+            "weight": 20.0
+          },
+          {
+            "dropLowest": false,
+            "id": "final",
+            "isLab": false,
+            "items": [],
+            "name": "Final",
+            "weight": 30.0
+          }
+        ],
+        "credits": 3,
+        "maxAbsences": 4,
+        "targetGrade": "A"
+      },
+      "P1": {
+        "absences": 0,
+        "categories": [
+          {
+            "dropLowest": false,
+            "id": "labs",
+            "isLab": true,
+            "items": [],
+            "name": "Labs",
+            "weight": 30.0
+          },
+          {
+            "dropLowest": true,
+            "id": "quizzes",
+            "isLab": false,
+            "items": [],
+            "name": "Quizzes",
+            "weight": 20.0
+          },
+          {
+            "dropLowest": false,
+            "id": "midterm",
+            "isLab": false,
+            "items": [],
+            "name": "Midterm",
+            "weight": 20.0
+          },
+          {
+            "dropLowest": false,
+            "id": "final",
+            "isLab": false,
+            "items": [],
+            "name": "Final",
+            "weight": 30.0
+          }
+        ],
+        "credits": 3,
+        "maxAbsences": 4,
+        "targetGrade": "A"
       },
       "PE1": {
-        "credits": 3,
         "absences": 0,
-        "maxAbsences": 4,
-        "targetGrade": "A",
         "categories": [
           {
+            "dropLowest": false,
             "id": "labs",
-            "name": "Labs",
-            "weight": 30.0,
-            "dropLowest": false,
             "isLab": true,
-            "items": []
+            "items": [],
+            "name": "Labs",
+            "weight": 30.0
           },
           {
-            "id": "quizzes",
-            "name": "Quizzes",
-            "weight": 20.0,
             "dropLowest": true,
+            "id": "quizzes",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Quizzes",
+            "weight": 20.0
           },
           {
+            "dropLowest": false,
             "id": "midterm",
-            "name": "Midterm",
-            "weight": 20.0,
-            "dropLowest": false,
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Midterm",
+            "weight": 20.0
           },
           {
-            "id": "final",
-            "name": "Final",
-            "weight": 30.0,
             "dropLowest": false,
+            "id": "final",
             "isLab": false,
-            "items": []
+            "items": [],
+            "name": "Final",
+            "weight": 30.0
           }
-        ]
+        ],
+        "credits": 3,
+        "maxAbsences": 4,
+        "targetGrade": "A"
       }
     }
   },
   "graphSettings": {
+    "animSpeedMul": 1.2,
+    "centerForce": 0.08,
+    "clickAction": "obsidian",
+    "hideOrphans": false,
+    "lineThickness": 0.9,
+    "linkDistance": 210.0,
+    "linkForce": 0.5,
+    "nodeSizeScale": 0.6,
+    "repelForce": 17.5,
+    "scaleByDegree": true,
+    "showArrows": true,
     "showTags": true,
     "showTasks": true,
-    "hideOrphans": false,
     "studyStatus": "all",
-    "showArrows": true,
-    "textFadeThreshold": -0.4,
-    "nodeSizeScale": 1.0,
-    "scaleByDegree": true,
-    "lineThickness": 1.3,
-    "clickAction": "obsidian",
-    "centerForce": 0.45,
-    "repelForce": 11.0,
-    "linkForce": 0.5,
-    "linkDistance": 160.0,
-    "animSpeedMul": 1.0
-  }
+    "textFadeThreshold": -2.6
+  },
+  "homeworkList": [],
+  "schedule": [
+    {
+      "end": "15:00",
+      "id": "mon_1",
+      "room": "B202",
+      "start": "13:30",
+      "subject": "CAL1",
+      "teacher": "Safarov Utkir",
+      "type": "SEC005",
+      "weekday": 0
+    },
+    {
+      "end": "18:30",
+      "id": "mon_2",
+      "room": "A606",
+      "start": "17:00",
+      "subject": "P1",
+      "teacher": "Tashkhodjayev Rustam",
+      "type": "SEC005",
+      "weekday": 0
+    },
+    {
+      "end": "09:30",
+      "id": "tue_1",
+      "room": "A203",
+      "start": "08:00",
+      "subject": "INTRO IT",
+      "teacher": "Abdullaev Sarvar",
+      "type": "SEC005",
+      "weekday": 1
+    },
+    {
+      "end": "13:00",
+      "id": "tue_2",
+      "room": "A614",
+      "start": "11:00",
+      "subject": "AER",
+      "teacher": "Neyaskulova Rano",
+      "type": "SEC009",
+      "weekday": 1
+    },
+    {
+      "end": "15:00",
+      "id": "tue_3",
+      "room": "A706",
+      "start": "13:30",
+      "subject": "AE1",
+      "teacher": "Ergasheva Nazima",
+      "type": "SEC009",
+      "weekday": 1
+    },
+    {
+      "end": "09:30",
+      "id": "wed_1",
+      "room": "A606",
+      "start": "08:00",
+      "subject": "P1",
+      "teacher": "Tashkhodjayev Rustam",
+      "type": "SEC005",
+      "weekday": 2
+    },
+    {
+      "end": "12:30",
+      "id": "wed_2",
+      "room": "B103 PC LAB",
+      "start": "11:00",
+      "subject": "OOP1",
+      "teacher": "Suvanov Sharof",
+      "type": "SEC005",
+      "weekday": 2
+    },
+    {
+      "end": "14:00",
+      "id": "wed_3",
+      "room": "B209",
+      "start": "12:30",
+      "subject": "CAL1",
+      "teacher": "Safarov Utkir",
+      "type": "SEC005",
+      "weekday": 2
+    },
+    {
+      "end": "12:00",
+      "id": "thu_1",
+      "room": "B304 CONF",
+      "start": "11:00",
+      "subject": "MENTAL EDUCATION",
+      "teacher": "",
+      "type": "SEC001",
+      "weekday": 3
+    },
+    {
+      "end": "14:00",
+      "id": "thu_2",
+      "room": "A502/A504",
+      "start": "12:00",
+      "subject": "PE1",
+      "teacher": "Tashkhodjayev Rustam",
+      "type": "SEC010",
+      "weekday": 3
+    },
+    {
+      "end": "09:30",
+      "id": "fri_1",
+      "room": "B103 PC LAB",
+      "start": "08:00",
+      "subject": "INTRO IT",
+      "teacher": "Anvarov Akobirkhuja",
+      "type": "SEC005",
+      "weekday": 4
+    },
+    {
+      "end": "11:00",
+      "id": "fri_2",
+      "room": "B103 PC LAB",
+      "start": "09:30",
+      "subject": "OOP1",
+      "teacher": "Suvanov Sharof",
+      "type": "SEC005",
+      "weekday": 4
+    },
+    {
+      "end": "13:00",
+      "id": "fri_3",
+      "room": "A705",
+      "start": "11:30",
+      "subject": "AE1",
+      "teacher": "Ergasheva Nazima",
+      "type": "SEC009",
+      "weekday": 4
+    }
+  ],
+  "schemaVersion": 2,
+  "tasks": []
 }

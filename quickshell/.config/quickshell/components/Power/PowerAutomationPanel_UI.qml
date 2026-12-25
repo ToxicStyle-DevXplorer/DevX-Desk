@@ -1,438 +1,462 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "../../theme"
 import "../../services"
+import "../Shared"
 
 Rectangle {
     id: panelRoot
+
     required property var power
 
-    radius: 0
-    border.width: 0
-    color: power.kPanelBg
-    implicitHeight: contentCol.implicitHeight + 32
+    implicitHeight: Math.round(panelCol.implicitHeight + 36)
+    color: power.cPanelBg
+    radius: power.radOuter
+    border.width: 1
+    border.color: power.isGraceActive ? power.cDanger : power.cBorder
 
-    // Absorb background clicks inside the open panel
-    MouseArea { anchors.fill: parent }
+    readonly property var tabMeta: [
+        { "idx": 0, "key": "1", "label": "Triggers" },
+        { "idx": 1, "key": "2", "label": "Display"  },
+        { "idx": 2, "key": "3", "label": "Timer"    },
+        { "idx": 3, "key": "4", "label": "☕ Coffee" }
+    ]
 
-    readonly property string activeTargetAction: power.centerTab === 2 ? power.timerTargetAction : power.watcherTargetAction
-
-    function setTargetAction(id) {
-        power.watcherTargetAction = id;
-        power.timerTargetAction = id;
-        power.selectActionById(id);
+    function tabHasActive(idx: int): bool {
+        if (idx === 0) return power.watcherArmed;
+        if (idx === 1) return !power.idleEnabled;
+        if (idx === 2) return power.timerRunning;
+        return power.keepAwake;
     }
 
-    function cpuProfileLabel() {
-        if (SystemState.powerProfile === "power-saver") return "Eco";
-        if (SystemState.powerProfile === "performance") return "Turbo";
-        return "Balanced";
+    // Lazy Manga-Edit chrome (only loaded in manga theme when open)
+    Loader {
+        anchors.fill: parent
+        active: panelRoot.power.isOpen && Theme.uiIsManga && !Theme.uiPerfMode
+        sourceComponent: MangaEditChrome_UI {
+            accent: panelRoot.power.cAccent
+            radius: panelRoot.radius
+            isDark: panelRoot.power.isDark
+            perfMode: Theme.uiPerfMode
+            fxEnabled: Theme.uiFxEnabled
+            durMul: Theme.uiDurMul
+            tagText: "DEVX // POWER"
+        }
     }
 
     ColumnLayout {
-        id: contentCol
+        id: panelCol
         anchors.fill: parent
-        anchors.leftMargin: 20
-        anchors.rightMargin: 20
-        anchors.topMargin: 16
-        anchors.bottomMargin: 16
-        spacing: 0
+        anchors.margins: 18
+        spacing: 12
 
-        // 1. TOP BAR: Tabs (left) || Target Action selector (right)
-        Item {
+        // =====================================================================
+        // HEADER: DevX Panel Title + Live Clock
+        // =====================================================================
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            ColumnLayout {
+                spacing: 2
+
+                Text {
+                    text: "POWER & AUTOMATION"
+                    textFormat: Text.PlainText
+                    font.family: panelRoot.power.fontMono
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.4
+                    color: panelRoot.power.cAccent
+                }
+
+                Text {
+                    text: panelRoot.power.clockDateStr + " · " + panelRoot.power.kernelLabel
+                    textFormat: Text.PlainText
+                    font.family: panelRoot.power.fontSans
+                    font.pixelSize: 11
+                    color: panelRoot.power.cTextDim
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Text {
+                text: panelRoot.power.clockTimeStr
+                textFormat: Text.PlainText
+                font.family: panelRoot.power.fontMono
+                font.pixelSize: 22
+                font.weight: Font.Bold
+                color: panelRoot.power.cText
+            }
+        }
+
+        // =====================================================================
+        // TAB BAR: 1 Triggers | 2 Display | 3 Timer | 4 ☕ Coffee
+        // =====================================================================
+        Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 36
+            radius: panelRoot.power.rad10
+            color: panelRoot.power.cTileBg
+            border.width: 1
+            border.color: panelRoot.power.cHairline
 
             RowLayout {
                 anchors.fill: parent
-                anchors.bottomMargin: 8
-                spacing: 12
+                anchors.margins: 3
+                spacing: 4
 
-                // Left: 3 sharp underline tabs
-                Row {
-                    spacing: 18
-                    Layout.alignment: Qt.AlignBottom
+                Repeater {
+                    model: panelRoot.tabMeta
 
-                    Repeater {
-                        model: [
-                            { idx: 0, label: "Triggers", activeDot: panelRoot.power.watcherArmed },
-                            { idx: 1, label: "Display",  activeDot: panelRoot.power.idleActive },
-                            { idx: 2, label: "Timer",    activeDot: panelRoot.power.timerRunning }
-                        ]
-                        delegate: Item {
-                            id: tabSlot
-                            required property var modelData
-                            readonly property bool isSel: panelRoot.power.centerTab === modelData.idx
-                            width: tabRowInner.implicitWidth
-                            height: 24
+                    delegate: Rectangle {
+                        id: tabBtn
+                        required property var modelData
+                        readonly property bool sel: panelRoot.power.centerTab === modelData.idx
+                        readonly property bool hasAct: panelRoot.tabHasActive(modelData.idx)
 
-                            Row {
-                                id: tabRowInner
-                                anchors.top: parent.top
-                                spacing: 5
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: panelRoot.power.rad8
+                        color: sel
+                               ? (modelData.idx === 3 && hasAct ? panelRoot.power.cWarning16 : panelRoot.power.cAccent14)
+                               : (tabMa.containsMouse ? panelRoot.power.cHoverTint : "transparent")
+                        border.width: sel ? 1 : 0
+                        border.color: (modelData.idx === 3 && hasAct)
+                                      ? Qt.alpha(panelRoot.power.cWarning, 0.55)
+                                      : Qt.alpha(panelRoot.power.cAccent, 0.45)
 
-                                Text {
-                                    text: tabSlot.modelData.label
-                                    font.family: panelRoot.power.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                    color: tabSlot.isSel || tabMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted
-                                    Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-                                }
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 5
 
-                                Rectangle {
-                                    visible: tabSlot.modelData.activeDot
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 4
-                                    height: 4
-                                    radius: 0
-                                    color: tabSlot.isSel ? panelRoot.power.kInk : panelRoot.power.kMuted
-                                }
+                            Text {
+                                text: tabBtn.modelData.label
+                                textFormat: Text.PlainText
+                                font.family: panelRoot.power.fontSans
+                                font.pixelSize: 12
+                                font.weight: tabBtn.sel ? Font.DemiBold : Font.Medium
+                                color: tabBtn.sel
+                                       ? ((tabBtn.modelData.idx === 3 && tabBtn.hasAct)
+                                          ? panelRoot.power.cWarning
+                                          : panelRoot.power.cAccent)
+                                       : panelRoot.power.cTextDim
                             }
 
                             Rectangle {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                height: 2
-                                radius: 0
-                                color: tabSlot.isSel ? panelRoot.power.kInk : "transparent"
-                                Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-                            }
-
-                            MouseArea {
-                                id: tabMa
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: panelRoot.power.switchCenterTab(tabSlot.modelData.idx)
+                                visible: tabBtn.hasAct
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: tabBtn.modelData.idx === 3
+                                       ? panelRoot.power.cWarning
+                                       : panelRoot.power.cDanger
+                                anchors.verticalCenter: parent.verticalCenter
                             }
                         }
+
+                        MouseArea {
+                            id: tabMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: panelRoot.power.switchCenterTab(tabBtn.modelData.idx)
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // CONTENT AREA (Lazy Loaders for all 4 tabs)
+        // =====================================================================
+        Flickable {
+            id: tabFlick
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredHeight: Math.round(Math.max(250, activeTabHeight))
+            contentWidth: width
+            contentHeight: tabHost.implicitHeight
+            clip: true
+            pixelAligned: true
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+
+            readonly property real activeTabHeight: {
+                if (panelRoot.power.centerTab === 0 && watcherLoader.item) return watcherLoader.item.implicitHeight;
+                if (panelRoot.power.centerTab === 1 && displayLoader.item) return displayLoader.item.implicitHeight;
+                if (panelRoot.power.centerTab === 2 && timerLoader.item) return timerLoader.item.implicitHeight;
+                if (panelRoot.power.centerTab === 3 && coffeeLoader.item) return coffeeLoader.item.implicitHeight;
+                return 300;
+            }
+
+            Item {
+                id: tabHost
+                width: tabFlick.width
+                implicitHeight: Math.round(tabFlick.activeTabHeight)
+                opacity: panelRoot.power.tabReveal
+
+                Loader {
+                    id: watcherLoader
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    active: panelRoot.power.isOpen && panelRoot.power.centerTab === 0
+                    visible: active
+                    sourceComponent: PowerWatcherView_UX { power: panelRoot.power }
+                }
+
+                Loader {
+                    id: displayLoader
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    active: panelRoot.power.isOpen && panelRoot.power.centerTab === 1
+                    visible: active
+                    sourceComponent: PowerDisplayView_UX { power: panelRoot.power }
+                }
+
+                Loader {
+                    id: timerLoader
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    active: panelRoot.power.isOpen && panelRoot.power.centerTab === 2
+                    visible: active
+                    sourceComponent: PowerTimerView_UX { power: panelRoot.power }
+                }
+
+                Loader {
+                    id: coffeeLoader
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    active: panelRoot.power.isOpen && panelRoot.power.centerTab === 3
+                    visible: active
+                    sourceComponent: PowerCoffeeView_UX { power: panelRoot.power }
+                }
+            }
+        }
+
+        // =====================================================================
+        // FOOTER: Quick Policy Summary + CPU / Eco / Guard / Coffee Pills
+        // =====================================================================
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: panelRoot.power.cHairline
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            // Compact live status strip (clickable jumps)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    text: "IDLE " + (panelRoot.power.idleEnabled
+                          ? (panelRoot.power.fmtDur(panelRoot.power.effScreenOff) + "/" + panelRoot.power.fmtDur(panelRoot.power.lockSec))
+                          : "OFF")
+                    textFormat: Text.PlainText
+                    font.family: panelRoot.power.fontMono
+                    font.pixelSize: 10
+                    font.weight: Font.Medium
+                    color: panelRoot.power.cTextDim
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panelRoot.power.switchCenterTab(1)
+                    }
+                }
+
+                Text {
+                    text: "·"
+                    textFormat: Text.PlainText
+                    font.family: panelRoot.power.fontMono
+                    font.pixelSize: 10
+                    color: panelRoot.power.cTextDim
+                }
+
+                Text {
+                    text: panelRoot.power.keepAwake
+                          ? ("☕ " + (panelRoot.power.keepAwakeUntil > 0
+                                      ? panelRoot.power.fmtLeft(panelRoot.power.keepAwakeUntil - panelRoot.power.nowMs)
+                                      : "∞"))
+                          : "☕ OFF"
+                    textFormat: Text.PlainText
+                    font.family: panelRoot.power.fontMono
+                    font.pixelSize: 10
+                    font.weight: panelRoot.power.keepAwake ? Font.Bold : Font.Medium
+                    color: panelRoot.power.keepAwake ? panelRoot.power.cWarning : panelRoot.power.cTextDim
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panelRoot.power.switchCenterTab(3)
                     }
                 }
 
                 Item { Layout.fillWidth: true }
 
-                // Right: target action underline selector
-                Row {
-                    spacing: 14
-                    Layout.alignment: Qt.AlignBottom
+                Text {
+                    text: panelRoot.power.timerRunning
+                          ? ("TMR " + panelRoot.power.formatDuration(panelRoot.power.timerRemainingSec))
+                          : (panelRoot.power.watcherArmed ? "TRIG ARMED" : "READY")
+                    textFormat: Text.PlainText
+                    font.family: panelRoot.power.fontMono
+                    font.pixelSize: 10
+                    font.weight: (panelRoot.power.timerRunning || panelRoot.power.watcherArmed) ? Font.Bold : Font.Medium
+                    color: (panelRoot.power.timerRunning || panelRoot.power.watcherArmed)
+                           ? panelRoot.power.cDanger
+                           : panelRoot.power.cTextDim
 
-                    Repeater {
-                        model: panelRoot.power.automationActions
-                        delegate: Item {
-                            id: actSlot
-                            required property var modelData
-                            readonly property bool isSel: panelRoot.activeTargetAction === modelData.id
-                            readonly property bool isShut: modelData.id === "poweroff"
-                            width: actTxt.implicitWidth
-                            height: 24
-
-                            Text {
-                                id: actTxt
-                                anchors.top: parent.top
-                                text: actSlot.modelData.label
-                                font.family: panelRoot.power.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                                color: actSlot.isSel
-                                       ? (actSlot.isShut ? panelRoot.power.kCrimson : panelRoot.power.kInk)
-                                       : (actMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted)
-                                Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-                            }
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                height: 1
-                                radius: 0
-                                color: actSlot.isSel
-                                       ? (actSlot.isShut ? panelRoot.power.kCrimson : panelRoot.power.kInk)
-                                       : "transparent"
-                                Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-                            }
-
-                            MouseArea {
-                                id: actMa
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: panelRoot.setTargetAction(actSlot.modelData.id)
-                            }
-                        }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panelRoot.power.switchCenterTab(panelRoot.power.timerRunning ? 2 : 0)
                     }
                 }
             }
 
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 1
-                color: panelRoot.power.kHairline
-            }
-        }
-
-        // 2. TAB CONTENT HOST (real views for Triggers / Display / Timer)
-        Item {
-            id: tabHost
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 286
-            clip: true
-
-            PowerWatcherView_UX {
-                power: panelRoot.power
-                anchors.fill: parent
-                opacity: panelRoot.power.tabReveal
-            }
-
-            PowerDisplayView_UX {
-                power: panelRoot.power
-                anchors.fill: parent
-                opacity: panelRoot.power.tabReveal
-            }
-
-            PowerTimerView_UX {
-                power: panelRoot.power
-                anchors.fill: parent
-                opacity: panelRoot.power.tabReveal
-            }
-        }
-
-        // 3. INTERACTIVE HAIRLINE UTILITY FOOTER (replaces dead text — keeps 100% of old controls)
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: footerCol.implicitHeight + 14
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                height: 1
-                color: panelRoot.power.kHairline
-            }
-
-            Column {
-                id: footerCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
+            // Quick Toggle Chips Row: CPU Profile | Hypr Eco | Click Guard | Coffee Quick
+            RowLayout {
+                Layout.fillWidth: true
                 spacing: 6
 
-                // Line 1: Caffeine toggle + 30m/1h/2h/4h/∞
-                Flow {
-                    width: parent.width
-                    spacing: 8
+                // CPU Profile
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: panelRoot.power.rad8
+                    color: cpuMa.containsMouse ? panelRoot.power.cHoverTint : panelRoot.power.cTileBg
+                    border.width: 1
+                    border.color: SystemState.powerProfile === "performance"
+                                  ? Qt.alpha(panelRoot.power.cDanger, 0.5)
+                                  : (SystemState.powerProfile === "power-saver"
+                                     ? Qt.alpha(panelRoot.power.cSuccess, 0.5)
+                                     : panelRoot.power.cHairline)
 
                     Text {
-                        text: "Caffeine: " + (panelRoot.power.keepAwake
-                              ? (panelRoot.power.keepAwakeUntil > 0
-                                 ? ("On (" + panelRoot.power.fmtLeft(Math.max(0, panelRoot.power.keepAwakeUntil - panelRoot.power.nowMs)) + ")")
-                                 : "On (∞)")
-                              : "Off")
+                        anchors.centerIn: parent
+                        text: "CPU " + (SystemState.powerProfile === "power-saver" ? "ECO"
+                                      : (SystemState.powerProfile === "performance" ? "TURBO" : "BAL"))
+                        textFormat: Text.PlainText
                         font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        color: panelRoot.power.keepAwake || cafToggleMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted
-                        font.underline: panelRoot.power.keepAwake
-                        Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-
-                        MouseArea {
-                            id: cafToggleMa
-                            anchors.fill: parent
-                            anchors.margins: -3
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: panelRoot.power.setKeepAwake(panelRoot.power.keepAwake ? -1 : 0)
-                        }
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: SystemState.powerProfile === "performance" ? panelRoot.power.cDanger
+                             : (SystemState.powerProfile === "power-saver" ? panelRoot.power.cSuccess : panelRoot.power.cText)
                     }
 
-                    Text {
-                        text: "("
-                        font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        color: panelRoot.power.kMuted
-                    }
-
-                    Repeater {
-                        model: [
-                            { value: 30,  label: "30m" },
-                            { value: 60,  label: "1h"  },
-                            { value: 120, label: "2h"  },
-                            { value: 240, label: "4h"  },
-                            { value: 0,   label: "∞"   }
-                        ]
-                        delegate: Text {
-                            id: cafOpt
-                            required property var modelData
-                            readonly property bool isSel: panelRoot.power.keepAwake && panelRoot.power.keepAwakeMins === modelData.value
-                            text: modelData.label
-                            font.family: panelRoot.power.fontMono
-                            font.pixelSize: 11
-                            font.weight: Font.Medium
-                            font.underline: isSel
-                            color: isSel || cafOptMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted
-                            Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-
-                            MouseArea {
-                                id: cafOptMa
-                                anchors.fill: parent
-                                anchors.margins: -3
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: panelRoot.power.setKeepAwake(cafOpt.modelData.value)
-                            }
-                        }
-                    }
-
-                    Text {
-                        text: ")"
-                        font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        color: panelRoot.power.kMuted
+                    MouseArea {
+                        id: cpuMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panelRoot.power.cyclePowerProfile()
                     }
                 }
 
-                // Line 2: CPU Profile cycler · Hypr Eco toggle · Click Guard toggle
-                Flow {
-                    width: parent.width
-                    spacing: 8
+                // Hypr Eco
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: panelRoot.power.rad8
+                    color: panelRoot.power.hyprEcoMode
+                           ? panelRoot.power.cSuccess16
+                           : (ecoMa.containsMouse ? panelRoot.power.cHoverTint : panelRoot.power.cTileBg)
+                    border.width: 1
+                    border.color: panelRoot.power.hyprEcoMode
+                                  ? Qt.alpha(panelRoot.power.cSuccess, 0.55)
+                                  : panelRoot.power.cHairline
 
                     Text {
-                        text: "CPU: " + panelRoot.cpuProfileLabel()
+                        anchors.centerIn: parent
+                        text: panelRoot.power.hyprEcoMode ? "ECO ON" : "ECO OFF"
+                        textFormat: Text.PlainText
                         font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        color: cpuMa.containsMouse || SystemState.powerProfile === "performance" ? panelRoot.power.kInk : panelRoot.power.kMuted
-                        font.underline: SystemState.powerProfile !== "balanced"
-                        Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-
-                        MouseArea {
-                            id: cpuMa
-                            anchors.fill: parent
-                            anchors.margins: -3
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: panelRoot.power.cyclePowerProfile()
-                        }
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: panelRoot.power.hyprEcoMode ? panelRoot.power.cSuccess : panelRoot.power.cTextDim
                     }
 
-                    Text { text: "·"; font.family: panelRoot.power.fontMono; font.pixelSize: 11; color: panelRoot.power.kMuted }
+                    MouseArea {
+                        id: ecoMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panelRoot.power.toggleHyprEcoMode()
+                    }
+                }
+
+                // Click Guard
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: panelRoot.power.rad8
+                    color: panelRoot.power.requireConfirm
+                           ? panelRoot.power.cAccent14
+                           : (guardMa.containsMouse ? panelRoot.power.cHoverTint : panelRoot.power.cTileBg)
+                    border.width: 1
+                    border.color: panelRoot.power.requireConfirm
+                                  ? Qt.alpha(panelRoot.power.cAccent, 0.45)
+                                  : panelRoot.power.cHairline
 
                     Text {
-                        text: "Eco: " + (panelRoot.power.hyprEcoMode ? "On" : "Off")
+                        anchors.centerIn: parent
+                        text: panelRoot.power.requireConfirm ? "GUARD ON" : "GUARD OFF"
+                        textFormat: Text.PlainText
                         font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        color: panelRoot.power.hyprEcoMode || ecoMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted
-                        font.underline: panelRoot.power.hyprEcoMode
-                        Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-
-                        MouseArea {
-                            id: ecoMa
-                            anchors.fill: parent
-                            anchors.margins: -3
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: panelRoot.power.toggleHyprEcoMode()
-                        }
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: panelRoot.power.requireConfirm ? panelRoot.power.cAccent : panelRoot.power.cTextDim
                     }
 
-                    Text { text: "·"; font.family: panelRoot.power.fontMono; font.pixelSize: 11; color: panelRoot.power.kMuted }
-
-                    Text {
-                        text: "Guard: " + (panelRoot.power.requireConfirm ? ("On (" + panelRoot.power.confirmSec + "s)") : "Off")
-                        font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        color: guardMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted
-                        font.underline: panelRoot.power.requireConfirm
-                        Behavior on color { ColorAnimation { duration: panelRoot.power.animMs; easing.type: Easing.OutCubic } }
-
-                        MouseArea {
-                            id: guardMa
-                            anchors.fill: parent
-                            anchors.margins: -3
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                let next = !panelRoot.power.requireConfirm;
-                                panelRoot.power.requireConfirm = next;
-                                panelRoot.power.confirmSec = next ? 4 : 0;
-                                panelRoot.power.cancelConfirmation();
-                                panelRoot.power.savePowerCfg();
-                                panelRoot.power.flashStatus(next ? "Click Guard 4s" : "Click Guard off");
-                            }
+                    MouseArea {
+                        id: guardMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            panelRoot.power.confirmSec = panelRoot.power.confirmSec > 0 ? 0 : 4;
+                            panelRoot.power.requireConfirm = panelRoot.power.confirmSec > 0;
+                            panelRoot.power.savePowerCfg();
+                            panelRoot.power.flashStatus(panelRoot.power.requireConfirm ? "Click Guard on" : "Click Guard off");
                         }
                     }
                 }
 
-                // Line 3: Active Policies summary (clickable quick-jumps) + Kernel · Uptime
-                Flow {
-                    width: parent.width
-                    spacing: 8
+                // Quick Coffee Toggle
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 28
+                    radius: panelRoot.power.rad8
+                    color: panelRoot.power.keepAwake
+                           ? panelRoot.power.cWarning16
+                           : (cofQuickMa.containsMouse ? panelRoot.power.cHoverTint : panelRoot.power.cTileBg)
+                    border.width: 1
+                    border.color: panelRoot.power.keepAwake
+                                  ? Qt.alpha(panelRoot.power.cWarning, 0.55)
+                                  : panelRoot.power.cHairline
 
                     Text {
-                        text: "Scr " + (panelRoot.power.idleActive ? panelRoot.power.fmtDur(panelRoot.power.effScreenOff) : "Paused")
-                              + " / Lock " + (panelRoot.power.idleActive ? panelRoot.power.fmtDur(panelRoot.power.lockSec) : "Paused")
-                              + " / Slp " + (panelRoot.power.idleActive ? panelRoot.power.fmtDur(panelRoot.power.suspendSec) : "Paused")
+                        anchors.centerIn: parent
+                        text: panelRoot.power.keepAwake ? "☕ AWAKE" : "☕ COFFEE"
+                        textFormat: Text.PlainText
                         font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        color: polDispMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted
-                        MouseArea {
-                            id: polDispMa
-                            anchors.fill: parent
-                            anchors.margins: -3
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: panelRoot.power.switchCenterTab(1)
-                        }
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: panelRoot.power.keepAwake ? panelRoot.power.cWarning : panelRoot.power.cTextDim
                     }
 
-                    Text { text: "·"; font.family: panelRoot.power.fontMono; font.pixelSize: 11; color: panelRoot.power.kMuted }
-
-                    Text {
-                        text: "Trig: " + (panelRoot.power.watcherArmed ? panelRoot.power.activeTriggerSummary() : "Off")
-                        font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        color: panelRoot.power.watcherArmed ? panelRoot.power.kInk : (polTrigMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted)
-                        MouseArea {
-                            id: polTrigMa
-                            anchors.fill: parent
-                            anchors.margins: -3
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: panelRoot.power.switchCenterTab(0)
-                        }
-                    }
-
-                    Text { text: "·"; font.family: panelRoot.power.fontMono; font.pixelSize: 11; color: panelRoot.power.kMuted }
-
-                    Text {
-                        text: "Tmr: " + (panelRoot.power.timerRunning ? panelRoot.power.formatDuration(panelRoot.power.timerRemainingSec) : "Off")
-                        font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        color: panelRoot.power.timerRunning ? panelRoot.power.kInk : (polTmrMa.containsMouse ? panelRoot.power.kInk : panelRoot.power.kMuted)
-                        MouseArea {
-                            id: polTmrMa
-                            anchors.fill: parent
-                            anchors.margins: -3
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: panelRoot.power.switchCenterTab(2)
-                        }
-                    }
-
-                    Text { text: "·"; font.family: panelRoot.power.fontMono; font.pixelSize: 11; color: panelRoot.power.kMuted }
-
-                    Text {
-                        text: panelRoot.power.kernelLabel + " · " + panelRoot.power.uptimeLabel
-                        font.family: panelRoot.power.fontMono
-                        font.pixelSize: 11
-                        color: panelRoot.power.kMuted
+                    MouseArea {
+                        id: cofQuickMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panelRoot.power.toggleCoffeeQuick()
                     }
                 }
             }

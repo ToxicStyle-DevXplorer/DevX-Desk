@@ -67,18 +67,23 @@ function _cloneNodes(rawNodes) {
         var s = rawNodes[i];
         if (!s) continue;
         var baseR = (s.type === "root") ? 14 : (s.type === "subject" ? 11 : (s.type === "tag" ? (s.crossSubject ? 9 : 6) : 7));
+        var tagsArr = Array.isArray(s.tags) ? s.tags.slice() : [];
+        var lblStr = String(s.label || "");
+        var subjStr = String(s.subject || "");
+        var searchHay = (lblStr + " " + subjStr + " " + tagsArr.join(" ")).toLowerCase();
         out.push({
             id: String(s.id || ("n_" + i)),
             type: String(s.type || "note"),
-            label: String(s.label || ""),
+            label: lblStr,
             stem: String(s.stem || s.label || ""),
-            subject: String(s.subject || ""),
+            subject: subjStr,
+            _searchHay: searchHay,
             colorIdx: (s.colorIdx !== undefined && s.colorIdx !== null) ? Number(s.colorIdx) : 0,
             path: String(s.path || ""),
             indexPath: String(s.indexPath || ""),
             sourcePath: String(s.sourcePath || ""),
             date: String(s.date || ""),
-            tags: Array.isArray(s.tags) ? s.tags.slice() : [],
+            tags: tagsArr,
             links: Array.isArray(s.links) ? s.links.slice() : [],
             progress: Number(s.progress || 0),
             mastery: (s.mastery !== undefined && s.mastery !== null) ? Number(s.mastery) : -1,
@@ -609,6 +614,10 @@ function computeLayout(graphData, modeId, radialCenterId, rawSettings, bigBangSe
     };
 }
 
+function calcBounds(nodes) {
+    return _calcBounds(nodes);
+}
+
 function stepConstellation(layout, alpha, rawSettings) {
     if (!layout || !Array.isArray(layout.nodes)) return { layout: layout, avgSpeed: 0 };
     var cfg = mergeSettings(rawSettings);
@@ -693,6 +702,5 @@ function stepConstellation(layout, alpha, rawSettings) {
         activeCount++;
     }
 
-    layout.bounds = _calcBounds(nodes);
     return { layout: layout, avgSpeed: activeCount > 0 ? (speedSum / activeCount) : 0 };
 }

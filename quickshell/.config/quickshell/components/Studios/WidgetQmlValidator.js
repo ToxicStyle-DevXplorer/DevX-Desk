@@ -9,13 +9,53 @@
 // - Generates clean, Theme-bound standalone QML widgets from .widget.json
 // =========================================================================
 
+var _RE_IMPORT_QTQUICK = /\bimport\s+QtQuick\b/;
+var _RE_IMP = /(?:^|[;\n{}])\s*import\s+([^;\n{}]+)/g;
+var _RE_AS = /\s+as\s+[A-Za-z_][A-Za-z0-9_]*$/;
+var _RE_QUOTED = /^(['"])([^'"]+)\1$/;
+var _RE_MOD = /^([A-Za-z_][A-Za-z0-9_.]*)(?:\s+\d+(?:\.\d+)?)?$/;
+var _RE_PS = /\bpixelSize\s*:\s*([^;\n}]+)/g;
+var _RE_FLOAT = /\b\d+\.\d+\b/;
+var _ALLOWED_MODULES = {
+    "QtQuick": true,
+    "QtQuick.Layouts": true,
+    "QtQuick.Shapes": true,
+    "QtQuick.Effects": true
+};
+var _ALLOWED_REL_IMPORTS = {
+    "../../../theme": true,
+    "../../../services": true
+};
+var _DENY_CHECKS = [
+    { re: /\b(Process|FileView|Socket|IpcHandler|ShellRoot|PanelWindow|FloatingWindow|Quickshell|XMLHttpRequest|WebSocket|WorkerScript|Loader)\b/, label: "Запрещённый тип/объект QML" },
+    { re: /\bexecDetached\b/, label: "Запрещён вызов execDetached" },
+    { re: /\bfetch\s*\(/, label: "Запрещён вызов fetch()" },
+    { re: /\bQt\.(createQmlObject|createComponent|openUrlExternally|quit|exit)\b/, label: "Запрещён опасный вызов Qt.*" },
+    { re: /\beval\s*\(/, label: "Запрещён вызов eval()" },
+    { re: /\bFunction\s*\(/, label: "Запрещён конструктор Function()" }
+];
+var _TOKEN_MAP = {
+    uiBg: "Theme.uiBg",
+    uiCard: "Theme.uiCard",
+    uiElevated: "Theme.uiElevated",
+    uiAccent: "Theme.uiAccent",
+    uiOnAccent: "Theme.uiOnAccent",
+    uiText: "Theme.uiText",
+    uiTextDim: "Theme.uiTextDim",
+    uiBorder: "Theme.uiBorder",
+    uiSuccess: "Theme.uiSuccess",
+    uiWarning: "Theme.uiWarning",
+    uiDanger: "Theme.uiDanger",
+    transparent: "\"transparent\""
+};
+
 function validateQmlSource(src) {
     var errors = [];
     var code = String(src || "");
     if (!code.trim()) {
         return { ok: false, errors: ["Пустой QML-файл"] };
     }
-    if (!/\bimport\s+QtQuick\b/.test(code)) {
+    if (!_RE_IMPORT_QTQUICK.test(code)) {
         errors.push("Отсутствует 'import QtQuick'");
     }
 
@@ -88,62 +128,43 @@ function validateQmlSource(src) {
     if (!hasBrace) errors.push("Отсутствует корневой QML-блок { ... }");
 
     // 2. Strict import allowlist (parsed from comment-stripped code)
-    var allowedModules = {
-        "QtQuick": true,
-        "QtQuick.Layouts": true,
-        "QtQuick.Shapes": true,
-        "QtQuick.Effects": true
-    };
-    var allowedRelImports = {
-        "../../../theme": true,
-        "../../../services": true
-    };
-    var impRe = /(?:^|[;\n{}])\s*import\s+([^;\n{}]+)/g;
+    _RE_IMP.lastIndex = 0;
     var impM;
-    while ((impM = impRe.exec(noComments)) !== null) {
+    while ((impM = _RE_IMP.exec(noComments)) !== null) {
         var spec = impM[1].trim();
-        var withoutAs = spec.replace(/\s+as\s+[A-Za-z_][A-Za-z0-9_]*$/, "").trim();
-        var qm = /^(['"])([^'"]+)\1$/.exec(withoutAs);
+        var withoutAs = spec.replace(_RE_AS, "").trim();
+        var qm = _RE_QUOTED.exec(withoutAs);
         if (qm) {
-            if (!allowedRelImports[qm[2]]) {
+            if (!_ALLOWED_REL_IMPORTS[qm[2]]) {
                 errors.push("Запрещённый import пути: " + spec);
             }
         } else {
-            var mm = /^([A-Za-z_][A-Za-z0-9_.]*)(?:\s+\d+(?:\.\d+)?)?$/.exec(withoutAs);
-            if (!mm || !allowedModules[mm[1]]) {
+            var mm = _RE_MOD.exec(withoutAs);
+            if (!mm || !_ALLOWED_MODULES[mm[1]]) {
                 errors.push("Запрещённый import модуля: " + spec);
             }
         }
     }
 
     // 3. Dangerous API / type denylist (checked outside strings & comments)
-    var denyChecks = [
-        { re: /\b(Process|FileView|Socket|IpcHandler|ShellRoot|PanelWindow|FloatingWindow|Quickshell|XMLHttpRequest|WebSocket|WorkerScript|Loader)\b/, label: "Запрещённый тип/объект QML" },
-        { re: /\bexecDetached\b/, label: "Запрещён вызов execDetached" },
-        { re: /\bfetch\s*\(/, label: "Запрещён вызов fetch()" },
-        { re: /\bQt\.(createQmlObject|createComponent|openUrlExternally|quit|exit)\b/, label: "Запрещён опасный вызов Qt.*" },
-        { re: /\beval\s*\(/, label: "Запрещён вызов eval()" },
-        { re: /\bFunction\s*\(/, label: "Запрещён конструктор Function()" }
-    ];
-    for (var di = 0; di < denyChecks.length; di++) {
-        var dm = denyChecks[di].re.exec(noCommentsNoStrings);
+    for (var di = 0; di < _DENY_CHECKS.length; di++) {
+        var dm = _DENY_CHECKS[di].re.exec(noCommentsNoStrings);
         if (dm) {
-            errors.push(denyChecks[di].label + ": " + dm[0]);
+            errors.push(_DENY_CHECKS[di].label + ": " + dm[0]);
         }
     }
 
     // 4. Strictly reject fractional pixelSize literals or unrounded division expressions
     //    Matches both `font.pixelSize: ...` and `font { pixelSize: ... }`
     var psLines = noCommentsNoStrings.split("\n");
-    var psRe = /\bpixelSize\s*:\s*([^;\n}]+)/g;
     for (var li = 0; li < psLines.length; li++) {
         var ln = psLines[li];
-        psRe.lastIndex = 0;
+        _RE_PS.lastIndex = 0;
         var m;
-        while ((m = psRe.exec(ln)) !== null) {
+        while ((m = _RE_PS.exec(ln)) !== null) {
             var expr = m[1].trim();
             var hasRounded = expr.indexOf("Math.round") !== -1 || expr.indexOf("Math.floor") !== -1 || expr.indexOf("Math.ceil") !== -1;
-            if (!hasRounded && (/\b\d+\.\d+\b/.test(expr) || expr.indexOf("/") !== -1)) {
+            if (!hasRounded && (_RE_FLOAT.test(expr) || expr.indexOf("/") !== -1)) {
                 errors.push("Дробный pixelSize на строке " + (li + 1) + ": " + expr + " (оберните в Math.round или используйте целое число)");
             }
         }
@@ -153,21 +174,7 @@ function validateQmlSource(src) {
 }
 
 function tokenExpr(tok, fallback) {
-    var map = {
-        uiBg: "Theme.uiBg",
-        uiCard: "Theme.uiCard",
-        uiElevated: "Theme.uiElevated",
-        uiAccent: "Theme.uiAccent",
-        uiOnAccent: "Theme.uiOnAccent",
-        uiText: "Theme.uiText",
-        uiTextDim: "Theme.uiTextDim",
-        uiBorder: "Theme.uiBorder",
-        uiSuccess: "Theme.uiSuccess",
-        uiWarning: "Theme.uiWarning",
-        uiDanger: "Theme.uiDanger",
-        transparent: "\"transparent\""
-    };
-    return map[tok] || map[fallback] || "Theme.uiText";
+    return _TOKEN_MAP[tok] || _TOKEN_MAP[fallback] || "Theme.uiText";
 }
 
 function escStr(s) {

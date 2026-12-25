@@ -1,7 +1,9 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UI] STUDENT COMPANION — Flashcards Trainer (Obsidian Notes & Drafts)
 // Crisp LaTeX RichText rendering, zero Russian on auto-scanned card faces,
-// conditional scrollbar for long cards only, and inline Create/Import menu.
+// conditional scrollbar for long cards only, and lazy inline Create/Import menu.
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
@@ -25,11 +27,31 @@ ColumnLayout {
     property var _pendingMutator: null
     property int _slideDir: 1
 
-    // Inline Create / Import Menu State
+    // Inline Create / Import Menu State (backing buffers for lazy Loader)
     property bool creatorOpen: false
     property string creatorTab: "create" // "create" | "import"
     property string creatorMsg: ""
     property bool creatorMsgIsErr: false
+    property string createSubjBuf: ""
+    property string createFrontBuf: ""
+    property string createBackBuf: ""
+    property string previewFrontBuf: ""
+    property string previewBackBuf: ""
+    property string importSubjBuf: ""
+    property string importPathBuf: ""
+    property string importTextBuf: ""
+
+    readonly property bool allowAnim: !ui.reduceMotion && !ui.perfMode
+
+    Timer {
+        id: previewDebounce
+        interval: 120
+        repeat: false
+        onTriggered: {
+            fcRoot.previewFrontBuf = fcRoot.createFrontBuf;
+            fcRoot.previewBackBuf = fcRoot.createBackBuf;
+        }
+    }
 
     readonly property var currentCard: (currentIndex >= 0 && currentIndex < sessionDeck.length)
                                        ? sessionDeck[currentIndex] : null
@@ -121,8 +143,8 @@ ColumnLayout {
         creatorMsg = "";
         creatorMsgIsErr = false;
         const defSubj = selectedSubject !== "ALL" ? selectedSubject : (StudentService.defaultNoteSubject() || "General");
-        if (createSubjectInput.text.trim() === "") createSubjectInput.text = defSubj;
-        if (importSubjectInput.text.trim() === "") importSubjectInput.text = defSubj;
+        if (createSubjBuf.trim() === "") createSubjBuf = defSubj;
+        if (importSubjBuf.trim() === "") importSubjBuf = defSubj;
         creatorOpen = true;
     }
 
@@ -141,19 +163,20 @@ ColumnLayout {
     }
 
     function submitCustomCard() {
-        const subj = createSubjectInput.text.trim() || (selectedSubject !== "ALL" ? selectedSubject : "General");
-        const res = StudentService.addCustomFlashcard(subj, createFrontInput.text, createBackEdit.text);
+        const subj = createSubjBuf.trim() || (selectedSubject !== "ALL" ? selectedSubject : "General");
+        const res = StudentService.addCustomFlashcard(subj, createFrontBuf, createBackBuf);
         if (!res.ok) {
             creatorMsgIsErr = true;
             creatorMsg = res.error;
             return;
         }
-        createFrontInput.text = "";
-        createBackEdit.text = "";
+        createFrontBuf = "";
+        createBackBuf = "";
+        previewFrontBuf = "";
+        previewBackBuf = "";
         creatorMsgIsErr = false;
         creatorMsg = "Карточка добавлена в «" + subj + "»";
         fcRoot.ui.notify("Карточка добавлена");
-        createFrontInput.forceActiveFocus();
     }
 
     function rebuildDeck(doShuffle) {
@@ -189,7 +212,7 @@ ColumnLayout {
 
     function flipCard() {
         if (!currentCard || _animBusy) return;
-        if (ui.reduceMotion) {
+        if (!allowAnim) {
             cardFlipped = !cardFlipped;
             bodyFlick.contentY = 0;
             return;
@@ -200,7 +223,7 @@ ColumnLayout {
 
     function _transitionCard(dir, mutatorFn) {
         if (_animBusy) return;
-        if (ui.reduceMotion) {
+        if (!allowAnim) {
             mutatorFn();
             cardFlipped = false;
             bodyFlick.contentY = 0;
@@ -320,7 +343,7 @@ ColumnLayout {
             fcRoot.rebuildDeck(false);
         }
         function onFlashcardFilePicked(path) {
-            importPathInput.text = path;
+            fcRoot.importPathBuf = path;
             fcRoot.creatorMsgIsErr = false;
             fcRoot.creatorMsg = "Выбран файл: " + path.split("/").pop();
         }
@@ -331,7 +354,7 @@ ColumnLayout {
                                     ? ("Импортировано карточек: " + addedCount)
                                     : (errorMsg || "Новых карточек не найдено");
                 if (addedCount > 0) {
-                    importTextEdit.text = "";
+                    fcRoot.importTextBuf = "";
                     fcRoot.ui.notify("Импортировано: " + addedCount);
                 }
             } else {
@@ -573,7 +596,7 @@ ColumnLayout {
                             radius: 4
                             color: fcRoot.ui.cSuccess
                             Behavior on width {
-                                enabled: !fcRoot.ui.reduceMotion
+                                enabled: fcRoot.allowAnim
                                 NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
                             }
                         }
@@ -601,372 +624,407 @@ ColumnLayout {
         Layout.fillHeight: true
 
         // ---------------------------------------------------------------------
-        // 2A. INLINE CREATE / IMPORT CARDS MENU
+        // 2A. INLINE CREATE / IMPORT CARDS MENU (lazy Loader: 0 nodes at rest)
         // ---------------------------------------------------------------------
-        Rectangle {
-            id: creatorCard
-            visible: fcRoot.creatorOpen
+        Loader {
+            active: fcRoot.creatorOpen
+            visible: active
             anchors.fill: parent
-            radius: fcRoot.ui.isManga ? fcRoot.ui.r(22) : fcRoot.ui.r(28)
-            color: fcRoot.ui.cardColor
-            border.width: 1.5
-            border.color: Qt.alpha(fcRoot.ui.accent, 0.45)
-            clip: true
+            sourceComponent: Rectangle {
+                id: creatorCard
+                radius: fcRoot.ui.isManga ? fcRoot.ui.r(22) : fcRoot.ui.r(28)
+                color: fcRoot.ui.cardColor
+                border.width: 1.5
+                border.color: Qt.alpha(fcRoot.ui.accent, 0.45)
+                clip: true
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 18
-                spacing: 12
-
-                // Header
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    StudentSegmentedBar_UX {
-                        ui: fcRoot.ui
-                        autoWidth: true
-                        proportionalWidth: false
-                        trackHeight: 34
-                        items: fcRoot.creatorTabItems
-                        currentValue: fcRoot.creatorTab
-                        onSelected: (val) => {
-                            fcRoot.creatorTab = String(val);
-                            fcRoot.creatorMsg = "";
-                            fcRoot.creatorMsgIsErr = false;
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Rectangle {
-                        implicitWidth: 30
-                        implicitHeight: 30
-                        radius: fcRoot.ui.r(12)
-                        color: closeCrM.containsMouse ? fcRoot.ui.glass(fcRoot.ui.cText, 0.14) : fcRoot.ui.glass(fcRoot.ui.cText, 0.06)
-                        Text {
-                            anchors.centerIn: parent
-                            text: "×"
-                            color: fcRoot.ui.cText
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 15
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: closeCrM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: fcRoot.closeCreator()
-                        }
-                    }
-                }
-
-                // CREATE TAB
                 ColumnLayout {
-                    visible: fcRoot.creatorTab === "create"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 10
+                    anchors.fill: parent
+                    anchors.margins: 18
+                    spacing: 12
 
+                    // Header
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 8
-                        Text {
-                            text: "Предмет:"
-                            color: fcRoot.ui.cTextDim
-                            font.family: fcRoot.ui.fontUi
-                            font.pixelSize: fcRoot.ui.fs(11)
-                        }
-                        SettingsKit_UI.SField {
-                            id: createSubjectInput
+                        spacing: 10
+
+                        StudentSegmentedBar_UX {
                             ui: fcRoot.ui
-                            Layout.fillWidth: false
-                            Layout.preferredWidth: 180
-                            implicitHeight: 32
-                            placeholder: "CAL1, INTRO IT..."
+                            autoWidth: true
+                            proportionalWidth: false
+                            trackHeight: 34
+                            items: fcRoot.creatorTabItems
+                            currentValue: fcRoot.creatorTab
+                            onSelected: (val) => {
+                                fcRoot.creatorTab = String(val);
+                                fcRoot.creatorMsg = "";
+                                fcRoot.creatorMsgIsErr = false;
+                            }
                         }
-                        Flickable {
+
+                        Item { Layout.fillWidth: true }
+
+                        Rectangle {
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            radius: fcRoot.ui.r(12)
+                            color: closeCrM.containsMouse ? fcRoot.ui.glass(fcRoot.ui.cText, 0.14) : fcRoot.ui.glass(fcRoot.ui.cText, 0.06)
+                            Text {
+                                anchors.centerIn: parent
+                                text: "×"
+                                textFormat: Text.PlainText
+                                color: fcRoot.ui.cText
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 15
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: closeCrM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: fcRoot.closeCreator()
+                            }
+                        }
+                    }
+
+                    // CREATE TAB
+                    ColumnLayout {
+                        visible: fcRoot.creatorTab === "create"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 10
+
+                        RowLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 30
-                            contentWidth: quickSubjRow.implicitWidth
-                            clip: true
-                            boundsBehavior: Flickable.StopAtBounds
-                            Row {
-                                id: quickSubjRow
-                                spacing: 6
-                                anchors.verticalCenter: parent.verticalCenter
-                                Repeater {
-                                    model: StudentService.uniqueSubjects()
-                                    delegate: Rectangle {
-                                        id: qSubjChip
-                                        required property var modelData
-                                        height: 26
-                                        width: qSubjLbl.implicitWidth + 16
-                                        radius: fcRoot.ui.r(10)
-                                        color: createSubjectInput.text.trim() === String(qSubjChip.modelData)
-                                               ? Qt.alpha(fcRoot.ui.accent, 0.22)
-                                               : fcRoot.ui.glass(fcRoot.ui.cText, 0.06)
-                                        border.width: 1
-                                        border.color: createSubjectInput.text.trim() === String(qSubjChip.modelData)
-                                                      ? Qt.alpha(fcRoot.ui.accent, 0.50)
-                                                      : "transparent"
-                                        Text {
-                                            id: qSubjLbl
-                                            anchors.centerIn: parent
-                                            text: String(qSubjChip.modelData)
-                                            color: createSubjectInput.text.trim() === String(qSubjChip.modelData)
-                                                   ? fcRoot.ui.accent : fcRoot.ui.cTextDim
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                        }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: createSubjectInput.text = String(qSubjChip.modelData)
+                            spacing: 8
+                            Text {
+                                text: "Предмет:"
+                                textFormat: Text.PlainText
+                                color: fcRoot.ui.cTextDim
+                                font.family: fcRoot.ui.fontUi
+                                font.pixelSize: fcRoot.ui.fs(11)
+                            }
+                            SettingsKit_UI.SField {
+                                id: createSubjectInput
+                                ui: fcRoot.ui
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: 180
+                                implicitHeight: 32
+                                text: fcRoot.createSubjBuf
+                                onTextChanged: if (text !== fcRoot.createSubjBuf) fcRoot.createSubjBuf = text
+                                placeholder: "CAL1, INTRO IT..."
+                            }
+                            Flickable {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 30
+                                contentWidth: quickSubjRow.implicitWidth
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                Row {
+                                    id: quickSubjRow
+                                    spacing: 6
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Repeater {
+                                        model: StudentService.cachedUniqueSubjects
+                                        delegate: Rectangle {
+                                            id: qSubjChip
+                                            required property var modelData
+                                            height: 26
+                                            width: qSubjLbl.implicitWidth + 16
+                                            radius: fcRoot.ui.r(10)
+                                            color: fcRoot.createSubjBuf.trim() === String(qSubjChip.modelData)
+                                                   ? Qt.alpha(fcRoot.ui.accent, 0.22)
+                                                   : fcRoot.ui.glass(fcRoot.ui.cText, 0.06)
+                                            border.width: 1
+                                            border.color: fcRoot.createSubjBuf.trim() === String(qSubjChip.modelData)
+                                                          ? Qt.alpha(fcRoot.ui.accent, 0.50)
+                                                          : "transparent"
+                                            Text {
+                                                id: qSubjLbl
+                                                anchors.centerIn: parent
+                                                text: String(qSubjChip.modelData)
+                                                textFormat: Text.PlainText
+                                                color: fcRoot.createSubjBuf.trim() === String(qSubjChip.modelData)
+                                                       ? fcRoot.ui.accent : fcRoot.ui.cTextDim
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: fcRoot.createSubjBuf = String(qSubjChip.modelData)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    SettingsKit_UI.SField {
-                        id: createFrontInput
-                        ui: fcRoot.ui
-                        Layout.fillWidth: true
-                        implicitHeight: 38
-                        placeholder: "TERM / Question (supports $LaTeX$ e.g. $\\int x\\,dx$)"
-                        onAccepted: createBackEdit.forceActiveFocus()
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: fcRoot.ui.r(14)
-                        color: fcRoot.ui.isDark ? Qt.alpha(fcRoot.ui.cBg, 0.72) : Qt.alpha(fcRoot.ui.cText, 0.04)
-                        border.width: createBackEdit.activeFocus ? 1.5 : 1
-                        border.color: createBackEdit.activeFocus ? fcRoot.ui.accent : fcRoot.ui.glass(fcRoot.ui.cText, 0.10)
-                        clip: true
-
-                        Flickable {
-                            id: createBackFlick
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            contentWidth: width
-                            contentHeight: Math.max(height, createBackEdit.contentHeight + 8)
-                            clip: true
-                            TextEdit {
-                                id: createBackEdit
-                                width: createBackFlick.width
-                                height: Math.max(createBackFlick.height, contentHeight)
-                                color: fcRoot.ui.cText
-                                selectionColor: fcRoot.ui.accent
-                                selectedTextColor: fcRoot.ui.onAccent
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: fcRoot.ui.fs(13)
-                                wrapMode: TextEdit.Wrap
-                                selectByMouse: true
+                        SettingsKit_UI.SField {
+                            id: createFrontInput
+                            ui: fcRoot.ui
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            text: fcRoot.createFrontBuf
+                            onTextChanged: {
+                                if (text !== fcRoot.createFrontBuf) {
+                                    fcRoot.createFrontBuf = text;
+                                    previewDebounce.restart();
+                                }
                             }
+                            placeholder: "TERM / Question (supports $LaTeX$ e.g. $\\int x\\,dx$)"
+                            onAccepted: createBackEdit.forceActiveFocus()
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: fcRoot.ui.r(14)
+                            color: fcRoot.ui.isDark ? Qt.alpha(fcRoot.ui.cBg, 0.72) : Qt.alpha(fcRoot.ui.cText, 0.04)
+                            border.width: createBackEdit.activeFocus ? 1.5 : 1
+                            border.color: createBackEdit.activeFocus ? fcRoot.ui.accent : fcRoot.ui.glass(fcRoot.ui.cText, 0.10)
+                            clip: true
+
+                            Flickable {
+                                id: createBackFlick
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                contentWidth: width
+                                contentHeight: Math.max(height, createBackEdit.contentHeight + 8)
+                                clip: true
+                                pixelAligned: true
+                                TextEdit {
+                                    id: createBackEdit
+                                    width: createBackFlick.width
+                                    height: Math.max(createBackFlick.height, contentHeight)
+                                    text: fcRoot.createBackBuf
+                                    textFormat: TextEdit.PlainText
+                                    onTextChanged: {
+                                        if (text !== fcRoot.createBackBuf) {
+                                            fcRoot.createBackBuf = text;
+                                            previewDebounce.restart();
+                                        }
+                                    }
+                                    color: fcRoot.ui.cText
+                                    selectionColor: fcRoot.ui.accent
+                                    selectedTextColor: fcRoot.ui.onAccent
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: fcRoot.ui.fs(13)
+                                    wrapMode: TextEdit.Wrap
+                                    selectByMouse: true
+                                }
+                                Text {
+                                    visible: createBackEdit.text.length === 0
+                                    text: "ANSWER / Definition (supports $LaTeX$ e.g. $F'(x) = f(x)$ or $$\\frac{x^2}{2} + C$$)"
+                                    textFormat: Text.PlainText
+                                    color: Qt.alpha(fcRoot.ui.cTextDim, 0.65)
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: fcRoot.ui.fs(12)
+                                    wrapMode: Text.WordWrap
+                                    width: createBackFlick.width
+                                }
+                            }
+                        }
+
+                        // Debounced Live LaTeX Preview
+                        Rectangle {
+                            visible: Latex.hasLatex(fcRoot.previewFrontBuf) || Latex.hasLatex(fcRoot.previewBackBuf)
+                            Layout.fillWidth: true
+                            implicitHeight: Math.min(92, previewCol.implicitHeight + 16)
+                            radius: fcRoot.ui.r(12)
+                            color: fcRoot.ui.glass(fcRoot.ui.accent, fcRoot.ui.isDark ? 0.12 : 0.08)
+                            border.width: 1
+                            border.color: Qt.alpha(fcRoot.ui.accent, 0.30)
+                            clip: true
+                            ColumnLayout {
+                                id: previewCol
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 4
+                                Text {
+                                    visible: fcRoot.previewFrontBuf.trim() !== ""
+                                    Layout.fillWidth: true
+                                    textFormat: Text.RichText
+                                    text: Latex.toRichHtml(fcRoot.previewFrontBuf, String(fcRoot.ui.accent), String(fcRoot.ui.cTextDim))
+                                    color: fcRoot.ui.cText
+                                    font.family: fcRoot.ui.fontUi
+                                    font.pixelSize: fcRoot.ui.fs(12)
+                                    font.bold: true
+                                    wrapMode: Text.WordWrap
+                                }
+                                Text {
+                                    visible: fcRoot.previewBackBuf.trim() !== ""
+                                    Layout.fillWidth: true
+                                    textFormat: Text.RichText
+                                    text: Latex.toRichHtml(fcRoot.previewBackBuf, String(fcRoot.ui.accent), String(fcRoot.ui.cTextDim))
+                                    color: fcRoot.ui.cTextDim
+                                    font.family: fcRoot.ui.fontUi
+                                    font.pixelSize: fcRoot.ui.fs(12)
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
                             Text {
-                                visible: createBackEdit.text.length === 0
-                                text: "ANSWER / Definition (supports $LaTeX$ e.g. $F'(x) = f(x)$ or $$\\frac{x^2}{2} + C$$)"
-                                color: Qt.alpha(fcRoot.ui.cTextDim, 0.65)
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: fcRoot.ui.fs(12)
-                                wrapMode: Text.WordWrap
-                                width: createBackFlick.width
+                                Layout.fillWidth: true
+                                text: fcRoot.creatorMsg
+                                textFormat: Text.PlainText
+                                color: fcRoot.creatorMsgIsErr ? fcRoot.ui.cDanger : fcRoot.ui.cSuccess
+                                font.family: fcRoot.ui.fontUi
+                                font.pixelSize: fcRoot.ui.fs(11)
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            StudentIosButton_UX {
+                                ui: fcRoot.ui
+                                primary: false
+                                implicitHeight: 34
+                                text: "Отмена"
+                                onClicked: fcRoot.closeCreator()
+                            }
+                            StudentIosButton_UX {
+                                ui: fcRoot.ui
+                                primary: true
+                                implicitHeight: 34
+                                icon: "\uf067"
+                                text: "Добавить карточку"
+                                onClicked: fcRoot.submitCustomCard()
                             }
                         }
                     }
 
-                    // Live LaTeX Preview
-                    Rectangle {
-                        visible: Latex.hasLatex(createFrontInput.text) || Latex.hasLatex(createBackEdit.text)
+                    // IMPORT TAB
+                    ColumnLayout {
+                        visible: fcRoot.creatorTab === "import"
                         Layout.fillWidth: true
-                        implicitHeight: Math.min(92, previewCol.implicitHeight + 16)
-                        radius: fcRoot.ui.r(12)
-                        color: fcRoot.ui.glass(fcRoot.ui.accent, fcRoot.ui.isDark ? 0.12 : 0.08)
-                        border.width: 1
-                        border.color: Qt.alpha(fcRoot.ui.accent, 0.30)
-                        clip: true
-                        ColumnLayout {
-                            id: previewCol
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 4
+                        Layout.fillHeight: true
+                        spacing: 10
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
                             Text {
-                                visible: createFrontInput.text.trim() !== ""
-                                Layout.fillWidth: true
-                                textFormat: Text.RichText
-                                text: Latex.toRichHtml(createFrontInput.text, String(fcRoot.ui.accent), String(fcRoot.ui.cTextDim))
-                                color: fcRoot.ui.cText
-                                font.family: fcRoot.ui.fontUi
-                                font.pixelSize: fcRoot.ui.fs(12)
-                                font.bold: true
-                                wrapMode: Text.WordWrap
-                            }
-                            Text {
-                                visible: createBackEdit.text.trim() !== ""
-                                Layout.fillWidth: true
-                                textFormat: Text.RichText
-                                text: Latex.toRichHtml(createBackEdit.text, String(fcRoot.ui.accent), String(fcRoot.ui.cTextDim))
+                                text: "Предмет:"
+                                textFormat: Text.PlainText
                                 color: fcRoot.ui.cTextDim
                                 font.family: fcRoot.ui.fontUi
-                                font.pixelSize: fcRoot.ui.fs(12)
-                                wrapMode: Text.WordWrap
+                                font.pixelSize: fcRoot.ui.fs(11)
+                            }
+                            SettingsKit_UI.SField {
+                                ui: fcRoot.ui
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: 180
+                                implicitHeight: 34
+                                text: fcRoot.importSubjBuf
+                                onTextChanged: if (text !== fcRoot.importSubjBuf) fcRoot.importSubjBuf = text
+                                placeholder: "CAL1, AE1..."
+                            }
+                            SettingsKit_UI.SField {
+                                ui: fcRoot.ui
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                text: fcRoot.importPathBuf
+                                onTextChanged: if (text !== fcRoot.importPathBuf) fcRoot.importPathBuf = text
+                                placeholder: "Путь к файлу (.txt, .md, .tsv, .csv)..."
+                            }
+                            StudentIosButton_UX {
+                                ui: fcRoot.ui
+                                primary: false
+                                implicitHeight: 34
+                                icon: "\uf07c"
+                                text: "Обзор…"
+                                onClicked: StudentService.pickFlashcardImportFile()
+                            }
+                            StudentIosButton_UX {
+                                ui: fcRoot.ui
+                                primary: true
+                                implicitHeight: 34
+                                icon: "\uf019"
+                                text: "Импорт файла"
+                                enabled: fcRoot.importPathBuf.trim() !== ""
+                                onClicked: StudentService.importFlashcardsFromFile(fcRoot.importSubjBuf, fcRoot.importPathBuf)
                             }
                         }
-                    }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-                        Text {
+                        Rectangle {
                             Layout.fillWidth: true
-                            text: fcRoot.creatorMsg
-                            color: fcRoot.creatorMsgIsErr ? fcRoot.ui.cDanger : fcRoot.ui.cSuccess
-                            font.family: fcRoot.ui.fontUi
-                            font.pixelSize: fcRoot.ui.fs(11)
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-                        StudentIosButton_UX {
-                            ui: fcRoot.ui
-                            primary: false
-                            implicitHeight: 34
-                            text: "Отмена"
-                            onClicked: fcRoot.closeCreator()
-                        }
-                        StudentIosButton_UX {
-                            ui: fcRoot.ui
-                            primary: true
-                            implicitHeight: 34
-                            icon: "\uf067"
-                            text: "Добавить карточку"
-                            onClicked: fcRoot.submitCustomCard()
-                        }
-                    }
-                }
-
-                // IMPORT TAB
-                ColumnLayout {
-                    visible: fcRoot.creatorTab === "import"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Text {
-                            text: "Предмет:"
-                            color: fcRoot.ui.cTextDim
-                            font.family: fcRoot.ui.fontUi
-                            font.pixelSize: fcRoot.ui.fs(11)
-                        }
-                        SettingsKit_UI.SField {
-                            id: importSubjectInput
-                            ui: fcRoot.ui
-                            Layout.fillWidth: false
-                            Layout.preferredWidth: 180
-                            implicitHeight: 34
-                            placeholder: "CAL1, AE1..."
-                        }
-                        SettingsKit_UI.SField {
-                            id: importPathInput
-                            ui: fcRoot.ui
-                            Layout.fillWidth: true
-                            implicitHeight: 34
-                            placeholder: "Путь к файлу (.txt, .md, .tsv, .csv)..."
-                        }
-                        StudentIosButton_UX {
-                            ui: fcRoot.ui
-                            primary: false
-                            implicitHeight: 34
-                            icon: "\uf07c"
-                            text: "Обзор…"
-                            onClicked: StudentService.pickFlashcardImportFile()
-                        }
-                        StudentIosButton_UX {
-                            ui: fcRoot.ui
-                            primary: true
-                            implicitHeight: 34
-                            icon: "\uf019"
-                            text: "Импорт файла"
-                            enabled: importPathInput.text.trim() !== ""
-                            onClicked: StudentService.importFlashcardsFromFile(importSubjectInput.text, importPathInput.text)
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: fcRoot.ui.r(14)
-                        color: fcRoot.ui.isDark ? Qt.alpha(fcRoot.ui.cBg, 0.72) : Qt.alpha(fcRoot.ui.cText, 0.04)
-                        border.width: importTextEdit.activeFocus ? 1.5 : 1
-                        border.color: importTextEdit.activeFocus ? fcRoot.ui.accent : fcRoot.ui.glass(fcRoot.ui.cText, 0.10)
-                        clip: true
-
-                        Flickable {
-                            id: importTextFlick
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            contentWidth: width
-                            contentHeight: Math.max(height, importTextEdit.contentHeight + 8)
+                            Layout.fillHeight: true
+                            radius: fcRoot.ui.r(14)
+                            color: fcRoot.ui.isDark ? Qt.alpha(fcRoot.ui.cBg, 0.72) : Qt.alpha(fcRoot.ui.cText, 0.04)
+                            border.width: importTextEdit.activeFocus ? 1.5 : 1
+                            border.color: importTextEdit.activeFocus ? fcRoot.ui.accent : fcRoot.ui.glass(fcRoot.ui.cText, 0.10)
                             clip: true
-                            TextEdit {
-                                id: importTextEdit
-                                width: importTextFlick.width
-                                height: Math.max(importTextFlick.height, contentHeight)
-                                color: fcRoot.ui.cText
-                                selectionColor: fcRoot.ui.accent
-                                selectedTextColor: fcRoot.ui.onAccent
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: fcRoot.ui.fs(12)
-                                wrapMode: TextEdit.Wrap
-                                selectByMouse: true
-                            }
-                            Text {
-                                visible: importTextEdit.text.length === 0
-                                text: "Вставь список карточек (одна строка = одна карточка):\n\nDerivative — rate of change of a function\nubiquitous\tвездесущий\n- **CPU** — Central Processing Unit\n| Term | Definition |\n| --- | --- |\n| **RAM** | Random Access Memory |"
-                                color: Qt.alpha(fcRoot.ui.cTextDim, 0.65)
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: fcRoot.ui.fs(12)
-                                wrapMode: Text.WordWrap
-                                width: importTextFlick.width
-                            }
-                        }
-                    }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-                        Text {
+                            Flickable {
+                                id: importTextFlick
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                contentWidth: width
+                                contentHeight: Math.max(height, importTextEdit.contentHeight + 8)
+                                clip: true
+                                pixelAligned: true
+                                TextEdit {
+                                    id: importTextEdit
+                                    width: importTextFlick.width
+                                    height: Math.max(importTextFlick.height, contentHeight)
+                                    text: fcRoot.importTextBuf
+                                    textFormat: TextEdit.PlainText
+                                    onTextChanged: if (text !== fcRoot.importTextBuf) fcRoot.importTextBuf = text
+                                    color: fcRoot.ui.cText
+                                    selectionColor: fcRoot.ui.accent
+                                    selectedTextColor: fcRoot.ui.onAccent
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: fcRoot.ui.fs(12)
+                                    wrapMode: TextEdit.Wrap
+                                    selectByMouse: true
+                                }
+                                Text {
+                                    visible: importTextEdit.text.length === 0
+                                    text: "Вставь список карточек (одна строка = одна карточка):\n\nDerivative — rate of change of a function\nubiquitous\tвездесущий\n- **CPU** — Central Processing Unit\n| Term | Definition |\n| --- | --- |\n| **RAM** | Random Access Memory |"
+                                    textFormat: Text.PlainText
+                                    color: Qt.alpha(fcRoot.ui.cTextDim, 0.65)
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: fcRoot.ui.fs(12)
+                                    wrapMode: Text.WordWrap
+                                    width: importTextFlick.width
+                                }
+                            }
+                        }
+
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: fcRoot.creatorMsg
-                            color: fcRoot.creatorMsgIsErr ? fcRoot.ui.cDanger : fcRoot.ui.cSuccess
-                            font.family: fcRoot.ui.fontUi
-                            font.pixelSize: fcRoot.ui.fs(11)
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-                        StudentIosButton_UX {
-                            ui: fcRoot.ui
-                            primary: false
-                            implicitHeight: 34
-                            text: "Закрыть"
-                            onClicked: fcRoot.closeCreator()
-                        }
-                        StudentIosButton_UX {
-                            ui: fcRoot.ui
-                            primary: true
-                            implicitHeight: 34
-                            icon: "\uf093"
-                            text: "Импорт текста"
-                            enabled: importTextEdit.text.trim() !== ""
-                            onClicked: StudentService.importFlashcardsFromText(importSubjectInput.text, importTextEdit.text)
+                            spacing: 10
+                            Text {
+                                Layout.fillWidth: true
+                                text: fcRoot.creatorMsg
+                                textFormat: Text.PlainText
+                                color: fcRoot.creatorMsgIsErr ? fcRoot.ui.cDanger : fcRoot.ui.cSuccess
+                                font.family: fcRoot.ui.fontUi
+                                font.pixelSize: fcRoot.ui.fs(11)
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            StudentIosButton_UX {
+                                ui: fcRoot.ui
+                                primary: false
+                                implicitHeight: 34
+                                text: "Закрыть"
+                                onClicked: fcRoot.closeCreator()
+                            }
+                            StudentIosButton_UX {
+                                ui: fcRoot.ui
+                                primary: true
+                                implicitHeight: 34
+                                icon: "\uf093"
+                                text: "Импорт текста"
+                                enabled: fcRoot.importTextBuf.trim() !== ""
+                                onClicked: StudentService.importFlashcardsFromText(fcRoot.importSubjBuf, fcRoot.importTextBuf)
+                            }
                         }
                     }
                 }
@@ -1019,7 +1077,7 @@ ColumnLayout {
                 clip: true
 
                 Behavior on border.color {
-                    enabled: !fcRoot.ui.reduceMotion
+                    enabled: fcRoot.allowAnim
                     ColorAnimation { duration: 160 }
                 }
 
@@ -1249,125 +1307,131 @@ ColumnLayout {
         }
 
         // ---------------------------------------------------------------------
-        // 2C. EMPTY / LOADING / DONE STATE CARD
+        // 2C. EMPTY / LOADING / DONE STATE CARD (lazy Loader: 0 nodes when card active)
         // ---------------------------------------------------------------------
-        Rectangle {
-            visible: !fcRoot.creatorOpen && fcRoot.currentCard === null
+        Loader {
+            active: !fcRoot.creatorOpen && fcRoot.currentCard === null
             anchors.centerIn: parent
             width: Math.min(parent.width, 580)
-            implicitHeight: emptyCol.implicitHeight + 48
-            radius: fcRoot.ui.isManga ? fcRoot.ui.r(22) : fcRoot.ui.r(28)
-            color: fcRoot.ui.cardColor
-            border.width: fcRoot.ui.isManga ? 1 : Math.max(1, fcRoot.ui.cardBorderW)
-            border.color: fcRoot.ui.isManga ? fcRoot.ui.inkBorder : fcRoot.ui.glass(fcRoot.ui.cText, 0.08)
+            sourceComponent: Rectangle {
+                width: Math.min(fcRoot.width, 580)
+                implicitHeight: emptyCol.implicitHeight + 48
+                radius: fcRoot.ui.isManga ? fcRoot.ui.r(22) : fcRoot.ui.r(28)
+                color: fcRoot.ui.cardColor
+                border.width: fcRoot.ui.isManga ? 1 : Math.max(1, fcRoot.ui.cardBorderW)
+                border.color: fcRoot.ui.isManga ? fcRoot.ui.inkBorder : fcRoot.ui.glass(fcRoot.ui.cText, 0.08)
 
-            ColumnLayout {
-                id: emptyCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.margins: 24
-                spacing: 12
+                ColumnLayout {
+                    id: emptyCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 24
+                    spacing: 12
 
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: StudentService.flashcardsLoading
-                          ? "\uf110"
-                          : ((fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review") ? "\uf058" : "\uf02d")
-                    color: (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review")
-                           ? fcRoot.ui.cSuccess : fcRoot.ui.accent
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 32
-                }
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: StudentService.flashcardsLoading
+                              ? "\uf110"
+                              : ((fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review") ? "\uf058" : "\uf02d")
+                        textFormat: Text.PlainText
+                        color: (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review")
+                               ? fcRoot.ui.cSuccess : fcRoot.ui.accent
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 32
+                    }
 
-                Text {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: StudentService.flashcardsLoading
-                          ? "Загрузка карточек…"
-                          : (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review"
-                             ? "Все карточки повторены!"
-                             : (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "known"
-                                ? "Пока нет отмеченных карточек"
-                                : "Карточки не найдены"))
-                    color: fcRoot.ui.cText
-                    font.family: fcRoot.ui.fontUi
-                    font.pixelSize: fcRoot.ui.fs(18)
-                    font.bold: true
-                }
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: StudentService.flashcardsLoading
+                              ? "Загрузка карточек…"
+                              : (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review"
+                                 ? "Все карточки повторены!"
+                                 : (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "known"
+                                    ? "Пока нет отмеченных карточек"
+                                    : "Карточки не найдены"))
+                        textFormat: Text.PlainText
+                        color: fcRoot.ui.cText
+                        font.family: fcRoot.ui.fontUi
+                        font.pixelSize: fcRoot.ui.fs(18)
+                        font.bold: true
+                    }
 
-                Text {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    color: fcRoot.ui.cTextDim
-                    font.family: fcRoot.ui.fontUi
-                    font.pixelSize: fcRoot.ui.fs(12)
-                    text: StudentService.flashcardsLoading
-                          ? "Читаем Markdown-файлы в Obsidian Vault и текущие черновики."
-                          : (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review"
-                             ? ("Отлично! Вы отметили как «Знаю» " + fcRoot.subjectKnown + " из " + fcRoot.subjectTotal + " карточек.")
-                             : (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "known"
-                                ? "Перейдите в «Повторить» и отмечайте изученные карточки кнопкой «Знаю»."
-                                : "Добавьте карточки вручную, импортируйте .txt/.md или добавьте определения в конспекты:"))
-                }
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        textFormat: Text.PlainText
+                        color: fcRoot.ui.cTextDim
+                        font.family: fcRoot.ui.fontUi
+                        font.pixelSize: fcRoot.ui.fs(12)
+                        text: StudentService.flashcardsLoading
+                              ? "Читаем Markdown-файлы в Obsidian Vault и текущие черновики."
+                              : (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review"
+                                 ? ("Отлично! Вы отметили как «Знаю» " + fcRoot.subjectKnown + " из " + fcRoot.subjectTotal + " карточек.")
+                                 : (fcRoot.subjectTotal > 0 && fcRoot.queueMode === "known"
+                                    ? "Перейдите в «Повторить» и отмечайте изученные карточки кнопкой «Знаю»."
+                                    : "Добавьте карточки вручную, импортируйте .txt/.md или добавьте определения в конспекты:"))
+                    }
 
-                RowLayout {
-                    visible: !StudentService.flashcardsLoading
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: 4
-                    spacing: 10
+                    RowLayout {
+                        visible: !StudentService.flashcardsLoading
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 4
+                        spacing: 10
 
-                    StudentIosButton_UX {
-                        visible: fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review"
-                        ui: fcRoot.ui
-                        primary: true
-                        icon: "\uf0e2"
-                        text: "Пройти заново"
-                        onClicked: {
-                            StudentService.resetFlashcardProgress(fcRoot.selectedSubject);
-                            fcRoot.rebuildDeck(true);
+                        StudentIosButton_UX {
+                            visible: fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review"
+                            ui: fcRoot.ui
+                            primary: true
+                            icon: "\uf0e2"
+                            text: "Пройти заново"
+                            onClicked: {
+                                StudentService.resetFlashcardProgress(fcRoot.selectedSubject);
+                                fcRoot.rebuildDeck(true);
+                            }
                         }
-                    }
 
-                    StudentIosButton_UX {
-                        visible: fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review"
-                        ui: fcRoot.ui
-                        primary: false
-                        text: "Показать все"
-                        onClicked: {
-                            fcRoot.queueMode = "all";
-                            fcRoot.rebuildDeck(false);
+                        StudentIosButton_UX {
+                            visible: fcRoot.subjectTotal > 0 && fcRoot.queueMode === "review"
+                            ui: fcRoot.ui
+                            primary: false
+                            text: "Показать все"
+                            onClicked: {
+                                fcRoot.queueMode = "all";
+                                fcRoot.rebuildDeck(false);
+                            }
                         }
-                    }
 
-                    StudentIosButton_UX {
-                        visible: fcRoot.subjectTotal > 0 && fcRoot.queueMode === "known"
-                        ui: fcRoot.ui
-                        primary: true
-                        text: "Перейти к повторению"
-                        onClicked: {
-                            fcRoot.queueMode = "review";
-                            fcRoot.rebuildDeck(false);
+                        StudentIosButton_UX {
+                            visible: fcRoot.subjectTotal > 0 && fcRoot.queueMode === "known"
+                            ui: fcRoot.ui
+                            primary: true
+                            text: "Перейти к повторению"
+                            onClicked: {
+                                fcRoot.queueMode = "review";
+                                fcRoot.rebuildDeck(false);
+                            }
                         }
-                    }
 
-                    StudentIosButton_UX {
-                        visible: fcRoot.subjectTotal === 0
-                        ui: fcRoot.ui
-                        primary: true
-                        icon: "\uf067"
-                        text: "Создать / Импорт"
-                        onClicked: fcRoot.openCreator("create")
-                    }
+                        StudentIosButton_UX {
+                            visible: fcRoot.subjectTotal === 0
+                            ui: fcRoot.ui
+                            primary: true
+                            icon: "\uf067"
+                            text: "Создать / Импорт"
+                            onClicked: fcRoot.openCreator("create")
+                        }
 
-                    StudentIosButton_UX {
-                        visible: fcRoot.subjectTotal === 0
-                        ui: fcRoot.ui
-                        primary: false
-                        icon: "\uf249"
-                        text: "Открыть Конспекты"
-                        onClicked: fcRoot.openNotesRequested()
+                        StudentIosButton_UX {
+                            visible: fcRoot.subjectTotal === 0
+                            ui: fcRoot.ui
+                            primary: false
+                            icon: "\uf249"
+                            text: "Открыть Конспекты"
+                            onClicked: fcRoot.openNotesRequested()
+                        }
                     }
                 }
             }

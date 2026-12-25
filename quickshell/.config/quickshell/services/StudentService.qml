@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../theme"
+import "../components/StudentCompanion/StudentGradesMath.js" as GradesMath
 
 QtObject {
     id: root
@@ -10,10 +11,12 @@ QtObject {
     // =========================================================================
     // [Core Service] STUDENT COMPANION (Background Schedule, Alerts, Auto-DND)
     // Stays alive when UI overlay is unloaded (550ms lazy Loader in shell.qml).
+    // Uses native C++20 scripts/student_helper with stdin payloads & 0-alloc tick.
     // =========================================================================
 
-    readonly property string scriptPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/student_companion.py"
-    readonly property string statePath: Quickshell.env("HOME") + "/.config/quickshell/config/student_state.json"
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string helperBin: homeDir + "/.config/quickshell/scripts/student_helper"
+    readonly property string statePath: homeDir + "/.config/quickshell/config/student_state.json"
 
     property bool visible: false
     property int schemaVersion: 2
@@ -49,6 +52,7 @@ QtObject {
     property var customFlashcards: []
     property var flashcardStats: ({})
     property bool flashcardsLoading: false
+    property bool _flashcardsInitialized: false
     property int requestedTab: -1
     property bool groupBySubjectFolder: true
     property string lastSavedPath: ""
@@ -61,6 +65,31 @@ QtObject {
     property var graphSettings: defaultGraphSettings()
     property var graphData: ({ nodes: [], edges: [], subjects: [] })
     property bool graphLoading: false
+
+    // Cached schedule/GPA derived values (avoid repeated scans across sidebar & tabs)
+    property int _scheduleVersion: 0
+    property int _cachedTodayWd: -99
+    property int _cachedTodayVer: -1
+    property var _todayClassesCache: []
+    property string _lastAlertDateKey: ""
+
+    readonly property var cachedUniqueSubjects: {
+        const seen = Object.create(null);
+        const out = [];
+        const list = root.scheduleList || [];
+        for (let i = 0; i < list.length; i++) {
+            const name = String(list[i].subject || "").trim();
+            if (!name || seen[name]) continue;
+            seen[name] = true;
+            out.push(name);
+        }
+        return out;
+    }
+
+    readonly property string cachedSemesterGpaBadge: {
+        const res = GradesMath.calcSemesterSummary(root.gradesData, root.cachedUniqueSubjects, false, ({}));
+        return res.hasAnyGrade ? GradesMath.formatGpa(res.semesterGpa, res.scale) : "";
+    }
     readonly property int flashcardsReviewCount: {
         let count = 0;
         const list = root.flashcardsList || [];
@@ -181,21 +210,30 @@ QtObject {
         }
     }
 
-    function toggle() { root.visible = !root.visible; }
-    function open() { root.visible = true; }
-    function close() { root.visible = false; }
+    function toggle(): void { root.visible = !root.visible; }
+    function open(): void {
+        root.visible = true;
+        if (root.stateLoaded && !root._flashcardsInitialized && !root.flashcardsLoading) {
+            root._flashcardsInitialized = true;
+            root.refreshFlashcards();
+        }
+    }
+    function close(): void { root.visible = false; }
 
     // --- Helpers ---
-    function _pad2(n) { return (n < 10 ? "0" : "") + n; }
+    function _pad2(n: int): string { return (n < 10 ? "0" : "") + n; }
 
-    function _parseHHMM(val) {
+    function _parseHHMM(val: string): int {
         if (!val) return -1;
-        const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(val).trim());
-        if (!m) return -1;
-        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+        const s = String(val).trim();
+        if (s.length !== 5 || s.charCodeAt(2) !== 58) return -1;
+        const h = (s.charCodeAt(0) - 48) * 10 + (s.charCodeAt(1) - 48);
+        const m = (s.charCodeAt(3) - 48) * 10 + (s.charCodeAt(4) - 48);
+        if (h < 0 || h > 23 || m < 0 || m > 59 || isNaN(h) || isNaN(m)) return -1;
+        return h * 60 + m;
     }
 
-    function _formatCountdown(sec) {
+    function _formatCountdown(sec: int): string {
         const c = Math.max(0, Math.floor(sec));
         const h = Math.floor(c / 3600);
         const m = Math.floor((c % 3600) / 60);
@@ -244,15 +282,7 @@ QtObject {
     }
 
     function uniqueSubjects() {
-        const seen = ({});
-        const out = [];
-        for (let i = 0; i < root.scheduleList.length; i++) {
-            const name = String(root.scheduleList[i].subject || "").trim();
-            if (!name || seen[name]) continue;
-            seen[name] = true;
-            out.push(name);
-        }
-        return out;
+        return root.cachedUniqueSubjects;
     }
 
     function slotsForSubject(subjectName) {
@@ -360,15 +390,24 @@ QtObject {
     }
 
     function _sortSchedule(arr) {
-        const copy = arr.slice();
+        const copy = new Array(arr.length);
+        for (let i = 0; i < arr.length; i++) {
+            const raw = arr[i];
+            const item = Object.assign({}, raw);
+            item._startMin = _parseHHMM(item.start);
+            item._endMin = _parseHHMM(item.end);
+            copy[i] = item;
+        }
         copy.sort((a, b) => {
             const wa = (a.weekday === null || a.weekday === undefined) ? -1 : Number(a.weekday);
             const wb = (b.weekday === null || b.weekday === undefined) ? -1 : Number(b.weekday);
             if (wa !== wb) return wa - wb;
-            if (a.start !== b.start) return a.start < b.start ? -1 : 1;
-            if (a.end !== b.end) return a.end < b.end ? -1 : 1;
+            if (a._startMin !== b._startMin) return a._startMin - b._startMin;
+            if (a._endMin !== b._endMin) return a._endMin - b._endMin;
             return String(a.subject).localeCompare(String(b.subject));
         });
+        root._scheduleVersion++;
+        root._cachedTodayVer = -1;
         return copy;
     }
 
@@ -445,6 +484,8 @@ QtObject {
     function deleteClass(classId) {
         const next = root.scheduleList.filter(c => c.id !== classId);
         if (next.length === root.scheduleList.length) return { ok: false, error: "Пара не найдена." };
+        root._scheduleVersion++;
+        root._cachedTodayVer = -1;
         root.scheduleList = next;
         scheduleSaveState();
         evaluate();
@@ -585,7 +626,7 @@ QtObject {
     function handleClipboardPaste(subject, vaultPathArg) {
         const subj = String(subject || "Note").trim() || "Note";
         const vPath = String(vaultPathArg !== undefined ? vaultPathArg : root.vaultPath).trim();
-        clipImageProc.command = ["python3", root.scriptPath, "--paste-clipboard-image", subj, vPath];
+        clipImageProc.command = [root.helperBin, "--paste-clipboard-image", subj, vPath];
         clipImageProc.running = false;
         clipImageProc.running = true;
     }
@@ -600,8 +641,7 @@ QtObject {
         const vPath = String(vaultPathArg !== undefined ? vaultPathArg : root.vaultPath).trim();
         const lim = Math.max(1, Math.min(20, Math.floor(Number(limit) || 5)));
         recentNotesProc.command = [
-            "python3",
-            root.scriptPath,
+            root.helperBin,
             "--list-recent-notes",
             subj,
             vPath,
@@ -618,7 +658,7 @@ QtObject {
             root.noteContentLoaded(false, "", "", "", "Путь к файлу пуст.");
             return;
         }
-        readNoteProc.command = ["python3", root.scriptPath, "--read-note", clean];
+        readNoteProc.command = [root.helperBin, "--read-note", clean];
         readNoteProc.running = false;
         readNoteProc.running = true;
     }
@@ -676,9 +716,12 @@ QtObject {
             content: String(markdownContent || "")
         };
         root.reportExportBusy = true;
-        exportReportProc.command = ["python3", root.scriptPath, "--export-semester-report", JSON.stringify(payload)];
         exportReportProc.running = false;
+        exportReportProc.stdinEnabled = true;
+        exportReportProc.command = [root.helperBin, "--export-semester-report-stdin"];
         exportReportProc.running = true;
+        exportReportProc.write(JSON.stringify(payload));
+        exportReportProc.stdinEnabled = false;
     }
 
     // --- Knowledge Graph Scanner, Mode & Settings ---
@@ -722,9 +765,9 @@ QtObject {
         scheduleSaveState();
     }
 
-    function refreshGraphData() {
+    function refreshGraphData(): void {
         root.graphLoading = true;
-        graphProc.command = ["python3", root.scriptPath, "--scan-graph", root.vaultPath, root.statePath];
+        graphProc.command = [root.helperBin, "--scan-graph", root.vaultPath, root.statePath];
         graphProc.running = false;
         graphProc.running = true;
     }
@@ -818,47 +861,59 @@ QtObject {
         }
     }
 
-    function evaluate() {
-        const nowDt = currentDateTime();
-        const nowMs = nowDt.getTime();
+    function evaluate(): void {
+        const nowDt = new Date();
+        const h = nowDt.getHours();
+        const m = nowDt.getMinutes();
+        const s = nowDt.getSeconds();
+        const nowSec = h * 3600 + m * 60 + s;
         const dateKey = _formatDateKey(nowDt);
         const isoWd = _jsWeekdayToIso0(nowDt);
 
-        root.clockText = _formatTimeStr(nowDt);
-        root.todayDateText = dateKey;
-        root.currentWeekday = isoWd;
+        if (root._lastAlertDateKey !== "" && root._lastAlertDateKey !== dateKey) {
+            root._sentAlerts = Object.create(null);
+        }
+        root._lastAlertDateKey = dateKey;
 
-        const todayClasses = classesForDay(isoWd);
+        root.clockText = _pad2(h) + ":" + _pad2(m) + ":" + _pad2(s);
+        if (root.todayDateText !== dateKey) root.todayDateText = dateKey;
+        if (root.currentWeekday !== isoWd) root.currentWeekday = isoWd;
+
+        if (root._cachedTodayWd !== isoWd || root._cachedTodayVer !== root._scheduleVersion) {
+            root._todayClassesCache = classesForDay(isoWd);
+            root._cachedTodayWd = isoWd;
+            root._cachedTodayVer = root._scheduleVersion;
+        }
+        const todayClasses = root._todayClassesCache;
 
         let activeCls = null;
-        let activeStartMs = 0;
-        let activeEndMs = 0;
+        let activeStartSec = 0;
+        let activeEndSec = 0;
         let nextCls = null;
-        let nextStartMs = 0;
+        let nextStartSec = 0;
 
         for (let i = 0; i < todayClasses.length; i++) {
             const c = todayClasses[i];
-            const sMin = _parseHHMM(c.start);
-            const eMin = _parseHHMM(c.end);
+            const sMin = (c._startMin !== undefined) ? c._startMin : _parseHHMM(c.start);
+            const eMin = (c._endMin !== undefined) ? c._endMin : _parseHHMM(c.end);
             if (sMin < 0 || eMin < 0) continue;
-            const sMs = new Date(nowDt.getFullYear(), nowDt.getMonth(), nowDt.getDate(), Math.floor(sMin / 60), sMin % 60, 0, 0).getTime();
-            const eMs = new Date(nowDt.getFullYear(), nowDt.getMonth(), nowDt.getDate(), Math.floor(eMin / 60), eMin % 60, 0, 0).getTime();
+            const sSec = sMin * 60;
+            const eSec = eMin * 60;
 
-            if (sMs <= nowMs && nowMs < eMs) {
+            if (sSec <= nowSec && nowSec < eSec) {
                 activeCls = c;
-                activeStartMs = sMs;
-                activeEndMs = eMs;
-            } else if (sMs > nowMs && nextCls === null) {
+                activeStartSec = sSec;
+                activeEndSec = eSec;
+            } else if (sSec > nowSec && nextCls === null) {
                 nextCls = c;
-                nextStartMs = sMs;
+                nextStartSec = sSec;
             }
 
-            // Threshold alerts with strict dedup and 60s forward window
+            // Threshold alerts with strict dedup and 60s forward window (integer seconds, 0 allocations)
             for (let j = 0; j < root._alertSpecs.length; j++) {
                 const sp = root._alertSpecs[j];
-                const anchorMs = sp.anchor === "start" ? sMs : eMs;
-                const eventMs = anchorMs + sp.offsetSec * 1000;
-                const deltaSec = (nowMs - eventMs) / 1000.0;
+                const anchorSec = sp.anchor === "start" ? sSec : eSec;
+                const deltaSec = nowSec - (anchorSec + sp.offsetSec);
                 if (deltaSec < 0 || deltaSec >= 60) continue;
 
                 const dKey = dateKey + "|" + c.id + "|" + sp.key;
@@ -875,8 +930,8 @@ QtObject {
         _syncDnd(activeCls !== null, nowDt);
 
         if (activeCls !== null) {
-            const rem = Math.max(0, Math.floor((activeEndMs - nowMs) / 1000));
-            const durMs = Math.max(1000, activeEndMs - activeStartMs);
+            const rem = Math.max(0, activeEndSec - nowSec);
+            const durSec = Math.max(1, activeEndSec - activeStartSec);
             root.statusState = "in_class";
             root.statusLabel = "Идёт пара";
             root.activeSubject = activeCls.subject;
@@ -885,11 +940,11 @@ QtObject {
             root.activeTeacher = activeCls.teacher || "";
             root.activeTimeRange = activeCls.start + "–" + activeCls.end;
             root.activeClassId = activeCls.id;
-            root.activeProgress = Math.max(0.0, Math.min(1.0, (nowMs - activeStartMs) / durMs));
+            root.activeProgress = Math.max(0.0, Math.min(1.0, (nowSec - activeStartSec) / durSec));
             root.countdownSeconds = rem;
             root.countdownText = _formatCountdown(rem);
         } else if (nextCls !== null) {
-            const rem = Math.max(0, Math.floor((nextStartMs - nowMs) / 1000));
+            const rem = Math.max(0, nextStartSec - nowSec);
             root.statusState = "upcoming";
             root.statusLabel = "Скоро пара";
             root.activeSubject = nextCls.subject;
@@ -1112,17 +1167,15 @@ QtObject {
         root.flashcardsList = merged;
     }
 
-    function refreshFlashcards() {
+    function refreshFlashcards(): void {
         root.flashcardsLoading = true;
-        flashcardsProc.command = [
-            "python3",
-            root.scriptPath,
-            "--scan-flashcards",
-            root.vaultPath,
-            JSON.stringify(root.draftsBySubject || ({}))
-        ];
+        root._flashcardsInitialized = true;
         flashcardsProc.running = false;
+        flashcardsProc.stdinEnabled = true;
+        flashcardsProc.command = [root.helperBin, "--scan-flashcards-stdin", root.vaultPath];
         flashcardsProc.running = true;
+        flashcardsProc.write(JSON.stringify(root.draftsBySubject || ({})));
+        flashcardsProc.stdinEnabled = false;
     }
 
     function addCustomFlashcard(subject, front, back) {
@@ -1171,9 +1224,12 @@ QtObject {
             return;
         }
         root._pendingImportTarget = subj;
-        importFcProc.command = ["python3", root.scriptPath, "--import-flashcards", subj, "file", fp];
         importFcProc.running = false;
+        importFcProc.stdinEnabled = true;
+        importFcProc.command = [root.helperBin, "--import-flashcards-stdin", subj, "file"];
         importFcProc.running = true;
+        importFcProc.write(fp);
+        importFcProc.stdinEnabled = false;
     }
 
     function importFlashcardsFromText(subject, rawText) {
@@ -1184,9 +1240,12 @@ QtObject {
             return;
         }
         root._pendingImportTarget = subj;
-        importFcProc.command = ["python3", root.scriptPath, "--import-flashcards", subj, "text", txt];
         importFcProc.running = false;
+        importFcProc.stdinEnabled = true;
+        importFcProc.command = [root.helperBin, "--import-flashcards-stdin", subj, "text"];
         importFcProc.running = true;
+        importFcProc.write(txt);
+        importFcProc.stdinEnabled = false;
     }
 
     function pickFlashcardImportFile() {
@@ -1297,9 +1356,12 @@ QtObject {
             date: payload.date
         };
         root.pushBusy = true;
-        pushProc.command = ["python3", root.scriptPath, "--push-obsidian", JSON.stringify(payload)];
         pushProc.running = false;
+        pushProc.stdinEnabled = true;
+        pushProc.command = [root.helperBin, "--push-obsidian-stdin"];
         pushProc.running = true;
+        pushProc.write(JSON.stringify(payload));
+        pushProc.stdinEnabled = false;
     }
 
     // --- State Persistence (atomic via student_companion.py) ---
@@ -1335,9 +1397,12 @@ QtObject {
         interval: 180
         repeat: false
         onTriggered: {
-            saveStateProc.command = ["python3", root.scriptPath, "--save-state", root._buildStateJson(), root.statePath];
             saveStateProc.running = false;
+            saveStateProc.stdinEnabled = true;
+            saveStateProc.command = [root.helperBin, "--save-state-stdin", root.statePath];
             saveStateProc.running = true;
+            saveStateProc.write(root._buildStateJson());
+            saveStateProc.stdinEnabled = false;
         }
     }
 
@@ -1375,7 +1440,7 @@ QtObject {
     }
 
     property Process loadStateProc: Process {
-        command: ["python3", root.scriptPath, "--load-state", root.statePath]
+        command: [root.helperBin, "--load-state", root.statePath]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = text.trim();
@@ -1431,7 +1496,9 @@ QtObject {
                 root.stateLoaded = true;
                 root.evaluate();
                 root._rebuildFlashcardsList();
-                root.refreshFlashcards();
+                if (root.visible && !root._flashcardsInitialized) {
+                    root.refreshFlashcards();
+                }
             }
         }
     }
@@ -1454,6 +1521,9 @@ QtObject {
     }
 
     property Process pushProc: Process {
+        onRunningChanged: {
+            if (!running) Qt.callLater(() => { if (!pushProc.running && root.pushBusy) root.pushBusy = false; });
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 const meta = root._pendingPushMeta;
@@ -1461,7 +1531,7 @@ QtObject {
                 root.pushBusy = false;
                 const raw = text.trim();
                 if (!raw) {
-                    root.obsidianPushFinished(false, "", "", "Пустой ответ от student_companion.py");
+                    root.obsidianPushFinished(false, "", "", "Пустой ответ от student_helper");
                     return;
                 }
                 try {
@@ -1496,6 +1566,9 @@ QtObject {
     }
 
     property Process flashcardsProc: Process {
+        onRunningChanged: {
+            if (!running) Qt.callLater(() => { if (!flashcardsProc.running && root.flashcardsLoading) root.flashcardsLoading = false; });
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 root.flashcardsLoading = false;
@@ -1639,12 +1712,15 @@ QtObject {
     }
 
     property Process exportReportProc: Process {
+        onRunningChanged: {
+            if (!running) Qt.callLater(() => { if (!exportReportProc.running && root.reportExportBusy) root.reportExportBusy = false; });
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 root.reportExportBusy = false;
                 const raw = text.trim();
                 if (!raw) {
-                    root.semesterReportExported(false, "", "Пустой ответ от student_companion.py");
+                    root.semesterReportExported(false, "", "Пустой ответ от student_helper");
                     return;
                 }
                 try {
@@ -1673,6 +1749,9 @@ QtObject {
     }
 
     property Process graphProc: Process {
+        onRunningChanged: {
+            if (!running) Qt.callLater(() => { if (!graphProc.running && root.graphLoading) root.graphLoading = false; });
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 root.graphLoading = false;
@@ -1697,12 +1776,21 @@ QtObject {
     }
 
     Component.onCompleted: {
+        root.scheduleList = root._sortSchedule(root.scheduleList);
         root.ensureAllGradesSubjects();
         root.evaluate();
         loadStateProc.running = true;
     }
 
     Component.onDestruction: {
+        tickTimer.stop();
+        hourglassTimer.stop();
+        saveDebounceTimer.stop();
+        if (loadStateProc.running) loadStateProc.running = false;
+        if (flashcardsProc.running) flashcardsProc.running = false;
+        if (graphProc.running) graphProc.running = false;
+        if (recentNotesProc.running) recentNotesProc.running = false;
+        if (readNoteProc.running) readNoteProc.running = false;
         root._restoreDndIfManaged("перезагрузка Quickshell");
     }
 }

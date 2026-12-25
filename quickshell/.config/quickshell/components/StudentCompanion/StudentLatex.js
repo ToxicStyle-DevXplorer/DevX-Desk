@@ -188,16 +188,28 @@ var _ENV_BRACKETS = {
     "cases": ["{ ", ""]
 };
 
+var _AMP_RE = /&/g;
+var _LT_RE = /</g;
+var _GT_RE = />/g;
+var _HAS_LATEX_RE = /\$\$[\s\S]+?\$\$|(?<!\\)\$[^$\n]+\$|\\(?:frac|dfrac|tfrac|sqrt|int|sum|prod|lim|vec|alpha|beta|gamma|delta|theta|pi|sigma|omega|Delta|Sigma|Omega|cdot|times|leq|geq|neq|to|infty)/;
+var _CMD_RE = /^\\[A-Za-z]+/;
+var _ENTITY_RE = /&[a-zA-Z0-9#]+;/g;
+var _TAG_RE = /<[^>]+>/g;
+var _SIMPLE_ATOM_RE = /^[A-Za-z0-9α-ωΑ-Ω]{1,3}$/;
+var _NL_RE = /\n/g;
+var _RICH_CACHE = Object.create(null);
+var _RICH_CACHE_KEYS = [];
+var _RICH_CACHE_LIMIT = 128;
+
 function _escapeHtml(str) {
     return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+        .replace(_AMP_RE, "&amp;")
+        .replace(_LT_RE, "&lt;")
+        .replace(_GT_RE, "&gt;");
 }
 
 function hasLatex(rawText) {
-    var s = String(rawText || "");
-    return /\$\$[\s\S]+?\$\$|(?<!\\)\$[^$\n]+\$|\\(?:frac|dfrac|tfrac|sqrt|int|sum|prod|lim|vec|alpha|beta|gamma|delta|theta|pi|sigma|omega|Delta|Sigma|Omega|cdot|times|leq|geq|neq|to|infty)/.test(s);
+    return _HAS_LATEX_RE.test(String(rawText || ""));
 }
 
 function _skipSpaces(s, idx) {
@@ -213,7 +225,7 @@ function _readBraceArg(s, idx) {
     if (s[idx] !== "{") {
         // Single macro or single char
         if (s[idx] === "\\") {
-            var m = /^\\[A-Za-z]+/.exec(s.slice(idx));
+            var m = _CMD_RE.exec(s.slice(idx));
             if (m) return { text: m[0], next: idx + m[0].length };
             if (idx + 1 < s.length) return { text: s.slice(idx, idx + 2), next: idx + 2 };
         }
@@ -260,14 +272,13 @@ function _readBracketArg(s, idx) {
 
 function _stripTagsLen(html) {
     return String(html || "")
-        .replace(/&[a-zA-Z0-9#]+;/g, "X")
-        .replace(/<[^>]+>/g, "")
+        .replace(_ENTITY_RE, "X")
+        .replace(_TAG_RE, "")
         .length;
 }
 
 function _isSimpleAtom(raw) {
-    var trimmed = String(raw || "").trim();
-    return /^[A-Za-z0-9α-ωΑ-Ω]{1,3}$/.test(trimmed);
+    return _SIMPLE_ATOM_RE.test(String(raw || "").trim());
 }
 
 function _formatMatrixEnv(envName, body) {
@@ -312,7 +323,7 @@ function _formatMath(expr, keepSpaces) {
             if (nxt === "!") { i += 2; continue; }
             if (nxt === "\\") { out += "<br/>"; i += 2; continue; }
 
-            var mCmd = /^\\[A-Za-z]+/.exec(s.slice(i));
+            var mCmd = _CMD_RE.exec(s.slice(i));
             if (!mCmd) {
                 out += _escapeHtml(nxt);
                 i += 2;
@@ -526,12 +537,28 @@ function _formatPlainSegment(seg, dimHex) {
             out += chunk;
         }
     }
-    return out.replace(/\n/g, "<br/>");
+    return out.replace(_NL_RE, "<br/>");
+}
+
+function _cachePut(k, val) {
+    if (_RICH_CACHE[k] === undefined) {
+        if (_RICH_CACHE_KEYS.length >= _RICH_CACHE_LIMIT) {
+            var old = _RICH_CACHE_KEYS.shift();
+            delete _RICH_CACHE[old];
+        }
+        _RICH_CACHE_KEYS.push(k);
+    }
+    _RICH_CACHE[k] = val;
+    return val;
 }
 
 function toRichHtml(rawText, accentHex, dimHex) {
     var input = String(rawText || "");
     if (!input) return "";
+
+    var cacheKey = (accentHex || "") + "|" + (dimHex || "") + "|" + input;
+    var cached = _RICH_CACHE[cacheKey];
+    if (cached !== undefined) return cached;
 
     var trimmedAll = input.trim();
     var isOnlyDisplay = trimmedAll.startsWith("$$") && trimmedAll.endsWith("$$") && trimmedAll.indexOf("$$", 2) === trimmedAll.length - 2;
@@ -539,7 +566,7 @@ function toRichHtml(rawText, accentHex, dimHex) {
         var innerOnly = trimmedAll.slice(2, trimmedAll.length - 2).trim();
         var dispStyle = "font-size:116%;";
         if (accentHex) dispStyle += " color:" + accentHex + ";";
-        return '<span style="' + dispStyle + '">' + _formatMath(innerOnly, false) + "</span>";
+        return _cachePut(cacheKey, '<span style="' + dispStyle + '">' + _formatMath(innerOnly, false) + "</span>");
     }
 
     var out = "";
@@ -600,5 +627,5 @@ function toRichHtml(rawText, accentHex, dimHex) {
         i++;
     }
     flushPlain();
-    return out;
+    return _cachePut(cacheKey, out);
 }

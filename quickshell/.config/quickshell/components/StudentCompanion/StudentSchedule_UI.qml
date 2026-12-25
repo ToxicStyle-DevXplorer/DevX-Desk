@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UI] STUDENT COMPANION — CH.01 Weekly University Schedule (SettingsKit_UI)
 // Supports day-by-day tabs (Пн..Вс + Вся неделя), full CRUD (subject, room,
@@ -21,17 +23,35 @@ Item {
     property string editingId: ""
     property string errorText: ""
     property int formWeekday: StudentService.currentWeekday
+    property string formSubj: ""
+    property string formRoom: ""
+    property string formType: ""
+    property string formStart: "09:30"
+    property string formEnd: "11:00"
+    property string formTeacher: ""
+    property string jsonBuffer: ""
 
     readonly property var dayShort: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
     readonly property var dayFull: ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
 
+    // Single-pass count across all 7 weekdays (instead of 7 scans)
     readonly property var viewDayItems: {
+        const counts = [0, 0, 0, 0, 0, 0, 0];
+        const list = StudentService.scheduleList || [];
+        for (let i = 0; i < list.length; i++) {
+            const wd = list[i].weekday;
+            if (wd === null || wd === undefined) {
+                for (let d = 0; d < 7; d++) counts[d]++;
+            } else {
+                const idx = Number(wd);
+                if (idx >= 0 && idx < 7) counts[idx]++;
+            }
+        }
         const out = [];
         for (let i = 0; i < 7; i++) {
-            const cnt = panel.countForWeekday(i);
             out.push({
                 value: i,
-                label: panel.dayShort[i] + (cnt > 0 ? (" · " + cnt) : "")
+                label: panel.dayShort[i] + (counts[i] > 0 ? (" · " + counts[i]) : "")
             });
         }
         out.push({ value: -1, label: "Неделя" });
@@ -49,14 +69,14 @@ Item {
         { value: -1, label: "Все" }
     ]
 
-    function _parseMin(hhmm) {
-        if (!hhmm) return -1;
-        const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(hhmm).trim());
-        if (!m) return -1;
-        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    function _clsStartMin(c) {
+        return (c && c._startMin !== undefined) ? c._startMin : StudentService._parseHHMM(c ? c.start : "");
+    }
+    function _clsEndMin(c) {
+        return (c && c._endMin !== undefined) ? c._endMin : StudentService._parseHHMM(c ? c.end : "");
     }
 
-    function _formatGap(gapMin) {
+    function _formatGap(gapMin: int): string {
         if (gapMin < 45) return "Перерыв " + gapMin + " мин";
         const h = Math.floor(gapMin / 60);
         const m = gapMin % 60;
@@ -75,7 +95,7 @@ Item {
                 out.push(c);
             }
         }
-        out.sort((a, b) => panel._parseMin(a.start) - panel._parseMin(b.start));
+        out.sort((a, b) => panel._clsStartMin(a) - panel._clsStartMin(b));
         return out;
     }
 
@@ -90,8 +110,8 @@ Item {
         }
         for (let i = 0; i < classes.length; i++) {
             if (i > 0) {
-                const prevEnd = panel._parseMin(classes[i - 1].end);
-                const currStart = panel._parseMin(classes[i].start);
+                const prevEnd = panel._clsEndMin(classes[i - 1]);
+                const currStart = panel._clsStartMin(classes[i]);
                 if (prevEnd >= 0 && currStart > prevEnd) {
                     const gap = currStart - prevEnd;
                     items.push({
@@ -107,61 +127,51 @@ Item {
         return items;
     }
 
-    function dayShortLabel(val) {
+    function dayShortLabel(val): string {
         if (val === null || val === undefined || val === -1) return "Каждый день";
         const idx = Number(val);
         return (idx >= 0 && idx < panel.dayShort.length) ? panel.dayShort[idx] : "—";
     }
 
-    function countForWeekday(idx) {
-        const list = StudentService.scheduleList || [];
-        let n = 0;
-        for (let i = 0; i < list.length; i++) {
-            const c = list[i];
-            if (c.weekday === null || c.weekday === undefined || Number(c.weekday) === idx) n++;
-        }
-        return n;
-    }
-
-    function openAddForm() {
+    function openAddForm(): void {
         panel.jsonEditorOpen = false;
-        panel.editing = true;
         panel.editingId = "";
         panel.errorText = "";
-        subjInput.text = "";
-        roomInput.text = "";
-        typeInput.text = "";
-        startInput.text = "09:30";
-        endInput.text = "11:00";
-        teacherInput.text = "";
+        panel.formSubj = "";
+        panel.formRoom = "";
+        panel.formType = "";
+        panel.formStart = "09:30";
+        panel.formEnd = "11:00";
+        panel.formTeacher = "";
         panel.formWeekday = panel.viewDay >= 0 ? panel.viewDay : StudentService.currentWeekday;
+        panel.editing = true;
     }
 
-    function openEditForm(item) {
+    function openEditForm(item): void {
         panel.jsonEditorOpen = false;
-        panel.editing = true;
         panel.editingId = item.id || "";
         panel.errorText = "";
-        subjInput.text = item.subject || "";
-        roomInput.text = item.room || "";
-        typeInput.text = item.type || "";
-        startInput.text = item.start || "";
-        endInput.text = item.end || "";
-        teacherInput.text = item.teacher || "";
+        panel.formSubj = item.subject || "";
+        panel.formRoom = item.room || "";
+        panel.formType = item.type || "";
+        panel.formStart = item.start || "";
+        panel.formEnd = item.end || "";
+        panel.formTeacher = item.teacher || "";
         panel.formWeekday = (item.weekday === null || item.weekday === undefined) ? -1 : Number(item.weekday);
+        panel.editing = true;
     }
 
-    function openJsonEditor() {
+    function openJsonEditor(): void {
         panel.editing = false;
         panel.errorText = "";
         panel.jsonEditorOpen = !panel.jsonEditorOpen;
         if (panel.jsonEditorOpen) {
-            jsonEditArea.text = StudentService.exportWeeklyJson();
+            panel.jsonBuffer = StudentService.exportWeeklyJson();
         }
     }
 
-    function applyJsonSchedule() {
-        const res = StudentService.importWeeklyJson(jsonEditArea.text);
+    function applyJsonSchedule(): void {
+        const res = StudentService.importWeeklyJson(panel.jsonBuffer);
         if (res && res.ok) {
             panel.errorText = "";
             panel.jsonEditorOpen = false;
@@ -171,28 +181,28 @@ Item {
         }
     }
 
-    function saveForm() {
+    function saveForm(): void {
         let res;
         if (panel.editingId !== "") {
             res = StudentService.updateClass(
                 panel.editingId,
-                subjInput.text,
-                roomInput.text,
-                startInput.text,
-                endInput.text,
-                teacherInput.text,
+                panel.formSubj,
+                panel.formRoom,
+                panel.formStart,
+                panel.formEnd,
+                panel.formTeacher,
                 panel.formWeekday,
-                typeInput.text
+                panel.formType
             );
         } else {
             res = StudentService.addClass(
-                subjInput.text,
-                roomInput.text,
-                startInput.text,
-                endInput.text,
-                teacherInput.text,
+                panel.formSubj,
+                panel.formRoom,
+                panel.formStart,
+                panel.formEnd,
+                panel.formTeacher,
                 panel.formWeekday,
-                typeInput.text
+                panel.formType
             );
         }
         if (res && res.ok) {
@@ -293,238 +303,258 @@ Item {
                 onSelected: (v) => panel.viewDay = Number(v)
             }
 
-            // Weekly JSON Bulk Editor / Importer
-            Rectangle {
-                visible: panel.jsonEditorOpen
+            // Weekly JSON Bulk Editor / Importer (lazy Loader: 0 nodes when closed)
+            Loader {
+                active: panel.jsonEditorOpen
+                visible: active
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: panel.ui.r(18)
-                color: panel.ui.isManga ? panel.ui.cSurface : panel.ui.glass(panel.ui.cBg, 0.72)
-                border.width: 1
-                border.color: panel.ui.inkBorderActive
-                clip: true
+                sourceComponent: Rectangle {
+                    radius: panel.ui.r(18)
+                    color: panel.ui.isManga ? panel.ui.cSurface : panel.ui.glass(panel.ui.cBg, 0.72)
+                    border.width: 1
+                    border.color: panel.ui.inkBorderActive
+                    clip: true
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 10
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 10
 
-                    Text {
-                        text: "Редактор / импорт расписания JSON ({ \"mon\": [...], \"tue\": [...], ... })"
-                        color: panel.ui.accent
-                        font.family: panel.ui.fontUi
-                        font.pixelSize: panel.ui.fs(12)
-                        font.bold: true
-                    }
+                        Text {
+                            text: "Редактор / импорт расписания JSON ({ \"mon\": [...], \"tue\": [...], ... })"
+                            textFormat: Text.PlainText
+                            color: panel.ui.accent
+                            font.family: panel.ui.fontUi
+                            font.pixelSize: panel.ui.fs(12)
+                            font.bold: true
+                        }
 
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: panel.ui.r(14)
-                        color: panel.ui.isManga ? panel.ui.cBg : panel.ui.glass(panel.ui.cBg, 0.85)
-                        border.width: 1
-                        border.color: panel.ui.inkBorder
-                        clip: true
-
-                        Flickable {
-                            id: jsonFlick
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            anchors.rightMargin: 2
-                            contentWidth: width - 22
-                            contentHeight: Math.max(height, jsonEditArea.contentHeight + 16)
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: panel.ui.r(14)
+                            color: panel.ui.isManga ? panel.ui.cBg : panel.ui.glass(panel.ui.cBg, 0.85)
+                            border.width: 1
+                            border.color: panel.ui.inkBorder
                             clip: true
-                            ScrollBar.vertical: SScrollBar { ui: panel.ui }
 
-                            TextEdit {
-                                id: jsonEditArea
-                                width: jsonFlick.width - 24
-                                height: Math.max(jsonFlick.height, contentHeight)
-                                color: panel.ui.cText
-                                selectionColor: panel.ui.accent
-                                selectedTextColor: panel.ui.onAccent
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: panel.ui.fs(11)
-                                wrapMode: TextEdit.WrapAnywhere
-                                selectByMouse: true
+                            Flickable {
+                                id: jsonFlick
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                anchors.rightMargin: 2
+                                contentWidth: width - 22
+                                contentHeight: Math.max(height, jsonEditArea.contentHeight + 16)
+                                clip: true
+                                pixelAligned: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                ScrollBar.vertical: SScrollBar { ui: panel.ui }
+
+                                TextEdit {
+                                    id: jsonEditArea
+                                    width: jsonFlick.width - 24
+                                    height: Math.max(jsonFlick.height, contentHeight)
+                                    text: panel.jsonBuffer
+                                    textFormat: TextEdit.PlainText
+                                    onTextChanged: if (text !== panel.jsonBuffer) panel.jsonBuffer = text
+                                    color: panel.ui.cText
+                                    selectionColor: panel.ui.accent
+                                    selectedTextColor: panel.ui.onAccent
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: panel.ui.fs(11)
+                                    wrapMode: TextEdit.Wrap
+                                    selectByMouse: true
+                                }
                             }
                         }
-                    }
 
-                    Rectangle {
-                        visible: panel.errorText !== ""
-                        Layout.fillWidth: true
-                        implicitHeight: jsonErrTxt.implicitHeight + 12
-                        radius: panel.ui.r(12)
-                        color: Qt.alpha(panel.ui.cDanger, 0.14)
-                        border.width: 1
-                        border.color: Qt.alpha(panel.ui.cDanger, 0.50)
-                        Text {
-                            id: jsonErrTxt
-                            anchors.fill: parent
-                            anchors.margins: 6
-                            text: panel.errorText
-                            color: panel.ui.cDanger
-                            font.family: panel.ui.fontUi
-                            font.pixelSize: panel.ui.fs(11)
-                            font.bold: true
-                            wrapMode: Text.WordWrap
+                        Rectangle {
+                            visible: panel.errorText !== ""
+                            Layout.fillWidth: true
+                            implicitHeight: jsonErrTxt.implicitHeight + 12
+                            radius: panel.ui.r(12)
+                            color: Qt.alpha(panel.ui.cDanger, 0.14)
+                            border.width: 1
+                            border.color: Qt.alpha(panel.ui.cDanger, 0.50)
+                            Text {
+                                id: jsonErrTxt
+                                anchors.fill: parent
+                                anchors.margins: 6
+                                text: panel.errorText
+                                textFormat: Text.PlainText
+                                color: panel.ui.cDanger
+                                font.family: panel.ui.fontUi
+                                font.pixelSize: panel.ui.fs(11)
+                                font.bold: true
+                                wrapMode: Text.WordWrap
+                            }
                         }
-                    }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Item { Layout.fillWidth: true }
-                        StudentIosButton_UX {
-                            ui: panel.ui
-                            primary: false
-                            implicitHeight: 34
-                            text: "Отмена"
-                            onClicked: { panel.jsonEditorOpen = false; panel.errorText = ""; }
-                        }
-                        StudentIosButton_UX {
-                            ui: panel.ui
-                            implicitHeight: 34
-                            text: "Применить JSON"
-                            onClicked: panel.applyJsonSchedule()
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Item { Layout.fillWidth: true }
+                            StudentIosButton_UX {
+                                ui: panel.ui
+                                primary: false
+                                implicitHeight: 34
+                                text: "Отмена"
+                                onClicked: { panel.jsonEditorOpen = false; panel.errorText = ""; }
+                            }
+                            StudentIosButton_UX {
+                                ui: panel.ui
+                                implicitHeight: 34
+                                text: "Применить JSON"
+                                onClicked: panel.applyJsonSchedule()
+                            }
                         }
                     }
                 }
             }
 
-            // Inline Add / Edit Form Card
-            Rectangle {
-                visible: panel.editing && !panel.jsonEditorOpen
+            // Inline Add / Edit Form Card (lazy Loader: 0 nodes when closed)
+            Loader {
+                active: panel.editing && !panel.jsonEditorOpen
+                visible: active
                 Layout.fillWidth: true
-                implicitHeight: formCol.implicitHeight + 24
-                radius: panel.ui.r(18)
-                color: panel.ui.isManga ? panel.ui.cSurface : panel.ui.glass(panel.ui.cBg, 0.65)
-                border.width: 1
-                border.color: panel.ui.inkBorderActive
+                sourceComponent: Rectangle {
+                    implicitHeight: formCol.implicitHeight + 24
+                    radius: panel.ui.r(18)
+                    color: panel.ui.isManga ? panel.ui.cSurface : panel.ui.glass(panel.ui.cBg, 0.65)
+                    border.width: 1
+                    border.color: panel.ui.inkBorderActive
 
-                ColumnLayout {
-                    id: formCol
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 8
-
-                    Text {
-                        text: panel.editingId !== "" ? "Редактирование пары" : "Новая пара"
-                        color: panel.ui.accent
-                        font.family: panel.ui.fontUi
-                        font.pixelSize: panel.ui.fs(12)
-                        font.bold: true
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
+                    ColumnLayout {
+                        id: formCol
+                        anchors.fill: parent
+                        anchors.margins: 12
                         spacing: 8
-                        SettingsKit_UI.SField {
-                            id: subjInput
-                            ui: panel.ui
-                            implicitHeight: 34
-                            placeholder: "Предмет (напр. CAL1, OOP1)"
-                            onAccepted: panel.saveForm()
-                        }
-                        SettingsKit_UI.SField {
-                            id: roomInput
-                            ui: panel.ui
-                            Layout.fillWidth: false
-                            Layout.preferredWidth: 145
-                            implicitHeight: 34
-                            placeholder: "Ауд. (напр. B202)"
-                            onAccepted: panel.saveForm()
-                        }
-                        SettingsKit_UI.SField {
-                            id: typeInput
-                            ui: panel.ui
-                            Layout.fillWidth: false
-                            Layout.preferredWidth: 110
-                            implicitHeight: 34
-                            placeholder: "Секция (SEC005)"
-                            onAccepted: panel.saveForm()
-                        }
-                    }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        SettingsKit_UI.SField {
-                            id: startInput
-                            ui: panel.ui
-                            Layout.fillWidth: false
-                            Layout.preferredWidth: 82
-                            implicitHeight: 34
-                            placeholder: "13:30"
-                        }
-                        Text { text: "—"; color: panel.ui.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
-                        SettingsKit_UI.SField {
-                            id: endInput
-                            ui: panel.ui
-                            Layout.fillWidth: false
-                            Layout.preferredWidth: 82
-                            implicitHeight: 34
-                            placeholder: "15:00"
-                        }
-                        SettingsKit_UI.SField {
-                            id: teacherInput
-                            ui: panel.ui
-                            implicitHeight: 34
-                            placeholder: "Преподаватель (необязательно)"
-                            onAccepted: panel.saveForm()
-                        }
-                    }
-
-                    // Full-width iOS Weekday Picker for Form
-                    StudentSegmentedBar_UX {
-                        ui: panel.ui
-                        Layout.fillWidth: true
-                        proportionalWidth: false
-                        trackHeight: 32
-                        fontSize: panel.ui.fs(11)
-                        items: panel.formDayItems
-                        currentValue: panel.formWeekday
-                        onSelected: (v) => panel.formWeekday = Number(v)
-                    }
-
-                    Rectangle {
-                        visible: panel.errorText !== ""
-                        Layout.fillWidth: true
-                        implicitHeight: errTxt.implicitHeight + 12
-                        radius: panel.ui.r(12)
-                        color: Qt.alpha(panel.ui.cDanger, 0.14)
-                        border.width: 1
-                        border.color: Qt.alpha(panel.ui.cDanger, 0.50)
                         Text {
-                            id: errTxt
-                            anchors.fill: parent
-                            anchors.margins: 6
-                            text: panel.errorText
-                            color: panel.ui.cDanger
+                            text: panel.editingId !== "" ? "Редактирование пары" : "Новая пара"
+                            textFormat: Text.PlainText
+                            color: panel.ui.accent
                             font.family: panel.ui.fontUi
-                            font.pixelSize: panel.ui.fs(11)
+                            font.pixelSize: panel.ui.fs(12)
                             font.bold: true
-                            wrapMode: Text.WordWrap
                         }
-                    }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Item { Layout.fillWidth: true }
-                        StudentIosButton_UX {
-                            ui: panel.ui
-                            primary: false
-                            implicitHeight: 32
-                            text: "Отмена"
-                            onClicked: { panel.editing = false; panel.errorText = ""; }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingsKit_UI.SField {
+                                ui: panel.ui
+                                implicitHeight: 34
+                                text: panel.formSubj
+                                onTextChanged: if (text !== panel.formSubj) panel.formSubj = text
+                                placeholder: "Предмет (напр. CAL1, OOP1)"
+                                onAccepted: panel.saveForm()
+                            }
+                            SettingsKit_UI.SField {
+                                ui: panel.ui
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: 145
+                                implicitHeight: 34
+                                text: panel.formRoom
+                                onTextChanged: if (text !== panel.formRoom) panel.formRoom = text
+                                placeholder: "Ауд. (напр. B202)"
+                                onAccepted: panel.saveForm()
+                            }
+                            SettingsKit_UI.SField {
+                                ui: panel.ui
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: 110
+                                implicitHeight: 34
+                                text: panel.formType
+                                onTextChanged: if (text !== panel.formType) panel.formType = text
+                                placeholder: "Секция (SEC005)"
+                                onAccepted: panel.saveForm()
+                            }
                         }
-                        StudentIosButton_UX {
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            SettingsKit_UI.SField {
+                                ui: panel.ui
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: 82
+                                implicitHeight: 34
+                                text: panel.formStart
+                                onTextChanged: if (text !== panel.formStart) panel.formStart = text
+                                placeholder: "13:30"
+                            }
+                            Text { text: "—"; textFormat: Text.PlainText; color: panel.ui.cTextDim; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 }
+                            SettingsKit_UI.SField {
+                                ui: panel.ui
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: 82
+                                implicitHeight: 34
+                                text: panel.formEnd
+                                onTextChanged: if (text !== panel.formEnd) panel.formEnd = text
+                                placeholder: "15:00"
+                            }
+                            SettingsKit_UI.SField {
+                                ui: panel.ui
+                                implicitHeight: 34
+                                text: panel.formTeacher
+                                onTextChanged: if (text !== panel.formTeacher) panel.formTeacher = text
+                                placeholder: "Преподаватель (необязательно)"
+                                onAccepted: panel.saveForm()
+                            }
+                        }
+
+                        StudentSegmentedBar_UX {
                             ui: panel.ui
-                            implicitHeight: 32
-                            text: "Сохранить"
-                            onClicked: panel.saveForm()
+                            Layout.fillWidth: true
+                            proportionalWidth: false
+                            trackHeight: 32
+                            fontSize: panel.ui.fs(11)
+                            items: panel.formDayItems
+                            currentValue: panel.formWeekday
+                            onSelected: (v) => panel.formWeekday = Number(v)
+                        }
+
+                        Rectangle {
+                            visible: panel.errorText !== ""
+                            Layout.fillWidth: true
+                            implicitHeight: errTxt.implicitHeight + 12
+                            radius: panel.ui.r(12)
+                            color: Qt.alpha(panel.ui.cDanger, 0.14)
+                            border.width: 1
+                            border.color: Qt.alpha(panel.ui.cDanger, 0.50)
+                            Text {
+                                id: errTxt
+                                anchors.fill: parent
+                                anchors.margins: 6
+                                text: panel.errorText
+                                textFormat: Text.PlainText
+                                color: panel.ui.cDanger
+                                font.family: panel.ui.fontUi
+                                font.pixelSize: panel.ui.fs(11)
+                                font.bold: true
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Item { Layout.fillWidth: true }
+                            StudentIosButton_UX {
+                                ui: panel.ui
+                                primary: false
+                                implicitHeight: 32
+                                text: "Отмена"
+                                onClicked: { panel.editing = false; panel.errorText = ""; }
+                            }
+                            StudentIosButton_UX {
+                                ui: panel.ui
+                                implicitHeight: 32
+                                text: "Сохранить"
+                                onClicked: panel.saveForm()
+                            }
                         }
                     }
                 }
@@ -538,6 +568,10 @@ Item {
                 Layout.fillHeight: true
                 Layout.rightMargin: -10
                 clip: true
+                reuseItems: true
+                pixelAligned: true
+                boundsBehavior: Flickable.StopAtBounds
+                cacheBuffer: 260
                 spacing: 8
                 model: panel.displayList
                 ScrollBar.vertical: SScrollBar { ui: panel.ui }
@@ -558,7 +592,7 @@ Item {
                                                    && StudentService.activeClassId === slotWrap.clsData.id
                     readonly property color stateCol: slotWrap.isCurrent ? panel.ui.cSuccess : panel.ui.accent
 
-                    width: classList.width - 28
+                    width: ListView.view ? ListView.view.width - 28 : 0
                     height: slotWrap.isGap ? 24 : rowCard.implicitHeight
 
                     // Subtle break / window divider between classes of the same day
@@ -624,9 +658,8 @@ Item {
                         border.color: slotWrap.isCurrent
                                       ? Qt.alpha(panel.ui.cSuccess, 0.65)
                                       : (slotWrap.isNext ? Qt.alpha(panel.ui.accent, 0.55) : panel.ui.inkBorder)
-                        clip: true
 
-                        Behavior on color { ColorAnimation { duration: panel.ui.dur(150) } }
+                        Behavior on color { enabled: !panel.ui.perfMode && !panel.ui.reduceMotion; ColorAnimation { duration: panel.ui.dur(150) } }
 
                         Rectangle {
                             visible: slotWrap.isCurrent || slotWrap.isNext

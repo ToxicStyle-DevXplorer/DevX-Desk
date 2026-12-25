@@ -1,5 +1,6 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
-// [UI] STUDIO PLACEHOLDER VIEW — Phase 1 Host View (Replaced in Phases 2-4)
+// [UI] STUDIO PLACEHOLDER VIEW — Fallback Host View
 // Shows active studio info, loaded file / payload, StudioDepCard & peer jump.
 // =========================================================================
 import QtQuick
@@ -32,6 +33,7 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     text: placeholderRoot.meta ? placeholderRoot.meta.icon : "\uf0ad"
+                    textFormat: Text.PlainText
                     color: Theme.uiAccent
                     font.family: Theme.uiFontMono
                     font.pixelSize: 18
@@ -44,6 +46,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: placeholderRoot.meta ? placeholderRoot.meta.name : StudioRouter.activeStudioId
+                    textFormat: Text.PlainText
                     color: Theme.uiText
                     font.family: Theme.uiFontDisplay
                     font.pixelSize: 18
@@ -52,6 +55,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: placeholderRoot.meta ? placeholderRoot.meta.desc : ""
+                    textFormat: Text.PlainText
                     color: Theme.uiTextDim
                     font.family: Theme.uiFontDisplay
                     font.pixelSize: 12
@@ -78,6 +82,7 @@ Item {
 
                 Text {
                     text: "АКТИВНЫЙ ФАЙЛ / КОНТЕКСТ"
+                    textFormat: Text.PlainText
                     color: Theme.uiTextDim
                     font.family: Theme.uiFontMono
                     font.pixelSize: 9
@@ -93,76 +98,38 @@ Item {
                         if (StudioRouter.activePayload && StudioRouter.activePayload.mode === "pack") {
                             return "Упаковка в новый архив (" + ((StudioRouter.activePayload.files || []).length) + " файлов)";
                         }
-                        return "Пустой холст (готово к подключению движка в следующей фазе)";
+                        return "Пустой холст";
                     }
+                    textFormat: Text.PlainText
                     color: Theme.uiText
                     font.family: Theme.uiFontMono
                     font.pixelSize: 12
-                    wrapMode: Text.WrapAnywhere
+                    wrapMode: Text.Wrap
                 }
             }
         }
 
-        // Missing CLI dependency card (shown cleanly if external tool not installed)
         StudioDepCard {
             studioId: StudioRouter.activeStudioId
         }
 
-        // Quick action buttons
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
 
-            Rectangle {
+            StudioButton_UX {
                 visible: StudioRouter.activePath !== "" && EditorService.isLikelyEditableFile(StudioRouter.activePath, "")
-                Layout.preferredHeight: 30
-                Layout.preferredWidth: openCodeTxt.implicitWidth + 20
-                radius: Theme.uiRad(8)
-                color: openCodeM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.25) : Qt.alpha(Theme.uiAccent, 0.14)
-                border.width: 1
-                border.color: Qt.alpha(Theme.uiAccent, 0.6)
-                Text {
-                    id: openCodeTxt
-                    anchors.centerIn: parent
-                    text: "Открыть в CodeEditor"
-                    color: Theme.uiAccent
-                    font.family: Theme.uiFontDisplay
-                    font.pixelSize: 11
-                    font.bold: true
-                }
-                MouseArea {
-                    id: openCodeM
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: StudioRouter.switchPeerStudio("CodeEditor")
-                }
+                implicitHeight: 30
+                active: true
+                label: "Открыть в CodeEditor"
+                onTriggered: StudioRouter.switchPeerStudio("CodeEditor")
             }
 
-            Rectangle {
+            StudioButton_UX {
                 visible: StudioRouter.navStack.length > 0
-                Layout.preferredHeight: 30
-                Layout.preferredWidth: backBtnTxt.implicitWidth + 20
-                radius: Theme.uiRad(8)
-                color: backBtnM.containsMouse ? Qt.alpha(Theme.uiText, 0.12) : Qt.alpha(Theme.uiText, 0.06)
-                border.width: 1
-                border.color: Theme.uiBorder
-                Text {
-                    id: backBtnTxt
-                    anchors.centerIn: parent
-                    text: "← Назад (Esc)"
-                    color: Theme.uiText
-                    font.family: Theme.uiFontDisplay
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                }
-                MouseArea {
-                    id: backBtnM
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: StudioRouter.goBack()
-                }
+                implicitHeight: 30
+                label: "← Назад (Esc)"
+                onTriggered: StudioRouter.goBack()
             }
         }
     }

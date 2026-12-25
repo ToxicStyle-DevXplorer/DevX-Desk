@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [UI] STUDENT COMPANION — CH.06 Grades, Labs, Attendance & GPA Tracker
 // Pure DevX-Desk / SettingsKit_UI aesthetic across all 12 OS styles:
@@ -19,12 +20,18 @@ ColumnLayout {
     property string selectedSubject: ""
     property bool whatIfActive: false
     property var whatIfScores: ({}) // Strictly local simulation — NEVER persisted
+    property var _pendingWhatIfMap: null
     property bool cgpaEditorOpen: false
     property bool addCategoryOpen: false
+    property string prevGpaBuf: ""
+    property string prevCreditsBuf: ""
+    property string newCatNameBuf: ""
+    property string newCatWeightBuf: ""
+    property bool newCatIsLabBuf: false
     property string reportStatusMsg: ""
     property bool reportStatusErr: false
 
-    readonly property var subjects: StudentService.uniqueSubjects()
+    readonly property var subjects: StudentService.cachedUniqueSubjects
     readonly property string effectiveSubject: {
         if (grades.selectedSubject && grades.subjects.indexOf(grades.selectedSubject) !== -1) {
             return grades.selectedSubject;
@@ -142,8 +149,8 @@ ColumnLayout {
     }
 
     function saveCgpaInputs() {
-        const g = parseFloat(prevGpaField.text.replace(",", "."));
-        const c = parseInt(prevCreditsField.text, 10);
+        const g = parseFloat(grades.prevGpaBuf.replace(",", "."));
+        const c = parseInt(grades.prevCreditsBuf, 10);
         _mutateGrades((d) => {
             d.prevGpa = isFinite(g) ? Math.max(0, Math.min(100, g)) : 0.0;
             d.prevCredits = isFinite(c) ? Math.max(0, Math.min(500, c)) : 0;
@@ -153,6 +160,8 @@ ColumnLayout {
     }
 
     function toggleWhatIf() {
+        whatIfThrottleTimer.stop();
+        grades._pendingWhatIfMap = null;
         if (grades.whatIfActive) {
             grades.whatIfActive = false;
             grades.whatIfScores = ({});
@@ -162,13 +171,31 @@ ColumnLayout {
     }
 
     function resetWhatIf() {
+        whatIfThrottleTimer.stop();
+        grades._pendingWhatIfMap = null;
         grades.whatIfScores = ({});
     }
 
     function setWhatIfScore(key, val) {
-        const next = Object.assign({}, grades.whatIfScores || ({}));
-        next[key] = Math.max(0, Math.min(100, Math.round(Number(val))));
-        grades.whatIfScores = next;
+        const clamped = Math.max(0, Math.min(100, Math.round(Number(val))));
+        const base = grades._pendingWhatIfMap || grades.whatIfScores || ({});
+        if (base[key] === clamped) return;
+        const next = Object.assign({}, base);
+        next[key] = clamped;
+        grades._pendingWhatIfMap = next;
+        if (!whatIfThrottleTimer.running) whatIfThrottleTimer.start();
+    }
+
+    Timer {
+        id: whatIfThrottleTimer
+        interval: 35
+        repeat: false
+        onTriggered: {
+            if (grades._pendingWhatIfMap !== null) {
+                grades.whatIfScores = grades._pendingWhatIfMap;
+                grades._pendingWhatIfMap = null;
+            }
+        }
     }
 
     function bumpCredits(delta) {
@@ -204,11 +231,11 @@ ColumnLayout {
     }
 
     function addCategory() {
-        const name = newCatNameField.text.trim();
+        const name = grades.newCatNameBuf.trim();
         if (!name) return;
-        const wParsed = parseFloat(newCatWeightField.text.replace(",", "."));
+        const wParsed = parseFloat(grades.newCatWeightBuf.replace(",", "."));
         const wVal = isFinite(wParsed) ? Math.max(0, Math.min(100, wParsed)) : 10;
-        const isLab = newCatIsLab.checked;
+        const isLab = grades.newCatIsLabBuf;
         _mutateCurrentSubject((s) => {
             if (!Array.isArray(s.categories)) s.categories = [];
             s.categories.push({
@@ -220,9 +247,9 @@ ColumnLayout {
                 items: []
             });
         });
-        newCatNameField.text = "";
-        newCatWeightField.text = "";
-        newCatIsLab.checked = false;
+        grades.newCatNameBuf = "";
+        grades.newCatWeightBuf = "";
+        grades.newCatIsLabBuf = false;
         grades.addCategoryOpen = false;
         grades.ui.notify("Категория добавлена");
     }
@@ -377,10 +404,14 @@ ColumnLayout {
 
     Component.onCompleted: {
         StudentService.ensureAllGradesSubjects();
-        prevGpaField.text = Number((StudentService.gradesData && StudentService.gradesData.prevGpa) || 0) > 0
+        grades.prevGpaBuf = Number((StudentService.gradesData && StudentService.gradesData.prevGpa) || 0) > 0
                             ? String(StudentService.gradesData.prevGpa) : "";
-        prevCreditsField.text = Number((StudentService.gradesData && StudentService.gradesData.prevCredits) || 0) > 0
+        grades.prevCreditsBuf = Number((StudentService.gradesData && StudentService.gradesData.prevCredits) || 0) > 0
                                 ? String(StudentService.gradesData.prevCredits) : "";
+    }
+
+    Component.onDestruction: {
+        whatIfThrottleTimer.stop();
     }
 
     Connections {
@@ -554,9 +585,9 @@ ColumnLayout {
                             onClicked: {
                                 grades.cgpaEditorOpen = !grades.cgpaEditorOpen;
                                 if (grades.cgpaEditorOpen) {
-                                    prevGpaField.text = Number(StudentService.gradesData.prevGpa || 0) > 0
+                                    grades.prevGpaBuf = Number((StudentService.gradesData && StudentService.gradesData.prevGpa) || 0) > 0
                                                         ? String(StudentService.gradesData.prevGpa) : "";
-                                    prevCreditsField.text = Number(StudentService.gradesData.prevCredits || 0) > 0
+                                    grades.prevCreditsBuf = Number((StudentService.gradesData && StudentService.gradesData.prevCredits) || 0) > 0
                                                             ? String(StudentService.gradesData.prevCredits) : "";
                                 }
                             }
@@ -584,50 +615,58 @@ ColumnLayout {
                     }
                 }
 
-                // Collapsible CGPA Editor Row
-                RowLayout {
-                    visible: grades.cgpaEditorOpen
+                // Lazy Collapsible CGPA Editor Row
+                Loader {
+                    active: grades.cgpaEditorOpen
+                    visible: active
                     Layout.fillWidth: true
-                    spacing: 10
+                    Layout.preferredHeight: item ? item.implicitHeight : 0
+                    sourceComponent: RowLayout {
+                        spacing: 10
 
-                    Text {
-                        text: "Прошлые семестры:"
-                        color: grades.ui.cTextDim
-                        font.family: grades.ui.fontUi
-                        font.pixelSize: grades.ui.fs(11)
-                    }
-                    SettingsKit_UI.SField {
-                        id: prevGpaField
-                        ui: grades.ui
-                        Layout.fillWidth: false
-                        Layout.preferredWidth: 120
-                        implicitHeight: 30
-                        placeholder: "Пред. GPA"
-                        onAccepted: grades.saveCgpaInputs()
-                    }
-                    SettingsKit_UI.SField {
-                        id: prevCreditsField
-                        ui: grades.ui
-                        Layout.fillWidth: false
-                        Layout.preferredWidth: 130
-                        implicitHeight: 30
-                        placeholder: "Пред. кредиты"
-                        onAccepted: grades.saveCgpaInputs()
-                    }
-                    StudentIosButton_UX {
-                        ui: grades.ui
-                        primary: true
-                        implicitHeight: 30
-                        text: "Сохранить"
-                        onClicked: grades.saveCgpaInputs()
-                    }
-                    Item { Layout.fillWidth: true }
-                    Text {
-                        visible: grades.reportStatusMsg !== ""
-                        text: grades.reportStatusMsg
-                        color: grades.reportStatusErr ? grades.ui.cDanger : grades.ui.cSuccess
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: grades.ui.fs(10)
+                        Text {
+                            text: "Прошлые семестры:"
+                            textFormat: Text.PlainText
+                            color: grades.ui.cTextDim
+                            font.family: grades.ui.fontUi
+                            font.pixelSize: grades.ui.fs(11)
+                        }
+                        SettingsKit_UI.SField {
+                            ui: grades.ui
+                            Layout.fillWidth: false
+                            Layout.preferredWidth: 120
+                            implicitHeight: 30
+                            text: grades.prevGpaBuf
+                            placeholder: "Пред. GPA"
+                            onTextChanged: grades.prevGpaBuf = text
+                            onAccepted: grades.saveCgpaInputs()
+                        }
+                        SettingsKit_UI.SField {
+                            ui: grades.ui
+                            Layout.fillWidth: false
+                            Layout.preferredWidth: 130
+                            implicitHeight: 30
+                            text: grades.prevCreditsBuf
+                            placeholder: "Пред. кредиты"
+                            onTextChanged: grades.prevCreditsBuf = text
+                            onAccepted: grades.saveCgpaInputs()
+                        }
+                        StudentIosButton_UX {
+                            ui: grades.ui
+                            primary: true
+                            implicitHeight: 30
+                            text: "Сохранить"
+                            onClicked: grades.saveCgpaInputs()
+                        }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            visible: grades.reportStatusMsg !== ""
+                            text: grades.reportStatusMsg
+                            textFormat: Text.PlainText
+                            color: grades.reportStatusErr ? grades.ui.cDanger : grades.ui.cSuccess
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: grades.ui.fs(10)
+                        }
                     }
                 }
             }
@@ -661,6 +700,7 @@ ColumnLayout {
         Layout.fillHeight: true
         Layout.rightMargin: -10
         clip: true
+        pixelAligned: true
         readonly property bool needsScroll: mainCol.implicitHeight > mainFlick.height + 4
         contentWidth: width - 24
         contentHeight: needsScroll ? (mainCol.implicitHeight + 12) : height
@@ -886,7 +926,7 @@ ColumnLayout {
                                 radius: 3.5
                                 color: grades.scoreColor(grades.currentSubjectCalc.currentPercent)
                                 Behavior on width {
-                                    enabled: !grades.ui.reduceMotion
+                                    enabled: !grades.ui.reduceMotion && !grades.ui.perfMode
                                     NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
                                 }
                             }
@@ -974,45 +1014,52 @@ ColumnLayout {
                             }
                         }
 
-                        // Collapsible Add Category Bar
-                        RowLayout {
-                            visible: grades.addCategoryOpen
+                        // Lazy Collapsible Add Category Bar
+                        Loader {
+                            active: grades.addCategoryOpen
+                            visible: active
                             Layout.fillWidth: true
-                            spacing: 8
+                            Layout.preferredHeight: item ? item.implicitHeight : 0
+                            sourceComponent: RowLayout {
+                                spacing: 8
 
-                            SettingsKit_UI.SField {
-                                id: newCatNameField
-                                ui: grades.ui
-                                implicitHeight: 32
-                                placeholder: "Название (напр. Homework)"
-                                onAccepted: grades.addCategory()
-                            }
-                            SettingsKit_UI.SField {
-                                id: newCatWeightField
-                                ui: grades.ui
-                                Layout.fillWidth: false
-                                Layout.preferredWidth: 96
-                                implicitHeight: 32
-                                placeholder: "Вес %"
-                                onAccepted: grades.addCategory()
-                            }
-                            Text {
-                                text: "Labs"
-                                color: grades.ui.cTextDim
-                                font.family: grades.ui.fontUi
-                                font.pixelSize: grades.ui.fs(11)
-                            }
-                            SettingsKit_UI.SToggle {
-                                id: newCatIsLab
-                                ui: grades.ui
-                                checked: false
-                            }
-                            StudentIosButton_UX {
-                                ui: grades.ui
-                                primary: true
-                                implicitHeight: 32
-                                text: "Добавить"
-                                onClicked: grades.addCategory()
+                                SettingsKit_UI.SField {
+                                    ui: grades.ui
+                                    implicitHeight: 32
+                                    text: grades.newCatNameBuf
+                                    placeholder: "Название (напр. Homework)"
+                                    onTextChanged: grades.newCatNameBuf = text
+                                    onAccepted: grades.addCategory()
+                                }
+                                SettingsKit_UI.SField {
+                                    ui: grades.ui
+                                    Layout.fillWidth: false
+                                    Layout.preferredWidth: 96
+                                    implicitHeight: 32
+                                    text: grades.newCatWeightBuf
+                                    placeholder: "Вес %"
+                                    onTextChanged: grades.newCatWeightBuf = text
+                                    onAccepted: grades.addCategory()
+                                }
+                                Text {
+                                    text: "Labs"
+                                    textFormat: Text.PlainText
+                                    color: grades.ui.cTextDim
+                                    font.family: grades.ui.fontUi
+                                    font.pixelSize: grades.ui.fs(11)
+                                }
+                                SettingsKit_UI.SToggle {
+                                    ui: grades.ui
+                                    checked: grades.newCatIsLabBuf
+                                    onToggled: (v) => grades.newCatIsLabBuf = v
+                                }
+                                StudentIosButton_UX {
+                                    ui: grades.ui
+                                    primary: true
+                                    implicitHeight: 32
+                                    text: "Добавить"
+                                    onClicked: grades.addCategory()
+                                }
                             }
                         }
                     }
@@ -1177,38 +1224,44 @@ ColumnLayout {
                                 }
                             }
 
-                            // Category-level What-If slider when empty
-                            RowLayout {
-                                visible: grades.whatIfActive && catWrap.catItems.length === 0
+                            // Lazy Category-level What-If slider when empty
+                            Loader {
+                                active: grades.whatIfActive && catWrap.catItems.length === 0
+                                visible: active
                                 Layout.fillWidth: true
-                                spacing: 10
+                                Layout.preferredHeight: item ? item.implicitHeight : 0
+                                sourceComponent: RowLayout {
+                                    spacing: 10
 
-                                Text {
-                                    text: "What-If прогноз:"
-                                    color: grades.ui.accent
-                                    font.family: grades.ui.fontUi
-                                    font.pixelSize: grades.ui.fs(11)
-                                    font.bold: true
-                                }
-                                SettingsKit_UI.SSlider {
-                                    ui: grades.ui
-                                    from: 0
-                                    to: 100
-                                    stepSize: 1
-                                    value: grades.whatIfScores["cat:" + catWrap.catId] !== undefined
-                                           ? Number(grades.whatIfScores["cat:" + catWrap.catId]) : 85
-                                    onMoved: (v) => grades.setWhatIfScore("cat:" + catWrap.catId, v)
-                                }
-                                Text {
-                                    Layout.preferredWidth: 46
-                                    horizontalAlignment: Text.AlignRight
-                                    text: (grades.whatIfScores["cat:" + catWrap.catId] !== undefined
-                                           ? Math.round(Number(grades.whatIfScores["cat:" + catWrap.catId])) + "%"
-                                           : "—")
-                                    color: grades.ui.accent
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: grades.ui.fs(11)
-                                    font.bold: true
+                                    Text {
+                                        text: "What-If прогноз:"
+                                        textFormat: Text.PlainText
+                                        color: grades.ui.accent
+                                        font.family: grades.ui.fontUi
+                                        font.pixelSize: grades.ui.fs(11)
+                                        font.bold: true
+                                    }
+                                    SettingsKit_UI.SSlider {
+                                        ui: grades.ui
+                                        from: 0
+                                        to: 100
+                                        stepSize: 1
+                                        value: grades.whatIfScores["cat:" + catWrap.catId] !== undefined
+                                               ? Number(grades.whatIfScores["cat:" + catWrap.catId]) : 85
+                                        onMoved: (v) => grades.setWhatIfScore("cat:" + catWrap.catId, v)
+                                    }
+                                    Text {
+                                        Layout.preferredWidth: 46
+                                        horizontalAlignment: Text.AlignRight
+                                        text: (grades.whatIfScores["cat:" + catWrap.catId] !== undefined
+                                               ? Math.round(Number(grades.whatIfScores["cat:" + catWrap.catId])) + "%"
+                                               : "—")
+                                        textFormat: Text.PlainText
+                                        color: grades.ui.accent
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: grades.ui.fs(11)
+                                        font.bold: true
+                                    }
                                 }
                             }
 
@@ -1291,7 +1344,7 @@ ColumnLayout {
                                                 border.color: Qt.alpha(stCol, 0.45)
                                                 scale: stChipM.pressed ? 0.94 : 1.0
                                                 Behavior on scale {
-                                                    enabled: !grades.ui.reduceMotion
+                                                    enabled: !grades.ui.reduceMotion && !grades.ui.perfMode
                                                     NumberAnimation { duration: 100; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
                                                 }
                                                 Text {
@@ -1378,40 +1431,46 @@ ColumnLayout {
                                             }
                                         }
 
-                                        // What-If slider for ungraded items
-                                        RowLayout {
-                                            visible: grades.whatIfActive && !itemCard.isGraded
+                                        // Lazy What-If slider for ungraded items
+                                        Loader {
+                                            active: grades.whatIfActive && !itemCard.isGraded
+                                            visible: active
                                             Layout.fillWidth: true
                                             Layout.leftMargin: 4
                                             Layout.rightMargin: 4
-                                            spacing: 8
+                                            Layout.preferredHeight: item ? item.implicitHeight : 0
+                                            sourceComponent: RowLayout {
+                                                spacing: 8
 
-                                            Text {
-                                                text: "What-If:"
-                                                color: grades.ui.accent
-                                                font.family: grades.ui.fontUi
-                                                font.pixelSize: grades.ui.fs(10)
-                                                font.bold: true
-                                            }
-                                            SettingsKit_UI.SSlider {
-                                                ui: grades.ui
-                                                from: 0
-                                                to: 100
-                                                stepSize: 1
-                                                value: grades.whatIfScores[itemCard.itId] !== undefined
-                                                       ? Number(grades.whatIfScores[itemCard.itId]) : 85
-                                                onMoved: (v) => grades.setWhatIfScore(itemCard.itId, v)
-                                            }
-                                            Text {
-                                                Layout.preferredWidth: 44
-                                                horizontalAlignment: Text.AlignRight
-                                                text: grades.whatIfScores[itemCard.itId] !== undefined
-                                                      ? (Math.round(Number(grades.whatIfScores[itemCard.itId])) + "%")
-                                                      : "—"
-                                                color: grades.ui.accent
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: grades.ui.fs(11)
-                                                font.bold: true
+                                                Text {
+                                                    text: "What-If:"
+                                                    textFormat: Text.PlainText
+                                                    color: grades.ui.accent
+                                                    font.family: grades.ui.fontUi
+                                                    font.pixelSize: grades.ui.fs(10)
+                                                    font.bold: true
+                                                }
+                                                SettingsKit_UI.SSlider {
+                                                    ui: grades.ui
+                                                    from: 0
+                                                    to: 100
+                                                    stepSize: 1
+                                                    value: grades.whatIfScores[itemCard.itId] !== undefined
+                                                           ? Number(grades.whatIfScores[itemCard.itId]) : 85
+                                                    onMoved: (v) => grades.setWhatIfScore(itemCard.itId, v)
+                                                }
+                                                Text {
+                                                    Layout.preferredWidth: 44
+                                                    horizontalAlignment: Text.AlignRight
+                                                    text: grades.whatIfScores[itemCard.itId] !== undefined
+                                                          ? (Math.round(Number(grades.whatIfScores[itemCard.itId])) + "%")
+                                                          : "—"
+                                                    textFormat: Text.PlainText
+                                                    color: grades.ui.accent
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: grades.ui.fs(11)
+                                                    font.bold: true
+                                                }
                                             }
                                         }
                                     }

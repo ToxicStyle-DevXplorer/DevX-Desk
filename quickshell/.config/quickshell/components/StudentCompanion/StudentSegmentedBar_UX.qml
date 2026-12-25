@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UX] STUDENT COMPANION — iOS Sliding-Pill Segmented Filter Control
 // Clean zero-dot segmented track with concentric geometry, hairline dividers,
@@ -29,7 +31,13 @@ Rectangle {
     property int hovIdx: -1
     property bool animReady: false
 
-    readonly property bool allowAnim: !ui.reduceMotion
+    readonly property bool allowAnim: !ui.reduceMotion && !ui.perfMode && ui.durMul > 0
+    readonly property color cTrackBg: ui.isDark ? Qt.alpha(ui.cBg, 0.78) : Qt.alpha(ui.cText, 0.048)
+    readonly property color cTrackBorder: ui.isDark ? Qt.alpha(ui.cText, 0.11) : Qt.alpha(ui.cText, 0.095)
+    readonly property color cHoverWash: Qt.alpha(ui.cText, ui.isDark ? 0.08 : 0.055)
+    readonly property color cDivider: Qt.alpha(ui.cText, ui.isDark ? 0.12 : 0.10)
+    readonly property color cLabelDim: Qt.alpha(ui.cText, ui.isDark ? 0.80 : 0.74)
+    readonly property color cPillBorder: Qt.alpha(pillTextColor, 0.10)
     readonly property int selIdx: {
         if (!Array.isArray(items)) return -1;
         for (let i = 0; i < items.length; i++) {
@@ -58,9 +66,9 @@ Rectangle {
     height: trackHeight
     implicitWidth: autoWidth ? (rowLay.implicitWidth + pad * 2) : Math.max(120, rowLay.implicitWidth + pad * 2)
     radius: trackRadius
-    color: ui.isDark ? Qt.alpha(ui.cBg, 0.78) : Qt.alpha(ui.cText, 0.048)
+    color: cTrackBg
     border.width: 1
-    border.color: ui.isDark ? Qt.alpha(ui.cText, 0.11) : Qt.alpha(ui.cText, 0.095)
+    border.color: cTrackBorder
     clip: true
 
     // Single iOS spring sliding active pill
@@ -76,7 +84,7 @@ Rectangle {
         radius: track.pillRadius
         color: track.pillColor
         border.width: 1
-        border.color: Qt.alpha(track.pillTextColor, 0.10)
+        border.color: track.cPillBorder
         opacity: shown ? 1.0 : 0.0
         scale: shown ? 1.0 : 0.90
         transformOrigin: Item.Center
@@ -157,7 +165,7 @@ Rectangle {
                 Rectangle {
                     anchors.fill: parent
                     radius: track.pillRadius
-                    color: (!slot.isSel && ma.containsMouse) ? Qt.alpha(track.ui.cText, track.ui.isDark ? 0.08 : 0.055) : "transparent"
+                    color: (!slot.isSel && ma.containsMouse) ? track.cHoverWash : "transparent"
                     Behavior on color {
                         enabled: track.allowAnim
                         ColorAnimation { duration: 120 }
@@ -173,7 +181,7 @@ Rectangle {
                     width: 1
                     height: Math.max(10, Math.round(track.trackHeight * 0.42))
                     radius: 0.5
-                    color: Qt.alpha(track.ui.cText, track.ui.isDark ? 0.12 : 0.10)
+                    color: track.cDivider
                     opacity: (!slot.isSel && track.selIdx !== (slot.index + 1) && !slot.isHov && track.hovIdx !== (slot.index + 1)) ? 1.0 : 0.0
                     Behavior on opacity {
                         enabled: track.allowAnim
@@ -189,13 +197,14 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
                     text: (slot.modelData && slot.modelData.label !== undefined) ? String(slot.modelData.label) : ""
+                    textFormat: Text.PlainText
                     font.family: track.fontFamily
                     font.pixelSize: track.fontSize
                     font.bold: slot.isSel
                     font.weight: slot.isSel ? Font.DemiBold : Font.Medium
                     color: slot.isSel
                            ? track.pillTextColor
-                           : (ma.containsMouse ? track.ui.cText : Qt.alpha(track.ui.cText, track.ui.isDark ? 0.80 : 0.74))
+                           : (ma.containsMouse ? track.ui.cText : track.cLabelDim)
                     Behavior on color {
                         enabled: track.allowAnim
                         ColorAnimation { duration: 140 }

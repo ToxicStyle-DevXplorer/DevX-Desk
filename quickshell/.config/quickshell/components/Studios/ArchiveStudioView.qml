@@ -1,6 +1,7 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [Studio] ARCHIVE STUDIO — Visual Archive Manager & Creator
-// - Supports .zip, .tar.*, .tar.zst, .7z, .rar (reusing archive_safety.py)
+// - Supports .zip, .tar.*, .tar.zst, .7z, .rar (native C++20 studio_archive_helper)
 // - Folder tree navigation with breadcrumbs, search, sort & compression ratio
 // - Inline password prompt (in-memory only, NEVER persisted to disk)
 // - Checkbox selective extraction: «Сюда», «В новую папку», «Выбрать папку»
@@ -21,7 +22,7 @@ Item {
     id: arRoot
     anchors.fill: parent
 
-    readonly property string archiveScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_archive.py"
+    readonly property string archiveHelper: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_archive_helper"
     readonly property string activePath: StudioRouter.activePath
 
     // --- Mode: "browse" | "pack" ---
@@ -41,6 +42,7 @@ Item {
     property var allEntries: []
     property string currentDir: "" // "" = root, e.g. "src/utils"
     property string searchQuery: ""
+    property string _pendingSearch: ""
     property string sortBy: "name" // "name" | "size" | "ratio"
     property var checkedPaths: []
     property bool loading: false
@@ -151,6 +153,13 @@ Item {
         onTriggered: { arRoot.statusMsg = ""; arRoot.statusIsErr = false; }
     }
 
+    Timer {
+        id: searchDebounce
+        interval: 80
+        repeat: false
+        onTriggered: arRoot.searchQuery = arRoot._pendingSearch
+    }
+
     function initFromRouter() {
         sessionPassword = "";
         packPassword = "";
@@ -178,6 +187,8 @@ Item {
     onActivePathChanged: initFromRouter()
     Component.onCompleted: initFromRouter()
     Component.onDestruction: {
+        statusClearTimer.stop();
+        searchDebounce.stop();
         sessionPassword = "";
         packPassword = "";
     }
@@ -216,12 +227,12 @@ Item {
         packFiles = next;
     }
 
-    // --- Backend Async Calls ---
+    // --- Backend Async Calls (native C++20) ---
     function loadArchiveList() {
         if (!activePath) return;
         loading = true;
         listProc.pendingStdin = JSON.stringify({ password: sessionPassword });
-        listProc.command = ["python3", archiveScript, "--list-stdin", activePath];
+        listProc.command = [archiveHelper, "--list-stdin", activePath];
         listProc.running = false;
         listProc.running = true;
     }
@@ -229,13 +240,13 @@ Item {
     function extractSelected(mode, customDest) {
         if (!activePath) return;
         loading = true;
-        let opts = {
+        const opts = {
             mode: mode,
             entries: checkedPaths.length > 0 ? checkedPaths : null,
             password: sessionPassword
         };
         extractProc.pendingStdin = JSON.stringify(opts);
-        extractProc.command = ["python3", archiveScript, "--extract-stdin", activePath, customDest || ""];
+        extractProc.command = [archiveHelper, "--extract-stdin", activePath, customDest || ""];
         extractProc.running = false;
         extractProc.running = true;
     }
@@ -244,7 +255,7 @@ Item {
         if (!entry || entry.isDir || !activePath) return;
         loading = true;
         tempExtProc.pendingStdin = JSON.stringify({ password: sessionPassword });
-        tempExtProc.command = ["python3", archiveScript, "--extract-temp-stdin", activePath, entry.path];
+        tempExtProc.command = [archiveHelper, "--extract-temp-stdin", activePath, entry.path];
         tempExtProc.running = false;
         tempExtProc.running = true;
     }
@@ -257,14 +268,14 @@ Item {
         packing = true;
         packPct = 5;
         packCurFile = "Подготовка...";
-        let opts = {
+        const opts = {
             files: packFiles,
             format: packFormat,
             level: packLevel,
             password: (packFormat === "7z" || packFormat === "zip") ? packPassword : ""
         };
         packProc.pendingStdin = JSON.stringify(opts);
-        packProc.command = ["python3", archiveScript, "--pack-stdin", packOutputPath.trim()];
+        packProc.command = [archiveHelper, "--pack-stdin", packOutputPath.trim()];
         packProc.running = false;
         packProc.running = true;
     }
@@ -448,16 +459,14 @@ Item {
                 anchors.rightMargin: 12
                 spacing: 8
 
-                ArBtn {
-                    visible: arRoot.activePath !== ""
-                    label: "Обзор архива"
-                    primary: arRoot.viewMode === "browse"
-                    onTriggered: arRoot.viewMode = "browse"
-                }
-                ArBtn {
-                    label: "+ Создать архив"
-                    primary: arRoot.viewMode === "pack"
-                    onTriggered: arRoot.viewMode = "pack"
+                StudioSegmentedBar_UX {
+                    trackHeight: 28
+                    fontSize: 10
+                    items: arRoot.activePath !== ""
+                           ? [{ value: "browse", label: "Обзор архива" }, { value: "pack", label: "+ Создать архив" }]
+                           : [{ value: "pack", label: "+ Создать архив" }]
+                    currentValue: arRoot.viewMode
+                    onSelected: (v) => arRoot.viewMode = v
                 }
 
                 // Telemetry badges in browse mode
@@ -469,11 +478,12 @@ Item {
                     Rectangle {
                         height: 22; width: fmtTag.implicitWidth + 12; radius: Theme.uiRad(5)
                         color: Qt.alpha(Theme.uiAccent, 0.16); border.width: 1; border.color: Qt.alpha(Theme.uiAccent, 0.5)
-                        Text { id: fmtTag; anchors.centerIn: parent; text: arRoot.archiveFormat + (arRoot.archiveUpdatable ? " · RW" : " · RO"); color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true }
+                        Text { id: fmtTag; anchors.centerIn: parent; text: arRoot.archiveFormat + (arRoot.archiveUpdatable ? " · RW" : " · RO"); textFormat: Text.PlainText; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: arRoot.totalFiles + " файлов · " + arRoot.fmtSize(arRoot.packedSize) + " / " + arRoot.fmtSize(arRoot.totalSize) + " (−" + arRoot.ratioPct + "%)"
+                        textFormat: Text.PlainText
                         color: Theme.uiTextDim
                         font.family: Theme.uiFontMono
                         font.pixelSize: 10
@@ -482,7 +492,8 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                ArBtn {
+                StudioButton_UX {
+                    implicitHeight: 26; fontSize: 10
                     visible: arRoot.viewMode === "browse" && (arRoot.encrypted || arRoot.needsPassword)
                     label: arRoot.sessionPassword !== "" ? "\uf09c Пароль задан" : "\uf023 Пароль"
                     mono: true
@@ -491,561 +502,572 @@ Item {
             }
         }
 
-        // Inline Password Prompt Bar (in-memory only)
-        Rectangle {
-            visible: arRoot.viewMode === "browse" && arRoot.needsPassword
+        // Lazy Inline Password Prompt Bar (in-memory only)
+        Loader {
+            active: arRoot.viewMode === "browse" && arRoot.needsPassword
+            visible: active
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
-            color: Qt.alpha(Theme.uiWarning, Theme.uiIsDark ? 0.16 : 0.12)
-            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Qt.alpha(Theme.uiWarning, 0.5) }
+            Layout.preferredHeight: active ? 40 : 0
+            sourceComponent: Rectangle {
+                color: Qt.alpha(Theme.uiWarning, Theme.uiIsDark ? 0.16 : 0.12)
+                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Qt.alpha(Theme.uiWarning, 0.5) }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 12; anchors.rightMargin: 12
-                spacing: 8
-                Text {
-                    text: "\uf023 Пароль архива (не сохраняется):"
-                    color: Theme.uiWarning
-                    font.family: Theme.uiFontDisplay; font.pixelSize: 11; font.bold: true
-                }
-                Rectangle {
-                    Layout.preferredWidth: 220; Layout.preferredHeight: 26
-                    radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.85)
-                    border.width: 1; border.color: Theme.uiWarning
-                    TextInput {
-                        id: pwdIn
-                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                        verticalAlignment: Text.AlignVCenter
-                        echoMode: TextInput.Password
-                        color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 11
-                        onAccepted: {
-                            arRoot.sessionPassword = text;
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12; anchors.rightMargin: 12
+                    spacing: 8
+                    Text {
+                        text: "\uf023 Пароль архива (не сохраняется):"
+                        textFormat: Text.PlainText
+                        color: Theme.uiWarning
+                        font.family: Theme.uiFontDisplay; font.pixelSize: 11; font.bold: true
+                    }
+                    Rectangle {
+                        Layout.preferredWidth: 220; Layout.preferredHeight: 26
+                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.85)
+                        border.width: 1; border.color: Theme.uiWarning
+                        TextInput {
+                            id: pwdIn
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                            verticalAlignment: Text.AlignVCenter
+                            echoMode: TextInput.Password
+                            selectByMouse: true
+                            clip: true
+                            color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 11
+                            onAccepted: {
+                                arRoot.sessionPassword = text;
+                                arRoot.needsPassword = false;
+                                arRoot.loadArchiveList();
+                            }
+                        }
+                    }
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
+                        label: "Открыть"
+                        primary: true
+                        onTriggered: {
+                            arRoot.sessionPassword = pwdIn.text;
                             arRoot.needsPassword = false;
                             arRoot.loadArchiveList();
                         }
                     }
+                    Item { Layout.fillWidth: true }
                 }
-                ArBtn {
-                    label: "Открыть"
-                    primary: true
-                    onTriggered: {
-                        arRoot.sessionPassword = pwdIn.text;
-                        arRoot.needsPassword = false;
-                        arRoot.loadArchiveList();
-                    }
-                }
-                Item { Layout.fillWidth: true }
             }
         }
 
         // =====================================================================
-        // MODE A: BROWSE & SELECTIVE EXTRACT
+        // LAZY MODE A: BROWSE & SELECTIVE EXTRACT
         // =====================================================================
-        ColumnLayout {
-            visible: arRoot.viewMode === "browse"
+        Loader {
+            active: arRoot.viewMode === "browse"
+            visible: active
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 0
+            sourceComponent: ColumnLayout {
+                spacing: 0
 
-            // Breadcrumbs + Search + Sort Bar
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 38
-                color: Qt.alpha(Theme.uiBg, 0.45)
-                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.uiBorder }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12; anchors.rightMargin: 12
-                    spacing: 6
-
-                    // Breadcrumbs
-                    Row {
-                        spacing: 4
-                        Layout.fillWidth: true
-                        clip: true
-                        Repeater {
-                            model: arRoot.breadcrumbs
-                            delegate: Row {
-                                id: bcItem
-                                required property var modelData
-                                required property int index
-                                spacing: 4
-                                Text {
-                                    visible: bcItem.index > 0
-                                    text: "/"
-                                    color: Theme.uiTextDim
-                                    font.family: Theme.uiFontMono; font.pixelSize: 10
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                                Rectangle {
-                                    height: 22; width: bcTxt.implicitWidth + 12; radius: Theme.uiRad(5)
-                                    color: bcM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : "transparent"
-                                    Text {
-                                        id: bcTxt
-                                        anchors.centerIn: parent
-                                        text: bcItem.modelData.label
-                                        color: bcItem.index === arRoot.breadcrumbs.length - 1 ? Theme.uiAccent : Theme.uiText
-                                        font.family: Theme.uiFontMono; font.pixelSize: 10
-                                        font.bold: bcItem.index === arRoot.breadcrumbs.length - 1
-                                    }
-                                    MouseArea {
-                                        id: bcM
-                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: arRoot.currentDir = bcItem.modelData.dir
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Search inside archive
-                    Rectangle {
-                        Layout.preferredWidth: 190; Layout.preferredHeight: 26
-                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiCard, 0.85)
-                        border.width: 1; border.color: arSearchIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
-                        TextInput {
-                            id: arSearchIn
-                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                            verticalAlignment: Text.AlignVCenter
-                            color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
-                            onTextEdited: arRoot.searchQuery = text
-                            Text { visible: arSearchIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "\uf002 Поиск в архиве..."; color: Theme.uiTextDim; opacity: 0.6; font.family: Theme.uiFontMono; font.pixelSize: 10 }
-                        }
-                    }
-
-                    ArBtn {
-                        label: "Сорт: " + (arRoot.sortBy === "name" ? "Имя" : (arRoot.sortBy === "size" ? "Размер" : "Сжатие"))
-                        onTriggered: {
-                            if (arRoot.sortBy === "name") arRoot.sortBy = "size";
-                            else if (arRoot.sortBy === "size") arRoot.sortBy = "ratio";
-                            else arRoot.sortBy = "name";
-                        }
-                    }
-                }
-            }
-
-            // Tree Entries ListView
-            ListView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                model: arRoot.visibleItems
-                cacheBuffer: 240
-                boundsBehavior: Flickable.StopAtBounds
-
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                delegate: Rectangle {
-                    id: entRow
-                    required property var modelData
-                    required property int index
-                    readonly property bool checked: arRoot.isChecked(modelData.path)
-                    readonly property int itemRatio: (modelData.size > 0 && modelData.packedSize > 0)
-                                                     ? Math.max(0, Math.min(99, Math.round((1 - modelData.packedSize / modelData.size) * 100)))
-                                                     : 0
-
-                    width: ListView.view.width
-                    height: 32
-                    color: checked
-                           ? Qt.alpha(Theme.uiAccent, 0.14)
-                           : (entM.containsMouse ? Qt.alpha(Theme.uiText, 0.05) : (index % 2 === 0 ? "transparent" : Qt.alpha(Theme.uiText, 0.02)))
-
-                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Qt.alpha(Theme.uiBorder, 0.45) }
+                // Breadcrumbs + Search + Sort Bar
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 38
+                    color: Qt.alpha(Theme.uiBg, 0.45)
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.uiBorder }
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 12; anchors.rightMargin: 12
-                        spacing: 10
+                        spacing: 6
 
-                        // Checkbox
-                        Rectangle {
-                            Layout.preferredWidth: 16; Layout.preferredHeight: 16
-                            radius: 4
-                            color: entRow.checked ? Theme.uiAccent : "transparent"
-                            border.width: 1.5
-                            border.color: entRow.checked ? Theme.uiAccent : Theme.uiBorder
-                            Text {
-                                visible: entRow.checked
-                                anchors.centerIn: parent
-                                text: "✓"
-                                color: Theme.uiOnAccent
-                                font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: arRoot.toggleCheck(entRow.modelData.path)
-                            }
-                        }
-
-                        // Icon
-                        Text {
-                            text: entRow.modelData.isDir ? "\uf07b" : (entRow.modelData.encrypted ? "\uf023" : "\uf15c")
-                            color: entRow.modelData.isDir ? Theme.uiAccent : (entRow.modelData.encrypted ? Theme.uiWarning : Theme.uiTextDim)
-                            font.family: Theme.uiFontMono; font.pixelSize: 12
-                        }
-
-                        // Name (or full path while searching)
-                        Text {
+                        Row {
+                            spacing: 4
                             Layout.fillWidth: true
-                            text: arRoot.searchQuery.trim() !== "" ? entRow.modelData.path : entRow.modelData.name
-                            color: Theme.uiText
-                            font.family: Theme.uiFontMono; font.pixelSize: 11
-                            font.bold: entRow.modelData.isDir
-                            elide: Text.ElideRight
+                            clip: true
+                            Repeater {
+                                model: arRoot.breadcrumbs
+                                delegate: Row {
+                                    id: bcItem
+                                    required property var modelData
+                                    required property int index
+                                    spacing: 4
+                                    Text {
+                                        visible: bcItem.index > 0
+                                        text: "/"
+                                        textFormat: Text.PlainText
+                                        color: Theme.uiTextDim
+                                        font.family: Theme.uiFontMono; font.pixelSize: 10
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                    Rectangle {
+                                        height: 22; width: bcTxt.implicitWidth + 12; radius: Theme.uiRad(5)
+                                        color: bcM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : "transparent"
+                                        Text {
+                                            id: bcTxt
+                                            anchors.centerIn: parent
+                                            text: bcItem.modelData.label
+                                            textFormat: Text.PlainText
+                                            color: bcItem.index === arRoot.breadcrumbs.length - 1 ? Theme.uiAccent : Theme.uiText
+                                            font.family: Theme.uiFontMono; font.pixelSize: 10
+                                            font.bold: bcItem.index === arRoot.breadcrumbs.length - 1
+                                        }
+                                        MouseArea {
+                                            id: bcM
+                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: arRoot.currentDir = bcItem.modelData.dir
+                                        }
+                                    }
+                                }
+                            }
                         }
 
-                        // Compression ratio pill
-                        Text {
-                            visible: entRow.itemRatio > 0
-                            text: "−" + entRow.itemRatio + "%"
-                            color: Theme.uiSuccess
-                            font.family: Theme.uiFontMono; font.pixelSize: 10
+                        // Search inside archive (80ms debounced)
+                        Rectangle {
+                            Layout.preferredWidth: 190; Layout.preferredHeight: 26
+                            radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiCard, 0.85)
+                            border.width: 1; border.color: arSearchIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
+                            TextInput {
+                                id: arSearchIn
+                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                verticalAlignment: Text.AlignVCenter
+                                selectByMouse: true
+                                clip: true
+                                color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                onTextEdited: {
+                                    arRoot._pendingSearch = text;
+                                    searchDebounce.restart();
+                                }
+                                Text { visible: arSearchIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "\uf002 Поиск в архиве..."; textFormat: Text.PlainText; color: Theme.uiTextDim; opacity: 0.6; font.family: Theme.uiFontMono; font.pixelSize: 10 }
+                            }
                         }
 
-                        // Size
-                        Text {
-                            Layout.preferredWidth: 74
-                            horizontalAlignment: Text.AlignRight
-                            text: entRow.modelData.size > 0 ? arRoot.fmtSize(entRow.modelData.size) : (entRow.modelData.isDir ? "DIR" : "0 B")
-                            color: Theme.uiTextDim
-                            font.family: Theme.uiFontMono; font.pixelSize: 10
-                        }
-                    }
-
-                    MouseArea {
-                        id: entM
-                        anchors.fill: parent
-                        anchors.leftMargin: 34
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onDoubleClicked: {
-                            if (entRow.modelData.isDir) {
-                                arRoot.currentDir = entRow.modelData.path;
-                                arRoot.searchQuery = "";
-                            } else {
-                                arRoot.openEntryInCodeEditor(entRow.modelData);
+                        StudioButton_UX {
+                            implicitHeight: 26; fontSize: 10
+                            label: "Сорт: " + (arRoot.sortBy === "name" ? "Имя" : (arRoot.sortBy === "size" ? "Размер" : "Сжатие"))
+                            onTriggered: {
+                                if (arRoot.sortBy === "name") arRoot.sortBy = "size";
+                                else if (arRoot.sortBy === "size") arRoot.sortBy = "ratio";
+                                else arRoot.sortBy = "name";
                             }
                         }
                     }
                 }
-            }
 
-            // Inline Custom Folder Picker Bar
-            Rectangle {
-                visible: arRoot.customDestOpen
-                Layout.fillWidth: true
-                Layout.preferredHeight: 42
-                color: Qt.alpha(Theme.uiAccent, 0.12)
-                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: Theme.uiAccent }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12; anchors.rightMargin: 12
-                    spacing: 6
-                    Text { text: "Папка:"; color: Theme.uiAccent; font.family: Theme.uiFontDisplay; font.pixelSize: 11; font.bold: true }
-                    Rectangle {
-                        Layout.fillWidth: true; Layout.preferredHeight: 26
-                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.85)
-                        border.width: 1; border.color: Theme.uiAccent
-                        TextInput {
-                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                            verticalAlignment: Text.AlignVCenter
-                            text: arRoot.customDestPath
-                            onTextEdited: arRoot.customDestPath = text
-                            color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
-                        }
-                    }
-                    ArBtn { label: "Downloads"; onTriggered: arRoot.customDestPath = Quickshell.env("HOME") + "/Downloads" }
-                    ArBtn { label: "Desktop"; onTriggered: arRoot.customDestPath = Quickshell.env("HOME") + "/Desktop" }
-                    ArBtn { label: "Извлечь"; primary: true; onTriggered: arRoot.extractSelected("custom", arRoot.customDestPath) }
-                    ArBtn { label: "×"; onTriggered: arRoot.customDestOpen = false }
-                }
-            }
-
-            // Bottom Extraction Action Bar
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                color: Qt.alpha(Theme.uiCard, 0.88)
-                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: Theme.uiBorder }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12; anchors.rightMargin: 12
-                    spacing: 6
-
-                    ArBtn { label: "Выбрать все"; onTriggered: arRoot.selectAllVisible() }
-                    ArBtn { visible: arRoot.checkedPaths.length > 0; label: "Сброс (" + arRoot.checkedPaths.length + ")"; onTriggered: arRoot.checkedPaths = [] }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: arRoot.statusMsg !== ""
-                              ? arRoot.statusMsg
-                              : (arRoot.checkedPaths.length > 0
-                                 ? ("Выбрано элементов: " + arRoot.checkedPaths.length + " · Двойной клик по тексту → CodeEditor")
-                                 : "Двойной клик по файлу → CodeEditor («ВНУТРИ АРХИВА»)")
-                        color: arRoot.statusMsg !== "" ? (arRoot.statusIsErr ? Theme.uiDanger : Theme.uiSuccess) : Theme.uiTextDim
-                        font.family: Theme.uiFontDisplay; font.pixelSize: 10
-                        elide: Text.ElideRight
-                    }
-
-                    ArBtn { label: "Сюда"; enabled: !arRoot.loading; onTriggered: arRoot.extractSelected("here", "") }
-                    ArBtn { label: "В новую папку"; primary: true; enabled: !arRoot.loading; onTriggered: arRoot.extractSelected("new_folder", "") }
-                    ArBtn { label: "Выбрать папку…"; enabled: !arRoot.loading; onTriggered: arRoot.customDestOpen = !arRoot.customDestOpen }
-                }
-            }
-        }
-
-        // =====================================================================
-        // MODE B: CREATE / PACK ARCHIVE (with DropArea + Live Progress)
-        // =====================================================================
-        Item {
-            visible: arRoot.viewMode === "pack"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-
-            DropArea {
-                anchors.fill: parent
-                onDropped: (drop) => {
-                    if (drop.hasUrls) {
-                        for (let i = 0; i < drop.urls.length; i++) {
-                            arRoot.addPackFile(String(drop.urls[i]));
-                        }
-                    }
-                }
-            }
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 16
-                spacing: 12
-
-                StudioDepCard { studioId: "ArchiveStudio" }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Text {
-                        text: "СОЗДАНИЕ АРХИВА (" + arRoot.packFiles.length + " объектов)"
-                        color: Theme.uiAccent
-                        font.family: Theme.uiFontMono; font.pixelSize: 11; font.bold: true
-                    }
-                    Item { Layout.fillWidth: true }
-                    Rectangle {
-                        Layout.preferredWidth: 280; Layout.preferredHeight: 28
-                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiCard, 0.85)
-                        border.width: 1; border.color: addPathIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
-                        TextInput {
-                            id: addPathIn
-                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                            verticalAlignment: Text.AlignVCenter
-                            color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
-                            onAccepted: { arRoot.addPackFile(text); text = ""; }
-                            Text { visible: addPathIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Добавить путь к файлу/папке или перетащите..."; color: Theme.uiTextDim; opacity: 0.6; font.family: Theme.uiFontMono; font.pixelSize: 10 }
-                        }
-                    }
-                    ArBtn { label: "+ Добавить"; onTriggered: { arRoot.addPackFile(addPathIn.text); addPathIn.text = ""; } }
-                }
-
-                // Queued files list
-                Rectangle {
+                // Tree Entries ListView
+                ListView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: Theme.uiRad(10)
-                    color: Qt.alpha(Theme.uiCard, 0.55)
-                    border.width: 1; border.color: Theme.uiBorder
                     clip: true
+                    reuseItems: true
+                    pixelAligned: true
+                    model: arRoot.visibleItems
+                    cacheBuffer: 240
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    Text {
-                        visible: arRoot.packFiles.length === 0
-                        anchors.centerIn: parent
-                        text: "Перетащите файлы сюда (или на иконку ArchiveStudio в StudioDock)"
-                        color: Theme.uiTextDim
-                        font.family: Theme.uiFontDisplay; font.pixelSize: 12
-                    }
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                    ListView {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        model: arRoot.packFiles
-                        spacing: 4
-                        clip: true
-                        delegate: Rectangle {
-                            id: pfRow
-                            required property string modelData
-                            required property int index
-                            width: ListView.view.width
-                            height: 28
-                            radius: Theme.uiRad(6)
-                            color: Qt.alpha(Theme.uiBg, 0.55)
-                            RowLayout {
-                                anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8
-                                Text { Layout.fillWidth: true; text: StudioRouter.shortenPath(pfRow.modelData); color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; elide: Text.ElideMiddle }
-                                ArBtn {
-                                    label: "×"
-                                    onTriggered: {
-                                        let next = arRoot.packFiles.slice();
-                                        next.splice(pfRow.index, 1);
-                                        arRoot.packFiles = next;
-                                    }
+                    delegate: Rectangle {
+                        id: entRow
+                        required property var modelData
+                        required property int index
+                        readonly property bool checked: arRoot.isChecked(modelData.path)
+                        readonly property int itemRatio: (modelData.size > 0 && modelData.packedSize > 0)
+                                                         ? Math.max(0, Math.min(99, Math.round((1 - modelData.packedSize / modelData.size) * 100)))
+                                                         : 0
+
+                        width: ListView.view.width
+                        height: 32
+                        color: checked
+                               ? Qt.alpha(Theme.uiAccent, 0.14)
+                               : (entM.containsMouse ? Qt.alpha(Theme.uiText, 0.05) : (index % 2 === 0 ? "transparent" : Qt.alpha(Theme.uiText, 0.02)))
+
+                        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Qt.alpha(Theme.uiBorder, 0.45) }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12; anchors.rightMargin: 12
+                            spacing: 10
+
+                            Rectangle {
+                                Layout.preferredWidth: 16; Layout.preferredHeight: 16
+                                radius: 4
+                                color: entRow.checked ? Theme.uiAccent : "transparent"
+                                border.width: 1.5
+                                border.color: entRow.checked ? Theme.uiAccent : Theme.uiBorder
+                                Text {
+                                    visible: entRow.checked
+                                    anchors.centerIn: parent
+                                    text: "✓"
+                                    textFormat: Text.PlainText
+                                    color: Theme.uiOnAccent
+                                    font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: arRoot.toggleCheck(entRow.modelData.path)
+                                }
+                            }
+
+                            Text {
+                                text: entRow.modelData.isDir ? "\uf07b" : (entRow.modelData.encrypted ? "\uf023" : "\uf15c")
+                                textFormat: Text.PlainText
+                                color: entRow.modelData.isDir ? Theme.uiAccent : (entRow.modelData.encrypted ? Theme.uiWarning : Theme.uiTextDim)
+                                font.family: Theme.uiFontMono; font.pixelSize: 12
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: arRoot.searchQuery.trim() !== "" ? entRow.modelData.path : entRow.modelData.name
+                                textFormat: Text.PlainText
+                                color: Theme.uiText
+                                font.family: Theme.uiFontMono; font.pixelSize: 11
+                                font.bold: entRow.modelData.isDir
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                visible: entRow.itemRatio > 0
+                                text: "−" + entRow.itemRatio + "%"
+                                textFormat: Text.PlainText
+                                color: Theme.uiSuccess
+                                font.family: Theme.uiFontMono; font.pixelSize: 10
+                            }
+
+                            Text {
+                                Layout.preferredWidth: 74
+                                horizontalAlignment: Text.AlignRight
+                                text: entRow.modelData.size > 0 ? arRoot.fmtSize(entRow.modelData.size) : (entRow.modelData.isDir ? "DIR" : "0 B")
+                                textFormat: Text.PlainText
+                                color: Theme.uiTextDim
+                                font.family: Theme.uiFontMono; font.pixelSize: 10
+                            }
+                        }
+
+                        MouseArea {
+                            id: entM
+                            anchors.fill: parent
+                            anchors.leftMargin: 34
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onDoubleClicked: {
+                                if (entRow.modelData.isDir) {
+                                    arRoot.currentDir = entRow.modelData.path;
+                                    arRoot.searchQuery = "";
+                                } else {
+                                    arRoot.openEntryInCodeEditor(entRow.modelData);
                                 }
                             }
                         }
                     }
                 }
 
-                // Format, Level Slider & Optional Password Controls
-                GridLayout {
+                // Lazy Inline Custom Folder Picker Bar
+                Loader {
+                    active: arRoot.customDestOpen
+                    visible: active
                     Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 14
-                    rowSpacing: 8
+                    Layout.preferredHeight: active ? 42 : 0
+                    sourceComponent: Rectangle {
+                        color: Qt.alpha(Theme.uiAccent, 0.12)
+                        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: Theme.uiAccent }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Text { text: "Формат:"; color: Theme.uiTextDim; font.family: Theme.uiFontDisplay; font.pixelSize: 11 }
-                        Repeater {
-                            model: ["zip", "tar.gz", "tar.xz", "tar.zst", "7z"]
-                            delegate: ArBtn {
-                                required property string modelData
-                                label: modelData.toUpperCase()
-                                primary: arRoot.packFormat === modelData
-                                onTriggered: arRoot.updatePackOutputExt(modelData)
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12; anchors.rightMargin: 12
+                            spacing: 6
+                            Text { text: "Папка:"; textFormat: Text.PlainText; color: Theme.uiAccent; font.family: Theme.uiFontDisplay; font.pixelSize: 11; font.bold: true }
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 26
+                                radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.85)
+                                border.width: 1; border.color: Theme.uiAccent
+                                TextInput {
+                                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: arRoot.customDestPath
+                                    selectByMouse: true
+                                    clip: true
+                                    onTextEdited: arRoot.customDestPath = text
+                                    color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                }
                             }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Text { text: "Сжатие (" + arRoot.packLevel + "/9):"; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 10 }
-                        Slider {
-                            Layout.fillWidth: true
-                            from: 0; to: 9; stepSize: 1
-                            value: arRoot.packLevel
-                            onMoved: arRoot.packLevel = Math.round(value)
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Text { text: "Выход:"; color: Theme.uiTextDim; font.family: Theme.uiFontDisplay; font.pixelSize: 11 }
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 28
-                            radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiCard, 0.85)
-                            border.width: 1; border.color: Theme.uiBorder
-                            TextInput {
-                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                                verticalAlignment: Text.AlignVCenter
-                                text: arRoot.packOutputPath
-                                onTextEdited: arRoot.packOutputPath = text
-                                color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        visible: arRoot.packFormat === "7z" || arRoot.packFormat === "zip"
-                        Text { text: "Пароль (опц.):"; color: Theme.uiTextDim; font.family: Theme.uiFontDisplay; font.pixelSize: 11 }
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 28
-                            radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiCard, 0.85)
-                            border.width: 1; border.color: Theme.uiBorder
-                            TextInput {
-                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                                verticalAlignment: Text.AlignVCenter
-                                echoMode: TextInput.Password
-                                text: arRoot.packPassword
-                                onTextEdited: arRoot.packPassword = text
-                                color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
-                            }
+                            StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "Downloads"; onTriggered: arRoot.customDestPath = Quickshell.env("HOME") + "/Downloads" }
+                            StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "Desktop"; onTriggered: arRoot.customDestPath = Quickshell.env("HOME") + "/Desktop" }
+                            StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "Извлечь"; primary: true; onTriggered: arRoot.extractSelected("custom", arRoot.customDestPath) }
+                            StudioButton_UX { implicitHeight: 26; hPad: 8; fontSize: 10; label: "×"; onTriggered: arRoot.customDestOpen = false }
                         }
                     }
                 }
 
-                // Live Progress Bar + Pack Button
-                RowLayout {
+                // Bottom Extraction Action Bar
+                Rectangle {
                     Layout.fillWidth: true
-                    spacing: 10
+                    Layout.preferredHeight: 44
+                    color: Qt.alpha(Theme.uiCard, 0.88)
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: Theme.uiBorder }
 
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-                        Rectangle {
-                            visible: arRoot.packing || arRoot.packPct > 0
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 6
-                            radius: 3
-                            color: Qt.alpha(Theme.uiText, 0.10)
-                            Rectangle {
-                                width: Math.round(parent.width * Math.max(0, Math.min(100, arRoot.packPct)) / 100)
-                                height: parent.height
-                                radius: 3
-                                color: Theme.uiAccent
-                                Behavior on width { NumberAnimation { duration: 120 } }
-                            }
-                        }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12; anchors.rightMargin: 12
+                        spacing: 6
+
+                        StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "Выбрать все"; onTriggered: arRoot.selectAllVisible() }
+                        StudioButton_UX { implicitHeight: 26; fontSize: 10; visible: arRoot.checkedPaths.length > 0; label: "Сброс (" + arRoot.checkedPaths.length + ")"; onTriggered: arRoot.checkedPaths = [] }
+
                         Text {
                             Layout.fillWidth: true
-                            text: arRoot.packing
-                                  ? ("Упаковка (" + arRoot.packPct + "%): " + arRoot.packCurFile)
-                                  : arRoot.statusMsg
-                            color: arRoot.statusIsErr ? Theme.uiDanger : Theme.uiTextDim
-                            font.family: Theme.uiFontMono; font.pixelSize: 10
+                            text: arRoot.statusMsg !== ""
+                                  ? arRoot.statusMsg
+                                  : (arRoot.checkedPaths.length > 0
+                                     ? ("Выбрано элементов: " + arRoot.checkedPaths.length + " · Двойной клик по тексту → CodeEditor")
+                                     : "Двойной клик по файлу → CodeEditor («ВНУТРИ АРХИВА»)")
+                            textFormat: Text.PlainText
+                            color: arRoot.statusMsg !== "" ? (arRoot.statusIsErr ? Theme.uiDanger : Theme.uiSuccess) : Theme.uiTextDim
+                            font.family: Theme.uiFontDisplay; font.pixelSize: 10
                             elide: Text.ElideRight
                         }
-                    }
 
-                    ArBtn {
-                        label: arRoot.packing ? "Упаковка..." : "Упаковать архив"
-                        primary: true
-                        enabled: !arRoot.packing && arRoot.packFiles.length > 0
-                        onTriggered: arRoot.startPackArchive()
+                        StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "Сюда"; enabled: !arRoot.loading; onTriggered: arRoot.extractSelected("here", "") }
+                        StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "В новую папку"; primary: true; enabled: !arRoot.loading; onTriggered: arRoot.extractSelected("new_folder", "") }
+                        StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "Выбрать папку…"; enabled: !arRoot.loading; onTriggered: arRoot.customDestOpen = !arRoot.customDestOpen }
                     }
                 }
             }
         }
-    }
 
-    component ArBtn: Rectangle {
-        id: ab
-        property string label: ""
-        property bool primary: false
-        property bool mono: false
-        signal triggered()
+        // =====================================================================
+        // LAZY MODE B: CREATE / PACK ARCHIVE (with DropArea + Live Progress)
+        // =====================================================================
+        Loader {
+            active: arRoot.viewMode === "pack"
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: Item {
+                DropArea {
+                    anchors.fill: parent
+                    onDropped: (drop) => {
+                        if (drop.hasUrls) {
+                            for (let i = 0; i < drop.urls.length; i++) {
+                                arRoot.addPackFile(String(drop.urls[i]));
+                            }
+                        }
+                    }
+                }
 
-        Layout.preferredHeight: 26
-        Layout.preferredWidth: abTxt.implicitWidth + 14
-        radius: Theme.uiRad(6)
-        opacity: enabled ? 1.0 : 0.42
-        color: primary
-               ? (abM.containsMouse ? Qt.lighter(Theme.uiAccent, 1.08) : Theme.uiAccent)
-               : (abM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : Qt.alpha(Theme.uiText, 0.06))
-        border.width: 1
-        border.color: primary ? Theme.uiAccent : (abM.containsMouse ? Theme.uiAccent : Theme.uiBorder)
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 12
 
-        Text {
-            id: abTxt
-            anchors.centerIn: parent
-            text: ab.label
-            color: ab.primary ? Theme.uiOnAccent : Theme.uiText
-            font.family: ab.mono ? Theme.uiFontMono : Theme.uiFontDisplay
-            font.pixelSize: 10
-            font.bold: ab.primary
-        }
-        MouseArea {
-            id: abM
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: ab.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: if (ab.enabled) ab.triggered()
+                    StudioDepCard { studioId: "ArchiveStudio" }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Text {
+                            text: "СОЗДАНИЕ АРХИВА (" + arRoot.packFiles.length + " объектов)"
+                            textFormat: Text.PlainText
+                            color: Theme.uiAccent
+                            font.family: Theme.uiFontMono; font.pixelSize: 11; font.bold: true
+                        }
+                        Item { Layout.fillWidth: true }
+                        Rectangle {
+                            Layout.preferredWidth: 280; Layout.preferredHeight: 28
+                            radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiCard, 0.85)
+                            border.width: 1; border.color: addPathIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
+                            TextInput {
+                                id: addPathIn
+                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                verticalAlignment: Text.AlignVCenter
+                                selectByMouse: true
+                                clip: true
+                                color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                onAccepted: { arRoot.addPackFile(text); text = ""; }
+                                Text { visible: addPathIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "Добавить путь к файлу/папке или перетащите..."; textFormat: Text.PlainText; color: Theme.uiTextDim; opacity: 0.6; font.family: Theme.uiFontMono; font.pixelSize: 10 }
+                            }
+                        }
+                        StudioButton_UX { implicitHeight: 28; fontSize: 10; label: "+ Добавить"; onTriggered: { arRoot.addPackFile(addPathIn.text); addPathIn.text = ""; } }
+                    }
+
+                    // Queued files list
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: Theme.uiRad(10)
+                        color: Qt.alpha(Theme.uiCard, 0.55)
+                        border.width: 1; border.color: Theme.uiBorder
+                        clip: true
+
+                        Text {
+                            visible: arRoot.packFiles.length === 0
+                            anchors.centerIn: parent
+                            text: "Перетащите файлы сюда (или на иконку ArchiveStudio в StudioDock)"
+                            textFormat: Text.PlainText
+                            color: Theme.uiTextDim
+                            font.family: Theme.uiFontDisplay; font.pixelSize: 12
+                        }
+
+                        ListView {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            model: arRoot.packFiles
+                            spacing: 4
+                            clip: true
+                            reuseItems: true
+                            pixelAligned: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            delegate: Rectangle {
+                                id: pfRow
+                                required property string modelData
+                                required property int index
+                                width: ListView.view.width
+                                height: 28
+                                radius: Theme.uiRad(6)
+                                color: Qt.alpha(Theme.uiBg, 0.55)
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8
+                                    Text { Layout.fillWidth: true; text: StudioRouter.shortenPath(pfRow.modelData); textFormat: Text.PlainText; color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; elide: Text.ElideMiddle }
+                                    StudioButton_UX {
+                                        implicitHeight: 22; hPad: 6; fontSize: 10; label: "×"
+                                        onTriggered: {
+                                            const next = arRoot.packFiles.slice();
+                                            next.splice(pfRow.index, 1);
+                                            arRoot.packFiles = next;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Format, Level Slider & Optional Password Controls
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 14
+                        rowSpacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text { text: "Формат:"; textFormat: Text.PlainText; color: Theme.uiTextDim; font.family: Theme.uiFontDisplay; font.pixelSize: 11 }
+                            StudioSegmentedBar_UX {
+                                trackHeight: 26
+                                fontSize: 10
+                                mono: true
+                                itemHPad: 8
+                                items: [
+                                    { value: "zip", label: "ZIP" },
+                                    { value: "tar.gz", label: "TAR.GZ" },
+                                    { value: "tar.xz", label: "TAR.XZ" },
+                                    { value: "tar.zst", label: "TAR.ZST" },
+                                    { value: "7z", label: "7Z" }
+                                ]
+                                currentValue: arRoot.packFormat
+                                onSelected: (v) => arRoot.updatePackOutputExt(v)
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text { text: "Сжатие (" + arRoot.packLevel + "/9):"; textFormat: Text.PlainText; color: Theme.uiTextDim; font.family: Theme.uiFontMono; font.pixelSize: 10 }
+                            StudioSlider_UX {
+                                Layout.fillWidth: true
+                                from: 0; to: 9; stepSize: 1
+                                value: arRoot.packLevel
+                                onMoved: (v) => arRoot.packLevel = Math.round(v)
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text { text: "Выход:"; textFormat: Text.PlainText; color: Theme.uiTextDim; font.family: Theme.uiFontDisplay; font.pixelSize: 11 }
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 28
+                                radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiCard, 0.85)
+                                border.width: 1; border.color: Theme.uiBorder
+                                TextInput {
+                                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: arRoot.packOutputPath
+                                    selectByMouse: true
+                                    clip: true
+                                    onTextEdited: arRoot.packOutputPath = text
+                                    color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            visible: arRoot.packFormat === "7z" || arRoot.packFormat === "zip"
+                            Text { text: "Пароль (опц.):"; textFormat: Text.PlainText; color: Theme.uiTextDim; font.family: Theme.uiFontDisplay; font.pixelSize: 11 }
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 28
+                                radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiCard, 0.85)
+                                border.width: 1; border.color: Theme.uiBorder
+                                TextInput {
+                                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                    verticalAlignment: Text.AlignVCenter
+                                    echoMode: TextInput.Password
+                                    selectByMouse: true
+                                    clip: true
+                                    text: arRoot.packPassword
+                                    onTextEdited: arRoot.packPassword = text
+                                    color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                }
+                            }
+                        }
+                    }
+
+                    // Live Progress Bar + Pack Button
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Rectangle {
+                                visible: arRoot.packing || arRoot.packPct > 0
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 6
+                                radius: 3
+                                color: Qt.alpha(Theme.uiText, 0.10)
+                                Rectangle {
+                                    width: Math.round(parent.width * Math.max(0, Math.min(100, arRoot.packPct)) / 100)
+                                    height: parent.height
+                                    radius: 3
+                                    color: Theme.uiAccent
+                                    Behavior on width { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 120 } }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: arRoot.packing
+                                      ? ("Упаковка (" + arRoot.packPct + "%): " + arRoot.packCurFile)
+                                      : arRoot.statusMsg
+                                textFormat: Text.PlainText
+                                color: arRoot.statusIsErr ? Theme.uiDanger : Theme.uiTextDim
+                                font.family: Theme.uiFontMono; font.pixelSize: 10
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        StudioButton_UX {
+                            implicitHeight: 30; fontSize: 11
+                            label: arRoot.packing ? "Упаковка..." : "Упаковать архив"
+                            primary: true
+                            enabled: !arRoot.packing && arRoot.packFiles.length > 0
+                            onTriggered: arRoot.startPackArchive()
+                        }
+                    }
+                }
+            }
         }
     }
 }

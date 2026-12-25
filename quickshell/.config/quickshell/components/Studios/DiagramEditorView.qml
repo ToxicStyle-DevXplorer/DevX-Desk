@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [Studio] DIAGRAM EDITOR — Split Mermaid / Graphviz / PlantUML Studio
 // - 3 engines (mmdc, dot/neato/fdp/circo, plantuml) with independent status
@@ -19,7 +20,7 @@ Item {
     id: diagRoot
     anchors.fill: parent
 
-    readonly property string renderScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_render.py"
+    readonly property string renderHelper: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_render_helper"
     readonly property string activePath: StudioRouter.activePath
     readonly property bool fromCodeEditor: !!(StudioRouter.activePayload && StudioRouter.activePayload.fromCodeEditor)
 
@@ -124,16 +125,18 @@ Item {
             return;
         }
         engine = detectEngineFromPathOrLang(activePath, "");
-        if (activePath !== "") {
-            srcFileView.reload();
-        } else {
-            let defTpl = engine === "graphviz" ? templates[5] : (engine === "plantuml" ? templates[6] : templates[0]);
+        if (activePath === "") {
+            const defTpl = engine === "graphviz" ? templates[5] : (engine === "plantuml" ? templates[6] : templates[0]);
             setEditorText(defTpl.code);
         }
     }
 
     onActivePathChanged: initFromRouter()
     Component.onCompleted: initFromRouter()
+    Component.onDestruction: {
+        statusClearTimer.stop();
+        renderDebounce.stop();
+    }
 
     onEngineChanged: { renderError = ""; renderDebounce.restart(); }
     onGvLayoutChanged: { if (engine === "graphviz") renderDebounce.restart(); }
@@ -146,18 +149,18 @@ Item {
         onLoaded: diagRoot.setEditorText(text() || "")
     }
 
-    // --- Live Render with Generation Counter ---
+    // --- Live Render with Generation Counter (native C++20, stdin JSON) ---
     function triggerRender() {
         if (!engineAvailable) {
             rendering = false;
             return;
         }
-        let code = dslEdit.text || "";
+        const code = dslEdit.text || "";
         if (!code.trim()) return;
         renderGen++;
-        let myGen = renderGen;
+        const myGen = renderGen;
         rendering = true;
-        let opts = {
+        const opts = {
             engine: engine,
             gvLayout: gvLayout,
             code: code,
@@ -169,7 +172,8 @@ Item {
             gen: myGen
         };
         renderProc.expectedGen = myGen;
-        renderProc.command = ["python3", renderScript, "--render-diagram", JSON.stringify(opts)];
+        renderProc.pendingStdin = JSON.stringify(opts);
+        renderProc.command = [renderHelper, "--render-diagram-stdin"];
         renderProc.running = false;
         renderProc.running = true;
     }
@@ -181,11 +185,12 @@ Item {
         }
         let targetPath = activePath;
         if (!targetPath) {
-            let ext = engine === "graphviz" ? ".dot" : (engine === "plantuml" ? ".puml" : ".mmd");
+            const ext = engine === "graphviz" ? ".dot" : (engine === "plantuml" ? ".puml" : ".mmd");
             targetPath = Quickshell.env("HOME") + "/Documents/diagram_" + Date.now() + ext;
         }
         saveSrcProc.targetPath = targetPath;
-        saveSrcProc.command = ["python3", renderScript, "--write-text", targetPath, dslEdit.text];
+        saveSrcProc.pendingStdin = dslEdit.text;
+        saveSrcProc.command = [renderHelper, "--write-text-stdin", targetPath];
         saveSrcProc.running = false;
         saveSrcProc.running = true;
     }
@@ -195,12 +200,12 @@ Item {
             showStatus("Установите движок " + engine + " для экспорта", true);
             return;
         }
-        let baseName = activePath ? StudioRouter.baseName(activePath).replace(/\.[^.]+$/, "") : ("diagram_" + engine);
-        let parentDir = activePath ? activePath.slice(0, activePath.lastIndexOf("/")) : (Quickshell.env("HOME") + "/Downloads");
-        let outP = copyToClipboard
+        const baseName = activePath ? StudioRouter.baseName(activePath).replace(/\.[^.]+$/, "") : ("diagram_" + engine);
+        const parentDir = activePath ? activePath.slice(0, activePath.lastIndexOf("/")) : (Quickshell.env("HOME") + "/Downloads");
+        const outP = copyToClipboard
             ? (Quickshell.env("HOME") + "/.cache/devx-studio/render-tmp/clip_diagram_" + Date.now() + ".png")
             : (parentDir + "/" + baseName + (fmt === "png" ? ("_" + exportScale + "x.png") : ".svg"));
-        let opts = {
+        const opts = {
             engine: engine,
             gvLayout: gvLayout,
             code: dslEdit.text,
@@ -213,7 +218,8 @@ Item {
             outPath: outP
         };
         exportProc.copyMode = !!copyToClipboard;
-        exportProc.command = ["python3", renderScript, "--render-diagram", JSON.stringify(opts)];
+        exportProc.pendingStdin = JSON.stringify(opts);
+        exportProc.command = [renderHelper, "--render-diagram-stdin"];
         exportProc.running = false;
         exportProc.running = true;
     }
@@ -234,6 +240,10 @@ Item {
     Process {
         id: renderProc
         property int expectedGen: 0
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { write(pendingStdin); pendingStdin = ""; stdinEnabled = false; }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 // Ignore stale render results strictly by generation counter
@@ -262,6 +272,10 @@ Item {
     Process {
         id: saveSrcProc
         property string targetPath: ""
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { write(pendingStdin); pendingStdin = ""; stdinEnabled = false; }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -285,16 +299,20 @@ Item {
     Process {
         id: exportProc
         property bool copyMode: false
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: { write(pendingStdin); pendingStdin = ""; stdinEnabled = false; }
+        onRunningChanged: if (!running) stdinEnabled = true
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    let res = JSON.parse((text || "").trim() || "{}");
+                    const res = JSON.parse((text || "").trim() || "{}");
                     if (!res.ok) {
                         diagRoot.showStatus(res.error || "Ошибка экспорта", true);
                         return;
                     }
                     if (exportProc.copyMode) {
-                        copyPngProc.command = ["python3", diagRoot.renderScript, "--copy-png", res.outPath];
+                        copyPngProc.command = [diagRoot.renderHelper, "--copy-png", res.outPath];
                         copyPngProc.running = false;
                         copyPngProc.running = true;
                     } else {
@@ -339,70 +357,39 @@ Item {
                 anchors.leftMargin: 10; anchors.rightMargin: 10
                 spacing: 6
 
-                // Engine switcher pills with individual availability dot
-                Repeater {
-                    model: [
-                        { id: "mermaid",  label: "Mermaid",  ok: StudioDepsService.has("mmdc") },
-                        { id: "graphviz", label: "Graphviz", ok: StudioDepsService.has("dot") },
-                        { id: "plantuml", label: "PlantUML", ok: StudioDepsService.has("plantuml") }
+                // Engine switcher pills with individual availability dot (iOS sliding pill)
+                StudioSegmentedBar_UX {
+                    trackHeight: 26
+                    fontSize: 10
+                    items: [
+                        { value: "mermaid",  label: "Mermaid",  showDot: true, dotColor: StudioDepsService.has("mmdc") ? Theme.uiSuccess : Qt.alpha(Theme.uiTextDim, 0.45) },
+                        { value: "graphviz", label: "Graphviz", showDot: true, dotColor: StudioDepsService.has("dot") ? Theme.uiSuccess : Qt.alpha(Theme.uiTextDim, 0.45) },
+                        { value: "plantuml", label: "PlantUML", showDot: true, dotColor: StudioDepsService.has("plantuml") ? Theme.uiSuccess : Qt.alpha(Theme.uiTextDim, 0.45) }
                     ]
-                    delegate: Rectangle {
-                        id: engBtn
-                        required property var modelData
-                        readonly property bool isCur: diagRoot.engine === modelData.id
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: engRow.implicitWidth + 14
-                        radius: Theme.uiRad(6)
-                        color: isCur ? Qt.alpha(Theme.uiAccent, 0.22) : (engM.containsMouse ? Qt.alpha(Theme.uiText, 0.08) : Qt.alpha(Theme.uiText, 0.04))
-                        border.width: 1
-                        border.color: isCur ? Theme.uiAccent : Theme.uiBorder
-
-                        Row {
-                            id: engRow
-                            anchors.centerIn: parent
-                            spacing: 5
-                            Rectangle {
-                                width: 6; height: 6; radius: 3
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: engBtn.modelData.ok ? Theme.uiSuccess : Theme.uiTextDim
-                                opacity: engBtn.modelData.ok ? 1.0 : 0.45
-                            }
-                            Text {
-                                text: engBtn.modelData.label
-                                color: engBtn.isCur ? Theme.uiAccent : Theme.uiText
-                                font.family: Theme.uiFontDisplay
-                                font.pixelSize: 10
-                                font.bold: engBtn.isCur
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-                        MouseArea {
-                            id: engM
-                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: diagRoot.engine = engBtn.modelData.id
-                        }
-                    }
+                    currentValue: diagRoot.engine
+                    onSelected: (v) => diagRoot.engine = v
                 }
 
                 // Graphviz layout sub-selector (dot / neato / fdp / circo)
-                Row {
+                StudioSegmentedBar_UX {
                     visible: diagRoot.engine === "graphviz"
-                    spacing: 3
-                    Layout.alignment: Qt.AlignVCenter
-                    Repeater {
-                        model: ["dot", "neato", "fdp", "circo"]
-                        delegate: DiagBtn {
-                            required property string modelData
-                            label: modelData
-                            mono: true
-                            primary: diagRoot.gvLayout === modelData
-                            onTriggered: diagRoot.gvLayout = modelData
-                        }
-                    }
+                    trackHeight: 26
+                    fontSize: 10
+                    mono: true
+                    itemHPad: 7
+                    items: [
+                        { value: "dot", label: "dot" },
+                        { value: "neato", label: "neato" },
+                        { value: "fdp", label: "fdp" },
+                        { value: "circo", label: "circo" }
+                    ]
+                    currentValue: diagRoot.gvLayout
+                    onSelected: (v) => diagRoot.gvLayout = v
                 }
 
                 // Background mode cycler
-                DiagBtn {
+                StudioButton_UX {
+                    implicitHeight: 26; fontSize: 10
                     label: "Фон: " + (diagRoot.themeMode === "theme" ? "Тема" : (diagRoot.themeMode === "transparent" ? "Прозр." : "Светл."))
                     onTriggered: {
                         if (diagRoot.themeMode === "theme") diagRoot.themeMode = "transparent";
@@ -414,7 +401,8 @@ Item {
                 Item { Layout.fillWidth: true }
 
                 // Apply back to CodeEditor button (when launched from Context Pill)
-                DiagBtn {
+                StudioButton_UX {
+                    implicitHeight: 26; fontSize: 10
                     visible: diagRoot.fromCodeEditor
                     label: "✓ Применить в CodeEditor"
                     primary: true
@@ -422,15 +410,16 @@ Item {
                 }
 
                 // Scale selector for PNG (1x / 2x / 3x)
-                DiagBtn {
+                StudioButton_UX {
+                    implicitHeight: 26; hPad: 8; fontSize: 10
                     label: diagRoot.exportScale + "x"
                     mono: true
                     onTriggered: diagRoot.exportScale = (diagRoot.exportScale % 3) + 1
                 }
 
-                DiagBtn { label: "SVG"; onTriggered: diagRoot.exportDiagram("svg", false) }
-                DiagBtn { label: "PNG"; onTriggered: diagRoot.exportDiagram("png", false) }
-                DiagBtn { label: "\uf0c5 Копир. PNG"; mono: false; onTriggered: diagRoot.exportDiagram("png", true) }
+                StudioButton_UX { implicitHeight: 26; hPad: 8; fontSize: 10; label: "SVG"; onTriggered: diagRoot.exportDiagram("svg", false) }
+                StudioButton_UX { implicitHeight: 26; hPad: 8; fontSize: 10; label: "PNG"; onTriggered: diagRoot.exportDiagram("png", false) }
+                StudioButton_UX { implicitHeight: 26; fontSize: 10; icon: "\uf0c5"; label: "Копир. PNG"; onTriggered: diagRoot.exportDiagram("png", true) }
             }
         }
 
@@ -448,14 +437,16 @@ Item {
 
                 Text {
                     text: "ШАБЛОНЫ:"
+                    textFormat: Text.PlainText
                     color: Theme.uiTextDim
                     font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
                 }
 
                 Repeater {
                     model: diagRoot.templates
-                    delegate: DiagBtn {
+                    delegate: StudioButton_UX {
                         required property var modelData
+                        implicitHeight: 24; hPad: 7; fontSize: 10
                         label: modelData.label
                         onTriggered: {
                             diagRoot.engine = modelData.engine;
@@ -466,18 +457,21 @@ Item {
                     }
                 }
                 Item { Layout.fillWidth: true }
-                DiagBtn {
+                StudioButton_UX {
+                    implicitHeight: 24; hPad: 8; fontSize: 10
                     label: "Fit"
                     primary: diagRoot.fitMode
                     onTriggered: { diagRoot.fitMode = true; diagRoot.zoomLevel = 1.0; diagRoot.panX = 0; diagRoot.panY = 0; }
                 }
-                DiagBtn {
+                StudioButton_UX {
+                    implicitHeight: 24; hPad: 8; fontSize: 10
                     label: "100%"
                     primary: !diagRoot.fitMode && Math.abs(diagRoot.zoomLevel - 1.0) < 0.05
                     onTriggered: { diagRoot.fitMode = false; diagRoot.zoomLevel = 1.0; diagRoot.panX = 0; diagRoot.panY = 0; }
                 }
                 Text {
                     text: Math.round(diagRoot.zoomLevel * 100) + "%"
+                    textFormat: Text.PlainText
                     color: Theme.uiTextDim
                     font.family: Theme.uiFontMono; font.pixelSize: 10
                 }
@@ -518,6 +512,7 @@ Item {
                         id: dslEdit
                         width: Math.max(dslFlick.width - 12, paintedWidth + 24)
                         height: Math.max(dslFlick.height - 12, paintedHeight + 24)
+                        textFormat: TextEdit.PlainText
                         color: Theme.uiText
                         selectionColor: Qt.alpha(Theme.uiAccent, 0.34)
                         selectedTextColor: Theme.uiText
@@ -596,18 +591,22 @@ Item {
                        : (diagRoot.themeMode === "transparent" ? (Theme.uiIsDark ? "#121318" : "#e5e7eb") : Theme.uiBg)
                 clip: true
 
-                // Subtle checkerboard for transparent mode
-                Canvas {
-                    visible: diagRoot.themeMode === "transparent"
+                // Lazy GPU-cached checkerboard for transparent mode
+                Loader {
+                    active: diagRoot.themeMode === "transparent"
                     anchors.fill: parent
-                    onPaint: {
-                        let ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        let sz = 14;
-                        ctx.fillStyle = Theme.uiIsDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
-                        for (let y = 0; y < height; y += sz) {
-                            for (let x = ((y / sz) % 2 === 0 ? 0 : sz); x < width; x += sz * 2) {
-                                ctx.fillRect(x, y, sz, sz);
+                    sourceComponent: Canvas {
+                        renderStrategy: Canvas.Cooperative
+                        layer.enabled: true
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            const sz = 14;
+                            ctx.fillStyle = Theme.uiIsDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
+                            for (let y = 0; y < height; y += sz) {
+                                for (let x = ((y / sz) % 2 === 0 ? 0 : sz); x < width; x += sz * 2) {
+                                    ctx.fillRect(x, y, sz, sz);
+                                }
                             }
                         }
                     }
@@ -635,8 +634,6 @@ Item {
                     Image {
                         id: previewImg
                         anchors.centerIn: parent
-                        anchors.horizontalCenterOffset: diagRoot.panX
-                        anchors.verticalCenterOffset: diagRoot.panY
                         source: diagRoot.lastGoodUrl
                         cache: false
                         asynchronous: true
@@ -645,9 +642,10 @@ Item {
                         width: diagRoot.fitMode ? Math.max(64, previewPane.width - 36) : implicitWidth
                         height: diagRoot.fitMode ? Math.max(64, previewPane.height - 36) : implicitHeight
                         scale: diagRoot.fitMode ? 1.0 : diagRoot.zoomLevel
+                        transform: Translate { x: Math.round(diagRoot.panX); y: Math.round(diagRoot.panY) }
                         // Dim previous good render when a syntax error occurs instead of flickering blank
                         opacity: diagRoot.renderError !== "" ? 0.42 : (status === Image.Ready ? 1.0 : 0.0)
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Behavior on opacity { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 150 } }
                     }
 
                     MouseArea {
@@ -716,38 +714,6 @@ Item {
                     elide: Text.ElideRight
                 }
             }
-        }
-    }
-
-    component DiagBtn: Rectangle {
-        id: db
-        property string label: ""
-        property bool primary: false
-        property bool mono: false
-        signal triggered()
-
-        Layout.preferredHeight: 24
-        Layout.preferredWidth: dbTxt.implicitWidth + 12
-        radius: Theme.uiRad(5)
-        color: primary
-               ? (dbM.containsMouse ? Qt.lighter(Theme.uiAccent, 1.08) : Theme.uiAccent)
-               : (dbM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : Qt.alpha(Theme.uiText, 0.06))
-        border.width: 1
-        border.color: primary ? Theme.uiAccent : (dbM.containsMouse ? Theme.uiAccent : Theme.uiBorder)
-
-        Text {
-            id: dbTxt
-            anchors.centerIn: parent
-            text: db.label
-            color: db.primary ? Theme.uiOnAccent : Theme.uiText
-            font.family: db.mono ? Theme.uiFontMono : Theme.uiFontDisplay
-            font.pixelSize: 10
-            font.bold: db.primary
-        }
-        MouseArea {
-            id: dbM
-            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            onClicked: db.triggered()
         }
     }
 }

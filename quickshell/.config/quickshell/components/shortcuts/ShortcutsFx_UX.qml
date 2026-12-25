@@ -1,7 +1,9 @@
+pragma ComponentBehavior: Bound
+
 // =========================================================================
 // [UX] SHORTCUTS DOCK FX — Manga-Edit Launch Animations & Panel Fracture
 // Supports 4 launch modes: kinetic_bounce, katana_slash, shatter_pulse, glitch_zoom
-// 0% CPU when idle: all animations are one-shot and respect perfMode / reduceMotion / Static filter.
+// 0% CPU & 0 overlay nodes when idle: all visual layers are lazy Loaders, GPU-transformed.
 // =========================================================================
 import QtQuick
 import "../../theme"
@@ -18,6 +20,20 @@ Item {
     property bool isDark: Theme.uiIsDark
     property real tileRadius: 10
 
+    readonly property color impactFillColor: Qt.alpha(accent, 0.34)
+    readonly property color impactBorderColor: Qt.alpha(isDark ? "#FFFFFF" : accent, 0.85)
+    readonly property color slashAccent72: Qt.alpha(accent, 0.72)
+    readonly property color slashCyan72: Qt.alpha(editCyan, 0.72)
+
+    // Static shard / speedline geometry models (0 allocations per trigger)
+    readonly property var shatterShards: [
+        { sx: -1, sy: -1, rot: -45, colKind: 0 },
+        { sx:  1, sy: -1, rot:  45, colKind: 1 },
+        { sx: -1, sy:  1, rot:  45, colKind: 2 },
+        { sx:  1, sy:  1, rot: -45, colKind: 0 }
+    ]
+    readonly property var glitchLines: [0.22, 0.52, 0.78]
+
     // Exposed transform outputs bound by ShortcutsItem_UI
     property real launchScaleX: 1.0
     property real launchScaleY: 1.0
@@ -28,13 +44,13 @@ Item {
     property real glitchProg: 0.0
     property real impactFlash: 0.0
 
-    function _d(ms) {
+    function _d(ms: int): int {
         let mul = Math.max(0.35, Theme.uiDurMul > 0 ? Theme.uiDurMul : 1.0);
         return Math.max(16, Math.round(ms * mul));
     }
 
-    function trigger(mode) {
-        if (!dock || dock.dockAnimStatic || Theme.uiPerfMode || Theme.uiReduceMotion || Theme.uiDurMul <= 0.01) {
+    function trigger(mode: string): void {
+        if (!dock || dock.dockAnimStatic || !dock.animOk || Theme.uiDurMul <= 0.01) {
             return;
         }
         stopAll();
@@ -49,7 +65,7 @@ Item {
         }
     }
 
-    function stopAll() {
+    function stopAll(): void {
         bounceAnim.stop();
         katanaAnim.stop();
         shatterAnim.stop();
@@ -64,9 +80,10 @@ Item {
         impactFlash = 0.0;
     }
 
+    Component.onDestruction: stopAll()
+
     // ---------------------------------------------------------------------
     // 1. KINETIC BOUNCE (Пружинный подскок)
-    //    Squash impact frame -> energetic upward jump -> elastic damped landing
     // ---------------------------------------------------------------------
     SequentialAnimation {
         id: bounceAnim
@@ -170,134 +187,156 @@ Item {
         }
     }
 
-    // --- Visual Overlay 1: Accent Impact Flash ---
-    Rectangle {
-        visible: fxLayer.impactFlash > 0.01
+    // --- Visual Overlay 1: Accent Impact Flash (lazy Loader + GPU opacity, 0 Qt.alpha per frame) ---
+    Loader {
+        active: fxLayer.impactFlash > 0.01
         anchors.fill: parent
-        radius: fxLayer.tileRadius
-        color: Qt.alpha(fxLayer.accent, fxLayer.impactFlash * 0.34)
-        border.width: 1.5
-        border.color: Qt.alpha(fxLayer.isDark ? "#FFFFFF" : fxLayer.accent, fxLayer.impactFlash * 0.85)
+        sourceComponent: Rectangle {
+            anchors.fill: parent
+            radius: fxLayer.tileRadius
+            color: fxLayer.impactFillColor
+            border.width: 1.5
+            border.color: fxLayer.impactBorderColor
+            opacity: fxLayer.impactFlash
+        }
     }
 
-    // --- Visual Overlay 2: Katana Slash 45° Diagonal Beam ---
-    Item {
-        visible: fxLayer.slashProg >= 0.0
+    // --- Visual Overlay 2: Katana Slash 45° Diagonal Beam (lazy Loader + GPU Translate) ---
+    Loader {
+        active: fxLayer.slashProg >= 0.0
         anchors.fill: parent
-        clip: true
+        sourceComponent: Item {
+            anchors.fill: parent
+            clip: true
 
-        Rectangle {
-            readonly property real travel: parent.width + parent.height
-            x: -parent.width * 0.6 + fxLayer.slashProg * (travel * 1.15)
-            y: -parent.height * 0.5
-            width: 14
-            height: parent.height * 2.2
-            rotation: 45
-            opacity: Math.sin(Math.min(1.0, fxLayer.slashProg) * Math.PI)
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.28; color: Qt.alpha(fxLayer.accent, 0.72) }
-                GradientStop { position: 0.50; color: "#FFFFFF" }
-                GradientStop { position: 0.72; color: Qt.alpha(fxLayer.editCyan, 0.72) }
-                GradientStop { position: 1.0; color: "transparent" }
+            Rectangle {
+                id: slashBeam
+                readonly property real travel: parent.width + parent.height
+                x: -parent.width * 0.6
+                y: -parent.height * 0.5
+                width: 14
+                height: parent.height * 2.2
+                rotation: 45
+                opacity: Math.sin(Math.min(1.0, Math.max(0.0, fxLayer.slashProg)) * Math.PI)
+                transform: Translate {
+                    x: fxLayer.slashProg * slashBeam.travel * 1.15
+                }
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 0.28; color: fxLayer.slashAccent72 }
+                    GradientStop { position: 0.50; color: "#FFFFFF" }
+                    GradientStop { position: 0.72; color: fxLayer.slashCyan72 }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
             }
-        }
 
-        // Sharp hairline cut trace
-        Rectangle {
-            width: parent.width * 1.45
-            height: 2
-            anchors.centerIn: parent
-            rotation: -45
-            color: fxLayer.accent
-            opacity: (1.0 - Math.max(0.0, fxLayer.slashProg)) * 0.92
-        }
-    }
-
-    // --- Visual Overlay 3: Shatter Pulse (Geometric Impulse Ring + 4 Corner Fractures) ---
-    Item {
-        visible: fxLayer.shatterProg >= 0.0
-        anchors.centerIn: parent
-        width: parent.width
-        height: parent.height
-        readonly property real p: Math.max(0.0, fxLayer.shatterProg)
-        readonly property real fade: Math.max(0.0, 1.0 - p)
-
-        Rectangle {
-            anchors.centerIn: parent
-            width: parent.width * (1.0 + parent.p * 0.62)
-            height: parent.height * (1.0 + parent.p * 0.62)
-            radius: Math.max(2, fxLayer.tileRadius - 3)
-            color: "transparent"
-            border.width: Math.max(1, 2.5 * parent.fade)
-            border.color: fxLayer.accent
-            opacity: parent.fade * 0.92
-        }
-
-        // 4 angular corner fracture shards flying outward at 45°
-        Repeater {
-            model: [
-                { sx: -1, sy: -1, rot: -45, col: fxLayer.accent },
-                { sx:  1, sy: -1, rot:  45, col: fxLayer.editCyan },
-                { sx: -1, sy:  1, rot:  45, col: fxLayer.editPink },
-                { sx:  1, sy:  1, rot: -45, col: fxLayer.accent }
-            ]
-            delegate: Rectangle {
-                required property var modelData
-                readonly property real dist: 6 + fxLayer.shatterProg * 15
-                width: 9
+            // Sharp hairline cut trace
+            Rectangle {
+                width: parent.width * 1.45
                 height: 2
-                radius: 0.5
-                rotation: modelData.rot
-                color: modelData.col
-                opacity: Math.max(0.0, 1.0 - fxLayer.shatterProg) * 0.95
-                x: (modelData.sx < 0 ? 0 : fxLayer.width - width) + modelData.sx * dist
-                y: (modelData.sy < 0 ? 0 : fxLayer.height - height) + modelData.sy * dist
+                anchors.centerIn: parent
+                rotation: -45
+                color: fxLayer.accent
+                opacity: (1.0 - Math.max(0.0, fxLayer.slashProg)) * 0.92
             }
         }
     }
 
-    // --- Visual Overlay 4: Glitch Zoom (RGB Chromatic Split + Speedlines) ---
-    Item {
-        visible: fxLayer.glitchProg > 0.02
+    // --- Visual Overlay 3: Shatter Pulse (lazy Loader + GPU scale & Translate) ---
+    Loader {
+        active: fxLayer.shatterProg >= 0.0
         anchors.fill: parent
-        readonly property real g: fxLayer.glitchProg
+        sourceComponent: Item {
+            anchors.fill: parent
+            readonly property real p: Math.max(0.0, fxLayer.shatterProg)
+            readonly property real fade: Math.max(0.0, 1.0 - p)
 
-        Rectangle {
-            x: -parent.g * 5.5
-            y: -parent.g * 1.5
-            width: parent.width
-            height: parent.height
-            radius: fxLayer.tileRadius
-            color: "transparent"
-            border.width: 2
-            border.color: fxLayer.editCyan
-            opacity: parent.g * 0.82
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width
+                height: parent.height
+                radius: Math.max(2, fxLayer.tileRadius - 3)
+                color: "transparent"
+                border.width: 2
+                border.color: fxLayer.accent
+                scale: 1.0 + parent.p * 0.62
+                opacity: parent.fade * 0.92
+            }
+
+            // 4 angular corner fracture shards flying outward at 45° via GPU Translate
+            Repeater {
+                model: fxLayer.shatterShards
+                delegate: Rectangle {
+                    id: shardRect
+                    required property var modelData
+                    readonly property real dist: 6 + fxLayer.shatterProg * 15
+                    width: 9
+                    height: 2
+                    radius: 0.5
+                    rotation: modelData.rot
+                    color: modelData.colKind === 1 ? fxLayer.editCyan : (modelData.colKind === 2 ? fxLayer.editPink : fxLayer.accent)
+                    opacity: Math.max(0.0, 1.0 - fxLayer.shatterProg) * 0.95
+                    x: modelData.sx < 0 ? 0 : fxLayer.width - width
+                    y: modelData.sy < 0 ? 0 : fxLayer.height - height
+                    transform: Translate {
+                        x: shardRect.modelData.sx * shardRect.dist
+                        y: shardRect.modelData.sy * shardRect.dist
+                    }
+                }
+            }
         }
-        Rectangle {
-            x: parent.g * 5.5
-            y: parent.g * 1.5
-            width: parent.width
-            height: parent.height
-            radius: fxLayer.tileRadius
-            color: "transparent"
-            border.width: 2
-            border.color: fxLayer.editPink
-            opacity: parent.g * 0.82
-        }
-        // Horizontal manga speedlines
-        Repeater {
-            model: [0.22, 0.52, 0.78]
-            delegate: Rectangle {
-                required property real modelData
-                required property int index
-                width: fxLayer.width * (0.45 + (index % 2) * 0.25)
-                height: 1.5
-                x: (index % 2 === 0 ? -8 : fxLayer.width - width + 8) + (index % 2 === 0 ? -1 : 1) * fxLayer.glitchProg * 6
-                y: fxLayer.height * modelData
-                color: index === 1 ? "#FFFFFF" : fxLayer.accent
-                opacity: fxLayer.glitchProg * 0.85
+    }
+
+    // --- Visual Overlay 4: Glitch Zoom (lazy Loader + GPU Translate) ---
+    Loader {
+        active: fxLayer.glitchProg > 0.02
+        anchors.fill: parent
+        sourceComponent: Item {
+            anchors.fill: parent
+            readonly property real g: fxLayer.glitchProg
+
+            Rectangle {
+                anchors.fill: parent
+                radius: fxLayer.tileRadius
+                color: "transparent"
+                border.width: 2
+                border.color: fxLayer.editCyan
+                opacity: parent.g * 0.82
+                transform: Translate {
+                    x: -fxLayer.glitchProg * 5.5
+                    y: -fxLayer.glitchProg * 1.5
+                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: fxLayer.tileRadius
+                color: "transparent"
+                border.width: 2
+                border.color: fxLayer.editPink
+                opacity: parent.g * 0.82
+                transform: Translate {
+                    x: fxLayer.glitchProg * 5.5
+                    y: fxLayer.glitchProg * 1.5
+                }
+            }
+            // Horizontal manga speedlines via GPU Translate
+            Repeater {
+                model: fxLayer.glitchLines
+                delegate: Rectangle {
+                    id: speedLine
+                    required property real modelData
+                    required property int index
+                    width: fxLayer.width * (0.45 + (index % 2) * 0.25)
+                    height: 1.5
+                    x: index % 2 === 0 ? -8 : fxLayer.width - width + 8
+                    y: fxLayer.height * modelData
+                    color: index === 1 ? "#FFFFFF" : fxLayer.accent
+                    opacity: fxLayer.glitchProg * 0.85
+                    transform: Translate {
+                        x: (speedLine.index % 2 === 0 ? -1 : 1) * fxLayer.glitchProg * 6
+                    }
+                }
             }
         }
     }

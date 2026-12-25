@@ -7,8 +7,11 @@
 // - Safe Apply: auto-backup (~/.cache/devx-studio/db-backups/), transaction,
 //   PRAGMA integrity_check, and one-click sync back to DataGrid
 // =========================================================================
+pragma ComponentBehavior: Bound
 import QtQuick
+pragma ComponentBehavior: Bound
 import QtQuick.Layouts
+pragma ComponentBehavior: Bound
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
@@ -19,7 +22,7 @@ Item {
     id: scRoot
     anchors.fill: parent
 
-    readonly property string dataScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_data.py"
+    readonly property string dataHelper: Quickshell.env("HOME") + "/.config/quickshell/scripts/studio_data_helper"
     readonly property string activePath: StudioRouter.activePath
     readonly property int cardWidth: 256
     readonly property int cardHeaderH: 34
@@ -77,6 +80,11 @@ Item {
     Component.onCompleted: {
         if (activePath !== "") loadSchema();
         else startNewDbDraft();
+    }
+
+    Component.onDestruction: {
+        diffDebounce.stop();
+        statusTimer.stop();
     }
 
     Timer {
@@ -217,11 +225,14 @@ Item {
         });
     }
 
-    function updateColField(cIdx, field, val) {
-        if (selectedTableIdx < 0) return;
-        let idx = selectedTableIdx;
+    function updateColField(cIdx, field, val, explicitTableIdx) {
+        let idx = (explicitTableIdx !== undefined && explicitTableIdx >= 0) ? explicitTableIdx : selectedTableIdx;
+        if (idx < 0 || idx >= tables.length) return;
+        let cols = tables[idx].columns || [];
+        if (cIdx < 0 || cIdx >= cols.length) return;
         mutateTables((arr) => {
-            arr[idx].columns[cIdx][field] = val;
+            if (arr[idx] && arr[idx].columns && arr[idx].columns[cIdx])
+                arr[idx].columns[cIdx][field] = val;
         });
     }
 
@@ -310,15 +321,17 @@ Item {
     function loadSchema() {
         if (!activePath) return;
         busy = true;
-        readProc.command = ["python3", dataScript, "--schema-read", activePath];
+        readProc.command = [dataHelper, "--schema-read", activePath];
         readProc.running = false;
         readProc.running = true;
     }
 
     function refreshMigrationDiff() {
         let targetDb = createDbMode ? "" : activePath;
-        diffProc.command = ["python3", dataScript, "--schema-diff", targetDb, JSON.stringify({ tables: tables })];
+        diffProc.pendingPayload = JSON.stringify({ tables: tables });
+        diffProc.command = [dataHelper, "--schema-diff-stdin", targetDb];
         diffProc.running = false;
+        diffProc.stdinEnabled = true;
         diffProc.running = true;
     }
 
@@ -329,9 +342,11 @@ Item {
             return;
         }
         busy = true;
-        let flag = createDbMode ? "--create-db" : "--schema-apply";
-        applyProc.command = ["python3", dataScript, flag, targetPath, JSON.stringify({ tables: tables })];
+        let flag = createDbMode ? "--create-db-stdin" : "--schema-apply-stdin";
+        applyProc.pendingPayload = JSON.stringify({ tables: tables });
+        applyProc.command = [dataHelper, flag, targetPath];
         applyProc.running = false;
+        applyProc.stdinEnabled = true;
         applyProc.running = true;
     }
 
@@ -367,6 +382,12 @@ Item {
 
     Process {
         id: diffProc
+        property string pendingPayload: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingPayload);
+            stdinEnabled = false;
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -384,6 +405,12 @@ Item {
 
     Process {
         id: applyProc
+        property string pendingPayload: ""
+        stdinEnabled: true
+        onStarted: {
+            write(pendingPayload);
+            stdinEnabled = false;
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 scRoot.busy = false;
@@ -433,12 +460,12 @@ Item {
                 anchors.rightMargin: 12
                 spacing: 8
 
-                ScBtn {
+                StudioButton_UX {
                     label: "+ Таблица"
                     primary: true
                     onTriggered: scRoot.addNewTable()
                 }
-                ScBtn {
+                StudioButton_UX {
                     label: "+ Новая .db"
                     onTriggered: scRoot.startNewDbDraft()
                 }
@@ -462,6 +489,7 @@ Item {
                         color: Theme.uiText
                         font.family: Theme.uiFontMono
                         font.pixelSize: 10
+                        selectByMouse: true
                         clip: true
                     }
                 }
@@ -477,13 +505,13 @@ Item {
                 }
                 Item { visible: scRoot.createDbMode; Layout.fillWidth: true }
 
-                ScBtn {
+                StudioButton_UX {
                     visible: !scRoot.createDbMode && scRoot.activePath !== ""
                     label: "Данные (DataGrid)"
                     onTriggered: StudioRouter.switchPeerStudio("DataGrid")
                 }
 
-                ScBtn {
+                StudioButton_UX {
                     label: scRoot.createDbMode
                            ? "Создать .db"
                            : ("Применить (" + scRoot.migrationStmtCount + ")")
@@ -518,22 +546,38 @@ Item {
                         width: 2200
                         height: 1500
 
-                        // Subtle architectural dot grid + Bezier FK wires layer
+                        // Static architectural dot grid (GPU cached, repainted only on theme change)
                         Canvas {
-                            id: fkCanvas
+                            id: gridBgCanvas
                             anchors.fill: parent
-                            z: 1
+                            z: 0
+                            renderStrategy: Canvas.Cooperative
+                            layer.enabled: true
                             onPaint: {
                                 let ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
-
-                                // Subtle dot grid
                                 ctx.fillStyle = Theme.uiIsDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)";
                                 for (let gx = 20; gx < width; gx += 28) {
                                     for (let gy = 20; gy < height; gy += 28) {
                                         ctx.fillRect(gx, gy, 1.5, 1.5);
                                     }
                                 }
+                            }
+                            Connections {
+                                target: Theme
+                                function onUiIsDarkChanged() { gridBgCanvas.requestPaint(); }
+                            }
+                        }
+
+                        // Dynamic Bezier FK wires layer (no grid loop on drag!)
+                        Canvas {
+                            id: fkCanvas
+                            anchors.fill: parent
+                            z: 1
+                            renderStrategy: Canvas.Cooperative
+                            onPaint: {
+                                let ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
 
                                 // Build table lookup
                                 let tIdxByName = {};
@@ -541,8 +585,14 @@ Item {
                                     tIdxByName[scRoot.tables[i].name] = i;
                                 }
 
-                                // Draw existing Foreign Key Bezier curves
+                                // Cache colors outside loop
                                 let ac = Theme.uiAccent;
+                                let strokeCol = Qt.rgba(ac.r, ac.g, ac.b, 0.85).toString();
+                                let dotCol = Qt.rgba(ac.r, ac.g, ac.b, 1.0).toString();
+                                let badgeTextCol = Qt.rgba(ac.r, ac.g, ac.b, 0.95).toString();
+                                let badgeBgCol = Theme.uiIsDark ? "rgba(16,18,24,0.9)" : "rgba(255,255,255,0.92)";
+
+                                // Draw existing Foreign Key Bezier curves
                                 for (let ti = 0; ti < scRoot.tables.length; ti++) {
                                     let t = scRoot.tables[ti];
                                     let fks = t.foreignKeys || [];
@@ -560,7 +610,7 @@ Item {
                                         let c1x = p1.x + (fromRight ? dx : -dx);
                                         let c2x = p2.x + (fromRight ? -dx : dx);
 
-                                        ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.85).toString();
+                                        ctx.strokeStyle = strokeCol;
                                         ctx.lineWidth = 2;
                                         ctx.beginPath();
                                         ctx.moveTo(p1.x, p1.y);
@@ -568,7 +618,7 @@ Item {
                                         ctx.stroke();
 
                                         // End dot + arrowhead
-                                        ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, 1.0).toString();
+                                        ctx.fillStyle = dotCol;
                                         ctx.beginPath();
                                         ctx.arc(p2.x, p2.y, 4, 0, Math.PI * 2);
                                         ctx.fill();
@@ -577,9 +627,9 @@ Item {
                                         if (fk.onDelete && fk.onDelete !== "NO ACTION") {
                                             let mx = 0.125 * p1.x + 0.375 * c1x + 0.375 * c2x + 0.125 * p2.x;
                                             let my = 0.125 * p1.y + 0.375 * p1.y + 0.375 * p2.y + 0.125 * p2.y;
-                                            ctx.fillStyle = Theme.uiIsDark ? "rgba(16,18,24,0.9)" : "rgba(255,255,255,0.92)";
+                                            ctx.fillStyle = badgeBgCol;
                                             ctx.fillRect(mx - 30, my - 9, 60, 16);
-                                            ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.95).toString();
+                                            ctx.fillStyle = badgeTextCol;
                                             ctx.font = "bold 9px monospace";
                                             ctx.textAlign = "center";
                                             ctx.fillText(fk.onDelete, mx, my + 2);
@@ -594,7 +644,7 @@ Item {
                                     let ex = scRoot.dragCurX;
                                     let ey = scRoot.dragCurY;
                                     let ddx = Math.max(48, Math.abs(ex - sx) * 0.45);
-                                    ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.95).toString();
+                                    ctx.strokeStyle = badgeTextCol;
                                     ctx.lineWidth = 2;
                                     ctx.setLineDash([6, 4]);
                                     ctx.beginPath();
@@ -845,398 +895,228 @@ Item {
                     anchors.margins: 10
                     spacing: 8
 
-                    // Inspector Tabs
-                    RowLayout {
+                    // Inspector Tabs (iOS spring pill segmented bar)
+                    StudioSegmentedBar_UX {
                         Layout.fillWidth: true
-                        spacing: 4
-                        ScBtn { Layout.fillWidth: true; label: "Колонки"; primary: scRoot.inspectorTab === 0; onTriggered: scRoot.inspectorTab = 0 }
-                        ScBtn { Layout.fillWidth: true; label: "Индексы"; primary: scRoot.inspectorTab === 1; onTriggered: scRoot.inspectorTab = 1 }
-                        ScBtn { Layout.fillWidth: true; label: "SQL (" + scRoot.migrationStmtCount + ")"; primary: scRoot.inspectorTab === 2; onTriggered: scRoot.inspectorTab = 2 }
+                        items: [
+                            { value: "0", label: "Колонки" },
+                            { value: "1", label: "Индексы" },
+                            { value: "2", label: "SQL (" + scRoot.migrationStmtCount + ")" }
+                        ]
+                        currentValue: String(scRoot.inspectorTab)
+                        onSelected: (v) => { scRoot.inspectorTab = parseInt(v, 10) || 0; }
                     }
 
-                    // TAB 0: Columns & Foreign Keys Inspector
-                    Flickable {
-                        visible: scRoot.inspectorTab === 0 && scRoot.selectedTable !== null
+                    // TAB 0: Columns & Foreign Keys Inspector (Lazy Loader)
+                    Loader {
+                        active: scRoot.inspectorTab === 0 && scRoot.selectedTable !== null
+                        visible: active
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        contentHeight: colInspCol.implicitHeight + 16
-                        clip: true
+                        sourceComponent: Flickable {
+                            contentHeight: colInspCol.implicitHeight + 16
+                            clip: true
 
-                        ColumnLayout {
-                            id: colInspCol
-                            width: parent.width
-                            spacing: 8
+                            ColumnLayout {
+                                id: colInspCol
+                                width: parent.width
+                                spacing: 8
 
-                            // Table Name & Delete
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 6
-                                Rectangle {
+                                // Table Name & Delete
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 28
-                                    radius: Theme.uiRad(6)
-                                    color: Qt.alpha(Theme.uiBg, 0.78)
-                                    border.width: 1
-                                    border.color: tblNameIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
-                                    TextInput {
-                                        id: tblNameIn
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 8; anchors.rightMargin: 8
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: scRoot.selectedTable ? scRoot.selectedTable.name : ""
-                                        color: Theme.uiText
-                                        font.family: Theme.uiFontMono
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        onEditingFinished: {
-                                            let nv = text.trim();
-                                            if (nv && scRoot.selectedTable && nv !== scRoot.selectedTable.name) {
-                                                let oldName = scRoot.selectedTable.name;
-                                                let idx = scRoot.selectedTableIdx;
-                                                scRoot.mutateTables((arr) => {
-                                                    arr[idx].name = nv;
-                                                    for (let i = 0; i < arr.length; i++) {
-                                                        for (let j = 0; j < (arr[i].foreignKeys || []).length; j++) {
-                                                            if (arr[i].foreignKeys[j].toTable === oldName) arr[i].foreignKeys[j].toTable = nv;
-                                                        }
-                                                    }
-                                                });
-                                            }
-                                        }
-                                    }
-                                }
-                                ScBtn { label: "+ Кол."; primary: true; onTriggered: scRoot.addColumnToSelected() }
-                                ScBtn { label: "\uf1f8"; danger: true; mono: true; onTriggered: scRoot.deleteSelectedTable() }
-                            }
-
-                            // Columns List
-                            Repeater {
-                                model: scRoot.selectedTable ? scRoot.selectedTable.columns : []
-                                delegate: Rectangle {
-                                    id: cCard
-                                    required property var modelData
-                                    required property int index
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 64
-                                    radius: Theme.uiRad(8)
-                                    color: Qt.alpha(Theme.uiBg, 0.52)
-                                    border.width: 1
-                                    border.color: Theme.uiBorder
-
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 6
-                                        spacing: 4
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 4
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 22
-                                                radius: Theme.uiRad(4)
-                                                color: Qt.alpha(Theme.uiCard, 0.9)
-                                                border.width: 1; border.color: Theme.uiBorder
-                                                TextInput {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 6; anchors.rightMargin: 6
-                                                    verticalAlignment: Text.AlignVCenter
-                                                    text: cCard.modelData.name || ""
-                                                    color: Theme.uiText
-                                                    font.family: Theme.uiFontMono
-                                                    font.pixelSize: 10
-                                                    onEditingFinished: {
-                                                        let nv = text.trim();
-                                                        if (nv && nv !== cCard.modelData.name) scRoot.updateColField(cCard.index, "name", nv);
-                                                    }
-                                                }
-                                            }
-                                            ScBtn {
-                                                label: cCard.modelData.type || "TEXT"
-                                                mono: true
-                                                onTriggered: scRoot.cycleColType(cCard.index)
-                                            }
-                                            ScBtn {
-                                                label: "×"
-                                                danger: true
-                                                onTriggered: scRoot.removeColumnFromSelected(cCard.index)
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 4
-                                            ScBtn { label: "PK"; primary: !!cCard.modelData.pk; onTriggered: scRoot.toggleColFlag(cCard.index, "pk") }
-                                            ScBtn { label: "NN"; primary: !!cCard.modelData.notnull; onTriggered: scRoot.toggleColFlag(cCard.index, "notnull") }
-                                            ScBtn { label: "UQ"; primary: !!cCard.modelData.unique; onTriggered: scRoot.toggleColFlag(cCard.index, "unique") }
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 22
-                                                radius: Theme.uiRad(4)
-                                                color: Qt.alpha(Theme.uiCard, 0.9)
-                                                border.width: 1; border.color: Theme.uiBorder
-                                                TextInput {
-                                                    id: defIn
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 6; anchors.rightMargin: 6
-                                                    verticalAlignment: Text.AlignVCenter
-                                                    text: cCard.modelData.defaultValue || ""
-                                                    color: Theme.uiText
-                                                    font.family: Theme.uiFontMono
-                                                    font.pixelSize: 9
-                                                    onEditingFinished: scRoot.updateColField(cCard.index, "defaultValue", text.trim())
-                                                    Text {
-                                                        visible: defIn.text === ""
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: "DEFAULT..."
-                                                        color: Theme.uiTextDim
-                                                        opacity: 0.55
-                                                        font.family: Theme.uiFontMono
-                                                        font.pixelSize: 9
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Foreign Keys of Selected Table
-                            Text {
-                                visible: scRoot.selectedTable && (scRoot.selectedTable.foreignKeys || []).length > 0
-                                text: "FOREIGN KEYS"
-                                color: Theme.uiAccent
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                            }
-                            Repeater {
-                                model: scRoot.selectedTable ? scRoot.selectedTable.foreignKeys : []
-                                delegate: Rectangle {
-                                    id: fkRow
-                                    required property var modelData
-                                    required property int index
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 30
-                                    radius: Theme.uiRad(6)
-                                    color: Qt.alpha(Theme.uiAccent, 0.10)
-                                    border.width: 1
-                                    border.color: Qt.alpha(Theme.uiAccent, 0.45)
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 8; anchors.rightMargin: 6
-                                        spacing: 4
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: fkRow.modelData.fromCol + " → " + fkRow.modelData.toTable + "." + fkRow.modelData.toCol
+                                    spacing: 6
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 28
+                                        radius: Theme.uiRad(6)
+                                        color: Qt.alpha(Theme.uiBg, 0.78)
+                                        border.width: 1
+                                        border.color: tblNameIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
+                                        TextInput {
+                                            id: tblNameIn
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8; anchors.rightMargin: 8
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: scRoot.selectedTable ? scRoot.selectedTable.name : ""
                                             color: Theme.uiText
                                             font.family: Theme.uiFontMono
-                                            font.pixelSize: 10
-                                            elide: Text.ElideRight
-                                        }
-                                        ScBtn {
-                                            label: fkRow.modelData.onDelete || "NO ACTION"
-                                            mono: true
-                                            onTriggered: scRoot.cycleFkOnDelete(fkRow.index)
-                                        }
-                                        ScBtn {
-                                            label: "×"
-                                            danger: true
-                                            onTriggered: scRoot.removeFk(fkRow.index)
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            selectByMouse: true
+                                            clip: true
+                                            property int boundTableIdx: -1
+                                            onActiveFocusChanged: {
+                                                if (activeFocus) boundTableIdx = scRoot.selectedTableIdx;
+                                            }
+                                            onEditingFinished: {
+                                                let nv = text.trim();
+                                                let idx = boundTableIdx >= 0 ? boundTableIdx : scRoot.selectedTableIdx;
+                                                if (nv && idx >= 0 && idx < scRoot.tables.length && nv !== scRoot.tables[idx].name) {
+                                                    let oldName = scRoot.tables[idx].name;
+                                                    scRoot.mutateTables((arr) => {
+                                                        arr[idx].name = nv;
+                                                        for (let i = 0; i < arr.length; i++) {
+                                                            for (let j = 0; j < (arr[i].foreignKeys || []).length; j++) {
+                                                                if (arr[i].foreignKeys[j].toTable === oldName) arr[i].foreignKeys[j].toTable = nv;
+                                                            }
+                                                        }
+                                                    });
+                                                }
+                                            }
                                         }
                                     }
+                                    StudioButton_UX { label: "+ Кол."; primary: true; onTriggered: scRoot.addColumnToSelected() }
+                                    StudioButton_UX { label: "\uf1f8"; danger: true; mono: true; onTriggered: scRoot.deleteSelectedTable() }
                                 }
-                            }
-                        }
-                    }
 
-                    // TAB 1: Composite Indexes & CHECK Constraints
-                    Flickable {
-                        visible: scRoot.inspectorTab === 1 && scRoot.selectedTable !== null
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        contentHeight: idxCol.implicitHeight + 16
-                        clip: true
-
-                        ColumnLayout {
-                            id: idxCol
-                            width: parent.width
-                            spacing: 8
-
-                            Text {
-                                text: "СОСТАВНЫЕ ИНДЕКСЫ"
-                                color: Theme.uiAccent
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 26
-                                    radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.78)
-                                    border.width: 1; border.color: Theme.uiBorder
-                                    TextInput {
-                                        id: idxNameField
-                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: scRoot.newIdxName
-                                        onTextEdited: scRoot.newIdxName = text
-                                        color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
-                                        Text { visible: idxNameField.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "idx_table_cols"; color: Theme.uiTextDim; opacity: 0.55; font.family: Theme.uiFontMono; font.pixelSize: 10 }
-                                    }
-                                }
-                                ScBtn { label: "UQ"; primary: scRoot.newIdxUnique; onTriggered: scRoot.newIdxUnique = !scRoot.newIdxUnique }
-                                ScBtn {
-                                    label: "+ Индекс"
-                                    primary: true
-                                    onTriggered: {
-                                        if (!scRoot.selectedTable || scRoot.newIdxCols.length === 0) return;
-                                        let nm = scRoot.newIdxName.trim() || ("idx_" + scRoot.selectedTable.name + "_" + scRoot.newIdxCols.join("_"));
-                                        let colsCopy = scRoot.newIdxCols.slice();
-                                        let isU = scRoot.newIdxUnique;
-                                        let idx = scRoot.selectedTableIdx;
-                                        scRoot.mutateTables((arr) => {
-                                            let lst = arr[idx].indexes || [];
-                                            lst.push({ name: nm, unique: isU, columns: colsCopy });
-                                            arr[idx].indexes = lst;
-                                        });
-                                        scRoot.newIdxName = "";
-                                        scRoot.newIdxCols = [];
-                                    }
-                                }
-                            }
-
-                            // Clickable column chips for composite index
-                            Flow {
-                                Layout.fillWidth: true
-                                spacing: 4
+                                // Columns List
                                 Repeater {
                                     model: scRoot.selectedTable ? scRoot.selectedTable.columns : []
                                     delegate: Rectangle {
-                                        id: chip
+                                        id: cCard
                                         required property var modelData
-                                        readonly property bool picked: scRoot.newIdxCols.indexOf(modelData.name) !== -1
-                                        height: 22
-                                        width: chipTxt.implicitWidth + 12
-                                        radius: Theme.uiRad(5)
-                                        color: picked ? Theme.uiAccent : Qt.alpha(Theme.uiBg, 0.55)
-                                        border.width: 1; border.color: picked ? Theme.uiAccent : Theme.uiBorder
-                                        Text {
-                                            id: chipTxt
-                                            anchors.centerIn: parent
-                                            text: chip.modelData.name
-                                            color: chip.picked ? Theme.uiOnAccent : Theme.uiText
-                                            font.family: Theme.uiFontMono; font.pixelSize: 9
-                                        }
-                                        MouseArea {
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 64
+                                        radius: Theme.uiRad(8)
+                                        color: Qt.alpha(Theme.uiBg, 0.52)
+                                        border.width: 1
+                                        border.color: Theme.uiBorder
+
+                                        ColumnLayout {
                                             anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                let arr = scRoot.newIdxCols.slice();
-                                                let pos = arr.indexOf(chip.modelData.name);
-                                                if (pos === -1) arr.push(chip.modelData.name);
-                                                else arr.splice(pos, 1);
-                                                scRoot.newIdxCols = arr;
+                                            anchors.margins: 6
+                                            spacing: 4
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                Rectangle {
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 22
+                                                    radius: Theme.uiRad(4)
+                                                    color: Qt.alpha(Theme.uiCard, 0.9)
+                                                    border.width: 1; border.color: Theme.uiBorder
+                                                    TextInput {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: 6; anchors.rightMargin: 6
+                                                        verticalAlignment: Text.AlignVCenter
+                                                        text: cCard.modelData.name || ""
+                                                        color: Theme.uiText
+                                                        font.family: Theme.uiFontMono
+                                                        font.pixelSize: 10
+                                                        selectByMouse: true
+                                                        clip: true
+                                                        property int boundTableIdx: -1
+                                                        onActiveFocusChanged: {
+                                                            if (activeFocus) boundTableIdx = scRoot.selectedTableIdx;
+                                                        }
+                                                        onEditingFinished: {
+                                                            let nv = text.trim();
+                                                            if (nv && nv !== cCard.modelData.name) scRoot.updateColField(cCard.index, "name", nv, boundTableIdx);
+                                                        }
+                                                    }
+                                                }
+                                                StudioButton_UX {
+                                                    label: cCard.modelData.type || "TEXT"
+                                                    mono: true
+                                                    onTriggered: scRoot.cycleColType(cCard.index)
+                                                }
+                                                StudioButton_UX {
+                                                    label: "×"
+                                                    danger: true
+                                                    onTriggered: scRoot.removeColumnFromSelected(cCard.index)
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                StudioButton_UX { label: "PK"; primary: !!cCard.modelData.pk; onTriggered: scRoot.toggleColFlag(cCard.index, "pk") }
+                                                StudioButton_UX { label: "NN"; primary: !!cCard.modelData.notnull; onTriggered: scRoot.toggleColFlag(cCard.index, "notnull") }
+                                                StudioButton_UX { label: "UQ"; primary: !!cCard.modelData.unique; onTriggered: scRoot.toggleColFlag(cCard.index, "unique") }
+                                                Rectangle {
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 22
+                                                    radius: Theme.uiRad(4)
+                                                    color: Qt.alpha(Theme.uiCard, 0.9)
+                                                    border.width: 1; border.color: Theme.uiBorder
+                                                    TextInput {
+                                                        id: defIn
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: 6; anchors.rightMargin: 6
+                                                        verticalAlignment: Text.AlignVCenter
+                                                        text: cCard.modelData.defaultValue || ""
+                                                        color: Theme.uiText
+                                                        font.family: Theme.uiFontMono
+                                                        font.pixelSize: 9
+                                                        selectByMouse: true
+                                                        clip: true
+                                                        property int boundTableIdx: -1
+                                                        onActiveFocusChanged: {
+                                                            if (activeFocus) boundTableIdx = scRoot.selectedTableIdx;
+                                                        }
+                                                        onEditingFinished: scRoot.updateColField(cCard.index, "defaultValue", text.trim(), boundTableIdx)
+                                                        Text {
+                                                            visible: defIn.text === ""
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: "DEFAULT..."
+                                                            color: Theme.uiTextDim
+                                                            opacity: 0.55
+                                                            font.family: Theme.uiFontMono
+                                                            font.pixelSize: 9
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            Repeater {
-                                model: scRoot.selectedTable ? scRoot.selectedTable.indexes : []
-                                delegate: Rectangle {
-                                    id: ixRow
-                                    required property var modelData
-                                    required property int index
-                                    Layout.fillWidth: true; Layout.preferredHeight: 28
-                                    radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.55)
-                                    border.width: 1; border.color: Theme.uiBorder
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: (ixRow.modelData.unique ? "[UQ] " : "") + ixRow.modelData.name + " (" + (ixRow.modelData.columns || []).join(", ") + ")"
-                                            color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; elide: Text.ElideRight
-                                        }
-                                        ScBtn {
-                                            label: "×"; danger: true
-                                            onTriggered: {
-                                                let tidx = scRoot.selectedTableIdx;
-                                                let iidx = ixRow.index;
-                                                scRoot.mutateTables((arr) => arr[tidx].indexes.splice(iidx, 1));
+                                // Foreign Keys of Selected Table
+                                Text {
+                                    visible: scRoot.selectedTable && (scRoot.selectedTable.foreignKeys || []).length > 0
+                                    text: "FOREIGN KEYS"
+                                    color: Theme.uiAccent
+                                    font.family: Theme.uiFontMono
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                }
+                                Repeater {
+                                    model: scRoot.selectedTable ? scRoot.selectedTable.foreignKeys : []
+                                    delegate: Rectangle {
+                                        id: fkRow
+                                        required property var modelData
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 30
+                                        radius: Theme.uiRad(6)
+                                        color: Qt.alpha(Theme.uiAccent, 0.10)
+                                        border.width: 1
+                                        border.color: Qt.alpha(Theme.uiAccent, 0.45)
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8; anchors.rightMargin: 6
+                                            spacing: 4
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: fkRow.modelData.fromCol + " → " + fkRow.modelData.toTable + "." + fkRow.modelData.toCol
+                                                color: Theme.uiText
+                                                font.family: Theme.uiFontMono
+                                                font.pixelSize: 10
+                                                elide: Text.ElideRight
                                             }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // CHECK Constraints
-                            Text {
-                                text: "CHECK-ОГРАНИЧЕНИЯ"
-                                color: Theme.uiAccent
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                Layout.topMargin: 8
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Rectangle {
-                                    Layout.fillWidth: true; Layout.preferredHeight: 26
-                                    radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.78)
-                                    border.width: 1; border.color: Theme.uiBorder
-                                    TextInput {
-                                        id: chkIn
-                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: scRoot.newCheckExpr
-                                        onTextEdited: scRoot.newCheckExpr = text
-                                        color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
-                                        Text { visible: chkIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "length(username) > 2"; color: Theme.uiTextDim; opacity: 0.55; font.family: Theme.uiFontMono; font.pixelSize: 10 }
-                                    }
-                                }
-                                ScBtn {
-                                    label: "+ CHECK"
-                                    primary: true
-                                    onTriggered: {
-                                        let ex = scRoot.newCheckExpr.trim();
-                                        if (!ex || !scRoot.selectedTable) return;
-                                        let tidx = scRoot.selectedTableIdx;
-                                        scRoot.mutateTables((arr) => {
-                                            let lst = arr[tidx].checks || [];
-                                            lst.push(ex);
-                                            arr[tidx].checks = lst;
-                                        });
-                                        scRoot.newCheckExpr = "";
-                                    }
-                                }
-                            }
-
-                            Repeater {
-                                model: scRoot.selectedTable ? scRoot.selectedTable.checks : []
-                                delegate: Rectangle {
-                                    id: chRow
-                                    required property string modelData
-                                    required property int index
-                                    Layout.fillWidth: true; Layout.preferredHeight: 28
-                                    radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.55)
-                                    border.width: 1; border.color: Theme.uiBorder
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6
-                                        Text { Layout.fillWidth: true; text: "CHECK (" + chRow.modelData + ")"; color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; elide: Text.ElideRight }
-                                        ScBtn {
-                                            label: "×"; danger: true
-                                            onTriggered: {
-                                                let tidx = scRoot.selectedTableIdx;
-                                                let cidx = chRow.index;
-                                                scRoot.mutateTables((arr) => arr[tidx].checks.splice(cidx, 1));
+                                            StudioButton_UX {
+                                                label: fkRow.modelData.onDelete || "NO ACTION"
+                                                mono: true
+                                                onTriggered: scRoot.cycleFkOnDelete(fkRow.index)
+                                            }
+                                            StudioButton_UX {
+                                                label: "×"
+                                                danger: true
+                                                onTriggered: scRoot.removeFk(fkRow.index)
                                             }
                                         }
                                     }
@@ -1245,59 +1125,263 @@ Item {
                         }
                     }
 
-                    // TAB 2: Live SQL Migration Preview & Safe Apply
-                    ColumnLayout {
-                        visible: scRoot.inspectorTab === 2
+                    // TAB 1: Composite Indexes & CHECK Constraints (Lazy Loader)
+                    Loader {
+                        active: scRoot.inspectorTab === 1 && scRoot.selectedTable !== null
+                        visible: active
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        spacing: 8
-
-                        Rectangle {
-                            visible: scRoot.rebuildTables.length > 0
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: rbTxt.implicitHeight + 14
-                            radius: Theme.uiRad(8)
-                            color: Qt.alpha(Theme.uiWarning, 0.16)
-                            border.width: 1; border.color: Qt.alpha(Theme.uiWarning, 0.55)
-                            Text {
-                                id: rbTxt
-                                anchors.fill: parent; anchors.margins: 7
-                                text: "Безопасный rebuild таблиц (ограничение SQLite ALTER TABLE): " + scRoot.rebuildTables.join(", ")
-                                color: Theme.uiWarning
-                                font.family: Theme.uiFontDisplay; font.pixelSize: 10; wrapMode: Text.WordWrap
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: Theme.uiRad(8)
-                            color: Qt.alpha(Theme.uiBg, 0.78)
-                            border.width: 1; border.color: Theme.uiBorder
+                        sourceComponent: Flickable {
+                            contentHeight: idxCol.implicitHeight + 16
                             clip: true
 
-                            ScrollView {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                TextArea {
-                                    readOnly: true
-                                    text: scRoot.migrationSql !== "" ? scRoot.migrationSql : "-- Изменений схемы нет"
-                                    color: scRoot.migrationSql !== "" ? Theme.uiText : Theme.uiTextDim
+                            ColumnLayout {
+                                id: idxCol
+                                width: parent.width
+                                spacing: 8
+
+                                Text {
+                                    text: "СОСТАВНЫЕ ИНДЕКСЫ"
+                                    color: Theme.uiAccent
                                     font.family: Theme.uiFontMono
                                     font.pixelSize: 10
-                                    wrapMode: TextArea.WrapAnywhere
-                                    background: Item {}
+                                    font.bold: true
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Rectangle {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 26
+                                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.78)
+                                        border.width: 1; border.color: Theme.uiBorder
+                                        TextInput {
+                                            id: idxNameField
+                                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: scRoot.newIdxName
+                                            onTextEdited: scRoot.newIdxName = text
+                                            color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                            selectByMouse: true; clip: true
+                                            Text { visible: idxNameField.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "idx_table_cols"; color: Theme.uiTextDim; opacity: 0.55; font.family: Theme.uiFontMono; font.pixelSize: 10 }
+                                        }
+                                    }
+                                    StudioButton_UX { label: "UQ"; primary: scRoot.newIdxUnique; onTriggered: scRoot.newIdxUnique = !scRoot.newIdxUnique }
+                                    StudioButton_UX {
+                                        label: "+ Индекс"
+                                        primary: true
+                                        onTriggered: {
+                                            if (!scRoot.selectedTable || scRoot.newIdxCols.length === 0) return;
+                                            let nm = scRoot.newIdxName.trim() || ("idx_" + scRoot.selectedTable.name + "_" + scRoot.newIdxCols.join("_"));
+                                            let colsCopy = scRoot.newIdxCols.slice();
+                                            let isU = scRoot.newIdxUnique;
+                                            let idx = scRoot.selectedTableIdx;
+                                            scRoot.mutateTables((arr) => {
+                                                let lst = arr[idx].indexes || [];
+                                                lst.push({ name: nm, unique: isU, columns: colsCopy });
+                                                arr[idx].indexes = lst;
+                                            });
+                                            scRoot.newIdxName = "";
+                                            scRoot.newIdxCols = [];
+                                        }
+                                    }
+                                }
+
+                                // Clickable column chips for composite index
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Repeater {
+                                        model: scRoot.selectedTable ? scRoot.selectedTable.columns : []
+                                        delegate: Rectangle {
+                                            id: chip
+                                            required property var modelData
+                                            readonly property bool picked: scRoot.newIdxCols.indexOf(modelData.name) !== -1
+                                            height: 22
+                                            width: chipTxt.implicitWidth + 12
+                                            radius: Theme.uiRad(5)
+                                            color: picked ? Theme.uiAccent : Qt.alpha(Theme.uiBg, 0.55)
+                                            border.width: 1; border.color: picked ? Theme.uiAccent : Theme.uiBorder
+                                            Text {
+                                                id: chipTxt
+                                                anchors.centerIn: parent
+                                                text: chip.modelData.name
+                                                color: chip.picked ? Theme.uiOnAccent : Theme.uiText
+                                                font.family: Theme.uiFontMono; font.pixelSize: 9
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    let arr = scRoot.newIdxCols.slice();
+                                                    let pos = arr.indexOf(chip.modelData.name);
+                                                    if (pos === -1) arr.push(chip.modelData.name);
+                                                    else arr.splice(pos, 1);
+                                                    scRoot.newIdxCols = arr;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Repeater {
+                                    model: scRoot.selectedTable ? scRoot.selectedTable.indexes : []
+                                    delegate: Rectangle {
+                                        id: ixRow
+                                        required property var modelData
+                                        required property int index
+                                        Layout.fillWidth: true; Layout.preferredHeight: 28
+                                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.55)
+                                        border.width: 1; border.color: Theme.uiBorder
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: (ixRow.modelData.unique ? "[UQ] " : "") + ixRow.modelData.name + " (" + (ixRow.modelData.columns || []).join(", ") + ")"
+                                                color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; elide: Text.ElideRight
+                                            }
+                                            StudioButton_UX {
+                                                label: "×"; danger: true
+                                                onTriggered: {
+                                                    let tidx = scRoot.selectedTableIdx;
+                                                    let iidx = ixRow.index;
+                                                    scRoot.mutateTables((arr) => arr[tidx].indexes.splice(iidx, 1));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // CHECK Constraints
+                                Text {
+                                    text: "CHECK-ОГРАНИЧЕНИЯ"
+                                    color: Theme.uiAccent
+                                    font.family: Theme.uiFontMono
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    Layout.topMargin: 8
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Rectangle {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 26
+                                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.78)
+                                        border.width: 1; border.color: Theme.uiBorder
+                                        TextInput {
+                                            id: chkIn
+                                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: scRoot.newCheckExpr
+                                            onTextEdited: scRoot.newCheckExpr = text
+                                            color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                            selectByMouse: true; clip: true
+                                            Text { visible: chkIn.text === ""; anchors.verticalCenter: parent.verticalCenter; text: "length(username) > 2"; color: Theme.uiTextDim; opacity: 0.55; font.family: Theme.uiFontMono; font.pixelSize: 10 }
+                                        }
+                                    }
+                                    StudioButton_UX {
+                                        label: "+ CHECK"
+                                        primary: true
+                                        onTriggered: {
+                                            let ex = scRoot.newCheckExpr.trim();
+                                            if (!ex || !scRoot.selectedTable) return;
+                                            let tidx = scRoot.selectedTableIdx;
+                                            scRoot.mutateTables((arr) => {
+                                                let lst = arr[tidx].checks || [];
+                                                lst.push(ex);
+                                                arr[tidx].checks = lst;
+                                            });
+                                            scRoot.newCheckExpr = "";
+                                        }
+                                    }
+                                }
+
+                                Repeater {
+                                    model: scRoot.selectedTable ? scRoot.selectedTable.checks : []
+                                    delegate: Rectangle {
+                                        id: chRow
+                                        required property string modelData
+                                        required property int index
+                                        Layout.fillWidth: true; Layout.preferredHeight: 28
+                                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.55)
+                                        border.width: 1; border.color: Theme.uiBorder
+                                        RowLayout {
+                                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6
+                                            Text { Layout.fillWidth: true; text: "CHECK (" + chRow.modelData + ")"; color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10; elide: Text.ElideRight }
+                                            StudioButton_UX {
+                                                label: "×"; danger: true
+                                                onTriggered: {
+                                                    let tidx = scRoot.selectedTableIdx;
+                                                    let cidx = chRow.index;
+                                                    scRoot.mutateTables((arr) => arr[tidx].checks.splice(cidx, 1));
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: "Перед применением создаётся авто-бэкап в ~/.cache/devx-studio/db-backups/ и запускается PRAGMA integrity_check."
-                            color: Theme.uiTextDim
-                            font.family: Theme.uiFontDisplay
-                            font.pixelSize: 10
-                            wrapMode: Text.WordWrap
+                    // TAB 2: Live SQL Migration Preview & Safe Apply (Lazy Loader)
+                    Loader {
+                        active: scRoot.inspectorTab === 2
+                        visible: active
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        sourceComponent: ColumnLayout {
+                            spacing: 8
+
+                            Rectangle {
+                                visible: scRoot.rebuildTables.length > 0
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: rbTxt.implicitHeight + 14
+                                radius: Theme.uiRad(8)
+                                color: Qt.alpha(Theme.uiWarning, 0.16)
+                                border.width: 1; border.color: Qt.alpha(Theme.uiWarning, 0.55)
+                                Text {
+                                    id: rbTxt
+                                    anchors.fill: parent; anchors.margins: 7
+                                    text: "Безопасный rebuild таблиц (ограничение SQLite ALTER TABLE): " + scRoot.rebuildTables.join(", ")
+                                    color: Theme.uiWarning
+                                    font.family: Theme.uiFontDisplay; font.pixelSize: 10; wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: Theme.uiRad(8)
+                                color: Qt.alpha(Theme.uiBg, 0.78)
+                                border.width: 1; border.color: Theme.uiBorder
+                                clip: true
+
+                                ScrollView {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    TextArea {
+                                        readOnly: true
+                                        textFormat: TextEdit.PlainText
+                                        selectByMouse: true
+                                        text: scRoot.migrationSql !== "" ? scRoot.migrationSql : "-- Изменений схемы нет"
+                                        color: scRoot.migrationSql !== "" ? Theme.uiText : Theme.uiTextDim
+                                        font.family: Theme.uiFontMono
+                                        font.pixelSize: 10
+                                        wrapMode: TextEdit.Wrap
+                                        background: Item {}
+                                    }
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Перед применением создаётся авто-бэкап в ~/.cache/devx-studio/db-backups/ и запускается PRAGMA integrity_check."
+                                color: Theme.uiTextDim
+                                font.family: Theme.uiFontDisplay
+                                font.pixelSize: 10
+                                wrapMode: Text.WordWrap
+                            }
                         }
                     }
 
@@ -1323,41 +1407,4 @@ Item {
         }
     }
 
-    component ScBtn: Rectangle {
-        id: sbtn
-        property string label: ""
-        property bool primary: false
-        property bool danger: false
-        property bool mono: false
-        signal triggered()
-
-        Layout.preferredHeight: 26
-        Layout.preferredWidth: sbtnTxt.implicitWidth + 14
-        radius: Theme.uiRad(6)
-        opacity: enabled ? 1.0 : 0.42
-        color: primary
-               ? (sbtnM.containsMouse ? Qt.lighter(Theme.uiAccent, 1.08) : Theme.uiAccent)
-               : (danger
-                  ? (sbtnM.containsMouse ? Qt.alpha(Theme.uiDanger, 0.24) : Qt.alpha(Theme.uiDanger, 0.12))
-                  : (sbtnM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.16) : Qt.alpha(Theme.uiText, 0.06)))
-        border.width: 1
-        border.color: primary ? Theme.uiAccent : (danger ? Qt.alpha(Theme.uiDanger, 0.6) : (sbtnM.containsMouse ? Theme.uiAccent : Theme.uiBorder))
-
-        Text {
-            id: sbtnTxt
-            anchors.centerIn: parent
-            text: sbtn.label
-            color: sbtn.primary ? Theme.uiOnAccent : (sbtn.danger ? Theme.uiDanger : Theme.uiText)
-            font.family: sbtn.mono ? Theme.uiFontMono : Theme.uiFontDisplay
-            font.pixelSize: 10
-            font.bold: sbtn.primary
-        }
-        MouseArea {
-            id: sbtnM
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: sbtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: if (sbtn.enabled) sbtn.triggered()
-        }
-    }
 }
