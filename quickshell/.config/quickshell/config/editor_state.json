@@ -8,6 +8,11 @@
   "sizeMode": "expanded",
   "recentFiles": [
     {
+      "path": "/home/noname/Projects/DevX-Desk/.gitignore",
+      "name": ".gitignore",
+      "ts": 1798159263610
+    },
+    {
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/Overview/OverviewDragGhost_UX.qml",
       "name": "OverviewDragGhost_UX.qml",
       "ts": 1798156148678
@@ -81,11 +86,6 @@
       "path": "/home/noname/.cache/devx-studio/archive-tmp/f596e53b7eb8eca5/shell.qml",
       "name": "shell.qml",
       "ts": 1797910670718
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/66484f4db6484eb1/components/Blueteeth/Blueteeth.qml",
-      "name": "Blueteeth.qml",
-      "ts": 1797910644831
     }
   ]
 }

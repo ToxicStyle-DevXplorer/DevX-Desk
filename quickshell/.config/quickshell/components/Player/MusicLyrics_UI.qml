@@ -1,8 +1,9 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
 // =========================================================================
-// DEVX MUSIC PLAYER — 6-MODE ANIMATED LYRICS ENGINE + KARAOKE + PLAIN FALLBACK
+// DEVX MUSIC PLAYER — 6-MODE ANIMATED LYRICS ENGINE + LAZY BRANCHES
 // Modes: 0=KINETIC SLAM, 1=MANGA BUBBLE, 2=KARAOKE SWEEP, 3=GLITCH CUT,
 //        4=CENSOR STRIP, 5=MINIMAL FADE
 // =========================================================================
@@ -10,6 +11,12 @@ Item {
     id: lyrRoot
     required property var mp
     property bool theaterLarge: false
+
+    readonly property var offsetBtns: [
+        { lbl: "-0.1s", act: "minus" },
+        { lbl: "+0.1s", act: "plus"  },
+        { lbl: "COPY",  act: "copy"  }
+    ]
 
     readonly property int effMode: (mp.perfMode || mp.reduceMotion || mp.durMul <= 0) ? 5 : mp.lyricMode
     readonly property int totalOffsetMs: (mp.lyricsFileOffsetMs || 0) + (mp.lyricsUserOffsetMs || 0)
@@ -20,7 +27,6 @@ Item {
     readonly property var prevLine: (curIdx > 0 && curIdx - 1 < lines.length) ? lines[curIdx - 1] : null
     readonly property var nextLine: (curIdx + 1 >= 0 && curIdx + 1 < lines.length) ? lines[curIdx + 1] : null
 
-    // Detect instrumental break > 5000ms before next line (or current line is empty)
     readonly property int msUntilNext: (nextLine && nextLine.tMs > effPosMs) ? (nextLine.tMs - effPosMs) : 0
     readonly property bool isInstrumental: {
         if (mp.lyricsMode === "none" || mp.lyricsMode === "plain") return false
@@ -31,7 +37,6 @@ Item {
         return false
     }
 
-    // Line / word karaoke fill progress (0..1)
     readonly property real lineProgress: {
         if (!curLine) return 0.0
         const words = curLine.words || []
@@ -58,7 +63,6 @@ Item {
         return Math.max(0.0, Math.min(1.0, (effPosMs - curLine.tMs) / span))
     }
 
-    // Animation properties
     property real lineScale: 1.0
     property real lineRot: 0.0
     property real lineOffsetY: 0.0
@@ -76,7 +80,7 @@ Item {
         onTriggered: lyrRoot.userManualScroll = false
     }
 
-    function playLineEntrance() {
+    function playLineEntrance(): void {
         const m = effMode
         slamAnim.stop(); bubbleAnim.stop(); glitchAnim.stop(); fadeAnim.stop()
         lineScale = 1.0; lineRot = 0.0; lineOffsetY = 0.0; lineOffsetX = 0.0; lineOpacity = 1.0; lineSpacing = 0.4; rgbSplit = 0.0; bubbleReveal = 1.0
@@ -104,21 +108,19 @@ Item {
     // 0: KINETIC SLAM
     ParallelAnimation {
         id: slamAnim
-        NumberAnimation { target: lyrRoot; property: "lineScale"; from: 1.28; to: 1.0; duration: mp.dur(230); easing.type: Easing.OutBack; easing.overshoot: 1.65 }
-        NumberAnimation { target: lyrRoot; property: "lineOpacity"; from: 0.25; to: 1.0; duration: mp.dur(140); easing.type: Easing.OutQuad }
-        SequentialAnimation {
-            NumberAnimation { target: lyrRoot; property: "rgbSplit"; from: 2.6; to: 0.0; duration: 60; easing.type: Easing.OutQuad }
-        }
+        NumberAnimation { target: lyrRoot; property: "lineScale"; from: 1.28; to: 1.0; duration: lyrRoot.mp.dur(230); easing.type: Easing.OutBack; easing.overshoot: 1.65 }
+        NumberAnimation { target: lyrRoot; property: "lineOpacity"; from: 0.25; to: 1.0; duration: lyrRoot.mp.dur(140); easing.type: Easing.OutQuad }
+        NumberAnimation { target: lyrRoot; property: "rgbSplit"; from: 2.6; to: 0.0; duration: 60; easing.type: Easing.OutQuad }
     }
 
     // 1: MANGA BUBBLE
     ParallelAnimation {
         id: bubbleAnim
         SequentialAnimation {
-            NumberAnimation { target: lyrRoot; property: "lineScale"; from: 0.93; to: 1.03; duration: mp.dur(110); easing.type: Easing.OutQuad }
-            NumberAnimation { target: lyrRoot; property: "lineScale"; to: 1.0; duration: mp.dur(115); easing.type: Easing.OutCubic }
+            NumberAnimation { target: lyrRoot; property: "lineScale"; from: 0.93; to: 1.03; duration: lyrRoot.mp.dur(110); easing.type: Easing.OutQuad }
+            NumberAnimation { target: lyrRoot; property: "lineScale"; to: 1.0; duration: lyrRoot.mp.dur(115); easing.type: Easing.OutCubic }
         }
-        NumberAnimation { target: lyrRoot; property: "bubbleReveal"; from: 0.0; to: 1.0; duration: mp.dur(120); easing.type: Easing.OutCubic }
+        NumberAnimation { target: lyrRoot; property: "bubbleReveal"; from: 0.0; to: 1.0; duration: lyrRoot.mp.dur(120); easing.type: Easing.OutCubic }
     }
 
     // 3: GLITCH CUT
@@ -130,58 +132,55 @@ Item {
             NumberAnimation { target: lyrRoot; property: "lineOffsetX"; to: 0; duration: 45; easing.type: Easing.OutQuad }
         }
         NumberAnimation { target: lyrRoot; property: "rgbSplit"; from: 4.0; to: 0.0; duration: 75 }
-        NumberAnimation { target: lyrRoot; property: "lineSpacing"; from: 3.0; to: 0.4; duration: mp.dur(160); easing.type: Easing.OutExpo }
+        NumberAnimation { target: lyrRoot; property: "lineSpacing"; from: 3.0; to: 0.4; duration: lyrRoot.mp.dur(160); easing.type: Easing.OutExpo }
     }
 
     // 2 / 4 / 5: MINIMAL FADE / CLEAN ENTRANCE
     ParallelAnimation {
         id: fadeAnim
-        NumberAnimation { target: lyrRoot; property: "lineOffsetY"; from: 10; to: 0; duration: mp.dur(190); easing.type: Easing.OutCubic }
-        NumberAnimation { target: lyrRoot; property: "lineOpacity"; from: 0.0; to: 1.0; duration: mp.dur(180); easing.type: Easing.OutCubic }
+        NumberAnimation { target: lyrRoot; property: "lineOffsetY"; from: 10; to: 0; duration: lyrRoot.mp.dur(190); easing.type: Easing.OutCubic }
+        NumberAnimation { target: lyrRoot; property: "lineOpacity"; from: 0.0; to: 1.0; duration: lyrRoot.mp.dur(180); easing.type: Easing.OutCubic }
     }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 6
 
-        // Header bar: source badge + micro offset controls + copy
+        // Header bar: source badge + static micro offset controls + copy
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
             visible: !lyrRoot.theaterLarge
 
             Text {
-                text: "LYRICS // " + (mp.lyricsSource !== "" ? mp.lyricsSource.toUpperCase() : "NONE")
-                color: mp.accent
-                font.family: mp.fontMono
-                font.pixelSize: mp.fs(9)
+                text: "LYRICS // " + (lyrRoot.mp.lyricsSource !== "" ? lyrRoot.mp.lyricsSource.toUpperCase() : "NONE")
+                textFormat: Text.PlainText
+                color: lyrRoot.mp.accent
+                font.family: lyrRoot.mp.fontMono
+                font.pixelSize: lyrRoot.mp.fs9
                 font.bold: true
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
 
-            // Micro offset -0.1s / +0.1s / Copy
             Repeater {
-                model: [
-                    { lbl: "-0.1s", act: "minus" },
-                    { lbl: "+0.1s", act: "plus" },
-                    { lbl: "COPY",  act: "copy" }
-                ]
+                model: lyrRoot.offsetBtns
                 delegate: Rectangle {
+                    id: offPill
                     required property var modelData
                     height: 19
                     width: btnT.implicitWidth + 10
-                    radius: mp.r(5)
-                    color: btnM.containsMouse ? mp.glass(mp.accent, 0.22) : mp.glass(mp.cText, 0.07)
+                    radius: lyrRoot.mp.rad5
+                    color: btnM.containsMouse ? lyrRoot.mp.cAccent22 : lyrRoot.mp.cText07
                     border.width: 1
-                    border.color: btnM.containsMouse ? mp.accent : Qt.alpha(mp.cTextDim, 0.22)
+                    border.color: btnM.containsMouse ? lyrRoot.mp.accent : lyrRoot.mp.cDim22
                     Text {
                         id: btnT
                         anchors.centerIn: parent
-                        text: modelData.lbl
-                        color: btnM.containsMouse ? mp.accent : mp.cTextDim
-                        font.family: mp.fontMono
-                        font.pixelSize: mp.fs(8)
+                        text: offPill.modelData.lbl; textFormat: Text.PlainText
+                        color: btnM.containsMouse ? lyrRoot.mp.accent : lyrRoot.mp.cTextDim
+                        font.family: lyrRoot.mp.fontMono
+                        font.pixelSize: lyrRoot.mp.fs8
                         font.bold: true
                     }
                     MouseArea {
@@ -190,9 +189,9 @@ Item {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (modelData.act === "minus") mp.nudgeOffset(-100)
-                            else if (modelData.act === "plus") mp.nudgeOffset(100)
-                            else mp.copyCurrentLyricLine()
+                            if (offPill.modelData.act === "minus") lyrRoot.mp.nudgeOffset(-100)
+                            else if (offPill.modelData.act === "plus") lyrRoot.mp.nudgeOffset(100)
+                            else lyrRoot.mp.copyCurrentLyricLine()
                         }
                     }
                 }
@@ -212,23 +211,22 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 8
                 spacing: lyrRoot.theaterLarge ? 18 : 10
-                visible: (mp.lyricsMode === "word" || mp.lyricsMode === "line") && !lyrRoot.isInstrumental
+                visible: (lyrRoot.mp.lyricsMode === "word" || lyrRoot.mp.lyricsMode === "line") && !lyrRoot.isInstrumental
 
-                // Previous line
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     text: lyrRoot.prevLine ? lyrRoot.prevLine.text : ""
-                    color: mp.cTextDim
+                    textFormat: Text.PlainText
+                    color: lyrRoot.mp.cTextDim
                     opacity: 0.45
-                    font.family: mp.fontUi
-                    font.pixelSize: Math.round((lyrRoot.theaterLarge ? 20 : 12) * mp.lyricFontScale * mp.fontScale)
+                    font.family: lyrRoot.mp.fontUi
+                    font.pixelSize: Math.round((lyrRoot.theaterLarge ? 20 : 12) * lyrRoot.mp.lyricFontScale * lyrRoot.mp.fontScale)
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
                 }
 
-                // ACTIVE LINE CONTAINER (handles all 6 visual modes)
                 Item {
                     id: activeLineHost
                     Layout.fillWidth: true
@@ -238,7 +236,6 @@ Item {
                     opacity: lyrRoot.lineOpacity
                     transform: Translate { x: lyrRoot.lineOffsetX; y: lyrRoot.lineOffsetY }
 
-                    // Hard offset shadow for MANGA BUBBLE mode
                     Rectangle {
                         visible: lyrRoot.effMode === 1
                         anchors.fill: mainLineCard
@@ -246,8 +243,8 @@ Item {
                         anchors.topMargin: 4
                         anchors.rightMargin: -4
                         anchors.bottomMargin: -4
-                        radius: mp.r(10)
-                        color: mp.isDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.rgba(0.06, 0.07, 0.10, 0.32)
+                        radius: lyrRoot.mp.rad10
+                        color: lyrRoot.mp.cBubbleShadow
                     }
 
                     Rectangle {
@@ -255,25 +252,24 @@ Item {
                         anchors.centerIn: parent
                         width: parent.width - (lyrRoot.effMode === 4 ? 0 : 8)
                         implicitHeight: lineInnerCol.implicitHeight + (lyrRoot.effMode === 4 ? 22 : 16)
-                        radius: lyrRoot.effMode === 4 ? 2 : mp.r(10)
+                        radius: lyrRoot.effMode === 4 ? 2 : lyrRoot.mp.rad10
                         color: {
-                            if (lyrRoot.effMode === 4) return mp.dropInvertActive ? mp.cText : mp.accent
-                            if (lyrRoot.effMode === 1) return mp.cSurface
+                            if (lyrRoot.effMode === 4) return lyrRoot.mp.dropInvertActive ? lyrRoot.mp.cText : lyrRoot.mp.accent
+                            if (lyrRoot.effMode === 1) return lyrRoot.mp.cSurface
                             return "transparent"
                         }
                         border.width: lyrRoot.effMode === 1 ? 2 : 0
-                        border.color: mp.cMangaBorder
+                        border.color: lyrRoot.mp.cMangaBorder
 
-                        // Censor Strip top & bottom 2px gradient bars
                         Rectangle {
                             visible: lyrRoot.effMode === 4
                             anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
                             height: 2
                             gradient: Gradient {
                                 orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: mp.cCrimson }
-                                GradientStop { position: 0.5; color: mp.accent }
-                                GradientStop { position: 1.0; color: mp.cCyan }
+                                GradientStop { position: 0.0; color: lyrRoot.mp.cCrimson }
+                                GradientStop { position: 0.5; color: lyrRoot.mp.accent }
+                                GradientStop { position: 1.0; color: lyrRoot.mp.cCyan }
                             }
                         }
                         Rectangle {
@@ -282,9 +278,9 @@ Item {
                             height: 2
                             gradient: Gradient {
                                 orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: mp.cCyan }
-                                GradientStop { position: 0.5; color: mp.accent }
-                                GradientStop { position: 1.0; color: mp.cCrimson }
+                                GradientStop { position: 0.0; color: lyrRoot.mp.cCyan }
+                                GradientStop { position: 0.5; color: lyrRoot.mp.accent }
+                                GradientStop { position: 1.0; color: lyrRoot.mp.cCrimson }
                             }
                         }
 
@@ -298,41 +294,41 @@ Item {
                                 Layout.fillWidth: true
                                 implicitHeight: baseActiveTxt.implicitHeight
 
-                                // Chromatic split ghosts (KINETIC SLAM / GLITCH CUT)
+                                // Chromatic split ghosts (GPU Translate!)
                                 Text {
                                     visible: lyrRoot.rgbSplit > 0.2
-                                    x: -lyrRoot.rgbSplit
                                     width: parent.width
                                     horizontalAlignment: Text.AlignHCenter
-                                    text: baseActiveTxt.text
-                                    color: Qt.alpha(mp.cCrimson, 0.72)
+                                    text: baseActiveTxt.text; textFormat: Text.PlainText
+                                    color: lyrRoot.mp.cCrimson72
                                     font: baseActiveTxt.font
                                     wrapMode: Text.WordWrap
+                                    transform: Translate { x: -lyrRoot.rgbSplit }
                                 }
                                 Text {
                                     visible: lyrRoot.rgbSplit > 0.2
-                                    x: lyrRoot.rgbSplit
                                     width: parent.width
                                     horizontalAlignment: Text.AlignHCenter
-                                    text: baseActiveTxt.text
-                                    color: Qt.alpha(mp.cCyan, 0.72)
+                                    text: baseActiveTxt.text; textFormat: Text.PlainText
+                                    color: lyrRoot.mp.cCyan72
                                     font: baseActiveTxt.font
                                     wrapMode: Text.WordWrap
+                                    transform: Translate { x: lyrRoot.rgbSplit }
                                 }
 
-                                // Base text (for KARAOKE SWEEP dimmed, else primary)
                                 Text {
                                     id: baseActiveTxt
                                     width: parent.width
                                     horizontalAlignment: Text.AlignHCenter
-                                    text: lyrRoot.curLine ? lyrRoot.curLine.text : (mp.currentTrack ? mp.currentTrack.title : "")
+                                    text: lyrRoot.curLine ? lyrRoot.curLine.text : (lyrRoot.mp.currentTrack ? lyrRoot.mp.currentTrack.title : "")
+                                    textFormat: Text.PlainText
                                     color: {
-                                        if (lyrRoot.effMode === 4) return mp.dropInvertActive ? mp.accent : mp.onAccent
-                                        if (lyrRoot.effMode === 2) return Qt.alpha(mp.cTextDim, 0.55)
-                                        return mp.cText
+                                        if (lyrRoot.effMode === 4) return lyrRoot.mp.dropInvertActive ? lyrRoot.mp.accent : lyrRoot.mp.onAccent
+                                        if (lyrRoot.effMode === 2) return lyrRoot.mp.cDim55
+                                        return lyrRoot.mp.cText
                                     }
-                                    font.family: mp.fontUi
-                                    font.pixelSize: Math.round((lyrRoot.theaterLarge ? 38 : 18) * mp.lyricFontScale * mp.fontScale)
+                                    font.family: lyrRoot.mp.fontUi
+                                    font.pixelSize: Math.round((lyrRoot.theaterLarge ? 38 : 18) * lyrRoot.mp.lyricFontScale * lyrRoot.mp.fontScale)
                                     font.weight: Font.Black
                                     font.letterSpacing: lyrRoot.lineSpacing
                                     wrapMode: Text.WordWrap
@@ -345,15 +341,15 @@ Item {
                                     anchors.bottom: parent.bottom
                                     anchors.left: parent.left
                                     width: parent.width * (lyrRoot.effMode === 2 ? lyrRoot.lineProgress : lyrRoot.bubbleReveal)
-                                    clip: true
+                                    clip: visible
 
                                     Text {
                                         width: baseActiveTxt.width
                                         horizontalAlignment: Text.AlignHCenter
-                                        text: baseActiveTxt.text
-                                        color: (lyrRoot.effMode === 2 && lyrRoot.lineProgress > 0.85 && mp.bassEnergy > 0.55)
-                                               ? mp.cCrimson
-                                               : (lyrRoot.effMode === 2 ? mp.accent : mp.cText)
+                                        text: baseActiveTxt.text; textFormat: Text.PlainText
+                                        color: (lyrRoot.effMode === 2 && lyrRoot.lineProgress > 0.85 && lyrRoot.mp.bassEnergy > 0.55)
+                                               ? lyrRoot.mp.cCrimson
+                                               : (lyrRoot.effMode === 2 ? lyrRoot.mp.accent : lyrRoot.mp.cText)
                                         font: baseActiveTxt.font
                                         wrapMode: Text.WordWrap
                                     }
@@ -366,202 +362,217 @@ Item {
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
                                 text: (lyrRoot.curLine && lyrRoot.curLine.altText) ? lyrRoot.curLine.altText : ""
+                                textFormat: Text.PlainText
                                 color: lyrRoot.effMode === 4
-                                       ? Qt.alpha(mp.dropInvertActive ? mp.accent : mp.onAccent, 0.85)
-                                       : mp.cTextDim
-                                font.family: mp.fontUi
-                                font.pixelSize: Math.round((lyrRoot.theaterLarge ? 18 : 11) * mp.lyricFontScale * mp.fontScale)
+                                       ? (lyrRoot.mp.dropInvertActive ? lyrRoot.mp.cAccent75 : lyrRoot.mp.cOnAccent85)
+                                       : lyrRoot.mp.cTextDim
+                                font.family: lyrRoot.mp.fontUi
+                                font.pixelSize: Math.round((lyrRoot.theaterLarge ? 18 : 11) * lyrRoot.mp.lyricFontScale * lyrRoot.mp.fontScale)
                                 wrapMode: Text.WordWrap
                             }
                         }
                     }
                 }
 
-                // Next line
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     text: lyrRoot.nextLine ? lyrRoot.nextLine.text : ""
-                    color: mp.cTextDim
+                    textFormat: Text.PlainText
+                    color: lyrRoot.mp.cTextDim
                     opacity: 0.55
-                    font.family: mp.fontUi
-                    font.pixelSize: Math.round((lyrRoot.theaterLarge ? 20 : 12) * mp.lyricFontScale * mp.fontScale)
+                    font.family: lyrRoot.mp.fontUi
+                    font.pixelSize: Math.round((lyrRoot.theaterLarge ? 20 : 12) * lyrRoot.mp.lyricFontScale * lyrRoot.mp.fontScale)
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
                 }
             }
 
-            // B) INSTRUMENTAL INTERLUDE INDICATOR (>5s pause)
-            Column {
+            // B) LAZY INSTRUMENTAL INTERLUDE INDICATOR (>5s pause)
+            Loader {
                 anchors.centerIn: parent
-                spacing: 10
-                visible: lyrRoot.isInstrumental
-
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 10
-                    Repeater {
-                        model: 3
-                        Rectangle {
-                            required property int index
-                            width: lyrRoot.theaterLarge ? 14 : 9
-                            height: width
-                            radius: width * 0.5
-                            color: mp.accent
-                            scale: 0.85 + 0.35 * mp.bassEnergy
-                            opacity: 0.45 + 0.55 * Math.abs(Math.sin(mp.idlePhase * 1.4 + index * 0.9))
+                active: lyrRoot.isInstrumental
+                sourceComponent: Component {
+                    Column {
+                        spacing: 10
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 10
+                            Repeater {
+                                model: 3
+                                Rectangle {
+                                    required property int index
+                                    width: lyrRoot.theaterLarge ? 14 : 9
+                                    height: width
+                                    radius: width * 0.5
+                                    color: lyrRoot.mp.accent
+                                    scale: 0.85 + 0.35 * lyrRoot.mp.bassEnergy
+                                    opacity: 0.45 + 0.55 * Math.abs(Math.sin(lyrRoot.mp.idlePhase * 1.4 + index * 0.9))
+                                }
+                            }
                         }
-                    }
-                }
 
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "··· INSTRUMENTAL ···"
-                    color: mp.cTextDim
-                    font.family: mp.fontMono
-                    font.pixelSize: mp.fs(lyrRoot.theaterLarge ? 16 : 11)
-                    font.bold: true
-                    font.letterSpacing: 3
-                }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "··· INSTRUMENTAL ···"; textFormat: Text.PlainText
+                            color: lyrRoot.mp.cTextDim
+                            font.family: lyrRoot.mp.fontMono
+                            font.pixelSize: lyrRoot.mp.fs(lyrRoot.theaterLarge ? 16 : 11)
+                            font.bold: true
+                            font.letterSpacing: 3
+                        }
 
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: lyrRoot.theaterLarge ? 220 : 130
-                    height: 3
-                    radius: 1.5
-                    color: Qt.alpha(mp.cTextDim, 0.22)
-                    Rectangle {
-                        height: parent.height
-                        radius: 1.5
-                        color: mp.accent
-                        width: parent.width * Math.max(0.05, Math.min(1.0, 1.0 - (lyrRoot.msUntilNext / 12000.0)))
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: lyrRoot.theaterLarge ? 220 : 130
+                            height: 3
+                            radius: 1.5
+                            color: lyrRoot.mp.cDim22
+                            Rectangle {
+                                height: parent.height
+                                radius: 1.5
+                                color: lyrRoot.mp.accent
+                                width: parent.width * Math.max(0.05, Math.min(1.0, 1.0 - (lyrRoot.msUntilNext / 12000.0)))
+                            }
+                        }
                     }
                 }
             }
 
-            // C) PLAIN LYRICS FALLBACK (scrollable + auto-follow trackProgress)
-            Flickable {
-                id: plainFlick
+            // C) LAZY PLAIN LYRICS FALLBACK (pooled ListView + auto-follow)
+            Loader {
                 anchors.fill: parent
-                visible: mp.lyricsMode === "plain"
-                contentWidth: width
-                contentHeight: plainCol.implicitHeight + 24
-                clip: true
-
-                onMovementStarted: {
-                    lyrRoot.userManualScroll = true
-                    manualScrollResetTimer.restart()
-                }
-
-                Connections {
-                    target: lyrRoot.mp
-                    function onPositionMsChanged() {
-                        if (mp.lyricsMode !== "plain" || lyrRoot.userManualScroll) return
-                        const maxY = Math.max(0, plainFlick.contentHeight - plainFlick.height)
-                        plainFlick.contentY = maxY * mp.trackProgress
-                    }
-                }
-
-                Column {
-                    id: plainCol
-                    width: parent.width - 8
-                    x: 4
-                    spacing: 6
-                    Repeater {
+                active: lyrRoot.mp.lyricsMode === "plain"
+                sourceComponent: Component {
+                    ListView {
+                        id: plainList
+                        anchors.fill: parent
                         model: lyrRoot.lines
+                        reuseItems: true
+                        pixelAligned: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        interactive: contentHeight > height
+                        spacing: 6
+                        topMargin: 6
+                        bottomMargin: 18
+                        clip: true
+
+                        onMovementStarted: {
+                            lyrRoot.userManualScroll = true
+                            manualScrollResetTimer.restart()
+                        }
+
+                        Connections {
+                            target: lyrRoot.mp
+                            function onPositionMsChanged() {
+                                if (lyrRoot.mp.lyricsMode !== "plain" || lyrRoot.userManualScroll) return
+                                const maxY = Math.max(0, plainList.contentHeight - plainList.height)
+                                plainList.contentY = maxY * lyrRoot.mp.trackProgress
+                            }
+                        }
+
                         delegate: Text {
                             required property var modelData
-                            width: plainCol.width
+                            width: Math.max(40, (ListView.view ? ListView.view.width : 0) - 8)
+                            x: 4
                             horizontalAlignment: Text.AlignHCenter
                             text: modelData.text || ""
-                            color: mp.cText
-                            font.family: mp.fontUi
-                            font.pixelSize: Math.round((lyrRoot.theaterLarge ? 20 : 13) * mp.lyricFontScale * mp.fontScale)
+                            textFormat: Text.PlainText
+                            color: lyrRoot.mp.cText
+                            font.family: lyrRoot.mp.fontUi
+                            font.pixelSize: Math.round((lyrRoot.theaterLarge ? 20 : 13) * lyrRoot.mp.lyricFontScale * lyrRoot.mp.fontScale)
                             wrapMode: Text.WordWrap
                         }
                     }
                 }
             }
 
-            // D) LOADING OR NO LYRICS — online status + manual LRCLIB search bar
-            ColumnLayout {
+            // D) LAZY LOADING OR NO LYRICS — online status + manual LRCLIB search bar
+            Loader {
                 anchors.centerIn: parent
-                spacing: 8
-                visible: mp.lyricsMode === "none"
                 width: Math.min(parent.width - 16, lyrRoot.theaterLarge ? 520 : parent.width - 12)
+                active: lyrRoot.mp.lyricsMode === "none"
+                sourceComponent: Component {
+                    ColumnLayout {
+                        spacing: 8
 
-                Text {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: mp.lyricsLoading
-                          ? "SEARCHING LRCLIB ONLINE..."
-                          : (mp.currentTrack ? mp.currentTrack.title : "DEVX VELOCITY DECK")
-                    color: mp.lyricsLoading ? mp.cCyan : mp.cText
-                    font.family: mp.lyricsLoading ? mp.fontMono : mp.fontUi
-                    font.pixelSize: mp.fs(lyrRoot.theaterLarge ? 24 : 13)
-                    font.bold: true
-                    wrapMode: Text.WordWrap
-                }
-                Text {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: mp.lyricsLoading
-                          ? "Matching synced timestamps & translations"
-                          : (mp.currentTrack
-                             ? (mp.currentTrack.artist + " · No synced text yet")
-                             : "Select a track or drop audio files to play")
-                    color: mp.cTextDim
-                    font.family: mp.fontMono
-                    font.pixelSize: mp.fs(lyrRoot.theaterLarge ? 13 : 10)
-                    wrapMode: Text.WordWrap
-                }
-
-                // Manual online lookup right in place for untagged / cryptic filenames
-                RowLayout {
-                    visible: Boolean(mp.currentTrack) && !mp.lyricsLoading
-                    Layout.fillWidth: true
-                    Layout.topMargin: 4
-                    spacing: 6
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        height: 26
-                        radius: mp.r(6)
-                        color: mp.glass(mp.cBg, 0.82)
-                        border.width: 1
-                        border.color: manualLyrIn.activeFocus ? mp.cCyan : Qt.alpha(mp.cTextDim, 0.30)
-
-                        TextInput {
-                            id: manualLyrIn
-                            anchors.fill: parent
-                            anchors.leftMargin: 8; anchors.rightMargin: 8
-                            verticalAlignment: TextInput.AlignVCenter
-                            color: mp.cText; selectionColor: mp.accent
-                            font.family: mp.fontMono; font.pixelSize: mp.fs(9)
-                            onActiveFocusChanged: mp.typingInSubInput = activeFocus
-                            onAccepted: {
-                                mp.searchLyricsOnline(text)
-                                focus = false
-                            }
-                            Text {
-                                visible: !manualLyrIn.text
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Artist - Title (online search)..."
-                                color: mp.cTextDim; opacity: 0.65; font.family: mp.fontMono; font.pixelSize: mp.fs(9)
-                            }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: lyrRoot.mp.lyricsLoading
+                                  ? "SEARCHING LRCLIB ONLINE..."
+                                  : (lyrRoot.mp.currentTrack ? lyrRoot.mp.currentTrack.title : "DEVX VELOCITY DECK")
+                            textFormat: Text.PlainText
+                            color: lyrRoot.mp.lyricsLoading ? lyrRoot.mp.cCyan : lyrRoot.mp.cText
+                            font.family: lyrRoot.mp.lyricsLoading ? lyrRoot.mp.fontMono : lyrRoot.mp.fontUi
+                            font.pixelSize: lyrRoot.mp.fs(lyrRoot.theaterLarge ? 24 : 13)
+                            font.bold: true
+                            wrapMode: Text.WordWrap
                         }
-                    }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: lyrRoot.mp.lyricsLoading
+                                  ? "Matching synced timestamps & translations"
+                                  : (lyrRoot.mp.currentTrack
+                                     ? (lyrRoot.mp.currentTrack.artist + " · No synced text yet")
+                                     : "Select a track or drop audio files to play")
+                            textFormat: Text.PlainText
+                            color: lyrRoot.mp.cTextDim
+                            font.family: lyrRoot.mp.fontMono
+                            font.pixelSize: lyrRoot.mp.fs(lyrRoot.theaterLarge ? 13 : 10)
+                            wrapMode: Text.WordWrap
+                        }
 
-                    Rectangle {
-                        height: 26; width: fndTxt.implicitWidth + 14; radius: mp.r(6)
-                        color: mp.accent
-                        Text { id: fndTxt; anchors.centerIn: parent; text: "FIND"; color: mp.onAccent; font.family: mp.fontMono; font.pixelSize: mp.fs(9); font.bold: true }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                mp.searchLyricsOnline(manualLyrIn.text)
-                                manualLyrIn.focus = false
+                        RowLayout {
+                            visible: Boolean(lyrRoot.mp.currentTrack) && !lyrRoot.mp.lyricsLoading
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            spacing: 6
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 26
+                                radius: lyrRoot.mp.rad6
+                                color: lyrRoot.mp.cBg82
+                                border.width: 1
+                                border.color: manualLyrIn.activeFocus ? lyrRoot.mp.cCyan : lyrRoot.mp.cDim30
+
+                                TextInput {
+                                    id: manualLyrIn
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8; anchors.rightMargin: 8
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    selectByMouse: true
+                                    clip: true
+                                    color: lyrRoot.mp.cText; selectionColor: lyrRoot.mp.accent
+                                    font.family: lyrRoot.mp.fontMono; font.pixelSize: lyrRoot.mp.fs9
+                                    onActiveFocusChanged: lyrRoot.mp.typingInSubInput = activeFocus
+                                    onAccepted: {
+                                        lyrRoot.mp.searchLyricsOnline(text)
+                                        focus = false
+                                    }
+                                    Text {
+                                        visible: !manualLyrIn.text
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "Artist - Title (online search)..."; textFormat: Text.PlainText
+                                        color: lyrRoot.mp.cTextDim; opacity: 0.65; font.family: lyrRoot.mp.fontMono; font.pixelSize: lyrRoot.mp.fs9
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 26; width: fndTxt.implicitWidth + 14; radius: lyrRoot.mp.rad6
+                                color: lyrRoot.mp.accent
+                                Text { id: fndTxt; anchors.centerIn: parent; text: "FIND"; textFormat: Text.PlainText; color: lyrRoot.mp.onAccent; font.family: lyrRoot.mp.fontMono; font.pixelSize: lyrRoot.mp.fs9; font.bold: true }
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        lyrRoot.mp.searchLyricsOnline(manualLyrIn.text)
+                                        manualLyrIn.focus = false
+                                    }
+                                }
                             }
                         }
                     }

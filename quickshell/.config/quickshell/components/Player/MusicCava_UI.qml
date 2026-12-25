@@ -1,7 +1,8 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 // =========================================================================
-// DEVX MUSIC PLAYER — 5-MODE CAVA VISUALIZER + PEAK HOLD CAPS
+// DEVX MUSIC PLAYER — 5-MODE CAVA VISUALIZER + PEAK HOLD CAPS (60–144 FPS)
 // Modes: 0=MIRROR BARS, 1=SUB-BASS WAVE, 2=RADIAL RING, 3=HALFTONE DOTS, 4=PERIMETER EQ
 // =========================================================================
 Item {
@@ -10,12 +11,56 @@ Item {
     property int forceMode: -1
     readonly property int activeMode: forceMode >= 0 ? forceMode : mp.cavaMode
 
-    // Peak hold arrays (48 bands)
-    property var peakVals: new Array(48).fill(0)
-    property var peakHoldFrames: new Array(48).fill(0)
-    property var peakVel: new Array(48).fill(0)
+    // Zero-GC typed peak-hold & geometry buffers
+    readonly property var peakVals: new Float32Array(48)
+    readonly property var peakHoldFrames: new Int16Array(48)
+    readonly property var peakVel: new Float32Array(48)
+    readonly property var _ptsX: new Float32Array(48)
+    readonly property var _ptsY: new Float32Array(48)
+    readonly property var _trig48: {
+        const cos = new Float32Array(48)
+        const sin = new Float32Array(48)
+        for (let i = 0; i < 48; i++) {
+            const ang = (i / 48.0) * Math.PI * 2.0 - Math.PI * 0.5
+            cos[i] = Math.cos(ang)
+            sin[i] = Math.sin(ang)
+        }
+        return { cos: cos, sin: sin }
+    }
+    readonly property var _trig32: {
+        const cos = new Float32Array(32)
+        const sin = new Float32Array(32)
+        for (let i = 0; i < 32; i++) {
+            const ang = (i / 32.0) * Math.PI * 2.0 - Math.PI * 0.5
+            cos[i] = Math.cos(ang)
+            sin[i] = Math.sin(ang)
+        }
+        return { cos: cos, sin: sin }
+    }
+
     property real switchScale: 1.0
     property real switchAlpha: 1.0
+
+    function _rgbaCss(c: color, a: real): string {
+        return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + a + ")"
+    }
+
+    // Cached CSS color strings (zero Qt.rgba allocations inside 60 FPS loops!)
+    readonly property string cssCrim96: _rgbaCss(mp.cCrimson, 0.96)
+    readonly property string cssCrim92: _rgbaCss(mp.cCrimson, 0.92)
+    readonly property string cssCrim88: _rgbaCss(mp.cCrimson, 0.88)
+    readonly property string cssCrim82: _rgbaCss(mp.cCrimson, 0.82)
+    readonly property string cssCrim78: _rgbaCss(mp.cCrimson, 0.78)
+    readonly property string cssAcc78:  _rgbaCss(mp.accent, 0.78)
+    readonly property string cssAcc74:  _rgbaCss(mp.accent, 0.74)
+    readonly property string cssAcc70:  _rgbaCss(mp.accent, mp.isDark ? 0.72 : 0.68)
+    readonly property string cssAcc64:  _rgbaCss(mp.accent, 0.64)
+    readonly property string cssAcc56:  _rgbaCss(mp.accent, 0.56)
+    readonly property string cssAcc52:  _rgbaCss(mp.accent, 0.52)
+    readonly property string cssAcc35:  _rgbaCss(mp.accent, 0.35)
+    readonly property string cssCyanWave: _rgbaCss(mp.cCyan, mp.isDark ? 0.58 : 0.45)
+    readonly property string cssTxtPeak:  _rgbaCss(mp.cText, mp.isDark ? 0.82 : 0.72)
+    readonly property string cssTxtDot:   _rgbaCss(mp.cText, mp.isDark ? 0.38 : 0.32)
 
     onActiveModeChanged: {
         if (mp.perfMode || mp.reduceMotion || mp.durMul <= 0) {
@@ -28,13 +73,13 @@ Item {
     SequentialAnimation {
         id: modeSwitchAnim
         ParallelAnimation {
-            NumberAnimation { target: cavaRoot; property: "switchScale"; to: 0.94; duration: mp.dur(85); easing.type: Easing.OutQuad }
-            NumberAnimation { target: cavaRoot; property: "switchAlpha"; to: 0.0; duration: mp.dur(85); easing.type: Easing.OutQuad }
+            NumberAnimation { target: cavaRoot; property: "switchScale"; to: 0.94; duration: cavaRoot.mp.dur(85); easing.type: Easing.OutQuad }
+            NumberAnimation { target: cavaRoot; property: "switchAlpha"; to: 0.0; duration: cavaRoot.mp.dur(85); easing.type: Easing.OutQuad }
         }
         ScriptAction { script: cavaCanvas.requestPaint() }
         ParallelAnimation {
-            NumberAnimation { target: cavaRoot; property: "switchScale"; to: 1.0; duration: mp.dur(165); easing.type: Easing.OutBack; easing.overshoot: 1.4 }
-            NumberAnimation { target: cavaRoot; property: "switchAlpha"; to: 1.0; duration: mp.dur(140); easing.type: Easing.OutCubic }
+            NumberAnimation { target: cavaRoot; property: "switchScale"; to: 1.0; duration: cavaRoot.mp.dur(165); easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+            NumberAnimation { target: cavaRoot; property: "switchAlpha"; to: 1.0; duration: cavaRoot.mp.dur(140); easing.type: Easing.OutCubic }
         }
     }
 
@@ -47,20 +92,24 @@ Item {
         }
     }
 
-    function updatePeaks() {
-        const bars = mp.cavaBars || []
-        const n = Math.min(48, bars.length)
-        for (let i = 0; i < n; i++) {
-            const v = Math.min(1.0, (bars[i] || 0) * mp.cavaGain)
-            if (v >= peakVals[i]) {
-                peakVals[i] = v
-                peakHoldFrames[i] = 10 // ~180ms at 55-60fps
-                peakVel[i] = 0.0
-            } else if (peakHoldFrames[i] > 0) {
-                peakHoldFrames[i]--
+    function updatePeaks(): void {
+        const bars = mp.cavaBars
+        const gain = mp.cavaGain
+        const pv = peakVals
+        const ph = peakHoldFrames
+        const pvel = peakVel
+        for (let i = 0; i < 48; i++) {
+            const v = Math.min(1.0, (bars[i] || 0) * gain)
+            if (v >= pv[i]) {
+                pv[i] = v
+                ph[i] = 10
+                pvel[i] = 0.0
+            } else if (ph[i] > 0) {
+                ph[i]--
             } else {
-                peakVel[i] += 0.0045
-                peakVals[i] = Math.max(v, peakVals[i] - peakVel[i])
+                pvel[i] += 0.0045
+                const nextV = pv[i] - pvel[i]
+                pv[i] = nextV > v ? nextV : v
             }
         }
     }
@@ -68,185 +117,227 @@ Item {
     Canvas {
         id: cavaCanvas
         anchors.fill: parent
+        renderStrategy: Canvas.Cooperative
         scale: cavaRoot.switchScale
         opacity: cavaRoot.switchAlpha
         transformOrigin: Item.Center
 
-        property color accCol: mp.accent
-        property color crimCol: mp.cCrimson
-        property color txtCol: mp.cText
-        property bool darkMode: mp.isDark
-        onAccColChanged: requestPaint()
-        onDarkModeChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        Component.onCompleted: requestPaint()
+        property color accCol: cavaRoot.mp.accent
+        property bool darkMode: cavaRoot.mp.isDark
+        property var _waveGrad: null
+        property real _waveGradH: -1
+        property string _waveGradKey: ""
+
+        onAccColChanged: { _waveGrad = null; if (cavaRoot.visible && cavaRoot.mp.open) requestPaint() }
+        onDarkModeChanged: { _waveGrad = null; if (cavaRoot.visible && cavaRoot.mp.open) requestPaint() }
+        onWidthChanged: if (cavaRoot.visible && cavaRoot.mp.open) requestPaint()
+        onHeightChanged: { _waveGrad = null; if (cavaRoot.visible && cavaRoot.mp.open) requestPaint() }
+        Component.onCompleted: if (cavaRoot.visible && cavaRoot.mp.open) requestPaint()
 
         onPaint: {
-            var ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
+            if (!cavaRoot.visible || !cavaRoot.mp.open) return
             if (width <= 8 || height <= 8) return
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
 
-            var bars = cavaRoot.mp.cavaBars || []
-            var gain = cavaRoot.mp.cavaGain || 1.0
-            var acc = cavaRoot.mp.accent
-            var crim = cavaRoot.mp.cCrimson
-            var cyan = cavaRoot.mp.cCyan
-            var txt = cavaRoot.mp.cText
-            var mode = cavaRoot.activeMode
-            var idle = cavaRoot.mp.idlePhase || 0
-            var hasAudio = cavaRoot.mp.cavaHasAudio
-            var isDark = cavaRoot.mp.isDark
-            var perf = cavaRoot.mp.perfMode
-            var count = perf ? 32 : 48
+            const bars = cavaRoot.mp.cavaBars
+            const gain = cavaRoot.mp.cavaGain || 1.0
+            const mode = cavaRoot.activeMode
+            const idle = cavaRoot.mp.idlePhase || 0
+            const hasAudio = cavaRoot.mp.cavaHasAudio
+            const playing = cavaRoot.mp.playing
+            const perf = cavaRoot.mp.perfMode
+            const count = perf ? 32 : 48
+            const scale48 = 48.0 / count
 
             function bandVal(i) {
-                var idx = Math.min(47, Math.floor(i * 48 / count))
-                var raw = bars[idx] || 0
-                if (!hasAudio && !cavaRoot.mp.playing) {
+                const idx = Math.min(47, Math.floor(i * scale48))
+                const raw = bars[idx] || 0
+                if (!hasAudio && !playing) {
                     return 0.028 + 0.018 * Math.sin(idle * 1.1 + i * 0.35)
                 }
-                return Math.max(0.015, Math.min(1.0, raw * gain))
+                const g = raw * gain
+                return g < 0.015 ? 0.015 : (g > 1.0 ? 1.0 : g)
             }
 
             if (mode === 0) {
-                // 0: MIRROR BARS (bass in center, highs at edges + Peak Hold Caps)
-                var midY = height * 0.5
-                var maxH = height * 0.44
-                var step = width / count
-                var bw = Math.max(3, Math.floor(step * 0.62))
-                for (var i = 0; i < count; i++) {
-                    var distFromCenter = Math.abs((i + 0.5) - count * 0.5) / (count * 0.5)
-                    var srcBand = Math.min(count - 1, Math.floor(distFromCenter * count))
-                    var v = bandVal(srcBand)
-                    var bh = Math.max(2, v * maxH)
-                    var x = Math.floor(i * step + (step - bw) * 0.5)
+                // 0: MIRROR BARS (batched by color, zero per-bar string allocations)
+                const midY = height * 0.5
+                const maxH = height * 0.44
+                const step = width / count
+                const bw = Math.max(3, Math.floor(step * 0.62))
+                const halfCount = count * 0.5
+                const pvArr = cavaRoot.peakVals
 
-                    var isHot = v > 0.68
-                    ctx.fillStyle = isHot
-                        ? Qt.rgba(crim.r, crim.g, crim.b, 0.88)
-                        : Qt.rgba(acc.r, acc.g, acc.b, isDark ? 0.72 : 0.68)
+                for (let i = 0; i < count; i++) {
+                    const distFromCenter = Math.abs((i + 0.5) - halfCount) / halfCount
+                    const srcBand = Math.min(count - 1, Math.floor(distFromCenter * count))
+                    const v = bandVal(srcBand)
+                    const bh = Math.max(2, v * maxH)
+                    const x = Math.floor(i * step + (step - bw) * 0.5)
+
+                    ctx.fillStyle = v > 0.68 ? cavaRoot.cssCrim88 : cavaRoot.cssAcc70
                     ctx.fillRect(x, midY - bh, bw, bh * 2)
 
                     if (!perf) {
-                        var pkIdx = Math.min(47, Math.floor(srcBand * 48 / count))
-                        var pv = Math.max(v, cavaRoot.peakVals[pkIdx] || 0)
-                        var ph = pv * maxH
-                        ctx.fillStyle = pv > 0.72
-                            ? Qt.rgba(crim.r, crim.g, crim.b, 0.96)
-                            : Qt.rgba(txt.r, txt.g, txt.b, isDark ? 0.82 : 0.72)
+                        const pkIdx = Math.min(47, Math.floor(srcBand * scale48))
+                        const pv = Math.max(v, pvArr[pkIdx] || 0)
+                        const ph = pv * maxH
+                        ctx.fillStyle = pv > 0.72 ? cavaRoot.cssCrim96 : cavaRoot.cssTxtPeak
                         ctx.fillRect(x, midY - ph - 3, bw, 2)
                         ctx.fillRect(x, midY + ph + 1, bw, 2)
                     }
                 }
             } else if (mode === 1) {
-                // 1: SUB-BASS WAVE (smooth Bezier envelope, symmetric)
-                var cy = height * 0.5
-                var amp = height * 0.40
-                var pts = []
-                for (var j = 0; j < count; j++) {
-                    var px = (j / (count - 1)) * width
-                    var py = bandVal(j) * amp
-                    pts.push({ x: px, y: py })
+                // 1: SUB-BASS WAVE (cached gradient + reusable typed arrays)
+                const cy = height * 0.5
+                const amp = height * 0.40
+                const ptsX = cavaRoot._ptsX
+                const ptsY = cavaRoot._ptsY
+                const invSpan = 1.0 / (count - 1)
+                for (let j = 0; j < count; j++) {
+                    ptsX[j] = j * invSpan * width
+                    ptsY[j] = bandVal(j) * amp
                 }
-                var grad = ctx.createLinearGradient(0, cy - amp, 0, cy + amp)
-                grad.addColorStop(0.0, Qt.rgba(crim.r, crim.g, crim.b, 0.78))
-                grad.addColorStop(0.5, Qt.rgba(acc.r, acc.g, acc.b, 0.52))
-                grad.addColorStop(1.0, Qt.rgba(crim.r, crim.g, crim.b, 0.78))
+
+                const gKey = cavaRoot.cssCrim78 + "|" + cavaRoot.cssAcc52
+                if (!_waveGrad || _waveGradH !== height || _waveGradKey !== gKey) {
+                    const g = ctx.createLinearGradient(0, cy - amp, 0, cy + amp)
+                    g.addColorStop(0.0, cavaRoot.cssCrim78)
+                    g.addColorStop(0.5, cavaRoot.cssAcc52)
+                    g.addColorStop(1.0, cavaRoot.cssCrim78)
+                    _waveGrad = g
+                    _waveGradH = height
+                    _waveGradKey = gKey
+                }
 
                 ctx.beginPath()
-                ctx.moveTo(pts[0].x, cy - pts[0].y)
-                for (var k = 0; k < pts.length - 1; k++) {
-                    var mx = (pts[k].x + pts[k + 1].x) * 0.5
-                    var my = cy - (pts[k].y + pts[k + 1].y) * 0.5
-                    ctx.quadraticCurveTo(pts[k].x, cy - pts[k].y, mx, my)
+                ctx.moveTo(ptsX[0], cy - ptsY[0])
+                for (let k = 0; k < count - 1; k++) {
+                    const mx = (ptsX[k] + ptsX[k + 1]) * 0.5
+                    const my = cy - (ptsY[k] + ptsY[k + 1]) * 0.5
+                    ctx.quadraticCurveTo(ptsX[k], cy - ptsY[k], mx, my)
                 }
-                ctx.lineTo(pts[pts.length - 1].x, cy - pts[pts.length - 1].y)
-                for (var k2 = pts.length - 1; k2 > 0; k2--) {
-                    var mx2 = (pts[k2].x + pts[k2 - 1].x) * 0.5
-                    var my2 = cy + (pts[k2].y + pts[k2 - 1].y) * 0.5
-                    ctx.quadraticCurveTo(pts[k2].x, cy + pts[k2].y, mx2, my2)
+                ctx.lineTo(ptsX[count - 1], cy - ptsY[count - 1])
+                for (let k2 = count - 1; k2 > 0; k2--) {
+                    const mx2 = (ptsX[k2] + ptsX[k2 - 1]) * 0.5
+                    const my2 = cy + (ptsY[k2] + ptsY[k2 - 1]) * 0.5
+                    ctx.quadraticCurveTo(ptsX[k2], cy + ptsY[k2], mx2, my2)
                 }
                 ctx.closePath()
-                ctx.fillStyle = grad
+                ctx.fillStyle = _waveGrad
                 ctx.fill()
 
-                ctx.strokeStyle = Qt.rgba(cyan.r, cyan.g, cyan.b, isDark ? 0.58 : 0.45)
+                ctx.strokeStyle = cavaRoot.cssCyanWave
                 ctx.lineWidth = 1.5
                 ctx.stroke()
             } else if (mode === 2) {
-                // 2: RADIAL RING (48 rays, 4-diagonal bass symmetry)
-                var rcx = width * 0.5
-                var rcy = height * 0.5
-                var baseR = Math.min(width, height) * 0.24
-                var maxR = Math.min(width, height) * 0.21
+                // 2: RADIAL RING (precomputed cos/sin + 2-bucket batched strokes!)
+                const rcx = width * 0.5
+                const rcy = height * 0.5
+                const minDim = Math.min(width, height)
+                const baseR = minDim * 0.24
+                const maxR = minDim * 0.21
+                const trig = perf ? cavaRoot._trig32 : cavaRoot._trig48
+                const cosT = trig.cos
+                const sinT = trig.sin
+                const qMod = Math.max(1, Math.floor(count / 4))
+
                 ctx.beginPath()
                 ctx.arc(rcx, rcy, baseR - 2, 0, Math.PI * 2)
-                ctx.strokeStyle = Qt.rgba(acc.r, acc.g, acc.b, 0.35)
+                ctx.strokeStyle = cavaRoot.cssAcc35
                 ctx.lineWidth = 1.5
                 ctx.stroke()
 
-                for (var ri = 0; ri < count; ri++) {
-                    var angle = (ri / count) * Math.PI * 2 - Math.PI * 0.5
-                    var qIdx = (ri % Math.max(1, Math.floor(count / 4)))
-                    var symIdx = Math.min(count - 1, qIdx * 3)
-                    var rv = bandVal(symIdx)
-                    var rLen = 4 + rv * maxR
-                    ctx.beginPath()
-                    ctx.moveTo(rcx + Math.cos(angle) * baseR, rcy + Math.sin(angle) * baseR)
-                    ctx.lineTo(rcx + Math.cos(angle) * (baseR + rLen), rcy + Math.sin(angle) * (baseR + rLen))
-                    ctx.strokeStyle = rv > 0.66
-                        ? Qt.rgba(crim.r, crim.g, crim.b, 0.92)
-                        : Qt.rgba(acc.r, acc.g, acc.b, 0.78)
-                    ctx.lineWidth = rv > 0.66 ? 3.0 : 2.0
-                    ctx.stroke()
+                // Pass 1: normal accent rays
+                ctx.beginPath()
+                for (let ri = 0; ri < count; ri++) {
+                    const rv = bandVal(Math.min(count - 1, (ri % qMod) * 3))
+                    if (rv > 0.66) continue
+                    const rLen = 4 + rv * maxR
+                    const ca = cosT[ri], sa = sinT[ri]
+                    ctx.moveTo(rcx + ca * baseR, rcy + sa * baseR)
+                    ctx.lineTo(rcx + ca * (baseR + rLen), rcy + sa * (baseR + rLen))
                 }
+                ctx.strokeStyle = cavaRoot.cssAcc78
+                ctx.lineWidth = 2.0
+                ctx.stroke()
+
+                // Pass 2: hot crimson rays
+                ctx.beginPath()
+                for (let ri2 = 0; ri2 < count; ri2++) {
+                    const rv2 = bandVal(Math.min(count - 1, (ri2 % qMod) * 3))
+                    if (rv2 <= 0.66) continue
+                    const rLen2 = 4 + rv2 * maxR
+                    const ca2 = cosT[ri2], sa2 = sinT[ri2]
+                    ctx.moveTo(rcx + ca2 * baseR, rcy + sa2 * baseR)
+                    ctx.lineTo(rcx + ca2 * (baseR + rLen2), rcy + sa2 * (baseR + rLen2))
+                }
+                ctx.strokeStyle = cavaRoot.cssCrim92
+                ctx.lineWidth = 3.0
+                ctx.stroke()
             } else if (mode === 3) {
-                // 3: HALFTONE DOTS (manga screentone matrix reactive to frequencies)
-                var cols = perf ? 20 : 28
-                var rows = perf ? 9 : 12
-                var cw = width / cols
-                var ch = height / rows
-                var maxRad = Math.min(cw, ch) * 0.42
-                for (var c = 0; c < cols; c++) {
-                    var fv = bandVal(Math.floor(c * count / cols))
-                    var litRows = Math.ceil(fv * rows)
-                    for (var r = 0; r < rows; r++) {
-                        var fromBot = rows - 1 - r
-                        if (fromBot >= litRows) continue
-                        var normRow = fromBot / Math.max(1, rows - 1)
-                        var rad = Math.max(1.4, maxRad * (0.35 + 0.65 * fv))
-                        var dx = (c + 0.5) * cw
-                        var dy = (r + 0.5) * ch
-                        ctx.beginPath()
-                        ctx.arc(dx, dy, rad, 0, Math.PI * 2)
-                        if (normRow > 0.72) ctx.fillStyle = Qt.rgba(crim.r, crim.g, crim.b, 0.88)
-                        else if (normRow > 0.35) ctx.fillStyle = Qt.rgba(acc.r, acc.g, acc.b, 0.74)
-                        else ctx.fillStyle = Qt.rgba(txt.r, txt.g, txt.b, isDark ? 0.38 : 0.32)
-                        ctx.fill()
+                // 3: HALFTONE DOTS (3 batched fill() calls instead of 336!)
+                const cols = perf ? 20 : 28
+                const rows = perf ? 9 : 12
+                const cw = width / cols
+                const ch = height / rows
+                const maxRad = Math.min(cw, ch) * 0.42
+                const invRows = 1.0 / Math.max(1, rows - 1)
+                const twoPi = Math.PI * 2.0
+
+                // Precompute per-column values once
+                const colRad = cavaRoot._ptsX
+                const colLit = cavaRoot._ptsY
+                for (let c = 0; c < cols; c++) {
+                    const fv = bandVal(Math.floor(c * count / cols))
+                    colLit[c] = Math.ceil(fv * rows)
+                    colRad[c] = Math.max(1.4, maxRad * (0.35 + 0.65 * fv))
+                }
+
+                // Bucket 0: bottom dots (normRow <= 0.35), Bucket 1: mid (0.35..0.72), Bucket 2: hot (> 0.72)
+                const styles = [cavaRoot.cssTxtDot, cavaRoot.cssAcc74, cavaRoot.cssCrim88]
+                for (let bucket = 0; bucket < 3; bucket++) {
+                    ctx.beginPath()
+                    for (let r = 0; r < rows; r++) {
+                        const fromBot = rows - 1 - r
+                        const normRow = fromBot * invRows
+                        const bIdx = normRow > 0.72 ? 2 : (normRow > 0.35 ? 1 : 0)
+                        if (bIdx !== bucket) continue
+                        const dy = (r + 0.5) * ch
+                        for (let c = 0; c < cols; c++) {
+                            if (fromBot >= colLit[c]) continue
+                            const dx = (c + 0.5) * cw
+                            const rad = colRad[c]
+                            ctx.moveTo(dx + rad, dy)
+                            ctx.arc(dx, dy, rad, 0, twoPi)
+                        }
                     }
+                    ctx.fillStyle = styles[bucket]
+                    ctx.fill()
                 }
             } else {
-                // 4: PERIMETER EQ (bottom, left, right edges — keeps center clean!)
-                var segW = width / count
-                for (var b = 0; b < count; b++) {
-                    var bv = bandVal(b)
-                    var barH = 3 + bv * Math.min(72, height * 0.16)
-                    ctx.fillStyle = bv > 0.70
-                        ? Qt.rgba(crim.r, crim.g, crim.b, 0.82)
-                        : Qt.rgba(acc.r, acc.g, acc.b, 0.64)
-                    ctx.fillRect(b * segW + 2, height - barH, Math.max(2, segW - 4), barH)
+                // 4: PERIMETER EQ (zero per-bar string allocations)
+                const segW = width / count
+                const bw = Math.max(2, segW - 4)
+                const maxBotH = Math.min(72, height * 0.16)
+                for (let b = 0; b < count; b++) {
+                    const bv = bandVal(b)
+                    const barH = 3 + bv * maxBotH
+                    ctx.fillStyle = bv > 0.70 ? cavaRoot.cssCrim82 : cavaRoot.cssAcc64
+                    ctx.fillRect(b * segW + 2, height - barH, bw, barH)
                 }
-                var sideN = Math.floor(count / 2)
-                var segH = height / sideN
-                for (var s = 0; s < sideN; s++) {
-                    var sv = bandVal(s)
-                    var barW = 3 + sv * Math.min(48, width * 0.08)
-                    ctx.fillStyle = sv > 0.68
-                        ? Qt.rgba(crim.r, crim.g, crim.b, 0.78)
-                        : Qt.rgba(acc.r, acc.g, acc.b, 0.56)
-                    ctx.fillRect(0, height - (s + 1) * segH + 2, barW, Math.max(2, segH - 4))
-                    ctx.fillRect(width - barW, height - (s + 1) * segH + 2, barW, Math.max(2, segH - 4))
+                const sideN = Math.floor(count / 2)
+                const segH = height / sideN
+                const bhSide = Math.max(2, segH - 4)
+                const maxSideW = Math.min(48, width * 0.08)
+                for (let s = 0; s < sideN; s++) {
+                    const sv = bandVal(s)
+                    const barW = 3 + sv * maxSideW
+                    const sy = height - (s + 1) * segH + 2
+                    ctx.fillStyle = sv > 0.68 ? cavaRoot.cssCrim78 : cavaRoot.cssAcc56
+                    ctx.fillRect(0, sy, barW, bhSide)
+                    ctx.fillRect(width - barW, sy, barW, bhSide)
                 }
             }
         }

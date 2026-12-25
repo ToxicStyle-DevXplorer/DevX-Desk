@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -12,9 +13,11 @@ PanelWindow {
     // =====================================================================
     // ===  ДВИЖОК СТИЛЯ И АНИМАЦИЙ (100% синхронизация с devx-ui.json)    ===
     // =====================================================================
-    readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
-    readonly property string musicStatePath: Quickshell.env("HOME") + "/.config/quickshell/music_state.json"
-    readonly property string backendScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/music_backend.py"
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string uiCfgPath: homeDir + "/.config/quickshell/devx-ui.json"
+    readonly property string musicStatePath: homeDir + "/.config/quickshell/music_state.json"
+    readonly property string backendScript: homeDir + "/.config/quickshell/scripts/music_backend.py"
+    readonly property string fastHelperBin: homeDir + "/.config/quickshell/scripts/music_fast_helper"
 
     property string stylePreset: "oneui"
     property string colorMode: "dark"
@@ -43,7 +46,7 @@ PanelWindow {
     property string tabAnimOverride: "auto"
     property bool perfMode: false
 
-    property real nowMs: Date.now()
+    property int nowHour: new Date().getHours()
 
     readonly property var uiCfgKeys: [
         "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
@@ -52,48 +55,49 @@ PanelWindow {
         "animProfile", "animSpeed", "overshootMul", "reduceMotion", "animWindow", "animTabs", "animHover", "tabAnimOverride", "perfMode"
     ]
 
-    readonly property var stylePresets: [
-        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.94, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }, light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
-        { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, title: 26, dyn: false, dark: { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" }, light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
-        { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      anim: "m3",      border: 0, title: 26, dyn: true,  dark: { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" }, light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
-        { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      anim: "coloros", border: 0, title: 26, dyn: false, dark: { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" }, light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
-        { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, title: 26, dyn: false, dark: { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" }, light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.84, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      anim: "ios",     border: 1, title: 28, dyn: false, dark: { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" }, light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
-        { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, title: 26, dyn: false, dark: { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" }, light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
-        { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, title: 22, dyn: false, dark: { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" }, light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.88, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      anim: "macos",   border: 1, title: 22, dyn: false, dark: { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" }, light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
-        { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, title: 22, dyn: false, dark: { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" }, light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
-        { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      anim: "kde",     border: 1, title: 21, dyn: false, dark: { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" }, light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
-        { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      anim: "off",     border: 1, title: 22, dyn: false, dark: { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" }, light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
-    ]
+    readonly property var stylePresetMap: ({
+        "system":   { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.94, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }, light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
+        "oneui":    { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, title: 26, dyn: false, dark: { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" }, light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
+        "material": { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      anim: "m3",      border: 0, title: 26, dyn: true,  dark: { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" }, light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
+        "coloros":  { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      anim: "coloros", border: 0, title: 26, dyn: false, dark: { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" }, light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
+        "hyperos":  { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, title: 26, dyn: false, dark: { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" }, light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
+        "ios":      { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.84, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      anim: "ios",     border: 1, title: 28, dyn: false, dark: { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" }, light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
+        "nothing":  { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, title: 26, dyn: false, dark: { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" }, light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
+        "fluent":   { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, title: 22, dyn: false, dark: { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" }, light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
+        "macos":    { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.88, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      anim: "macos",   border: 1, title: 22, dyn: false, dark: { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" }, light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
+        "gnome":    { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, title: 22, dyn: false, dark: { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" }, light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
+        "kde":      { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      anim: "kde",     border: 1, title: 21, dyn: false, dark: { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" }, light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
+        "lite":     { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      anim: "off",     border: 1, title: 22, dyn: false, dark: { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" }, light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
+    })
 
-    readonly property var animProfiles: [
-        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.96, openY: 16 },
-        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.4,  tab: "slideX",  openScale: 0.95, openY: 18 },
-        { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  tab: "zoom",    openScale: 0.95, openY: 12 },
-        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  tab: "slideUp", openScale: 0.96, openY: 14 },
-        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.1,  tab: "slideX",  openScale: 0.97, openY: 22 },
-        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  tab: "slideUp", openScale: 0.98, openY: 16 },
-        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  tab: "fade",    openScale: 0.97, openY: 10 },
-        { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  tab: "slideX",  openScale: 0.97, openY: 10 },
-        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 0.98, openY: 8  },
-        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 1.8,  tab: "zoom",    openScale: 0.92, openY: 18 },
-        { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 1.0,  openY: 0  },
-        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0  }
-    ]
+    readonly property var animProfileMap: ({
+        "oneui":   { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.96, openY: 16 },
+        "m3":      { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.4,  tab: "slideX",  openScale: 0.95, openY: 18 },
+        "coloros": { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  tab: "zoom",    openScale: 0.95, openY: 12 },
+        "hyperos": { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  tab: "slideUp", openScale: 0.96, openY: 14 },
+        "ios":     { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.1,  tab: "slideX",  openScale: 0.97, openY: 22 },
+        "fluent":  { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  tab: "slideUp", openScale: 0.98, openY: 16 },
+        "macos":   { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  tab: "fade",    openScale: 0.97, openY: 10 },
+        "gnome":   { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  tab: "slideX",  openScale: 0.97, openY: 10 },
+        "kde":     { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 0.98, openY: 8  },
+        "playful": { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 1.8,  tab: "zoom",    openScale: 0.92, openY: 18 },
+        "minimal": { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 1.0,  openY: 0  },
+        "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0  }
+    })
 
-    readonly property var sty: findById(stylePresets, stylePreset, 1)
-    readonly property var mot: findById(animProfiles, reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
-    readonly property int nowHour: new Date(nowMs).getHours()
+    readonly property var sty: stylePresetMap[stylePreset] || stylePresetMap["oneui"]
+    readonly property string _motKey: reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
+    readonly property var mot: animProfileMap[_motKey] || animProfileMap["oneui"]
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
-    readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? Theme.accentPrimary
+    readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system"))
+                                       ? Theme.accentPrimary
                                        : (accentMode === "custom" ? customAccent : sty.accent)
     readonly property color accent: {
         const c = baseAccent
         const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness
         if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1)
+        if (!isDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0)
         if (sty.id === "system" && accentMode !== "custom") return c
-        if (!isDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1)
         if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1)
         return c
     }
@@ -120,6 +124,75 @@ PanelWindow {
     readonly property color cGold: "#F59E0B"
     readonly property color cMangaBorder: isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0.06, 0.07, 0.10, 0.16)
 
+    // Cached derived alpha & glass colors (0 repeated Qt.alpha/glass calls across all 9 QML files)
+    readonly property color cStageBg: Qt.alpha(cBg, panelAlpha)
+    readonly property color cDockBg: glass(cSurface, isDark ? 0.78 : 0.88)
+    readonly property color cDrawerBg: Qt.alpha(cBg, isDark ? 0.96 : 0.98)
+    readonly property color cSettingsBg: Qt.alpha(cBg, isDark ? 0.94 : 0.96)
+    readonly property color cDimmerBg: Qt.alpha("#000000", isDark ? 0.42 : 0.22)
+    readonly property color cWashLeft: Qt.alpha(accent, isDark ? 0.09 : 0.07)
+    readonly property color cWashRight: Qt.alpha(accent, isDark ? 0.06 : 0.05)
+    readonly property color cDivider: Qt.alpha(cText, isDark ? 0.10 : 0.09)
+    readonly property color cBubbleShadow: isDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.rgba(0.06, 0.07, 0.10, 0.32)
+
+    readonly property color cAccent10: glass(accent, 0.10)
+    readonly property color cAccent16: glass(accent, 0.16)
+    readonly property color cAccent18: glass(accent, 0.18)
+    readonly property color cAccent20: glass(accent, 0.20)
+    readonly property color cAccent22: glass(accent, 0.22)
+    readonly property color cAccent24: glass(accent, 0.24)
+    readonly property color cAccent35: Qt.alpha(accent, 0.35)
+    readonly property color cAccent45: Qt.alpha(accent, 0.45)
+    readonly property color cAccent55: Qt.alpha(accent, 0.55)
+    readonly property color cAccent65: Qt.alpha(accent, 0.65)
+    readonly property color cAccent72: Qt.alpha(accent, 0.72)
+    readonly property color cAccent75: Qt.alpha(accent, 0.75)
+
+    readonly property color cText06: glass(cText, 0.06)
+    readonly property color cText07: glass(cText, 0.07)
+    readonly property color cText08: glass(cText, 0.08)
+    readonly property color cText10: glass(cText, 0.10)
+    readonly property color cText12: Qt.alpha(cText, 0.12)
+    readonly property color cText18: Qt.alpha(cText, isDark ? 0.18 : 0.14)
+    readonly property color cText20: Qt.alpha(cText, 0.20)
+    readonly property color cText24: Qt.alpha(cText, isDark ? 0.24 : 0.18)
+    readonly property color cSpineBg: Qt.alpha(cText, isDark ? 0.07 : 0.05)
+
+    readonly property color cDim16: Qt.alpha(cTextDim, 0.16)
+    readonly property color cDim22: Qt.alpha(cTextDim, 0.22)
+    readonly property color cDim24: Qt.alpha(cTextDim, 0.24)
+    readonly property color cDim25: Qt.alpha(cTextDim, 0.25)
+    readonly property color cDim28: Qt.alpha(cTextDim, 0.28)
+    readonly property color cDim30: Qt.alpha(cTextDim, 0.30)
+    readonly property color cDim35: Qt.alpha(cTextDim, 0.35)
+    readonly property color cDim55: Qt.alpha(cTextDim, 0.55)
+
+    readonly property color cCrimson20: glass(cCrimson, 0.20)
+    readonly property color cCrimson22: glass(cCrimson, 0.22)
+    readonly property color cCrimson72: Qt.alpha(cCrimson, 0.72)
+    readonly property color cCyan22: Qt.alpha(cCyan, 0.22)
+    readonly property color cCyan24: glass(cCyan, 0.24)
+    readonly property color cCyan72: Qt.alpha(cCyan, 0.72)
+    readonly property color cDanger20: glass(cDanger, 0.20)
+    readonly property color cDanger22: glass(cDanger, 0.22)
+
+    readonly property color cSurf65: glass(cSurface, 0.65)
+    readonly property color cSurf70: glass(cSurface, 0.70)
+    readonly property color cSurf72: glass(cSurface, 0.72)
+    readonly property color cSurf75: glass(cSurface, 0.75)
+    readonly property color cSurf78: glass(cSurface, 0.78)
+    readonly property color cSurf80: glass(cSurface, 0.80)
+    readonly property color cSurf85: glass(cSurface, 0.85)
+    readonly property color cSurf88: glass(cSurface, 0.88)
+    readonly property color cSurf90: glass(cSurface, 0.90)
+    readonly property color cCaseBg: glass(cSurface, isDark ? 0.92 : 0.96)
+
+    readonly property color cBg72: glass(cBg, 0.72)
+    readonly property color cBg78: Qt.alpha(cBg, 0.78)
+    readonly property color cBg82: glass(cBg, 0.82)
+    readonly property color cOnAccent82: Qt.alpha(onAccent, 0.82)
+    readonly property color cOnAccent85: Qt.alpha(onAccent, 0.85)
+
     readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
     readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
     readonly property string fontMono: "JetBrainsMono Nerd Font"
@@ -130,6 +203,25 @@ PanelWindow {
     readonly property string selKind: selStyle !== "preset" ? selStyle : sty.sel
     readonly property int cardBorderW: sty.border
 
+    // Cached radii & integer font sizes
+    readonly property int rad5: r(5)
+    readonly property int rad6: r(6)
+    readonly property int rad8: r(8)
+    readonly property int rad10: r(10)
+    readonly property int rad12: r(12)
+    readonly property int rad14: r(14)
+    readonly property int rad16: r(16)
+    readonly property int rad18: r(18)
+    readonly property int rad22: r(22)
+    readonly property int rad24: r(24)
+
+    readonly property int fs8: fs(8)
+    readonly property int fs9: fs(9)
+    readonly property int fs10: fs(10)
+    readonly property int fs11: fs(11)
+    readonly property int fs12: fs(12)
+    readonly property int fs15: fs(15)
+
     readonly property real durMul: mot.mul * animSpeed * (perfMode ? 0.6 : 1.0)
     readonly property int easeStd: mot.std
     readonly property int easeEmph: perfMode ? mot.std : mot.emph
@@ -137,34 +229,32 @@ PanelWindow {
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
     readonly property string tabKind: (!animTabs || perfMode || durMul <= 0) ? "none" : (tabAnimOverride !== "auto" ? tabAnimOverride : mot.tab)
     readonly property bool fxHeavy: !perfMode && !reduceMotion && durMul > 0
+    readonly property bool allowAnims: !perfMode && durMul > 0
 
-    function findById(list, id, fallbackIdx) {
-        for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i]
-        return list[fallbackIdx]
-    }
-    function inRange(h, from, to) {
+    function inRange(h: int, from: int, to: int): bool {
         if (from === to) return false
         return from < to ? (h >= from && h < to) : (h >= from || h < to)
     }
-    function onColor(c) {
-        const col = Qt.lighter(c, 1.0)
-        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#101114" : "#ffffff"
+    function onColor(c: color): color {
+        return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#101114" : "#ffffff"
     }
-    function glass(c, alpha) { return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card))) }
-    function r(n) { return Math.max(0, Math.round(n * rMul)) }
-    function fs(n) { return Math.max(8, Math.round(n * fontScale)) }
-    function dur(ms) { return Math.round(ms * durMul) }
-    function applyUiCfg(d) {
+    function glass(c: color, alpha: real): color { return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card))) }
+    function r(n: real): int { return Math.max(0, Math.round(n * rMul)) }
+    function fs(n: real): int { return Math.max(8, Math.round(n * fontScale)) }
+    function dur(ms: int): int { return perfMode ? 0 : Math.round(ms * durMul) }
+    function applyUiCfg(d: var): void {
         if (!d) return
         for (let i = 0; i < uiCfgKeys.length; i++) {
             const k = uiCfgKeys[i]
-            if (d[k] !== undefined && d[k] !== null) root[k] = d[k]
+            const v = d[k]
+            if (v !== undefined && v !== null && root[k] !== v) root[k] = v
         }
     }
 
     FileView {
         id: uiCfgFile
         path: root.uiCfgPath
+        blockLoading: false
         watchChanges: true
         onFileChanged: reload()
         onLoaded: { try { root.applyUiCfg(JSON.parse(text().trim() || "{}")) } catch (e) {} }
@@ -181,7 +271,12 @@ PanelWindow {
     readonly property bool hasActiveAudio: playing || currentTrackPath !== ""
 
     property bool stateReady: false
-    property var musicDirs: [Quickshell.env("HOME") + "/Music"]
+    property bool _initialScanDone: false
+    property bool _pendingSearchFocus: false
+    property bool _libUnloadKeep: false
+    property bool _setUnloadKeep: false
+
+    property var musicDirs: [homeDir + "/Music"]
     property var allTracks: []
     property var filteredTracks: []
     property var folders: []
@@ -191,6 +286,9 @@ PanelWindow {
     property var upNextQueue: []
     property var trackOffsets: ({})
     property var trackSources: ({})
+
+    // O(1) lookup tables stored inside a readonly JS container (never emits binding loops)
+    readonly property var _idxStore: ({ byPath: Object.create(null), filteredByPath: Object.create(null) })
 
     property string activeSection: "all"
     property string activeFolder: ""
@@ -221,12 +319,12 @@ PanelWindow {
     property bool reverbOn: false
 
     // Visual settings
-    property int cavaMode: 1 // default SUB-BASS WAVE — clean minimal ambient
+    property int cavaMode: 1
     property real cavaGain: 1.15
     property real cavaSmooth: 0.45
     property real cavaBgOpacity: 0.22
     property int carrierMode: 1
-    property int lyricMode: 2 // default KARAOKE SWEEP (user can switch to all 6!)
+    property int lyricMode: 2
     property real lyricFontScale: 1.08
     property bool shakeEnabled: false
     property bool safeImpactFlash: true
@@ -249,8 +347,8 @@ PanelWindow {
     property bool waveformLoading: false
     property real waveformReveal: 1.0
 
-    // Audio physics & CAVA
-    property var cavaBars: new Array(48).fill(0)
+    // Audio physics & CAVA (zero-GC reusable Float32Array(48) mutated in-place!)
+    readonly property var cavaBars: new Float32Array(48)
     property bool cavaHasAudio: false
     property real bassEnergy: 0.0
     property real bassAvg: 0.20
@@ -269,9 +367,19 @@ PanelWindow {
     property real favBurstProg: 0.0
     property string toastText: ""
     property int navDir: 1
+    property string _pendingStatePayload: ""
+    property string _pendingCopyPayload: ""
 
     readonly property var cavaModeNames: ["MIRROR", "WAVE", "RADIAL", "HALFTONE", "PERIMETER"]
     readonly property var lyricModeNames: ["SLAM", "BUBBLE", "KARAOKE", "GLITCH", "CENSOR", "FADE"]
+    readonly property var topBarBtns: [
+        { id: "tracks"  },
+        { id: "cava"    },
+        { id: "lyrics"  },
+        { id: "theater" },
+        { id: "set"     },
+        { id: "close"   }
+    ]
 
     // Full-screen PanelWindow (edge-to-edge minimal stage)
     anchors { top: true; bottom: true; left: true; right: true }
@@ -288,13 +396,28 @@ PanelWindow {
     FileView {
         id: musicStateFile
         path: root.musicStatePath
-        blockLoading: true
-        onLoaded: root.applyMusicState(text())
+        blockLoading: false
+        onLoaded: {
+            root.applyMusicState(text())
+            if (!root._initialScanDone) {
+                root._initialScanDone = true
+                root.rescanLibrary()
+            }
+        }
+        onLoadFailed: {
+            root.stateReady = true
+            if (!root._initialScanDone) {
+                root._initialScanDone = true
+                root.rescanLibrary()
+            }
+        }
     }
 
     Timer { id: saveStateTimer; interval: 150; repeat: false; onTriggered: root.saveStateNow() }
     Timer { id: toastTimer; interval: 2600; repeat: false; onTriggered: root.toastText = "" }
     Timer { id: winAnimTimer; interval: Math.max(180, root.dur(280)); repeat: false; onTriggered: root.windowAnimating = false }
+    Timer { id: libUnloadTimer; interval: 240; repeat: false; onTriggered: { if (!root.libraryOpen) root._libUnloadKeep = false } }
+    Timer { id: setUnloadTimer; interval: 240; repeat: false; onTriggered: { if (!root.settingsOpen) root._setUnloadKeep = false } }
 
     NumberAnimation { id: waveRevealAnim; target: root; property: "waveformReveal"; from: 0.0; to: 1.0; duration: root.dur(280); easing.type: Easing.OutExpo }
     NumberAnimation { id: favBurstAnim; target: root; property: "favBurstProg"; from: 0.0; to: 1.0; duration: root.dur(260); easing.type: Easing.OutExpo }
@@ -311,7 +434,28 @@ PanelWindow {
         else winAnimTimer.stop()
     }
 
-    function applyMusicState(raw) {
+    onLibraryOpenChanged: {
+        if (libraryOpen) {
+            libUnloadTimer.stop()
+            _libUnloadKeep = true
+        } else {
+            _pendingSearchFocus = false
+            if (allowAnims) libUnloadTimer.restart()
+            else _libUnloadKeep = false
+        }
+    }
+
+    onSettingsOpenChanged: {
+        if (settingsOpen) {
+            setUnloadTimer.stop()
+            _setUnloadKeep = true
+        } else {
+            if (allowAnims) setUnloadTimer.restart()
+            else _setUnloadKeep = false
+        }
+    }
+
+    function applyMusicState(raw: string): void {
         stateReady = true
         try {
             const d = JSON.parse((raw || "").trim() || "{}")
@@ -342,10 +486,10 @@ PanelWindow {
         } catch (e) {}
     }
 
-    function scheduleSaveState() { if (stateReady) saveStateTimer.restart() }
-    function saveStateNow() {
+    function scheduleSaveState(): void { if (stateReady) saveStateTimer.restart() }
+    function saveStateNow(): void {
         saveStateTimer.stop()
-        const payload = JSON.stringify({
+        _pendingStatePayload = JSON.stringify({
             musicDirs: musicDirs, cavaMode: cavaMode, cavaGain: cavaGain, cavaBgOpacity: cavaBgOpacity,
             carrierMode: carrierMode, lyricMode: lyricMode, lyricFontScale: lyricFontScale,
             volume: volume, muted: muted, shuffle: shuffle, loopMode: loopMode,
@@ -355,18 +499,16 @@ PanelWindow {
             playlists: playlists, trackOffsets: trackOffsets, trackSources: trackSources,
             lastTrackPath: currentTrackPath || lastTrackPath
         })
-        Quickshell.execDetached([
-            "sh", "-c",
-            "DIR=$(dirname \"$1\"); mkdir -p \"$DIR\" && TMP=\"${1}.tmp.$$\" && printf '%s' \"$2\" > \"$TMP\" && mv -f \"$TMP\" \"$1\"",
-            "sh", root.musicStatePath, payload
-        ])
+        if (saveStateProc.running) saveStateProc.running = false
+        saveStateProc.stdinEnabled = true
+        saveStateProc.running = true
     }
 
-    function showToast(msg) { toastText = msg; toastTimer.restart() }
-    function triggerSfx(txt, danger) { /* subtle minimal mode: surface feedback in status toast when error */ if (danger && txt) showToast(txt) }
+    function showToast(msg: string): void { toastText = msg; toastTimer.restart() }
+    function triggerSfx(txt: string, danger: bool): void { if (danger && txt) showToast(txt) }
 
     // =====================================================================
-    // ===  MPV EVENT-DRIVEN DAEMON + MPRIS2 + CAVA + BACKEND              ===
+    // ===  MPV DAEMON (MPRIS2) + C++20 FAST HELPER PROCESSES              ===
     // =====================================================================
     Process {
         id: mpvDaemon
@@ -418,40 +560,54 @@ PanelWindow {
         }
     }
 
-    function sendMpv(obj) {
+    function sendMpv(obj: var): void {
         if (!mpvDaemon.running) mpvDaemon.running = true
         try { mpvDaemon.write(JSON.stringify(obj) + "\n") } catch (e) {}
     }
 
     Process {
+        id: saveStateProc
+        command: [root.fastHelperBin, "--save-state", root.musicStatePath]
+        stdinEnabled: true
+        onStarted: {
+            write(root._pendingStatePayload)
+            stdinEnabled = false
+        }
+        onExited: stdinEnabled = true
+    }
+
+    Process {
+        id: copyTextProc
+        command: [root.fastHelperBin, "--copy-text"]
+        stdinEnabled: true
+        onStarted: {
+            write(root._pendingCopyPayload)
+            stdinEnabled = false
+        }
+        onExited: stdinEnabled = true
+    }
+
+    Process {
         id: cavaProc
         running: root.open && (root.playing || root.pauseSilentTicks < 45)
-        command: [
-            "sh", "-c",
-            "command -v cava >/dev/null 2>&1 || exit 0; " +
-            "CFG=/tmp/devx-music-cava-$$.conf; " +
-            "trap 'rm -f \"$CFG\"' EXIT INT TERM; " +
-            "printf '[general]\\nframerate = %s\\nbars = 48\\n[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\nbar_delimiter = 59\\n' \"$1\" > \"$CFG\"; " +
-            "exec cava -p \"$CFG\"",
-            "sh", root.perfMode ? "30" : "60"
-        ]
+        command: [root.fastHelperBin, "--cava-run", root.perfMode ? "30" : "60"]
         stdout: SplitParser {
             onRead: (line) => {
                 if (!line || !root.open) return
                 const parts = line.trim().split(";")
-                const next = root.cavaBars.slice()
-                let maxV = 0, bassSum = 0
+                const bars = root.cavaBars
+                let maxV = 0.0, bassSum = 0.0
                 const n = Math.min(48, parts.length)
                 for (let i = 0; i < n; i++) {
-                    if (parts[i] === "") continue
-                    const tgt = root.playing ? (Math.max(0, Math.min(100, parseInt(parts[i], 10) || 0)) / 100.0) : 0.0
-                    const prev = next[i] || 0
+                    const ps = parts[i]
+                    if (ps === "") continue
+                    const tgt = root.playing ? (Math.max(0, Math.min(100, parseInt(ps, 10) || 0)) * 0.01) : 0.0
+                    const prev = bars[i]
                     const val = tgt > prev ? (prev * 0.28 + tgt * 0.72) : (prev * 0.62 + tgt * 0.38)
-                    next[i] = val
+                    bars[i] = val
                     if (val > maxV) maxV = val
                     if (i < 6) bassSum += val
                 }
-                root.cavaBars = next
                 root.cavaHasAudio = maxV > 0.015
                 const newBass = bassSum / 6.0
                 root.bassEnergy = newBass
@@ -464,33 +620,44 @@ PanelWindow {
     }
 
     Timer {
+        id: pauseDecayTimer
         interval: 45; repeat: true
         running: root.open && !root.playing && root.pauseSilentTicks < 46 && !root.perfMode
         onTriggered: {
             root.pauseSilentTicks++
             root.idlePhase = (root.idlePhase + 0.05) % (Math.PI * 2)
-            const next = root.cavaBars.slice()
+            const bars = root.cavaBars
             let any = false
             for (let i = 0; i < 48; i++) {
-                next[i] = (next[i] || 0) * 0.78
-                if (next[i] > 0.008) any = true
-                else next[i] = 0
+                const v = bars[i] * 0.78
+                if (v > 0.008) { bars[i] = v; any = true }
+                else bars[i] = 0.0
             }
-            root.cavaBars = next; root.cavaHasAudio = any
-            root.bassEnergy *= 0.75; root.beatPump *= 0.75
+            root.cavaHasAudio = any
+            root.bassEnergy *= 0.75
+            root.beatPump *= 0.75
             root.cavaFrame()
         }
     }
 
     Process {
         id: scanProc
-        command: ["python3", root.backendScript, "--scan"].concat(root.musicDirs)
+        command: [root.fastHelperBin, "--scan"].concat(root.musicDirs)
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     const res = JSON.parse(text.trim() || "{}")
                     if (res.ok) {
-                        root.allTracks = res.tracks || []
+                        const list = res.tracks || []
+                        const map = Object.create(null)
+                        for (let i = 0; i < list.length; i++) {
+                            const t = list[i]
+                            if (!t) continue
+                            t._hay = ((t.title || "") + " " + (t.artist || "") + " " + (t.album || "") + " " + (t.codec || "")).toLowerCase()
+                            if (t.path) map[t.path] = t
+                        }
+                        root._idxStore.byPath = map
+                        root.allTracks = list
                         root.folders = res.folders || []
                         root.rebuildFilteredTracks()
                         if (!root.currentTrack && root.lastTrackPath !== "") {
@@ -551,13 +718,17 @@ PanelWindow {
     Process {
         id: waveProc
         property string targetPath: ""
-        command: ["python3", root.backendScript, "--waveform", targetPath]
+        command: [root.fastHelperBin, "--waveform", targetPath]
         stdout: StdioCollector {
             onStreamFinished: {
                 root.waveformLoading = false
                 try {
                     const res = JSON.parse(text.trim() || "{}")
-                    if (res.ok && Array.isArray(res.peaks)) { root.waveformPeaks = res.peaks; waveRevealAnim.restart() }
+                    if (res.ok && Array.isArray(res.peaks)) {
+                        root.waveformPeaks = res.peaks
+                        if (root.allowAnims) waveRevealAnim.restart()
+                        else root.waveformReveal = 1.0
+                    }
                 } catch (e) {}
             }
         }
@@ -597,16 +768,35 @@ PanelWindow {
     Component.onCompleted: {
         uiCfgFile.reload()
         musicStateFile.reload()
-        applyMusicState(musicStateFile.text())
-        rescanLibrary()
     }
 
-    function toggle() {
+    Component.onDestruction: {
+        saveStateTimer.stop()
+        toastTimer.stop()
+        winAnimTimer.stop()
+        libUnloadTimer.stop()
+        setUnloadTimer.stop()
+        pauseDecayTimer.stop()
+        waveRevealAnim.stop()
+        favBurstAnim.stop()
+        gridImpulseAnim.stop()
+        cavaProc.running = false
+        scanProc.running = false
+        lyricsProc.running = false
+        waveProc.running = false
+        exportProc.running = false
+        probeProc.running = false
+        saveStateProc.running = false
+        copyTextProc.running = false
+        mpvDaemon.running = false
+    }
+
+    function toggle(): void {
         open = !open
         if (open) {
-            nowMs = Date.now()
+            if (colorMode === "auto") nowHour = new Date().getHours()
             uiCfgFile.reload()
-            if (allTracks.length === 0) rescanLibrary()
+            if (allTracks.length === 0 && !scanProc.running) rescanLibrary()
             keyScope.forceActiveFocus()
         } else {
             libraryOpen = false
@@ -616,13 +806,22 @@ PanelWindow {
         }
     }
 
-    function openPlayer() { if (!open) toggle() }
-    function closePlayer() { if (open) toggle() }
-    function rescanLibrary() { scanProc.running = false; scanProc.running = true }
-    function findTrackByPath(p) { for (let i = 0; i < allTracks.length; i++) if (allTracks[i].path === p) return allTracks[i]; return null }
-    function isFavorite(p) { return Boolean(p && favoritesMap[p]) }
+    function openPlayer(): void { if (!open) toggle() }
+    function closePlayer(): void { if (open) toggle() }
+    function rescanLibrary(): void { scanProc.running = false; scanProc.running = true }
 
-    function toggleFavorite(trk) {
+    function findTrackByPath(p: string): var {
+        if (!p) return null
+        return _idxStore.byPath[p] || null
+    }
+    function filteredIndexForPath(p: string): int {
+        if (!p) return -1
+        const v = _idxStore.filteredByPath[p]
+        return v !== undefined ? v : -1
+    }
+    function isFavorite(p: string): bool { return Boolean(p && favoritesMap[p]) }
+
+    function toggleFavorite(trk: var): void {
         const t = trk || currentTrack
         if (!t || !t.path) return
         const next = Object.assign({}, favoritesMap)
@@ -633,41 +832,53 @@ PanelWindow {
         scheduleSaveState()
     }
 
-    function rebuildFilteredTracks() {
+    function rebuildFilteredTracks(): void {
         const q = searchQuery.trim().toLowerCase()
         let base = allTracks
-        if (activeSection === "fav") base = allTracks.filter(t => Boolean(favoritesMap[t.path]))
-        else if (activeSection === "recent") {
+        if (activeSection === "fav") {
+            base = []
+            for (let i = 0; i < allTracks.length; i++) if (favoritesMap[allTracks[i].path]) base.push(allTracks[i])
+        } else if (activeSection === "recent") {
             base = []
             for (let i = 0; i < recentPaths.length; i++) { const tr = findTrackByPath(recentPaths[i]); if (tr) base.push(tr) }
-        } else if (activeSection === "video") base = allTracks.filter(t => Boolean(t.hasVideo))
-        else if (activeSection === "folder" && activeFolder !== "") base = allTracks.filter(t => t.folder === activeFolder)
-        else if (activeSection === "playlist" && activePlaylist !== "") {
+        } else if (activeSection === "video") {
+            base = []
+            for (let i = 0; i < allTracks.length; i++) if (allTracks[i].hasVideo) base.push(allTracks[i])
+        } else if (activeSection === "folder" && activeFolder !== "") {
+            base = []
+            for (let i = 0; i < allTracks.length; i++) if (allTracks[i].folder === activeFolder) base.push(allTracks[i])
+        } else if (activeSection === "playlist" && activePlaylist !== "") {
             const pList = playlists[activePlaylist] || []
             base = []
             for (let j = 0; j < pList.length; j++) { const tr = findTrackByPath(pList[j]); if (tr) base.push(tr) }
         }
         if (q !== "") {
-            base = base.filter(t =>
-                (t.title || "").toLowerCase().includes(q) ||
-                (t.artist || "").toLowerCase().includes(q) ||
-                (t.album || "").toLowerCase().includes(q) ||
-                (t.codec || "").toLowerCase().includes(q)
-            )
+            const filtered = []
+            for (let i = 0; i < base.length; i++) {
+                const t = base[i]
+                const hay = t._hay !== undefined ? t._hay : ((t.title || "") + " " + (t.artist || "") + " " + (t.album || "") + " " + (t.codec || "")).toLowerCase()
+                if (hay.indexOf(q) !== -1) filtered.push(t)
+            }
+            base = filtered
         }
+        const fMap = Object.create(null)
+        for (let i = 0; i < base.length; i++) {
+            if (base[i] && base[i].path) fMap[base[i].path] = i
+        }
+        _idxStore.filteredByPath = fMap
         filteredTracks = base
         if (selectedIndex >= filteredTracks.length) selectedIndex = filteredTracks.length > 0 ? 0 : -1
         else if (selectedIndex < 0 && filteredTracks.length > 0) selectedIndex = 0
     }
 
-    function switchSection(sec, extra) {
+    function switchSection(sec: string, extra: string): void {
         activeSection = sec
         if (sec === "folder") activeFolder = extra || ""
         else if (sec === "playlist") activePlaylist = extra || ""
         rebuildFilteredTracks()
     }
 
-    function loadTrackAuxData(path) {
+    function loadTrackAuxData(path: string): void {
         lyricsUserOffsetMs = Number(trackOffsets[path] || 0)
         lyricsLines = []; lyricsMode = "none"; lyricsSource = ""; lyricsAvailableSources = []; activeLyricIndex = -1
         lyricsLoading = true
@@ -681,7 +892,7 @@ PanelWindow {
         waveProc.running = false; waveProc.running = true
     }
 
-    function searchLyricsOnline(queryText) {
+    function searchLyricsOnline(queryText: string): void {
         if (!currentTrackPath) return
         lyricsLoading = true
         lyricsProc.targetPath = currentTrackPath; lyricsProc.targetSrc = ""
@@ -689,8 +900,7 @@ PanelWindow {
         lyricsProc.running = false; lyricsProc.running = true
     }
 
-    // Immediate audio commit (invoked directly on Next/Prev OR at midpoint of CD Drop ritual!)
-    function commitPlayTrack(trk, dir) {
+    function commitPlayTrack(trk: var, dir: int): void {
         if (!trk || !trk.path) return
         navDir = dir || 1
         currentTrack = trk
@@ -713,43 +923,41 @@ PanelWindow {
             durationMs: trk.durationMs || 0
         })
         loadTrackAuxData(trk.path)
-        waveRevealAnim.restart()
+        if (allowAnims) waveRevealAnim.restart()
+        else waveformReveal = 1.0
         scheduleSaveState()
     }
 
-    // Triggers WallpaperPicker's 3-phase Disc Insert ritual when picking a track from UI
-    function playTrackWithRitual(trk, dir) {
+    function playTrackWithRitual(trk: var, dir: int): void {
         if (!trk || !trk.path) return
         if (root.open && !root.theaterMode && cdStage) cdStage.triggerDiscDrop(trk, dir || 1)
         else commitPlayTrack(trk, dir || 1)
     }
 
-    // Fast track step (Next / Prev) with WallpaperPicker's 180° scratch spin + tray swap + orbital glide!
-    function playTrackObject(trk, dir) {
+    function playTrackObject(trk: var, dir: int): void {
         commitPlayTrack(trk, dir || 1)
         if (root.open && cdStage) cdStage.triggerSwitchPhysics(dir || 1)
     }
 
-    function playFilteredIndex(idx, dir) {
+    function playFilteredIndex(idx: int, dir: int): void {
         if (idx < 0 || idx >= filteredTracks.length) return
         selectedIndex = idx
         libraryOpen = false
-        playTrackWithRitual(filteredTracks[idx], dir === undefined ? 1 : dir)
+        playTrackWithRitual(filteredTracks[idx], dir === 0 ? 1 : dir)
     }
 
-    function playFile(path) {
+    function playFile(path: string): void {
         if (!path) return
         const existing = findTrackByPath(path)
         if (existing) playTrackWithRitual(existing, 1)
         else { probeProc.targetPath = path; probeProc.running = false; probeProc.running = true }
     }
 
-    function playPause() {
+    function playPause(): void {
         if (!currentTrackPath) {
             if (filteredTracks.length > 0) playFilteredIndex(Math.max(0, selectedIndex), 1)
             return
         }
-        // If track was restored at startup (not yet loaded in mpv), run Disc Insert ritual to play it!
         if (!playing && positionMs === 0 && currentTrack) {
             playTrackWithRitual(currentTrack, 1)
             return
@@ -757,13 +965,13 @@ PanelWindow {
         sendMpv({ cmd: "pause", value: !paused })
     }
 
-    function enqueueTrack(trk) {
+    function enqueueTrack(trk: var): void {
         if (!trk || !trk.path) return
         const q = upNextQueue.slice(); q.push(trk); upNextQueue = q
         showToast("Up Next: " + trk.title)
     }
 
-    function moveQueueItem(idx, delta) {
+    function moveQueueItem(idx: int, delta: int): void {
         const ni = idx + delta
         if (ni < 0 || ni >= upNextQueue.length) return
         const q = upNextQueue.slice()
@@ -771,7 +979,7 @@ PanelWindow {
         upNextQueue = q
     }
 
-    function handleTrackEof() {
+    function handleTrackEof(): void {
         if (loopMode === "one" && currentTrack) { playTrackObject(currentTrack, 1); return }
         nextTrack()
     }
@@ -779,7 +987,7 @@ PanelWindow {
     onShuffleChanged: if (stateReady) sendMpv({ cmd: "shuffle", value: shuffle })
     onLoopModeChanged: if (stateReady) sendMpv({ cmd: "loop", value: loopMode })
 
-    function nextTrack() {
+    function nextTrack(): void {
         if (upNextQueue.length > 0) {
             const q = upNextQueue.slice(); const nextObj = q.shift(); upNextQueue = q
             playTrackObject(nextObj, 1); return
@@ -791,65 +999,84 @@ PanelWindow {
             if (list[rIdx].path === currentTrackPath) rIdx = (rIdx + 1) % list.length
             playTrackObject(list[rIdx], 1); return
         }
-        let cur = -1
-        for (let i = 0; i < list.length; i++) if (list[i].path === currentTrackPath) { cur = i; break }
+        let cur = (list === filteredTracks) ? filteredIndexForPath(currentTrackPath) : -1
+        if (cur < 0) {
+            for (let i = 0; i < list.length; i++) if (list[i].path === currentTrackPath) { cur = i; break }
+        }
         if (cur + 1 < list.length) playTrackObject(list[cur + 1], 1)
         else if (loopMode === "all") playTrackObject(list[0], 1)
         else { playing = false; paused = true }
     }
 
-    function prevTrack() {
+    function prevTrack(): void {
         if (positionMs > 3200) { seekToMs(0); if (cdStage) cdStage.triggerSwitchPhysics(-1); return }
         const list = filteredTracks.length > 0 ? filteredTracks : allTracks
         if (list.length === 0) return
-        let cur = -1
-        for (let i = 0; i < list.length; i++) if (list[i].path === currentTrackPath) { cur = i; break }
+        let cur = (list === filteredTracks) ? filteredIndexForPath(currentTrackPath) : -1
+        if (cur < 0) {
+            for (let i = 0; i < list.length; i++) if (list[i].path === currentTrackPath) { cur = i; break }
+        }
         const prevIdx = cur > 0 ? (cur - 1) : (loopMode === "all" ? list.length - 1 : 0)
         playTrackObject(list[prevIdx], -1)
     }
 
-    function seekToMs(ms) {
+    function seekToMs(ms: int): void {
         const clamped = Math.max(0, Math.min(Math.max(0, durationMs), ms))
         positionMs = clamped
         sendMpv({ cmd: "seek", sec: clamped / 1000.0 })
         syncActiveLyricIndex()
     }
 
-    function setVolume(v) { volume = Math.max(0, Math.min(130, Math.round(v))); sendMpv({ cmd: "volume", value: volume }); scheduleSaveState() }
-    function toggleMute() { muted = !muted; sendMpv({ cmd: "mute", value: muted }); scheduleSaveState() }
-    function setSpeed(sp) { playbackSpeed = sp; sendMpv({ cmd: "speed", value: sp }); scheduleSaveState() }
-    function cycleSpeed() {
+    function setVolume(v: real): void { volume = Math.max(0, Math.min(130, Math.round(v))); sendMpv({ cmd: "volume", value: volume }); scheduleSaveState() }
+    function toggleMute(): void { muted = !muted; sendMpv({ cmd: "mute", value: muted }); scheduleSaveState() }
+    function setSpeed(sp: real): void { playbackSpeed = sp; sendMpv({ cmd: "speed", value: sp }); scheduleSaveState() }
+    function cycleSpeed(): void {
         const vals = [0.85, 1.0, 1.15, 1.25]
         let idx = 1
         for (let i = 0; i < vals.length; i++) if (Math.abs(playbackSpeed - vals[i]) < 0.02) { idx = i; break }
         setSpeed(vals[(idx + 1) % vals.length])
     }
-    function togglePitchLock() { pitchLock = !pitchLock; sendMpv({ cmd: "pitch_lock", value: pitchLock }); scheduleSaveState() }
-    function toggleReverb() { reverbOn = !reverbOn; sendMpv({ cmd: "reverb", value: reverbOn }); scheduleSaveState() }
-    function cycleCava(delta) { cavaMode = (cavaMode + (delta || 1) + 5) % 5; scheduleSaveState() }
-    function cycleLyricAnim(delta) { lyricMode = (lyricMode + (delta || 1) + 6) % 6; lyricAnimTest(); scheduleSaveState() }
-    function cycleCarrier(delta) { carrierMode = (carrierMode + (delta || 1) + 4) % 4; scheduleSaveState() }
+    function togglePitchLock(): void { pitchLock = !pitchLock; sendMpv({ cmd: "pitch_lock", value: pitchLock }); scheduleSaveState() }
+    function toggleReverb(): void { reverbOn = !reverbOn; sendMpv({ cmd: "reverb", value: reverbOn }); scheduleSaveState() }
+    function cycleCava(delta: int): void { cavaMode = (cavaMode + (delta || 1) + 5) % 5; scheduleSaveState() }
+    function cycleLyricAnim(delta: int): void { lyricMode = (lyricMode + (delta || 1) + 6) % 6; lyricAnimTest(); scheduleSaveState() }
+    function cycleCarrier(delta: int): void { carrierMode = (carrierMode + (delta || 1) + 4) % 4; scheduleSaveState() }
 
-    function syncActiveLyricIndex() {
+    // O(log N) binary search for lyric timestamp lookup
+    function _binarySearchLyric(lines: var, effMs: int): int {
+        let lo = 0
+        let hi = lines.length - 1
+        let found = -1
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1
+            if (lines[mid].tMs <= effMs) {
+                found = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return found
+    }
+
+    function syncActiveLyricIndex(): void {
         if (lyricsMode !== "word" && lyricsMode !== "line") return
         const lines = lyricsLines || []
         if (lines.length === 0) { activeLyricIndex = -1; return }
         const eff = positionMs + lyricsFileOffsetMs + lyricsUserOffsetMs
-        let found = -1
-        for (let i = 0; i < lines.length; i++) { if (lines[i].tMs <= eff) found = i; else break }
+        const found = _binarySearchLyric(lines, eff)
         if (found !== activeLyricIndex) { lyricLineParity = !lyricLineParity; activeLyricIndex = found }
     }
 
-    function lyricAtMs(ms) {
+    function lyricAtMs(ms: int): string {
         if (lyricsMode !== "word" && lyricsMode !== "line") return ""
         const lines = lyricsLines || []
-        const eff = ms + lyricsFileOffsetMs + lyricsUserOffsetMs
-        let txt = ""
-        for (let i = 0; i < lines.length; i++) { if (lines[i].tMs <= eff) txt = lines[i].text || ""; else break }
-        return txt
+        if (lines.length === 0) return ""
+        const idx = _binarySearchLyric(lines, ms + lyricsFileOffsetMs + lyricsUserOffsetMs)
+        return idx >= 0 ? (lines[idx].text || "") : ""
     }
 
-    function nudgeOffset(deltaMs) {
+    function nudgeOffset(deltaMs: int): void {
         lyricsUserOffsetMs += deltaMs
         if (currentTrackPath !== "") {
             const next = Object.assign({}, trackOffsets)
@@ -861,7 +1088,7 @@ PanelWindow {
         scheduleSaveState()
     }
 
-    function switchLyricsSource(src) {
+    function switchLyricsSource(src: string): void {
         if (!currentTrackPath) return
         const next = Object.assign({}, trackSources)
         next[currentTrackPath] = src
@@ -874,54 +1101,57 @@ PanelWindow {
         scheduleSaveState()
     }
 
-    function exportCurrentLrc() { if (!currentTrackPath) return; exportProc.targetPath = currentTrackPath; exportProc.running = false; exportProc.running = true }
-    function copyCurrentLyricLine() {
+    function exportCurrentLrc(): void { if (!currentTrackPath) return; exportProc.targetPath = currentTrackPath; exportProc.running = false; exportProc.running = true }
+    function copyCurrentLyricLine(): void {
         const lines = lyricsLines || []
         const ln = (activeLyricIndex >= 0 && activeLyricIndex < lines.length) ? lines[activeLyricIndex].text : ""
         if (!ln) { showToast("No active lyric line"); return }
-        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", ln])
+        _pendingCopyPayload = String(ln)
+        if (copyTextProc.running) copyTextProc.running = false
+        copyTextProc.stdinEnabled = true
+        copyTextProc.running = true
         showToast("Copied lyric line")
     }
 
-    function createPlaylist(name) {
+    function createPlaylist(name: string): void {
         const clean = name.trim(); if (!clean) return
         const next = Object.assign({}, playlists); if (!next[clean]) next[clean] = []
         playlists = next; scheduleSaveState(); showToast("Playlist created: " + clean)
     }
-    function addSelectedToPlaylist(name) {
+    function addSelectedToPlaylist(name: string): void {
         const trk = (selectedIndex >= 0 && selectedIndex < filteredTracks.length) ? filteredTracks[selectedIndex] : currentTrack
         if (!trk || !playlists[name]) return
         const arr = playlists[name].slice(); if (arr.indexOf(trk.path) === -1) arr.push(trk.path)
         const next = Object.assign({}, playlists); next[name] = arr; playlists = next
         scheduleSaveState(); showToast("Added to " + name)
     }
-    function deletePlaylist(name) {
+    function deletePlaylist(name: string): void {
         const next = Object.assign({}, playlists); delete next[name]; playlists = next
         if (activeSection === "playlist" && activePlaylist === name) switchSection("all", "")
         scheduleSaveState()
     }
-    function addMusicDir(p) {
-        const exp = p.startsWith("~") ? (Quickshell.env("HOME") + p.slice(1)) : p
+    function addMusicDir(p: string): void {
+        const exp = p.startsWith("~") ? (homeDir + p.slice(1)) : p
         if (musicDirs.indexOf(exp) === -1) { musicDirs = musicDirs.concat([exp]); scheduleSaveState(); rescanLibrary() }
     }
-    function removeMusicDir(p) {
+    function removeMusicDir(p: string): void {
         if (musicDirs.length <= 1) return
         musicDirs = musicDirs.filter(x => x !== p); scheduleSaveState(); rescanLibrary()
     }
-    function openSystemSettings() { Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "toggle"]) }
+    function openSystemSettings(): void { Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "toggle"]) }
 
-    function formatTime(ms) {
+    function formatTime(ms: real): string {
         const s = Math.max(0, Math.floor((ms || 0) / 1000))
-        const m = Math.floor(s / 60); const r = s % 60
-        return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r
+        const m = Math.floor(s / 60); const rem = s % 60
+        return (m < 10 ? "0" : "") + m + ":" + (rem < 10 ? "0" : "") + rem
     }
-    function formatTimeDetailed(ms) {
+    function formatTimeDetailed(ms: real): string {
         const total = Math.max(0, Math.floor(ms || 0))
         const m = Math.floor(total / 60000); const s = Math.floor((total % 60000) / 1000); const cs = Math.floor((total % 1000) / 10)
         return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s + "." + (cs < 10 ? "0" : "") + cs
     }
 
-    function moveSelection(dx, dy) {
+    function moveSelection(dx: int, dy: int): void {
         const count = filteredTracks.length
         if (count <= 0) return
         if (selectedIndex < 0) { selectedIndex = 0; return }
@@ -936,6 +1166,24 @@ PanelWindow {
         }
     }
 
+    function isLibrarySearchFocused(): bool {
+        const lib = libraryDrawerLoader.item as MusicLibraryDrawer_UI
+        return lib ? lib.searchFocused : false
+    }
+    function focusLibrarySearch(): void {
+        const lib = libraryDrawerLoader.item as MusicLibraryDrawer_UI
+        if (lib) {
+            _pendingSearchFocus = false
+            lib.focusSearch()
+        } else {
+            _pendingSearchFocus = true
+        }
+    }
+    function clearLibraryFocus(): void {
+        const lib = libraryDrawerLoader.item as MusicLibraryDrawer_UI
+        if (lib) lib.clearFocus()
+    }
+
     // =====================================================================
     // ===  FULLSCREEN MINIMALIST INTERFACE (Y2K CD DECK + LYRIC STAGE)    ===
     // =====================================================================
@@ -945,9 +1193,9 @@ PanelWindow {
         focus: true
 
         Keys.onPressed: (e) => {
-            if (root.typingInSubInput || libraryDrawer.searchFocused) {
+            if (root.typingInSubInput || root.isLibrarySearchFocused()) {
                 if (e.key === Qt.Key_Escape) {
-                    root.typingInSubInput = false; libraryDrawer.clearFocus(); root.newPlaylistMode = false
+                    root.typingInSubInput = false; root.clearLibraryFocus(); root.newPlaylistMode = false
                     keyScope.forceActiveFocus(); e.accepted = true
                 }
                 return
@@ -960,7 +1208,7 @@ PanelWindow {
                 if (root.theaterMode) { root.theaterMode = false; e.accepted = true; return }
                 root.closePlayer(); e.accepted = true
             } else if (e.key === Qt.Key_Space) { root.playPause(); e.accepted = true }
-            else if (e.key === Qt.Key_Slash) { root.libraryOpen = true; libraryDrawer.focusSearch(); e.accepted = true }
+            else if (e.key === Qt.Key_Slash) { root.libraryOpen = true; root.focusLibrarySearch(); e.accepted = true }
             else if (e.key === Qt.Key_B) { root.libraryOpen = !root.libraryOpen; e.accepted = true }
             else if (e.key === Qt.Key_Down || e.key === Qt.Key_J) { if (!root.libraryOpen) root.libraryOpen = true; root.moveSelection(0, 1); e.accepted = true }
             else if (e.key === Qt.Key_Up || e.key === Qt.Key_K) { if (!root.libraryOpen) root.libraryOpen = true; root.moveSelection(0, -1); e.accepted = true }
@@ -1006,7 +1254,7 @@ PanelWindow {
         Rectangle {
             id: rootStage
             anchors.fill: parent
-            color: Qt.alpha(root.cBg, root.panelAlpha)
+            color: root.cStageBg
             clip: true
 
             layer.enabled: root.windowAnimating
@@ -1016,10 +1264,10 @@ PanelWindow {
             scale: (root.open || !root.animWindow) ? 1.0 : root.mot.openScale
             transform: Translate {
                 y: (root.open || !root.animWindow) ? 0 : root.mot.openY
-                Behavior on y { enabled: root.durMul > 0; NumberAnimation { duration: root.dur(root.open ? 260 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.6 : 0 } }
+                Behavior on y { enabled: root.allowAnims; NumberAnimation { duration: root.dur(root.open ? 260 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.6 : 0 } }
             }
-            Behavior on opacity { NumberAnimation { duration: root.dur(root.open ? 200 : 140); easing.type: root.easeStd } }
-            Behavior on scale { enabled: root.durMul > 0; NumberAnimation { duration: root.dur(root.open ? 260 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.6 : 0 } }
+            Behavior on opacity { enabled: root.allowAnims; NumberAnimation { duration: root.dur(root.open ? 200 : 140); easing.type: root.easeStd } }
+            Behavior on scale { enabled: root.allowAnims; NumberAnimation { duration: root.dur(root.open ? 260 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.6 : 0 } }
 
             // Soft minimal ambient accent wash (pure Rectangle gradient, zero shaders!)
             Rectangle {
@@ -1027,9 +1275,9 @@ PanelWindow {
                 visible: !root.perfMode
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: Qt.alpha(root.accent, root.isDark ? 0.09 : 0.07) }
+                    GradientStop { position: 0.0; color: root.cWashLeft }
                     GradientStop { position: 0.5; color: "transparent" }
-                    GradientStop { position: 1.0; color: Qt.alpha(root.accent, root.isDark ? 0.06 : 0.05) }
+                    GradientStop { position: 1.0; color: root.cWashRight }
                 }
             }
 
@@ -1040,7 +1288,7 @@ PanelWindow {
                 anchors.bottomMargin: 120
                 mp: root
                 opacity: root.theaterMode ? 0.68 : root.cavaBgOpacity
-                Behavior on opacity { NumberAnimation { duration: root.dur(260) } }
+                Behavior on opacity { enabled: root.allowAnims; NumberAnimation { duration: root.dur(260) } }
                 z: 1
             }
 
@@ -1048,11 +1296,12 @@ PanelWindow {
             DropArea {
                 id: dropArea
                 anchors.fill: parent
+                enabled: root.open
                 z: 90
                 onDropped: (drop) => {
                     if (drop.hasUrls && drop.urls.length > 0) {
                         for (let i = 0; i < drop.urls.length; i++) {
-                            const p = drop.urls[i].toString().replace("file://", "")
+                            const p = decodeURIComponent(drop.urls[i].toString().replace(/^file:\/\/(localhost)?/, ""))
                             if (i === 0) root.playFile(p)
                             else { const t = root.findTrackByPath(p); if (t) root.enqueueTrack(t) }
                         }
@@ -1063,9 +1312,12 @@ PanelWindow {
             Rectangle {
                 visible: dropArea.containsDrag
                 anchors.centerIn: parent; z: 95
-                width: 300; height: 56; radius: root.r(16)
+                width: 300; height: 56; radius: root.rad16
                 color: root.cBg; border.width: 2; border.color: root.accent
-                Text { anchors.centerIn: parent; text: "DROP AUDIO TO SPIN DISC"; color: root.accent; font.family: root.fontMono; font.pixelSize: root.fs(12); font.bold: true; font.letterSpacing: 2 }
+                Text {
+                    anchors.centerIn: parent; text: "DROP AUDIO TO SPIN DISC"; textFormat: Text.PlainText
+                    color: root.accent; font.family: root.fontMono; font.pixelSize: root.fs12; font.bold: true; font.letterSpacing: 2
+                }
             }
 
             // =========================================================
@@ -1086,7 +1338,6 @@ PanelWindow {
                     Layout.preferredHeight: 46
                     spacing: 10
 
-                    // Status dot + Track index + Format stamp
                     RowLayout {
                         spacing: 10
                         Rectangle {
@@ -1094,14 +1345,15 @@ PanelWindow {
                             color: root.playing ? root.accent : root.cTextDim
                         }
                         Text {
-                            text: "DEVX // DECK"
+                            text: "DEVX // DECK"; textFormat: Text.PlainText
                             color: root.cText
-                            font.family: root.fontMono; font.pixelSize: root.fs(12); font.bold: true; font.letterSpacing: 2
+                            font.family: root.fontMono; font.pixelSize: root.fs12; font.bold: true; font.letterSpacing: 2
                         }
                         Text {
                             text: String(Math.max(1, cdStage.playingListIndex + 1)).padStart(2, "0") + " / " + String(Math.max(1, cdStage.trackList.length)).padStart(2, "0")
+                            textFormat: Text.PlainText
                             color: root.accent
-                            font.family: root.fontMono; font.pixelSize: root.fs(11); font.bold: true
+                            font.family: root.fontMono; font.pixelSize: root.fs11; font.bold: true
                         }
                         Text {
                             visible: root.currentTrack !== null
@@ -1110,68 +1362,74 @@ PanelWindow {
                                      + (root.currentTrack.bitDepth > 0 ? (" " + root.currentTrack.bitDepth + "/" + root.currentTrack.sampleRate) : "")
                                      + (root.currentTrack.bpm > 0 ? (" · " + root.currentTrack.bpm + " BPM") : ""))
                                   : ""
+                            textFormat: Text.PlainText
                             color: root.cTextDim
-                            font.family: root.fontMono; font.pixelSize: root.fs(10)
+                            font.family: root.fontMono; font.pixelSize: root.fs10
                         }
                     }
 
                     Item { Layout.fillWidth: true }
 
-                    // Clean toast message in center-right if active
                     Text {
                         visible: root.toastText !== ""
-                        text: root.toastText
+                        text: root.toastText; textFormat: Text.PlainText
                         color: root.accent
-                        font.family: root.fontMono; font.pixelSize: root.fs(10); font.bold: true
+                        font.family: root.fontMono; font.pixelSize: root.fs10; font.bold: true
                     }
 
-                    // Minimal Ghost Action Pills
+                    // Static Top Bar Ghost Action Pills (zero delegate recreation on click!)
                     Repeater {
-                        model: [
-                            { id: "tracks",  lbl: "\uf03a TRACKS", active: root.libraryOpen },
-                            { id: "cava",    lbl: "CAVA · " + root.cavaModeNames[root.cavaMode], active: false },
-                            { id: "lyrics",  lbl: "LYR · " + root.lyricModeNames[root.lyricMode], active: false },
-                            { id: "theater", lbl: root.theaterMode ? "⤡ DECK" : "⤢ LYRICS", active: root.theaterMode },
-                            { id: "set",     lbl: "\uf013", active: root.settingsOpen },
-                            { id: "close",   lbl: "✕", active: false }
-                        ]
+                        model: root.topBarBtns
                         delegate: Rectangle {
+                            id: topPill
                             required property var modelData
+                            readonly property string bid: modelData.id
+                            readonly property bool isAct: (bid === "tracks" && root.libraryOpen)
+                                                       || (bid === "theater" && root.theaterMode)
+                                                       || (bid === "set" && root.settingsOpen)
+                            readonly property string lbl: {
+                                if (bid === "tracks")  return "\uf03a TRACKS"
+                                if (bid === "cava")    return "CAVA · " + root.cavaModeNames[root.cavaMode]
+                                if (bid === "lyrics")  return "LYR · " + root.lyricModeNames[root.lyricMode]
+                                if (bid === "theater") return root.theaterMode ? "⤡ DECK" : "⤢ LYRICS"
+                                if (bid === "set")     return "\uf013"
+                                return "✕"
+                            }
                             height: 36
                             width: Math.max(36, pTxt.implicitWidth + 24)
-                            radius: root.r(18)
-                            color: modelData.active
+                            radius: root.rad18
+                            color: isAct
                                    ? root.accent
-                                   : (modelData.id === "close" && pMa.containsMouse
+                                   : (bid === "close" && pMa.containsMouse
                                       ? root.cDanger
-                                      : (pMa.containsMouse ? root.glass(root.cText, 0.10) : root.glass(root.cSurface, 0.65)))
+                                      : (pMa.containsMouse ? root.cText10 : root.cSurf65))
                             border.width: 1
-                            border.color: modelData.active ? root.accent : root.cMangaBorder
-                            Behavior on color { ColorAnimation { duration: root.dur(120) } }
+                            border.color: isAct ? root.accent : root.cMangaBorder
+                            Behavior on color { enabled: root.allowAnims; ColorAnimation { duration: root.dur(120) } }
 
                             Text {
                                 id: pTxt; anchors.centerIn: parent
-                                text: modelData.lbl
-                                color: modelData.active
+                                text: topPill.lbl; textFormat: Text.PlainText
+                                color: topPill.isAct
                                        ? root.onAccent
-                                       : (modelData.id === "close" && pMa.containsMouse ? "#ffffff" : root.cText)
-                                font.family: root.fontMono; font.pixelSize: root.fs(10); font.bold: modelData.active
+                                       : (topPill.bid === "close" && pMa.containsMouse ? "#ffffff" : root.cText)
+                                font.family: root.fontMono; font.pixelSize: root.fs10; font.bold: topPill.isAct
                             }
                             MouseArea {
                                 id: pMa; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
                                 onClicked: (m) => {
-                                    if (modelData.id === "tracks") { root.libraryOpen = !root.libraryOpen; if (root.libraryOpen) root.settingsOpen = false }
-                                    else if (modelData.id === "cava") root.cycleCava(m.button === Qt.RightButton ? -1 : 1)
-                                    else if (modelData.id === "lyrics") root.cycleLyricAnim(m.button === Qt.RightButton ? -1 : 1)
-                                    else if (modelData.id === "theater") root.theaterMode = !root.theaterMode
-                                    else if (modelData.id === "set") {
+                                    if (topPill.bid === "tracks") { root.libraryOpen = !root.libraryOpen; if (root.libraryOpen) root.settingsOpen = false }
+                                    else if (topPill.bid === "cava") root.cycleCava(m.button === Qt.RightButton ? -1 : 1)
+                                    else if (topPill.bid === "lyrics") root.cycleLyricAnim(m.button === Qt.RightButton ? -1 : 1)
+                                    else if (topPill.bid === "theater") root.theaterMode = !root.theaterMode
+                                    else if (topPill.bid === "set") {
                                         if (m.button === Qt.RightButton) root.openSystemSettings()
                                         else { root.settingsOpen = !root.settingsOpen; if (root.settingsOpen) root.libraryOpen = false }
-                                    } else if (modelData.id === "close") root.closePlayer()
+                                    } else if (topPill.bid === "close") root.closePlayer()
                                 }
                                 onWheel: (w) => {
-                                    if (modelData.id === "cava") root.cycleCava(w.angleDelta.y < 0 ? 1 : -1)
-                                    else if (modelData.id === "lyrics") root.cycleLyricAnim(w.angleDelta.y < 0 ? 1 : -1)
+                                    if (topPill.bid === "cava") root.cycleCava(w.angleDelta.y < 0 ? 1 : -1)
+                                    else if (topPill.bid === "lyrics") root.cycleLyricAnim(w.angleDelta.y < 0 ? 1 : -1)
                                 }
                             }
                         }
@@ -1185,7 +1443,7 @@ PanelWindow {
                     Layout.fillHeight: true
                     spacing: root.theaterMode ? 0 : Math.max(24, Math.round(root.width * 0.03))
 
-                    // LEFT HALF: WallpaperPicker-style Y2K CD Deck + Jewel Case + Orbital Mini-Discs
+                    // LEFT HALF: Y2K CD Deck + Jewel Case + Orbital Mini-Discs
                     MusicCdStage_UX {
                         id: cdStage
                         mp: root
@@ -1194,7 +1452,7 @@ PanelWindow {
                         Layout.preferredWidth: root.theaterMode ? 0 : Math.round(root.width * 0.48)
                         visible: !root.theaterMode
                         opacity: root.theaterMode ? 0.0 : 1.0
-                        Behavior on opacity { NumberAnimation { duration: root.dur(220) } }
+                        Behavior on opacity { enabled: root.allowAnims; NumberAnimation { duration: root.dur(220) } }
                     }
 
                     // RIGHT HALF (or FULL WIDTH in Theater Mode): Editorial Track Info + Pure Lyrics
@@ -1205,7 +1463,6 @@ PanelWindow {
                         Layout.bottomMargin: 12
                         spacing: 16
 
-                        // Editorial Track Header
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 4
@@ -1214,6 +1471,7 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 horizontalAlignment: root.theaterMode ? Text.AlignHCenter : Text.AlignLeft
                                 text: root.currentTrack ? root.currentTrack.title : "No Track Loaded"
+                                textFormat: Text.PlainText
                                 color: root.cText
                                 font.family: root.fontUi
                                 font.pixelSize: Math.round((root.theaterMode ? 34 : 32) * root.fontScale)
@@ -1227,21 +1485,20 @@ PanelWindow {
                                 text: root.currentTrack
                                       ? (root.currentTrack.artist + (root.currentTrack.album ? ("  —  " + root.currentTrack.album) : ""))
                                       : "Press TRACKS or / to choose music"
+                                textFormat: Text.PlainText
                                 color: root.cTextDim
                                 font.family: root.fontUi
-                                font.pixelSize: root.fs(15)
+                                font.pixelSize: root.fs15
                                 elide: Text.ElideRight
                             }
                         }
 
-                        // Thin minimalist divider
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 1
-                            color: Qt.alpha(root.cText, root.isDark ? 0.10 : 0.09)
+                            color: root.cDivider
                         }
 
-                        // Pure Animated Lyrics Stage (no heavy box!)
                         MusicLyrics_UI {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -1261,42 +1518,61 @@ PanelWindow {
             }
 
             // =========================================================
-            // SLIDE-OVER DIMMER (click outside drawer to dismiss cleanly)
+            // SLIDE-OVER DIMMER
             // =========================================================
             Rectangle {
                 anchors.fill: parent
                 z: 40
                 visible: root.libraryOpen || root.settingsOpen
-                color: Qt.alpha("#000000", root.isDark ? 0.42 : 0.22)
+                color: root.cDimmerBg
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     onClicked: { root.libraryOpen = false; root.settingsOpen = false; keyScope.forceActiveFocus() }
                 }
             }
 
             // =========================================================
-            // LEFT SLIDE-OVER DRAWER: LIBRARY + SEARCH + PLAYLISTS + QUEUE
+            // LAZY LEFT SLIDE-OVER DRAWER: LIBRARY + SEARCH + PLAYLISTS + QUEUE
             // =========================================================
-            MusicLibraryDrawer_UI {
-                id: libraryDrawer
+            Loader {
+                id: libraryDrawerLoader
                 z: 50
                 anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left
                 anchors.margins: 18
                 width: Math.min(430, Math.round(parent.width * 0.36))
-                mp: root
-                keyFocusTarget: keyScope
+                active: root.open && (root.libraryOpen || root._libUnloadKeep)
+                sourceComponent: Component {
+                    MusicLibraryDrawer_UI {
+                        anchors.fill: parent
+                        mp: root
+                        keyFocusTarget: keyScope
+                    }
+                }
+                onLoaded: {
+                    if (root._pendingSearchFocus) {
+                        root._pendingSearchFocus = false
+                        const lib = item as MusicLibraryDrawer_UI
+                        if (lib) Qt.callLater(() => lib.focusSearch())
+                    }
+                }
             }
 
             // =========================================================
-            // RIGHT SLIDE-OVER DRAWER: LIVE SETTINGS
+            // LAZY RIGHT SLIDE-OVER DRAWER: LIVE SETTINGS
             // =========================================================
-            Item {
+            Loader {
+                id: settingsDrawerLoader
                 z: 50
                 anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right
                 anchors.margins: 18
                 width: 344
-                MusicSettingsDrawer_UI {
-                    mp: root
+                active: root.open && (root.settingsOpen || root._setUnloadKeep)
+                sourceComponent: Component {
+                    MusicSettingsDrawer_UI {
+                        anchors.fill: parent
+                        mp: root
+                    }
                 }
             }
         }

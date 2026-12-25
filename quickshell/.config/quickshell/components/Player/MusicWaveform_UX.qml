@@ -1,8 +1,9 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 // =========================================================================
-// DEVX MUSIC PLAYER — 160-BAR INTERACTIVE WAVEFORM SCRUBBER
-// Gaussian cursor magnify + Lyric Scrub Preview tooltip + shimmer skeleton
+// DEVX MUSIC PLAYER — 160-BAR INTERACTIVE WAVEFORM SCRUBBER (60–144 FPS)
+// Gaussian cursor magnify + Lazy Lyric Scrub Preview tooltip + pixel-throttled paint
 // =========================================================================
 Item {
     id: waveRoot
@@ -15,15 +16,28 @@ Item {
     property real shimmerPhase: 0.0
 
     readonly property real activeRatio: dragging ? dragRatio : mp.trackProgress
+    readonly property int playheadPx: Math.round(activeRatio * waveCanvas.width)
     readonly property int hoverMs: Math.round(hoverRatio * Math.max(0, mp.durationMs))
     readonly property string hoverLyric: hovering ? mp.lyricAtMs(hoverMs) : ""
+
+    function _rgbaCss(c: color, a: real): string {
+        return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + a + ")"
+    }
+
+    // Cached CSS color strings (zero Qt.rgba allocations in 160-bar paint loop!)
+    readonly property string cssAcc90: _rgbaCss(mp.accent, 0.90)
+    readonly property string cssCrim94: _rgbaCss(mp.cCrimson, 0.94)
+    readonly property string cssCyan95: _rgbaCss(mp.cCyan, 0.95)
+    readonly property string cssDimBar: _rgbaCss(mp.cTextDim, mp.isDark ? 0.28 : 0.32)
+    readonly property string cssTxt95: _rgbaCss(mp.cText, 0.95)
+    readonly property string cssAccPrefix: "rgba(" + Math.round(mp.accent.r * 255) + "," + Math.round(mp.accent.g * 255) + "," + Math.round(mp.accent.b * 255) + ","
 
     NumberAnimation on shimmerPhase {
         from: 0.0
         to: 1.0
         duration: 1100
         loops: Animation.Infinite
-        running: mp.open && mp.waveformLoading && !mp.perfMode && !mp.reduceMotion
+        running: waveRoot.mp.open && waveRoot.mp.waveformLoading && !waveRoot.mp.perfMode && !waveRoot.mp.reduceMotion
     }
 
     Timer {
@@ -31,132 +45,144 @@ Item {
         interval: 40
         repeat: false
         onTriggered: {
-            if (mp.durationMs > 0) {
-                mp.seekToMs(Math.round(waveRoot.dragRatio * mp.durationMs))
+            if (waveRoot.mp.durationMs > 0) {
+                waveRoot.mp.seekToMs(Math.round(waveRoot.dragRatio * waveRoot.mp.durationMs))
             }
         }
     }
 
-    onHoverRatioChanged: waveCanvas.requestPaint()
-    onHoveringChanged: waveCanvas.requestPaint()
-    onActiveRatioChanged: waveCanvas.requestPaint()
-    onShimmerPhaseChanged: if (mp.waveformLoading) waveCanvas.requestPaint()
+    onHoverRatioChanged: if (visible && mp.open) waveCanvas.requestPaint()
+    onHoveringChanged: if (visible && mp.open) waveCanvas.requestPaint()
+    // Repaint only when the playhead actually moves by >= 1 pixel (cuts repaints 5-10x!)
+    onPlayheadPxChanged: if (visible && mp.open) waveCanvas.requestPaint()
+    onShimmerPhaseChanged: if (visible && mp.open && mp.waveformLoading) waveCanvas.requestPaint()
 
     Connections {
         target: waveRoot.mp
-        function onWaveformPeaksChanged() { waveCanvas.requestPaint() }
-        function onWaveformRevealChanged() { waveCanvas.requestPaint() }
-        function onWaveformLoadingChanged() { waveCanvas.requestPaint() }
-        function onAccentChanged() { waveCanvas.requestPaint() }
-        function onIsDarkChanged() { waveCanvas.requestPaint() }
+        function onWaveformPeaksChanged() { if (waveRoot.visible && waveRoot.mp.open) waveCanvas.requestPaint() }
+        function onWaveformRevealChanged() { if (waveRoot.visible && waveRoot.mp.open) waveCanvas.requestPaint() }
+        function onWaveformLoadingChanged() { if (waveRoot.visible && waveRoot.mp.open) waveCanvas.requestPaint() }
+        function onAccentChanged() { if (waveRoot.visible && waveRoot.mp.open) waveCanvas.requestPaint() }
+        function onIsDarkChanged() { if (waveRoot.visible && waveRoot.mp.open) waveCanvas.requestPaint() }
     }
 
     Canvas {
         id: waveCanvas
         anchors.fill: parent
-        scale: 1.0
+        renderStrategy: Canvas.Cooperative
         transform: Scale {
             origin.y: waveCanvas.height * 0.5
             yScale: waveRoot.dragging ? 0.92 : 1.0
-            Behavior on yScale { enabled: !mp.perfMode && mp.durMul > 0; NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
+            Behavior on yScale { enabled: waveRoot.mp.allowAnims; NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
         }
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        Component.onCompleted: requestPaint()
+        onWidthChanged: if (waveRoot.visible && waveRoot.mp.open) requestPaint()
+        onHeightChanged: if (waveRoot.visible && waveRoot.mp.open) requestPaint()
+        Component.onCompleted: if (waveRoot.visible && waveRoot.mp.open) requestPaint()
 
         onPaint: {
-            var ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
+            if (!waveRoot.visible || !waveRoot.mp.open) return
             if (width <= 10 || height <= 4) return
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
 
-            var peaks = waveRoot.mp.waveformPeaks || []
-            var count = peaks.length > 0 ? peaks.length : 160
-            var step = width / count
-            var bw = Math.max(1.5, step - 1.5)
-            var midY = height * 0.5
-            var maxH = height * 0.88
-            var prog = waveRoot.activeRatio
-            var rev = waveRoot.mp.waveformReveal
-            var acc = waveRoot.mp.accent
-            var crim = waveRoot.mp.cCrimson
-            var cyan = waveRoot.mp.cCyan
-            var dim = waveRoot.mp.cTextDim
-            var txt = waveRoot.mp.cText
-            var loading = waveRoot.mp.waveformLoading
-            var hoverIdx = waveRoot.hovering ? (waveRoot.hoverRatio * count) : -999
+            const peaks = waveRoot.mp.waveformPeaks || []
+            const count = peaks.length > 0 ? peaks.length : 160
+            const invCount = 1.0 / count
+            const step = width * invCount
+            const bw = Math.max(1.5, step - 1.5)
+            const midY = height * 0.5
+            const maxH = height * 0.88
+            const prog = waveRoot.activeRatio
+            const rev = waveRoot.mp.waveformReveal
+            const loading = waveRoot.mp.waveformLoading
+            const hov = waveRoot.hovering
+            const hoverIdx = hov ? (waveRoot.hoverRatio * count) : -999
+            const shimP = waveRoot.shimmerPhase
 
-            for (var i = 0; i < count; i++) {
-                var normX = i / count
-                var x = i * step
-                var p = loading
-                        ? (0.18 + 0.08 * Math.sin((normX - waveRoot.shimmerPhase) * Math.PI * 4))
+            const colAcc = waveRoot.cssAcc90
+            const colCrim = waveRoot.cssCrim94
+            const colCyan = waveRoot.cssCyan95
+            const colDim = waveRoot.cssDimBar
+            const accPfx = waveRoot.cssAccPrefix
+
+            for (let i = 0; i < count; i++) {
+                const normX = i * invCount
+                const x = i * step
+                const p = loading
+                        ? (0.18 + 0.08 * Math.sin((normX - shimP) * Math.PI * 4))
                         : (peaks[i] !== undefined ? peaks[i] : 0.16)
 
-                // Left-to-right reveal wave
-                var revK = loading ? 1.0 : Math.max(0.08, Math.min(1.0, (rev * 1.18 - normX) * 5.0))
+                const revK = loading ? 1.0 : Math.max(0.08, Math.min(1.0, (rev * 1.18 - normX) * 5.0))
+                const dist = hov ? Math.abs(i - hoverIdx) : 999
+                const mag = (hov && dist < 5.5) ? (1.0 + 0.24 * Math.exp(-(dist * dist) / 5.5)) : 1.0
 
-                // Gaussian hover magnify (5 nearest bars)
-                var dist = Math.abs(i - hoverIdx)
-                var mag = (waveRoot.hovering && dist < 5.5) ? (1.0 + 0.24 * Math.exp(-(dist * dist) / 5.5)) : 1.0
-
-                var h = Math.max(2, p * maxH * revK * mag)
-                var y = midY - h * 0.5
+                const h = Math.max(2, p * maxH * revK * mag)
+                const y = midY - h * 0.5
 
                 if (loading) {
-                    var shim = Math.exp(-Math.pow((normX - waveRoot.shimmerPhase) * 6.0, 2))
-                    ctx.fillStyle = Qt.rgba(acc.r, acc.g, acc.b, 0.16 + shim * 0.36)
-                } else if (waveRoot.hovering && dist < 1.6) {
-                    ctx.fillStyle = Qt.rgba(cyan.r, cyan.g, cyan.b, 0.95)
+                    const shim = Math.exp(-Math.pow((normX - shimP) * 6.0, 2))
+                    ctx.fillStyle = accPfx + (0.16 + shim * 0.36).toFixed(2) + ")"
+                } else if (hov && dist < 1.6) {
+                    ctx.fillStyle = colCyan
                 } else if (normX <= prog) {
-                    if (p > 0.72) ctx.fillStyle = Qt.rgba(crim.r, crim.g, crim.b, 0.94)
-                    else ctx.fillStyle = Qt.rgba(acc.r, acc.g, acc.b, 0.90)
+                    ctx.fillStyle = p > 0.72 ? colCrim : colAcc
                 } else {
-                    ctx.fillStyle = Qt.rgba(dim.r, dim.g, dim.b, waveRoot.mp.isDark ? 0.28 : 0.32)
+                    ctx.fillStyle = colDim
                 }
                 ctx.fillRect(x, y, bw, h)
             }
 
             // Playhead needle
-            var px = Math.max(1, Math.min(width - 2, prog * width))
-            ctx.fillStyle = Qt.rgba(txt.r, txt.g, txt.b, 0.95)
+            const px = Math.max(1, Math.min(width - 2, prog * width))
+            ctx.fillStyle = waveRoot.cssTxt95
             ctx.fillRect(px - 1, 0, 2, height)
         }
     }
 
-    // Floating Lyric Scrub Preview tooltip
-    Rectangle {
-        id: scrubTip
-        visible: waveRoot.hovering && mp.durationMs > 0
+    // Lazy Floating Lyric Scrub Preview tooltip (0 nodes while not hovering!)
+    Loader {
+        active: waveRoot.hovering && waveRoot.mp.durationMs > 0
         z: 60
-        y: -height - 8
-        x: Math.max(4, Math.min(waveRoot.width - width - 4, waveRoot.hoverRatio * waveRoot.width - width * 0.5))
-        Behavior on x { enabled: !mp.perfMode && mp.durMul > 0; NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
-        width: Math.min(340, tipRow.implicitWidth + 18)
-        height: 26
-        radius: mp.r(6)
-        color: mp.cBg
-        border.width: 1.5
-        border.color: mp.cCyan
+        sourceComponent: Component {
+            Rectangle {
+                id: scrubTip
+                x: 0
+                y: -height - 8
+                width: Math.min(340, tipRow.implicitWidth + 18)
+                height: 26
+                radius: waveRoot.mp.rad6
+                color: waveRoot.mp.cBg
+                border.width: 1.5
+                border.color: waveRoot.mp.cCyan
 
-        Row {
-            id: tipRow
-            anchors.centerIn: parent
-            spacing: 8
-            Text {
-                text: mp.formatTime(waveRoot.hoverMs)
-                color: mp.cCyan
-                font.family: mp.fontMono
-                font.pixelSize: mp.fs(10)
-                font.bold: true
-            }
-            Text {
-                visible: waveRoot.hoverLyric !== ""
-                text: waveRoot.hoverLyric
-                color: mp.cText
-                font.family: mp.fontUi
-                font.pixelSize: mp.fs(10)
-                elide: Text.ElideRight
-                width: Math.min(250, implicitWidth)
+                transform: Translate {
+                    x: Math.max(4, Math.min(waveRoot.width - scrubTip.width - 4, waveRoot.hoverRatio * waveRoot.width - scrubTip.width * 0.5))
+                    Behavior on x { enabled: waveRoot.mp.allowAnims; NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
+                }
+
+                Row {
+                    id: tipRow
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Text {
+                        text: waveRoot.mp.formatTime(waveRoot.hoverMs)
+                        textFormat: Text.PlainText
+                        color: waveRoot.mp.cCyan
+                        font.family: waveRoot.mp.fontMono
+                        font.pixelSize: waveRoot.mp.fs10
+                        font.bold: true
+                    }
+                    Text {
+                        visible: waveRoot.hoverLyric !== ""
+                        text: waveRoot.hoverLyric
+                        textFormat: Text.PlainText
+                        color: waveRoot.mp.cText
+                        font.family: waveRoot.mp.fontUi
+                        font.pixelSize: waveRoot.mp.fs10
+                        elide: Text.ElideRight
+                        width: Math.min(250, implicitWidth)
+                    }
+                }
             }
         }
     }
@@ -164,6 +190,7 @@ Item {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
+        preventStealing: true
         cursorShape: Qt.PointingHandCursor
         onEntered: waveRoot.hovering = true
         onExited: waveRoot.hovering = false
@@ -180,12 +207,12 @@ Item {
             waveRoot.dragging = true
             waveRoot.dragRatio = r
             waveRoot.hoverRatio = r
-            if (mp.durationMs > 0) mp.seekToMs(Math.round(r * mp.durationMs))
+            if (waveRoot.mp.durationMs > 0) waveRoot.mp.seekToMs(Math.round(r * waveRoot.mp.durationMs))
         }
         onReleased: {
             if (waveRoot.dragging) {
                 seekDebounce.stop()
-                if (mp.durationMs > 0) mp.seekToMs(Math.round(waveRoot.dragRatio * mp.durationMs))
+                if (waveRoot.mp.durationMs > 0) waveRoot.mp.seekToMs(Math.round(waveRoot.dragRatio * waveRoot.mp.durationMs))
                 waveRoot.dragging = false
             }
         }
