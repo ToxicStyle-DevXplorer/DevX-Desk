@@ -1,6 +1,6 @@
-local home = os.getenv("HOME")
+local home = os.getenv("HOME") or ""
 local ok, colors = pcall(dofile, home .. "/.config/hypr/colors.lua")
-if not ok then
+if not ok or type(colors) ~= "table" then
     colors = {
         active_1 = "rgba(e3b7f4ee)",
         active_2 = "rgba(f5b8d0ee)",
@@ -36,7 +36,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("sh -c 'WALL=$(cat \"$HOME/.cache/devx-current-wall\" 2>/dev/null); if [ ! -f \"$WALL\" ]; then WALL=$(find -L \"$HOME/Pictures/Wallpapers\" \"$HOME/Pictures/LiveWallpapers\" -maxdepth 1 -type f \\( -iname \"*.jpg\" -o -iname \"*.jpeg\" -o -iname \"*.png\" -o -iname \"*.webp\" -o -iname \"*.gif\" -o -iname \"*.mp4\" -o -iname \"*.webm\" -o -iname \"*.mkv\" -o -iname \"*.mov\" \\) 2>/dev/null | sort | head -n1); fi; [ -f \"$WALL\" ] && \"$HOME/.local/bin/devx-wall\" \"$WALL\"; pgrep -x quickshell >/dev/null || quickshell &'")
     hl.exec_cmd("sh -c 'systemctl --user start hyprpolkitagent 2>/dev/null || /usr/lib/hyprpolkitagent 2>/dev/null || /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 2>/dev/null || true'")
     hl.exec_cmd("hypridle")
-    hl.exec_cmd("python3 " .. home .. "/.config/quickshell/components/Clipboard/clip_daemon.py --watch")
+    hl.exec_cmd(home .. "/.config/quickshell/components/Clipboard/clip_daemon --watch")
 end)
 
 -------------------------------
@@ -143,60 +143,62 @@ local mainMod = "SUPER"
 -- =====================================================================
 
 -- Верхний ряд (` Q W E R T)
-hl.bind(mainMod .. " + grave",       hl.dsp.exec_cmd("quickshell ipc call agentdrawer toggle"))               -- AgentDrawer (Quake-консоль, Git)
-hl.bind("CTRL + SHIFT + grave",      hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))                  -- Dashboard
-hl.bind(mainMod .. " + Q",           hl.dsp.exec_cmd(terminal))                                               -- Терминал (kitty)
-hl.bind(mainMod .. " + W",           hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))              -- Обзор окон (Overview)
-hl.bind(mainMod .. " + SHIFT + W",   hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))                  -- Обои (Wallpapers)
-hl.bind(mainMod .. " + E",           hl.dsp.exec_cmd(fileOverlay))                                            -- Файлы (overlay)
-hl.bind(mainMod .. " + SHIFT + E",   hl.dsp.exec_cmd(fileManager))                                            -- Dolphin
-hl.bind(mainMod .. " + R",           hl.dsp.exec_cmd("quickshell -p " .. home .. "/.config/quickshell/components/Launcher/AppLauncher.qml")) -- App Launcher
-hl.bind(mainMod .. " + T",           hl.dsp.exec_cmd("quickshell ipc call editor toggle"))                    -- Редактор кода (overlay)
-hl.bind(mainMod .. " + SHIFT + T",   hl.dsp.exec_cmd("quickshell ipc call editor cycleSize"))                 -- Размер редактора
+hl.bind(mainMod .. " + grave",     hl.dsp.exec_cmd("quickshell ipc call agentdrawer toggle"))               -- AgentDrawer (Quake-консоль, Git)
+hl.bind("CTRL + SHIFT + grave",    hl.dsp.exec_cmd("quickshell ipc call devx toggleDash"))                  -- Dashboard
+hl.bind(mainMod .. " + Q",         hl.dsp.exec_cmd(terminal))                                               -- Терминал (kitty)
+hl.bind(mainMod .. " + W",         hl.dsp.exec_cmd("quickshell ipc call devx toggleOverview"))              -- Обзор окон (Overview)
+hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("quickshell ipc call devx toggleWall"))                  -- Обои (Wallpapers)
+hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileOverlay))                                            -- Файлы (overlay)
+hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))                                            -- Dolphin
+hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd(menu))                                                   -- App Launcher
+hl.bind(mainMod .. " + T",         hl.dsp.exec_cmd("quickshell ipc call editor toggle"))                    -- Редактор кода (overlay)
+hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("quickshell ipc call editor cycleSize"))                 -- Размер редактора
 
 -- Средний ряд (A S D F G)
-hl.bind(mainMod .. " + A",           hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))                    -- Control Center
-hl.bind(mainMod .. " + SHIFT + A",   hl.dsp.exec_cmd("quickshell ipc call audiomixer toggle"))                -- AudioMixer (PipeWire)
-hl.bind(mainMod .. " + S",           hl.dsp.exec_cmd(settingsOverlay))                                        -- Settings
-hl.bind(mainMod .. " + SHIFT + S",   hl.dsp.exec_cmd("sh -c '$HOME/.config/scripts/devx-screenshot.sh'"))      -- Скриншот области
-hl.bind(mainMod .. " + D",           hl.dsp.exec_cmd("quickshell ipc call student toggle"))                   -- Student Menu
-hl.bind(mainMod .. " + SHIFT + D",   hl.dsp.exec_cmd(terminal .. " -e " .. editor))                           -- nvim в kitty
-hl.bind(mainMod .. " + F",           hl.dsp.exec_cmd("hyprctl dispatch fullscreen 1"))                        -- Развернуть / вернуть (с сохранением бара)
-hl.bind(mainMod .. " + SHIFT + F",   hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))                   -- Скрыть / показать бар
-hl.bind(mainMod .. " + G",           hl.dsp.exec_cmd("quickshell ipc call island toggle"))                    -- Dynamic Island (toggle)
+hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call devx toggleCc"))                    -- Control Center
+hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("quickshell ipc call audiomixer toggle"))                -- AudioMixer (PipeWire)
+hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))                                        -- Settings
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c '$HOME/.config/scripts/devx-screenshot.sh'"))      -- Скриншот области
+hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd("quickshell ipc call student toggle"))                   -- Student Menu
+hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd(terminal .. " -e " .. editor))                           -- nvim в kitty
+hl.bind(mainMod .. " + F",         hl.dsp.exec_cmd("hyprctl dispatch fullscreen 1"))                        -- Развернуть / вернуть (с сохранением бара)
+hl.bind(mainMod .. " + SHIFT + F", hl.dsp.exec_cmd("quickshell ipc call devx toggleBar"))                   -- Скрыть / показать бар
+hl.bind(mainMod .. " + G",         hl.dsp.exec_cmd("quickshell ipc call island toggle"))                    -- Dynamic Island (toggle)
 
 -- Нижний ряд (Z X C V B)
-hl.bind(mainMod .. " + Z",           hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized")) -- Свернуть окно
-hl.bind(mainMod .. " + X",           hl.dsp.exec_cmd("quickshell ipc call network toggle"))                   -- Сеть: Wi-Fi, QR, VPN, USB
-hl.bind(mainMod .. " + C",           hl.dsp.window.close())                                                   -- Закрыть окно
-hl.bind(mainMod .. " + SHIFT + C",   hl.dsp.exec_cmd("quickshell ipc call screentools toggle"))               -- ScreenTools (пипетка, линейка, OCR)
-hl.bind(mainMod .. " + V",           hl.dsp.exec_cmd("quickshell -p " .. home .. "/.config/quickshell/components/Clipboard/ClipboardHistory.qml")) -- Буфер обмена
-hl.bind(mainMod .. " + SHIFT + V",   hl.dsp.window.float({ action = "toggle" }))                              -- Float toggle
-hl.bind(mainMod .. " + B",           hl.dsp.exec_cmd("quickshell ipc call blueteeth toggle"))                 -- Blueteeth
-hl.bind(mainMod .. " + ALT + B",     hl.dsp.exec_cmd("quickshell ipc call studio toggleDock"))                -- Studio Dock
-hl.bind(mainMod .. " + SHIFT + B",   hl.dsp.exec_cmd("quickshell ipc call studio cycleSize"))                 -- Размер Studio
+hl.bind(mainMod .. " + Z",         hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized")) -- Свернуть окно
+hl.bind(mainMod .. " + X",         hl.dsp.exec_cmd("quickshell ipc call network toggle"))                   -- Сеть: Wi-Fi, QR, VPN, USB
+hl.bind(mainMod .. " + C",         hl.dsp.window.close())                                                   -- Закрыть окно
+hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("quickshell ipc call screentools toggle"))               -- ScreenTools (пипетка, линейка, OCR)
+hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("quickshell -p " .. home .. "/.config/quickshell/components/Clipboard/ClipboardHistory.qml")) -- Буфер обмена
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))                              -- Float toggle
+hl.bind(mainMod .. " + B",         hl.dsp.exec_cmd("quickshell ipc call blueteeth toggle"))                 -- Blueteeth
+hl.bind(mainMod .. " + ALT + B",   hl.dsp.exec_cmd("quickshell ipc call studio toggleDock"))                -- Studio Dock
+hl.bind(mainMod .. " + SHIFT + B", hl.dsp.exec_cmd("quickshell ipc call studio cycleSize"))                 -- Размер Studio
 
 -- =====================================================================
 -- 2. ПРАВАЯ РУКА — РЕДКИЕ, МЕДИА, DEV-УТИЛИТЫ И СИСТЕМА
 -- =====================================================================
 
--- Верхний ряд (Y U [I свободно] O P)
-hl.bind(mainMod .. " + Y",           hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))                   -- YouTube
-hl.bind(mainMod .. " + U",           hl.dsp.exec_cmd("quickshell ipc call hardwarelab toggle"))               -- HardwareLab (Serial, батареи, слои)
+-- Верхний ряд (Y U [I свободно без ALT] O P)
+hl.bind(mainMod .. " + Y",               hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))             -- YouTube
+hl.bind(mainMod .. " + U",               hl.dsp.exec_cmd("quickshell ipc call hardwarelab toggle"))         -- HardwareLab (Serial, батареи, слои)
 -- SUPER + I свободен (резерв под новый модуль)
-hl.bind(mainMod .. " + O",           hl.dsp.exec_cmd("quickshell ipc call devports toggle"))                  -- DevPorts (порты, Docker, systemd, логи)
-hl.bind(mainMod .. " + P",           hl.dsp.exec_cmd("quickshell ipc call player toggle"))                    -- Player
+hl.bind(mainMod .. " + ALT + I",         hl.dsp.exec_cmd("quickshell ipc call dropshelf toggle"))           -- DropShelf: показать / скрыть полку
+hl.bind(mainMod .. " + ALT + SHIFT + I", hl.dsp.exec_cmd("quickshell ipc call dropshelf addClipboard"))     -- DropShelf: быстро закинуть из буфера
+hl.bind(mainMod .. " + O",               hl.dsp.exec_cmd("quickshell ipc call devports toggle"))            -- DevPorts (порты, Docker, systemd, логи)
+hl.bind(mainMod .. " + P",               hl.dsp.exec_cmd("quickshell ipc call player toggle"))              -- Player
 
 -- Средний ряд (H J K L)
-hl.bind(mainMod .. " + H",           hl.dsp.window.pseudo())                                                  -- Pseudo-tiling
-hl.bind(mainMod .. " + J",           hl.dsp.layout("togglesplit"))                                            -- Toggle split
-hl.bind(mainMod .. " + K",           hl.dsp.exec_cmd("sh -c '\"$HOME/.local/bin/ffpick\"'"))                 -- Fastfetch logo picker
-hl.bind(mainMod .. " + L",           hl.dsp.exec_cmd("quickshell ipc call devx lock"))                        -- Lock screen
+hl.bind(mainMod .. " + H", hl.dsp.window.pseudo())                                                          -- Pseudo-tiling
+hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))                                                    -- Toggle split
+hl.bind(mainMod .. " + K", hl.dsp.exec_cmd("sh -c '\"$HOME/.local/bin/ffpick\"'"))                         -- Fastfetch logo picker
+hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("quickshell ipc call devx lock"))                                -- Lock screen
 
 -- Нижний ряд (N M) и дубль терминала
-hl.bind(mainMod .. " + N",           hl.dsp.exec_cmd("quickshell ipc call devicebridge toggle"))              -- DeviceBridge (KDE Connect, LocalSend, scrcpy)
-hl.bind(mainMod .. " + M",           hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))                 -- Power Menu
-hl.bind(mainMod .. " + Return",      hl.dsp.exec_cmd(terminal))                                               -- Дубль терминала под правую руку
+hl.bind(mainMod .. " + N",      hl.dsp.exec_cmd("quickshell ipc call devicebridge toggle"))                 -- DeviceBridge (KDE Connect, LocalSend, scrcpy)
+hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))                    -- Power Menu
+hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))                                                  -- Дубль терминала под правую руку
 
 -- =====================================================================
 -- 3. DYNAMIC ISLAND — БЫСТРЫЙ ВЫЗОВ ВКЛАДОК И ЛИСТАНИЕ
@@ -247,6 +249,7 @@ hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),       { lock
 hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
 hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
 hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
+
 --------------------------------
 ---- WINDOWS AND WORKSPACES ----
 --------------------------------
@@ -307,7 +310,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge|devx-dropshelf)$" },
     blur  = true,
     ignore_alpha = 0.25,
 })
@@ -319,7 +322,6 @@ hl.window_rule({
     float  = true,
     center = true,
 })
-
 
 -- YouTube mpv floating & PiP rules
 hl.window_rule({
@@ -336,18 +338,6 @@ hl.window_rule({
     pin               = true,
     keep_aspect_ratio = true,
     no_initial_focus  = true,
-})
-
--- Сайдбары End4: выезд с края (правый справа, левый слева)
-hl.layer_rule({
-    name      = "sidebar-right-slide",
-    match     = { namespace = "^quickshell:sidebarRight$" },
-    animation = "slide right",
-})
-hl.layer_rule({
-    name      = "sidebar-left-slide",
-    match     = { namespace = "^quickshell:sidebarLeft$" },
-    animation = "slide left",
 })
 
 -------------------------------------------------------------------------
@@ -392,16 +382,16 @@ if ENABLE_HYPRBARS then
     hl.config({
         plugin = {
             hyprbars = {
-                bar_height             = 26,
-                bar_color              = "rgb(0f1014)",
-                ["col.text"]           = "rgb(f2f2f5)",
-                bar_text_size          = 10,
-                bar_text_font          = "JetBrainsMono Nerd Font",
-                bar_buttons_alignment  = "left",
-                bar_part_of_window     = true,
+                bar_height                 = 26,
+                bar_color                  = "rgb(0f1014)",
+                ["col.text"]               = "rgb(f2f2f5)",
+                bar_text_size              = 10,
+                bar_text_font              = "JetBrainsMono Nerd Font",
+                bar_buttons_alignment      = "left",
+                bar_part_of_window         = true,
                 bar_precedence_over_border = true,
-                bar_padding            = 10,
-                bar_button_padding     = 7,
+                bar_padding                = 10,
+                bar_button_padding         = 7,
                 -- Порядок слева направо: Красная (Закрыть), Жёлтая (Свернуть в special:minimized), Зелёная (Развернуть/Уменьшить)
                 ["hyprbars-button"] = {
                     "rgb(ff3b5c), 13, ×, hyprctl dispatch closewindow address:[ADDRESS]",

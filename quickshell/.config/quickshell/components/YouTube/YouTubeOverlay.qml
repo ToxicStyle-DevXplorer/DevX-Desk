@@ -707,14 +707,13 @@ PanelWindow {
     FileView {
         id: denpaStateFile
         path: root.denpaStatePath
-        blockLoading: true
+        blockLoading: false
         onLoaded: root.applyDenpaState(text())
     }
 
     Component.onCompleted: {
         uiCfgFile.reload();
         denpaStateFile.reload();
-        applyDenpaState(denpaStateFile.text());
         nowMs = Date.now();
     }
 

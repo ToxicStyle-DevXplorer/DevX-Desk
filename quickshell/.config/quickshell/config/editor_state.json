@@ -5,8 +5,18 @@
   "fontSize": 14,
   "tabWidth": 4,
   "wordWrap": true,
-  "sizeMode": "max",
+  "sizeMode": "expanded",
   "recentFiles": [
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/Overview/OverviewDragGhost_UX.qml",
+      "name": "OverviewDragGhost_UX.qml",
+      "ts": 1798156148678
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/Overview/OverviewDepartureBoard_UI.qml",
+      "name": "OverviewDepartureBoard_UI.qml",
+      "ts": 1798156120188
+    },
     {
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/LockScreen/AetherLotus_UX.qml",
       "name": "AetherLotus_UX.qml",
@@ -76,16 +86,6 @@
       "path": "/home/noname/.cache/devx-studio/archive-tmp/66484f4db6484eb1/components/Blueteeth/Blueteeth.qml",
       "name": "Blueteeth.qml",
       "ts": 1797910644831
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/ef0dd9d2795fe4e4/scripts/blueteeth_helper.py",
-      "name": "blueteeth_helper.py",
-      "ts": 1797910588857
-    },
-    {
-      "path": "/home/noname/Projects/DevX-Desk/scripts/.local/share/applications/qedit.desktop",
-      "name": "qedit.desktop",
-      "ts": 1797910155730
     }
   ]
 }

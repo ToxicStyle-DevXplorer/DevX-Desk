@@ -1,9 +1,8 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import "../../theme"
 import "../../services"
 
 Rectangle {
@@ -11,7 +10,8 @@ Rectangle {
     required property var cc
 
     readonly property bool isOpen: cc.activePopover !== ""
-    readonly property int targetHeight: Math.min(285, popHeader.implicitHeight + wifiPassBox.height + popScroll.contentHeight + 34)
+    readonly property var emptyList: []
+    readonly property int targetHeight: Math.round(Math.min(285, popHeader.implicitHeight + wifiPassBox.height + popScroll.contentHeight + 34))
 
     visible: opacity > 0.01
     anchors.left: parent.left
@@ -22,15 +22,27 @@ Rectangle {
     height: isOpen ? targetHeight : 0
     opacity: isOpen ? 1.0 : 0.0
     radius: cc.uiRadInner
-    color: Qt.alpha(cc.uiBg, Math.min(1.0, cc.uiPanelAlpha + 0.02))
+    color: cc.cPopoverBg
     border.width: 1
     border.color: cc.uiAccent
     z: 50
     clip: true
     antialiasing: true
 
-    Behavior on height { NumberAnimation { duration: cc.uiDur(190); easing.type: cc.uiEaseStd } }
-    Behavior on opacity { NumberAnimation { duration: cc.uiDur(150); easing.type: cc.uiEaseStd } }
+    Behavior on height { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: popoverCard.cc.uiDur(190); easing.type: popoverCard.cc.uiEaseStd } }
+    Behavior on opacity { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: popoverCard.cc.uiDur(150); easing.type: popoverCard.cc.uiEaseStd } }
+
+    onIsOpenChanged: {
+        if (!isOpen) {
+            pastePassProc.running = false;
+            wifiPassInput.focus = false;
+            wifiPassInput.text = "";
+        }
+    }
+
+    Component.onDestruction: {
+        pastePassProc.running = false;
+    }
 
     Process {
         id: pastePassProc
@@ -49,22 +61,25 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         anchors.margins: 1.5
-        radius: Math.max(0, cc.uiRadInner - 1.5)
+        radius: Math.max(0, popoverCard.cc.uiRadInner - 1.5)
         color: "transparent"
         border.width: 1
-        border.color: Qt.alpha(cc.uiAccent, 0.35)
+        border.color: popoverCard.cc.cAccent35
         z: 1
     }
 
     Item {
         anchors.fill: parent
-        visible: !cc.perfMode
+        visible: !popoverCard.cc.perfMode
         z: 2
-        Rectangle { x: 3; y: 7; width: 11; height: 1; rotation: -45; color: cc.uiAccent; opacity: 0.75 }
-        Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.rightMargin: 3; anchors.bottomMargin: 7; width: 11; height: 1; rotation: -45; color: cc.uiAccent; opacity: 0.75 }
+        Rectangle { x: 3; y: 7; width: 11; height: 1; rotation: -45; color: popoverCard.cc.uiAccent; opacity: 0.75 }
+        Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.rightMargin: 3; anchors.bottomMargin: 7; width: 11; height: 1; rotation: -45; color: popoverCard.cc.uiAccent; opacity: 0.75 }
     }
 
-    MouseArea { anchors.fill: parent }
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: false
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -79,33 +94,37 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
-                text: cc.activePopover === "wifi" ? "WI-FI NETWORKS" : "BLUETOOTH"
-                font.family: cc.uiFontMono
-                font.pixelSize: cc.uiFs(9)
+                text: popoverCard.cc.activePopover === "wifi" ? "WI-FI NETWORKS" : "BLUETOOTH"
+                textFormat: Text.PlainText
+                font.family: popoverCard.cc.uiFontMono
+                font.pixelSize: popoverCard.cc.fs9
                 font.bold: true
-                color: cc.uiAccent
+                color: popoverCard.cc.uiAccent
                 elide: Text.ElideRight
             }
 
             Rectangle {
-                visible: cc.activePopover === "wifi"
+                visible: popoverCard.cc.activePopover === "wifi"
                 Layout.preferredHeight: 18
-                Layout.preferredWidth: fullNetTxt.implicitWidth + 12
-                radius: cc.uiRad(5)
-                color: fullNetMouse.containsMouse ? cc.uiAccent : cc.uiElevated
+                Layout.preferredWidth: Math.round(fullNetTxt.implicitWidth + 12)
+                radius: popoverCard.cc.rad5
+                color: fullNetMouse.containsMouse ? popoverCard.cc.uiAccent : popoverCard.cc.uiElevated
                 border.width: 1
-                border.color: fullNetMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+                border.color: fullNetMouse.containsMouse ? popoverCard.cc.uiAccent : popoverCard.cc.uiBorderDefault
                 scale: fullNetMouse.pressed ? 0.93 : 1.0
-                Behavior on scale { NumberAnimation { duration: 90 } }
+                Behavior on scale { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
                 Text {
                     id: fullNetTxt
-                    anchors.centerIn: parent
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                     text: "FULL ↗"
-                    font.family: cc.uiFontMono
-                    font.pixelSize: cc.uiFs(8)
+                    textFormat: Text.PlainText
+                    font.family: popoverCard.cc.uiFontMono
+                    font.pixelSize: popoverCard.cc.fs8
                     font.bold: true
-                    color: fullNetMouse.containsMouse ? cc.uiOnAccent : cc.uiText
+                    color: fullNetMouse.containsMouse ? popoverCard.cc.uiOnAccent : popoverCard.cc.uiText
                 }
 
                 MouseArea {
@@ -114,7 +133,7 @@ Rectangle {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        cc.activePopover = "";
+                        popoverCard.cc.activePopover = "";
                         SystemState.controlCenterOpen = false;
                         Quickshell.execDetached(["quickshell", "ipc", "call", "network", "open"]);
                     }
@@ -122,29 +141,33 @@ Rectangle {
             }
 
             Rectangle {
-                visible: cc.activePopover === "bt"
+                visible: popoverCard.cc.activePopover === "bt"
                 Layout.preferredHeight: 18
-                Layout.preferredWidth: scanTxt.implicitWidth + 12
-                radius: cc.uiRad(5)
-                color: SystemState.btScanning ? cc.uiAccent : cc.uiElevated
+                Layout.preferredWidth: Math.round(scanTxt.implicitWidth + 12)
+                radius: popoverCard.cc.rad5
+                color: SystemState.btScanning ? popoverCard.cc.uiAccent : popoverCard.cc.uiElevated
                 border.width: 1
-                border.color: SystemState.btScanning ? cc.uiAccent : cc.uiBorderDefault
+                border.color: SystemState.btScanning ? popoverCard.cc.uiAccent : popoverCard.cc.uiBorderDefault
                 scale: scanMouse.pressed ? 0.93 : 1.0
-                Behavior on scale { NumberAnimation { duration: 90 } }
+                Behavior on scale { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
                 Text {
                     id: scanTxt
-                    anchors.centerIn: parent
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                     text: SystemState.btScanning ? "SCANNING" : "SCAN"
-                    font.family: cc.uiFontMono
-                    font.pixelSize: cc.uiFs(8)
+                    textFormat: Text.PlainText
+                    font.family: popoverCard.cc.uiFontMono
+                    font.pixelSize: popoverCard.cc.fs8
                     font.bold: true
-                    color: SystemState.btScanning ? cc.uiOnAccent : cc.uiText
+                    color: SystemState.btScanning ? popoverCard.cc.uiOnAccent : popoverCard.cc.uiText
                 }
 
                 MouseArea {
                     id: scanMouse
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
                     onClicked: SystemState.scanBluetooth()
                 }
@@ -153,17 +176,20 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 18
                 Layout.preferredHeight: 18
-                radius: cc.uiRad(5)
-                color: popRefMouse.containsMouse ? cc.uiElevated : "transparent"
+                radius: popoverCard.cc.rad5
+                color: popRefMouse.containsMouse ? popoverCard.cc.uiElevated : "transparent"
                 scale: popRefMouse.pressed ? 0.93 : 1.0
-                Behavior on scale { NumberAnimation { duration: 90 } }
+                Behavior on scale { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
                 Text {
-                    anchors.centerIn: parent
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                     text: "↻"
-                    font.family: cc.uiFontMono
-                    font.pixelSize: cc.uiFs(11)
-                    color: popRefMouse.containsMouse ? cc.uiAccent : cc.uiTextDim
+                    textFormat: Text.PlainText
+                    font.family: popoverCard.cc.uiFontMono
+                    font.pixelSize: popoverCard.cc.fs11
+                    color: popRefMouse.containsMouse ? popoverCard.cc.uiAccent : popoverCard.cc.uiTextDim
                 }
                 MouseArea {
                     id: popRefMouse
@@ -177,17 +203,20 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 18
                 Layout.preferredHeight: 18
-                radius: cc.uiRad(5)
-                color: popClsMouse.containsMouse ? cc.uiElevated : "transparent"
+                radius: popoverCard.cc.rad5
+                color: popClsMouse.containsMouse ? popoverCard.cc.uiElevated : "transparent"
                 scale: popClsMouse.pressed ? 0.93 : 1.0
-                Behavior on scale { NumberAnimation { duration: 90 } }
+                Behavior on scale { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
                 Text {
-                    anchors.centerIn: parent
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                     text: "✕"
-                    font.family: cc.uiFontMono
-                    font.pixelSize: cc.uiFs(10)
-                    color: popClsMouse.containsMouse ? cc.uiAccent : cc.uiTextDim
+                    textFormat: Text.PlainText
+                    font.family: popoverCard.cc.uiFontMono
+                    font.pixelSize: popoverCard.cc.fs10
+                    color: popClsMouse.containsMouse ? popoverCard.cc.uiAccent : popoverCard.cc.uiTextDim
                 }
                 MouseArea {
                     id: popClsMouse
@@ -195,8 +224,8 @@ Rectangle {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        cc.activePopover = "";
-                        cc.pendingWifiSsid = "";
+                        popoverCard.cc.activePopover = "";
+                        popoverCard.cc.pendingWifiSsid = "";
                     }
                 }
             }
@@ -207,21 +236,21 @@ Rectangle {
             Layout.preferredHeight: 1
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: cc.uiAccent }
-                GradientStop { position: 0.6; color: cc.uiElevated }
+                GradientStop { position: 0.0; color: popoverCard.cc.uiAccent }
+                GradientStop { position: 0.6; color: popoverCard.cc.uiElevated }
                 GradientStop { position: 1.0; color: "transparent" }
             }
         }
 
         Rectangle {
             id: wifiPassBox
-            visible: cc.activePopover === "wifi" && cc.pendingWifiSsid !== ""
+            visible: popoverCard.cc.activePopover === "wifi" && popoverCard.cc.pendingWifiSsid !== ""
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 54 : 0
-            radius: cc.uiRad(8)
-            color: cc.uiCard
+            radius: popoverCard.cc.rad8
+            color: popoverCard.cc.uiCard
             border.width: 1
-            border.color: cc.uiAccent
+            border.color: popoverCard.cc.uiAccent
 
             ColumnLayout {
                 anchors.fill: parent
@@ -232,23 +261,26 @@ Rectangle {
                     Layout.fillWidth: true
                     Text {
                         Layout.fillWidth: true
-                        text: "PASS: " + cc.pendingWifiSsid
-                        font.family: cc.uiFontMono
-                        font.pixelSize: cc.uiFs(8)
+                        text: "PASS: " + popoverCard.cc.pendingWifiSsid
+                        textFormat: Text.PlainText
+                        font.family: popoverCard.cc.uiFontMono
+                        font.pixelSize: popoverCard.cc.fs8
                         font.bold: true
-                        color: cc.uiAccent
+                        color: popoverCard.cc.uiAccent
                         elide: Text.ElideRight
                     }
                     Text {
                         text: "CANCEL"
-                        font.family: cc.uiFontMono
-                        font.pixelSize: cc.uiFs(8)
-                        color: cc.uiTextDim
+                        textFormat: Text.PlainText
+                        font.family: popoverCard.cc.uiFontMono
+                        font.pixelSize: popoverCard.cc.fs8
+                        color: popoverCard.cc.uiTextDim
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                cc.pendingWifiSsid = "";
+                                popoverCard.cc.pendingWifiSsid = "";
                                 wifiPassInput.text = "";
                             }
                         }
@@ -262,10 +294,10 @@ Rectangle {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 22
-                        radius: cc.uiRad(5)
-                        color: cc.uiBg
+                        radius: popoverCard.cc.rad5
+                        color: popoverCard.cc.uiBg
                         border.width: 1
-                        border.color: cc.uiBorderActive
+                        border.color: popoverCard.cc.uiBorderActive
 
                         TextInput {
                             id: wifiPassInput
@@ -273,17 +305,17 @@ Rectangle {
                             anchors.leftMargin: 6
                             anchors.rightMargin: 6
                             verticalAlignment: TextInput.AlignVCenter
-                            font.family: cc.uiFontMono
-                            font.pixelSize: cc.uiFs(9)
-                            color: cc.uiText
+                            font.family: popoverCard.cc.uiFontMono
+                            font.pixelSize: popoverCard.cc.fs9
+                            color: popoverCard.cc.uiText
                             echoMode: TextInput.Password
                             clip: true
                             onAccepted: {
                                 if (text.length > 0) {
-                                    SystemState.connectWifi(cc.pendingWifiSsid, text);
+                                    SystemState.connectWifi(popoverCard.cc.pendingWifiSsid, text);
                                     text = "";
-                                    cc.pendingWifiSsid = "";
-                                    cc.activePopover = "";
+                                    popoverCard.cc.pendingWifiSsid = "";
+                                    popoverCard.cc.activePopover = "";
                                 }
                             }
                         }
@@ -291,22 +323,25 @@ Rectangle {
 
                     Rectangle {
                         Layout.preferredHeight: 22
-                        Layout.preferredWidth: pasteTxt.implicitWidth + 10
-                        radius: cc.uiRad(5)
-                        color: pasteMouse.containsMouse ? cc.uiBg : cc.uiElevated
+                        Layout.preferredWidth: Math.round(pasteTxt.implicitWidth + 10)
+                        radius: popoverCard.cc.rad5
+                        color: pasteMouse.containsMouse ? popoverCard.cc.uiBg : popoverCard.cc.uiElevated
                         border.width: 1
-                        border.color: pasteMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+                        border.color: pasteMouse.containsMouse ? popoverCard.cc.uiAccent : popoverCard.cc.uiBorderDefault
                         scale: pasteMouse.pressed ? 0.93 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 90 } }
+                        Behavior on scale { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
                         Text {
                             id: pasteTxt
-                            anchors.centerIn: parent
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
                             text: "PASTE"
-                            font.family: cc.uiFontMono
-                            font.pixelSize: cc.uiFs(8)
+                            textFormat: Text.PlainText
+                            font.family: popoverCard.cc.uiFontMono
+                            font.pixelSize: popoverCard.cc.fs8
                             font.bold: true
-                            color: pasteMouse.containsMouse ? cc.uiAccent : cc.uiText
+                            color: pasteMouse.containsMouse ? popoverCard.cc.uiAccent : popoverCard.cc.uiText
                         }
 
                         MouseArea {
@@ -323,32 +358,36 @@ Rectangle {
 
                     Rectangle {
                         Layout.preferredHeight: 22
-                        Layout.preferredWidth: joinTxt.implicitWidth + 10
-                        radius: cc.uiRad(5)
-                        color: cc.uiAccent
+                        Layout.preferredWidth: Math.round(joinTxt.implicitWidth + 10)
+                        radius: popoverCard.cc.rad5
+                        color: popoverCard.cc.uiAccent
                         scale: joinMouse.pressed ? 0.93 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 90 } }
+                        Behavior on scale { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
                         Text {
                             id: joinTxt
-                            anchors.centerIn: parent
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
                             text: "JOIN"
-                            font.family: cc.uiFontMono
-                            font.pixelSize: cc.uiFs(8)
+                            textFormat: Text.PlainText
+                            font.family: popoverCard.cc.uiFontMono
+                            font.pixelSize: popoverCard.cc.fs8
                             font.bold: true
-                            color: cc.uiOnAccent
+                            color: popoverCard.cc.uiOnAccent
                         }
 
                         MouseArea {
                             id: joinMouse
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (wifiPassInput.text.length > 0) {
-                                    SystemState.connectWifi(cc.pendingWifiSsid, wifiPassInput.text);
+                                    SystemState.connectWifi(popoverCard.cc.pendingWifiSsid, wifiPassInput.text);
                                     wifiPassInput.text = "";
-                                    cc.pendingWifiSsid = "";
-                                    cc.activePopover = "";
+                                    popoverCard.cc.pendingWifiSsid = "";
+                                    popoverCard.cc.activePopover = "";
                                 }
                             }
                         }
@@ -363,6 +402,9 @@ Rectangle {
             Layout.fillHeight: true
             contentHeight: popListCol.implicitHeight
             clip: true
+            pixelAligned: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
 
             ColumnLayout {
                 id: popListCol
@@ -370,35 +412,39 @@ Rectangle {
                 spacing: 5
 
                 Text {
-                    visible: (cc.activePopover === "wifi" && SystemState.wifiList.length === 0)
-                          || (cc.activePopover === "bt" && SystemState.btDevices.length === 0)
+                    visible: (popoverCard.cc.activePopover === "wifi" && SystemState.wifiList.length === 0)
+                          || (popoverCard.cc.activePopover === "bt" && SystemState.btDevices.length === 0)
                     Layout.fillWidth: true
-                    text: cc.activePopover === "wifi"
+                    text: popoverCard.cc.activePopover === "wifi"
                           ? (SystemState.wifiEnabled ? "SCANNING NETWORKS..." : "WI-FI IS DISABLED")
                           : (SystemState.btEnabled ? "NO DEVICES — TAP SCAN" : "BLUETOOTH IS DISABLED")
-                    font.family: cc.uiFontMono
-                    font.pixelSize: cc.uiFs(9)
-                    color: cc.uiTextDim
+                    textFormat: Text.PlainText
+                    font.family: popoverCard.cc.uiFontMono
+                    font.pixelSize: popoverCard.cc.fs9
+                    color: popoverCard.cc.uiTextDim
                 }
 
                 Repeater {
-                    model: cc.activePopover === "wifi" ? SystemState.wifiList : []
+                    model: popoverCard.cc.activePopover === "wifi" ? SystemState.wifiList : popoverCard.emptyList
 
                     delegate: Rectangle {
+                        id: wifiRow
                         required property var modelData
+                        readonly property bool isAct: Boolean(modelData.active)
+                        readonly property bool isHot: isAct || wifiRowMouse.containsMouse
+
                         Layout.fillWidth: true
                         Layout.preferredHeight: 28
-                        radius: cc.uiRad(7)
-                        color: (modelData.active || wifiRowMouse.containsMouse) ? cc.uiElevated : cc.uiCard
+                        radius: popoverCard.cc.rad7
+                        color: isHot ? popoverCard.cc.uiElevated : popoverCard.cc.uiCard
                         border.width: 1
-                        border.color: (modelData.active || wifiRowMouse.containsMouse) ? cc.uiAccent : cc.uiBorderDefault
-                        clip: true
+                        border.color: isHot ? popoverCard.cc.uiAccent : popoverCard.cc.uiBorderDefault
 
                         scale: wifiRowMouse.pressed ? 0.96 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 90 } }
+                        Behavior on scale { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
                         Rectangle {
-                            visible: modelData.active
+                            visible: wifiRow.isAct
                             anchors.left: parent.left
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
@@ -406,7 +452,7 @@ Rectangle {
                             anchors.bottomMargin: 3
                             width: 2.5
                             radius: 1
-                            color: cc.uiAccent
+                            color: popoverCard.cc.uiAccent
                         }
 
                         RowLayout {
@@ -416,27 +462,30 @@ Rectangle {
                             spacing: 6
 
                             Text {
-                                text: modelData.active ? "󰤨" : (modelData.secured ? "󰤪" : "󰤢")
-                                font.family: cc.uiFontMono
-                                font.pixelSize: cc.uiFs(11)
-                                color: modelData.active ? cc.uiAccent : cc.uiTextDim
+                                text: wifiRow.isAct ? "󰤨" : (wifiRow.modelData.secured ? "󰤪" : "󰤢")
+                                textFormat: Text.PlainText
+                                font.family: popoverCard.cc.uiFontMono
+                                font.pixelSize: popoverCard.cc.fs11
+                                color: wifiRow.isAct ? popoverCard.cc.uiAccent : popoverCard.cc.uiTextDim
                             }
 
                             Text {
                                 Layout.fillWidth: true
-                                text: modelData.ssid
-                                font.family: cc.uiFontMono
-                                font.pixelSize: cc.uiFs(9)
-                                font.bold: modelData.active
-                                color: cc.uiText
+                                text: wifiRow.modelData.ssid
+                                textFormat: Text.PlainText
+                                font.family: popoverCard.cc.uiFontMono
+                                font.pixelSize: popoverCard.cc.fs9
+                                font.bold: wifiRow.isAct
+                                color: popoverCard.cc.uiText
                                 elide: Text.ElideRight
                             }
 
                             Text {
-                                text: modelData.signal + "%"
-                                font.family: cc.uiFontMono
-                                font.pixelSize: cc.uiFs(8)
-                                color: cc.uiTextDim
+                                text: wifiRow.modelData.signal + "%"
+                                textFormat: Text.PlainText
+                                font.family: popoverCard.cc.uiFontMono
+                                font.pixelSize: popoverCard.cc.fs8
+                                color: popoverCard.cc.uiTextDim
                             }
                         }
 
@@ -446,12 +495,12 @@ Rectangle {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (modelData.active || !modelData.secured || SystemState.isWifiSaved(modelData.ssid)) {
-                                    SystemState.connectWifi(modelData.ssid, "");
-                                    cc.pendingWifiSsid = "";
-                                    cc.activePopover = "";
+                                if (wifiRow.isAct || !wifiRow.modelData.secured || SystemState.isWifiSaved(wifiRow.modelData.ssid)) {
+                                    SystemState.connectWifi(wifiRow.modelData.ssid, "");
+                                    popoverCard.cc.pendingWifiSsid = "";
+                                    popoverCard.cc.activePopover = "";
                                 } else {
-                                    cc.pendingWifiSsid = modelData.ssid;
+                                    popoverCard.cc.pendingWifiSsid = wifiRow.modelData.ssid;
                                     wifiPassInput.text = "";
                                     wifiPassInput.forceActiveFocus();
                                 }
@@ -461,23 +510,26 @@ Rectangle {
                 }
 
                 Repeater {
-                    model: cc.activePopover === "bt" ? SystemState.btDevices : []
+                    model: popoverCard.cc.activePopover === "bt" ? SystemState.btDevices : popoverCard.emptyList
 
                     delegate: Rectangle {
+                        id: btRow
                         required property var modelData
+                        readonly property bool isConn: Boolean(modelData.connected)
+                        readonly property bool isHot: isConn || btRowMouse.containsMouse
+
                         Layout.fillWidth: true
                         Layout.preferredHeight: 28
-                        radius: cc.uiRad(7)
-                        color: (modelData.connected || btRowMouse.containsMouse) ? cc.uiElevated : cc.uiCard
+                        radius: popoverCard.cc.rad7
+                        color: isHot ? popoverCard.cc.uiElevated : popoverCard.cc.uiCard
                         border.width: 1
-                        border.color: (modelData.connected || btRowMouse.containsMouse) ? cc.uiAccent : cc.uiBorderDefault
-                        clip: true
+                        border.color: isHot ? popoverCard.cc.uiAccent : popoverCard.cc.uiBorderDefault
 
                         scale: btRowMouse.pressed ? 0.96 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 90 } }
+                        Behavior on scale { enabled: !popoverCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
                         Rectangle {
-                            visible: modelData.connected
+                            visible: btRow.isConn
                             anchors.left: parent.left
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
@@ -485,7 +537,7 @@ Rectangle {
                             anchors.bottomMargin: 3
                             width: 2.5
                             radius: 1
-                            color: cc.uiAccent
+                            color: popoverCard.cc.uiAccent
                         }
 
                         RowLayout {
@@ -495,28 +547,31 @@ Rectangle {
                             spacing: 6
 
                             Text {
-                                text: modelData.connected ? "󰂱" : (modelData.paired ? "󰂯" : "󰂰")
-                                font.family: cc.uiFontMono
-                                font.pixelSize: cc.uiFs(11)
-                                color: modelData.connected ? cc.uiAccent : cc.uiTextDim
+                                text: btRow.isConn ? "󰂱" : (btRow.modelData.paired ? "󰂯" : "󰂰")
+                                textFormat: Text.PlainText
+                                font.family: popoverCard.cc.uiFontMono
+                                font.pixelSize: popoverCard.cc.fs11
+                                color: btRow.isConn ? popoverCard.cc.uiAccent : popoverCard.cc.uiTextDim
                             }
 
                             Text {
                                 Layout.fillWidth: true
-                                text: modelData.name
-                                font.family: cc.uiFontMono
-                                font.pixelSize: cc.uiFs(9)
-                                font.bold: modelData.connected
-                                color: cc.uiText
+                                text: btRow.modelData.name
+                                textFormat: Text.PlainText
+                                font.family: popoverCard.cc.uiFontMono
+                                font.pixelSize: popoverCard.cc.fs9
+                                font.bold: btRow.isConn
+                                color: popoverCard.cc.uiText
                                 elide: Text.ElideRight
                             }
 
                             Text {
-                                text: modelData.connected ? "CONN" : (modelData.paired ? "SAVED" : "PAIR")
-                                font.family: cc.uiFontMono
-                                font.pixelSize: cc.uiFs(8)
-                                font.bold: modelData.connected
-                                color: modelData.connected ? cc.uiAccent : cc.uiTextDim
+                                text: btRow.isConn ? "CONN" : (btRow.modelData.paired ? "SAVED" : "PAIR")
+                                textFormat: Text.PlainText
+                                font.family: popoverCard.cc.uiFontMono
+                                font.pixelSize: popoverCard.cc.fs8
+                                font.bold: btRow.isConn
+                                color: btRow.isConn ? popoverCard.cc.uiAccent : popoverCard.cc.uiTextDim
                             }
                         }
 
@@ -526,8 +581,8 @@ Rectangle {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                SystemState.handleBtDevice(modelData.mac, modelData.paired, modelData.connected);
-                                cc.activePopover = "";
+                                SystemState.handleBtDevice(btRow.modelData.mac, btRow.modelData.paired, btRow.isConn);
+                                popoverCard.cc.activePopover = "";
                             }
                         }
                     }

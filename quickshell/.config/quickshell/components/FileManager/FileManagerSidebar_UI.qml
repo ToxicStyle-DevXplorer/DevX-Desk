@@ -1,211 +1,269 @@
-// =========================================================================
-// [UI] DEVX FILE MANAGER — LEFT BOOKMARKS & CLIPBOARD DOCK
-// =========================================================================
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
-import Quickshell
-import Quickshell.Io
-import "../../theme"
-import "../../services"
-import "../Shared"
 
 Rectangle {
-    id: placesPane
+    id: sidebarRoot
     required property var host
-                        Layout.preferredWidth: 210
-                        Layout.fillHeight: true
-                        radius: host.r(18)
-                        color: host.glass(host.cSurface, 0.52)
-                        border.width: 2
-                        border.color: host.cMangaBorder
-                        clip: true
 
-                        // Манга-скринтон (растровые точки на фоне левого фрейма)
-                        Canvas {
-                            id: sidebarHalftone
-                            anchors.fill: parent
-                            visible: !host.perfMode
-                            opacity: 0.045
-                            onPaint: {
-                                const ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                const tc = host.cText
-                                ctx.fillStyle = Qt.rgba(tc.r, tc.g, tc.b, 1.0).toString()
-                                for (let y = 6; y < height; y += 9) {
-                                    const shift = ((y / 9) % 2) * 4
-                                    for (let x = 6 + shift; x < width; x += 9) {
-                                        ctx.beginPath()
-                                        ctx.arc(x, y, 1.15, 0, Math.PI * 2)
-                                        ctx.fill()
-                                    }
-                                }
+    Layout.preferredWidth: 168
+    Layout.fillHeight: true
+    radius: host.r18
+    color: host.cSurf48
+    border.width: 2
+    border.color: host.cMangaBorder
+    clip: true
+
+    // Ленивый кэшированный Halftone-угол (только если !perfMode)
+    Loader {
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        width: 96
+        height: 96
+        active: !sidebarRoot.host.perfMode
+        sourceComponent: Component {
+            Canvas {
+                id: sidebarHalftone
+                layer.enabled: true
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    const tc = sidebarRoot.host.cText
+                    ctx.fillStyle = Qt.rgba(tc.r, tc.g, tc.b, sidebarRoot.host.isDark ? 0.08 : 0.10).toString()
+                    const step = 7
+                    for (let x = 4; x < width; x += step) {
+                        for (let y = 4; y < height; y += step) {
+                            const d = (1.0 - x / width) * (y / height)
+                            if (d > 0.14) {
+                                ctx.beginPath()
+                                ctx.arc(x, y, Math.min(2.1, d * 2.4), 0, Math.PI * 2)
+                                ctx.fill()
                             }
-                            Connections {
-                                target: host
-                                function onCTextChanged() { sidebarHalftone.requestPaint() }
+                        }
+                    }
+                }
+                Connections {
+                    target: sidebarRoot.host
+                    function onIsDarkChanged() { sidebarHalftone.requestPaint() }
+                }
+            }
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 10
+        spacing: 4
+
+        Text {
+            text: "PLACES"
+            textFormat: Text.PlainText
+            color: sidebarRoot.host.cTextDim
+            font.family: sidebarRoot.host.fontUi
+            font.pixelSize: sidebarRoot.host.fs10
+            font.bold: true
+            font.letterSpacing: 1.4
+            Layout.leftMargin: 8
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+        }
+
+        Repeater {
+            model: sidebarRoot.host.bookmarks
+            delegate: Rectangle {
+                id: bmDelegate
+                required property var modelData
+                readonly property bool isActive: sidebarRoot.host.currentPath === modelData.path
+                Layout.fillWidth: true
+                height: Math.round(36 * sidebarRoot.host.densK)
+                radius: sidebarRoot.host.r12
+                color: isActive ? sidebarRoot.host.accent
+                     : (bmMouse.containsMouse ? sidebarRoot.host.cText08 : "transparent")
+                scale: bmMouse.pressed ? 0.96 : ((sidebarRoot.host.hoverFx && bmMouse.containsMouse && !isActive) ? 1.02 : 1.0)
+                Behavior on color { enabled: !sidebarRoot.host.perfMode; ColorAnimation { duration: sidebarRoot.host.dur(140) } }
+                Behavior on scale { enabled: !sidebarRoot.host.perfMode; NumberAnimation { duration: sidebarRoot.host.dur(140); easing.type: sidebarRoot.host.easeEmph } }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 10
+                    Text {
+                        text: bmDelegate.modelData.icon
+                        textFormat: Text.PlainText
+                        color: bmDelegate.isActive ? sidebarRoot.host.cOnAccent : sidebarRoot.host.accent
+                        font.family: sidebarRoot.host.fontMono
+                        font.pixelSize: sidebarRoot.host.fs13
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: bmDelegate.modelData.name
+                        textFormat: Text.PlainText
+                        color: bmDelegate.isActive ? sidebarRoot.host.cOnAccent : sidebarRoot.host.cText
+                        font.family: sidebarRoot.host.fontUi
+                        font.pixelSize: sidebarRoot.host.fs12
+                        font.weight: bmDelegate.isActive ? Font.Bold : Font.Medium
+                        elide: Text.ElideRight
+                    }
+                }
+                MouseArea {
+                    id: bmMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        sidebarRoot.host.searchQuery = ""
+                        sidebarRoot.host.loadDirectory(bmDelegate.modelData.path, true, 1, "push")
+                    }
+                }
+            }
+        }
+
+        Item { Layout.fillHeight: true }
+
+        // Ленивый Док буфера обмена (загружается только когда clipboardPaths не пуст)
+        Loader {
+            Layout.fillWidth: true
+            active: sidebarRoot.host.clipboardPaths.length > 0
+            visible: active
+            sourceComponent: Component {
+                Rectangle {
+                    implicitHeight: clipCol.implicitHeight + 16
+                    radius: sidebarRoot.host.r12
+                    color: sidebarRoot.host.clipboardMode === "cut" ? sidebarRoot.host.cGold16 : sidebarRoot.host.cAccent14
+                    border.width: 1
+                    border.color: sidebarRoot.host.clipboardMode === "cut" ? sidebarRoot.host.cGold55 : sidebarRoot.host.cAccent55
+
+                    ColumnLayout {
+                        id: clipCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: sidebarRoot.host.clipboardMode === "cut" ? "\uf0c4 CUT" : "\uf0c5 COPIED"
+                                textFormat: Text.PlainText
+                                color: sidebarRoot.host.clipboardMode === "cut" ? sidebarRoot.host.cGold : sidebarRoot.host.accent
+                                font.family: sidebarRoot.host.fontMono
+                                font.pixelSize: sidebarRoot.host.fs10
+                                font.bold: true
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: sidebarRoot.host.clipboardPaths.length + " item(s)"
+                                textFormat: Text.PlainText
+                                color: sidebarRoot.host.cTextDim
+                                font.family: sidebarRoot.host.fontUi
+                                font.pixelSize: sidebarRoot.host.fs10
                             }
                         }
 
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 4
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 10
-                                Layout.rightMargin: 8
-                                Layout.topMargin: 4
-                                Layout.bottomMargin: 4
-
-                                Text {
-                                    text: "PLACES"
-                                    color: host.cTextDim
-                                    font.family: host.fontUi
-                                    font.pixelSize: host.fs(10)
-                                    font.bold: true
-                                }
-                                Item { Layout.fillWidth: true }
-                                Text {
-                                    visible: host.selectedPaths.length > 0
-                                    text: "MARKED: " + host.selectedPaths.length
-                                    color: host.accent
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: host.fs(9)
-                                    font.bold: true
-                                }
-                            }
-
-                            Repeater {
-                                model: host.bookmarks
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    height: Math.round(35 * host.densK)
-                                    radius: host.r(15)
-                                    readonly property bool active: host.currentPath === modelData.path
-                                    color: active ? (host.selKind === "fill" ? host.accent : host.glass(host.accent, 0.16))
-                                                  : (bmMouse.containsMouse ? host.glass(host.cText, 0.06) : "transparent")
-                                    border.width: (active && host.selKind === "outline") ? 1 : 0
-                                    border.color: host.accent
-                                    scale: bmMouse.pressed ? 0.96 : ((host.hoverFx && bmMouse.containsMouse && !active) ? 1.02 : 1.0)
-                                    Behavior on color { ColorAnimation { duration: host.dur(140) } }
-                                    Behavior on scale { NumberAnimation { duration: host.dur(140); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 12
-                                        anchors.rightMargin: 10
-                                        spacing: 10
-                                        Text {
-                                            text: modelData.icon
-                                            color: active ? (host.selKind === "fill" ? host.onAccent : host.accent) : host.cTextDim
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: host.fs(13)
-                                        }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: modelData.name
-                                            elide: Text.ElideRight
-                                            color: active ? (host.selKind === "fill" ? host.onAccent : host.accent) : host.cText
-                                            font.family: host.fontUi
-                                            font.pixelSize: host.fs(12)
-                                            font.bold: active
-                                        }
-                                    }
-                                    MouseArea {
-                                        id: bmMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            host.searchQuery = ""
-                                            host.loadDirectory(modelData.path, true, 1)
-                                        }
-                                    }
-                                }
-                            }
-
-                            Item { Layout.fillHeight: true }
-
-                            // Интерактивный док буфера обмена (Copy/Cut + Paste Here)
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
                             Rectangle {
-                                visible: host.clipboardPaths.length > 0
                                 Layout.fillWidth: true
-                                height: 82
-                                radius: host.r(15)
-                                color: host.clipboardMode === "cut" ? host.glass(host.cGold, 0.15) : host.glass(host.accent, 0.15)
-                                border.width: 1
-                                border.color: host.clipboardMode === "cut" ? host.glass(host.cGold, 0.55) : host.glass(host.accent, 0.55)
-
-                                ColumnLayout {
+                                height: 24
+                                radius: sidebarRoot.host.r8
+                                color: pasteDockM.containsMouse ? sidebarRoot.host.accent : sidebarRoot.host.cAccent20
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Paste"
+                                    textFormat: Text.PlainText
+                                    color: pasteDockM.containsMouse ? sidebarRoot.host.cOnAccent : sidebarRoot.host.cText
+                                    font.family: sidebarRoot.host.fontUi
+                                    font.pixelSize: sidebarRoot.host.fs10
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    id: pasteDockM
                                     anchors.fill: parent
-                                    anchors.margins: 9
-                                    spacing: 4
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Text {
-                                            text: host.clipboardMode === "cut" ? "ゴゴゴ CUT (" + host.clipboardPaths.length + ")" : "COPY (" + host.clipboardPaths.length + ")"
-                                            color: host.clipboardMode === "cut" ? host.cGold : host.accent
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: host.fs(9)
-                                            font.bold: true
-                                        }
-                                        Item { Layout.fillWidth: true }
-                                        Text {
-                                            text: "\uf00d"
-                                            color: host.cTextDim
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: host.fs(10)
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    host.clipboardPaths = []
-                                                    host.clipboardMode = ""
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: host.clipboardPaths.length === 0
-                                              ? ""
-                                              : (host.clipboardPaths.length === 1
-                                                 ? String(host.clipboardPaths[0] || "").split("/").pop()
-                                                 : (String(host.clipboardPaths[0] || "").split("/").pop() + " +" + (host.clipboardPaths.length - 1)))
-                                        elide: Text.ElideRight
-                                        color: host.cText
-                                        font.family: host.fontUi
-                                        font.pixelSize: host.fs(11)
-                                    }
-
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        height: 24
-                                        radius: host.r(8)
-                                        color: pasteDockM.containsMouse ? host.accent : host.glass(host.accent, 0.22)
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "PASTE HERE (Ctrl+V)"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: host.fs(9)
-                                            font.bold: true
-                                            color: pasteDockM.containsMouse ? host.onAccent : host.accent
-                                        }
-                                        MouseArea {
-                                            id: pasteDockM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: host.pasteClipboard(false)
-                                        }
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: sidebarRoot.host.pasteClipboard(false)
+                                }
+                            }
+                            Rectangle {
+                                width: 24; height: 24
+                                radius: sidebarRoot.host.r8
+                                color: clrDockM.containsMouse ? sidebarRoot.host.cDanger22 : sidebarRoot.host.cText08
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\uf00d"
+                                    textFormat: Text.PlainText
+                                    color: clrDockM.containsMouse ? sidebarRoot.host.cDanger : sidebarRoot.host.cTextDim
+                                    font.family: sidebarRoot.host.fontMono
+                                    font.pixelSize: sidebarRoot.host.fs10
+                                }
+                                MouseArea {
+                                    id: clrDockM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        sidebarRoot.host.clipboardPaths = []
+                                        sidebarRoot.host.clipboardMode = ""
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
+        }
 
+        // Быстрые кнопки создания
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Rectangle {
+                Layout.fillWidth: true
+                height: 30
+                radius: sidebarRoot.host.r10
+                color: mkdM.containsMouse ? sidebarRoot.host.cAccent18 : sidebarRoot.host.cText06
+                border.width: 1
+                border.color: mkdM.containsMouse ? sidebarRoot.host.accent : sidebarRoot.host.cText08
+                Text {
+                    anchors.centerIn: parent
+                    text: "\uf07b +"
+                    textFormat: Text.PlainText
+                    color: mkdM.containsMouse ? sidebarRoot.host.accent : sidebarRoot.host.cText
+                    font.family: sidebarRoot.host.fontMono
+                    font.pixelSize: sidebarRoot.host.fs11
+                }
+                MouseArea {
+                    id: mkdM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: sidebarRoot.host.startAction("mkdir")
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                height: 30
+                radius: sidebarRoot.host.r10
+                color: mkfM.containsMouse ? sidebarRoot.host.cAccent18 : sidebarRoot.host.cText06
+                border.width: 1
+                border.color: mkfM.containsMouse ? sidebarRoot.host.accent : sidebarRoot.host.cText08
+                Text {
+                    anchors.centerIn: parent
+                    text: "\uf15b +"
+                    textFormat: Text.PlainText
+                    color: mkfM.containsMouse ? sidebarRoot.host.accent : sidebarRoot.host.cText
+                    font.family: sidebarRoot.host.fontMono
+                    font.pixelSize: sidebarRoot.host.fs11
+                }
+                MouseArea {
+                    id: mkfM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: sidebarRoot.host.startAction("mkfile")
+                }
+            }
+        }
+    }
+}

@@ -397,7 +397,7 @@ post_setup() {
         chmod +x "$TARGET_HOME/.config/scripts/"* 2>/dev/null || true
         chmod +x "$TARGET_HOME/.config/quickshell/scripts/"*.py 2>/dev/null || true
         chmod +x "$TARGET_HOME/.config/quickshell/components/LockScreen/lyrics_sync.py" 2>/dev/null || true
-        chmod +x "$TARGET_HOME/.config/quickshell/components/Clipboard/clip_daemon.py" 2>/dev/null || true
+        chmod +x "$TARGET_HOME/.config/quickshell/components/Clipboard/clip_daemon" "$TARGET_HOME/.config/quickshell/components/Clipboard/ocr_helper" "$TARGET_HOME/.config/quickshell/components/Clipboard/ocr_helper.py" 2>/dev/null || true
     fi
 
     # Ensure ~/.local/bin is on PATH for bash, zsh, and fish

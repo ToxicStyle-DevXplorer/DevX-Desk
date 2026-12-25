@@ -1,8 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Wayland
-import "../../theme"
 import "../../services"
 
 Rectangle {
@@ -16,7 +14,6 @@ Rectangle {
     color: cc.uiCard
     border.width: 1
     border.color: (clockHover.hovered || fractureFlash > 0.1) ? cc.uiAccent : cc.uiBorderDefault
-    clip: true
     antialiasing: true
 
     property real fractureFlash: 0.0
@@ -26,18 +23,18 @@ Rectangle {
     opacity: t
     scale: 0.96 + 0.04 * t
     transform: Translate { x: (1.0 - clockCard.t) * -10 }
-    Behavior on border.color { ColorAnimation { duration: cc.uiDur(140) } }
+    Behavior on border.color { enabled: !clockCard.cc.perfMode; ColorAnimation { duration: clockCard.cc.uiDur(140) } }
 
-    function triggerFractureFlip() {
+    function triggerFractureFlip(): void {
         if (!cc.uiFxEnabled) return;
         fractureAnim.restart();
         flipAnim.restart();
     }
 
     Connections {
-        target: cc
+        target: clockCard.cc
         function onClipboardResonance(sourceId) {
-            if (sourceId === "clock" && cc.uiFxEnabled) fractureAnim.restart();
+            if (sourceId === "clock" && clockCard.cc.uiFxEnabled) fractureAnim.restart();
         }
     }
 
@@ -54,8 +51,8 @@ Rectangle {
             NumberAnimation { target: clockCard; property: "flipY"; to: 4.0; duration: 50; easing.type: Easing.OutQuad }
         }
         ParallelAnimation {
-            NumberAnimation { target: clockCard; property: "flipScale"; to: 1.0; duration: cc.uiDur(140); easing.type: cc.uiEaseEmph; easing.overshoot: 1.2 }
-            NumberAnimation { target: clockCard; property: "flipY"; to: 0.0; duration: cc.uiDur(140); easing.type: Easing.OutCubic }
+            NumberAnimation { target: clockCard; property: "flipScale"; to: 1.0; duration: clockCard.cc.uiDur(140); easing.type: clockCard.cc.uiEaseEmph; easing.overshoot: 1.2 }
+            NumberAnimation { target: clockCard; property: "flipY"; to: 0.0; duration: clockCard.cc.uiDur(140); easing.type: Easing.OutCubic }
         }
     }
 
@@ -64,10 +61,12 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         anchors.margins: 1
-        radius: Math.max(0, cc.uiRadInner - 1)
+        radius: Math.max(0, clockCard.cc.uiRadInner - 1)
         color: "transparent"
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, (cc.uiIsDark ? 0.06 : 0.25) + clockCard.fractureFlash * 0.25)
+        border.color: clockCard.fractureFlash > 0.01
+                      ? Qt.rgba(1, 1, 1, (clockCard.cc.uiIsDark ? 0.06 : 0.25) + clockCard.fractureFlash * 0.25)
+                      : (clockCard.cc.uiIsDark ? clockCard.cc.cWhite06 : clockCard.cc.cWhite25)
         z: 1
     }
     Rectangle {
@@ -79,18 +78,19 @@ Rectangle {
         z: 2
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.35) }
+            GradientStop { position: 0.0; color: clockCard.cc.cWhite35 }
             GradientStop { position: 1.0; color: "transparent" }
         }
     }
 
     Item {
+        id: clockFractures
         anchors.fill: parent
-        visible: !cc.perfMode
+        visible: !clockCard.cc.perfMode
         z: 2
         readonly property real fOp: Math.min(1.0, (clockHover.hovered ? 0.85 : 0.26) + clockCard.fractureFlash * 0.74)
-        Rectangle { x: 3; y: 7; width: 10; height: 1; rotation: -45; color: cc.uiAccent; opacity: parent.fOp }
-        Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.rightMargin: 3; anchors.bottomMargin: 7; width: 10; height: 1; rotation: -45; color: cc.uiAccent; opacity: parent.fOp }
+        Rectangle { x: 3; y: 7; width: 10; height: 1; rotation: -45; color: clockCard.cc.uiAccent; opacity: clockFractures.fOp }
+        Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.rightMargin: 3; anchors.bottomMargin: 7; width: 10; height: 1; rotation: -45; color: clockCard.cc.uiAccent; opacity: clockFractures.fOp }
     }
 
     // Переключатель стилей часов
@@ -105,20 +105,23 @@ Rectangle {
         Rectangle {
             width: 16
             height: 16
-            radius: cc.uiRad(5)
-            color: prevStyleMouse.containsMouse ? cc.uiBg : cc.uiElevated
+            radius: clockCard.cc.rad5
+            color: prevStyleMouse.containsMouse ? clockCard.cc.uiBg : clockCard.cc.uiElevated
             border.width: 1
-            border.color: prevStyleMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+            border.color: prevStyleMouse.containsMouse ? clockCard.cc.uiAccent : clockCard.cc.uiBorderDefault
             scale: prevStyleMouse.pressed ? 0.93 : 1.0
-            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on scale { enabled: !clockCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
             Text {
-                anchors.centerIn: parent
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: "<"
-                font.family: cc.uiFontMono
-                font.pixelSize: cc.uiFs(9)
+                textFormat: Text.PlainText
+                font.family: clockCard.cc.uiFontMono
+                font.pixelSize: clockCard.cc.fs9
                 font.bold: true
-                color: prevStyleMouse.containsMouse ? cc.uiAccent : cc.uiTextDim
+                color: prevStyleMouse.containsMouse ? clockCard.cc.uiAccent : clockCard.cc.uiTextDim
             }
             MouseArea {
                 id: prevStyleMouse
@@ -126,7 +129,7 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    cc.clockStyleIndex = (cc.clockStyleIndex - 1 + cc.clockStyles.length) % cc.clockStyles.length;
+                    clockCard.cc.clockStyleIndex = (clockCard.cc.clockStyleIndex - 1 + clockCard.cc.clockStyles.length) % clockCard.cc.clockStyles.length;
                     clockCard.triggerFractureFlip();
                 }
             }
@@ -134,30 +137,34 @@ Rectangle {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: cc.clockStyles[cc.clockStyleIndex]
-            font.family: cc.uiFontMono
-            font.pixelSize: cc.uiFs(7)
+            text: clockCard.cc.clockStyles[clockCard.cc.clockStyleIndex]
+            textFormat: Text.PlainText
+            font.family: clockCard.cc.uiFontMono
+            font.pixelSize: clockCard.cc.fs7
             font.bold: true
-            color: clockCard.fractureFlash > 0.2 ? cc.uiAccent : cc.uiTextDim
+            color: clockCard.fractureFlash > 0.2 ? clockCard.cc.uiAccent : clockCard.cc.uiTextDim
         }
 
         Rectangle {
             width: 16
             height: 16
-            radius: cc.uiRad(5)
-            color: nextStyleMouse.containsMouse ? cc.uiBg : cc.uiElevated
+            radius: clockCard.cc.rad5
+            color: nextStyleMouse.containsMouse ? clockCard.cc.uiBg : clockCard.cc.uiElevated
             border.width: 1
-            border.color: nextStyleMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+            border.color: nextStyleMouse.containsMouse ? clockCard.cc.uiAccent : clockCard.cc.uiBorderDefault
             scale: nextStyleMouse.pressed ? 0.93 : 1.0
-            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on scale { enabled: !clockCard.cc.perfMode; NumberAnimation { duration: 90 } }
 
             Text {
-                anchors.centerIn: parent
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: ">"
-                font.family: cc.uiFontMono
-                font.pixelSize: cc.uiFs(9)
+                textFormat: Text.PlainText
+                font.family: clockCard.cc.uiFontMono
+                font.pixelSize: clockCard.cc.fs9
                 font.bold: true
-                color: nextStyleMouse.containsMouse ? cc.uiAccent : cc.uiTextDim
+                color: nextStyleMouse.containsMouse ? clockCard.cc.uiAccent : clockCard.cc.uiTextDim
             }
             MouseArea {
                 id: nextStyleMouse
@@ -165,8 +172,304 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    cc.clockStyleIndex = (cc.clockStyleIndex + 1) % cc.clockStyles.length;
+                    clockCard.cc.clockStyleIndex = (clockCard.cc.clockStyleIndex + 1) % clockCard.cc.clockStyles.length;
                     clockCard.triggerFractureFlip();
+                }
+            }
+        }
+    }
+
+    // 4 lazy clock style components (only 1 instantiated at a time!)
+    Component {
+        id: modernClockComp
+        Item {
+            id: modernClockItem
+            readonly property real rgbOff: (clockCard.cc.chromaSplit * 2.8) + (clockCard.fractureFlash * 2.2) + 0.6
+
+            // Chromatic RGB echo
+            Row {
+                visible: !clockCard.cc.perfMode
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                opacity: 0.24 + clockCard.cc.chromaSplit * 0.45 + clockCard.fractureFlash * 0.35
+                transform: Translate { x: -modernClockItem.rgbOff }
+                Text { text: clockCard.cc.timeHH; textFormat: Text.PlainText; font.family: clockCard.cc.uiFontDisplay; font.pixelSize: clockCard.cc.fs27; font.bold: true; color: "#ff2a6d" }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: ":"; textFormat: Text.PlainText; font.family: clockCard.cc.uiFontDisplay; font.pixelSize: clockCard.cc.fs23; font.bold: true; color: "#ff2a6d"; opacity: clockCard.cc.timeSecEven ? 1.0 : 0.45 }
+                Text { text: clockCard.cc.timeMM; textFormat: Text.PlainText; font.family: clockCard.cc.uiFontDisplay; font.pixelSize: clockCard.cc.fs27; font.weight: Font.Medium; color: "#ff2a6d" }
+            }
+            Row {
+                visible: !clockCard.cc.perfMode
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                opacity: 0.24 + clockCard.cc.chromaSplit * 0.45 + clockCard.fractureFlash * 0.35
+                transform: Translate { x: modernClockItem.rgbOff }
+                Text { text: clockCard.cc.timeHH; textFormat: Text.PlainText; font.family: clockCard.cc.uiFontDisplay; font.pixelSize: clockCard.cc.fs27; font.bold: true; color: "#05d9e8" }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: ":"; textFormat: Text.PlainText; font.family: clockCard.cc.uiFontDisplay; font.pixelSize: clockCard.cc.fs23; font.bold: true; color: "#05d9e8"; opacity: clockCard.cc.timeSecEven ? 1.0 : 0.45 }
+                Text { text: clockCard.cc.timeMM; textFormat: Text.PlainText; font.family: clockCard.cc.uiFontDisplay; font.pixelSize: clockCard.cc.fs27; font.weight: Font.Medium; color: "#05d9e8" }
+            }
+
+            Row {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+
+                Text {
+                    text: clockCard.cc.timeHH
+                    textFormat: Text.PlainText
+                    font.family: clockCard.cc.uiFontDisplay
+                    font.pixelSize: clockCard.cc.fs27
+                    font.bold: true
+                    color: clockCard.cc.uiText
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: ":"
+                    textFormat: Text.PlainText
+                    font.family: clockCard.cc.uiFontDisplay
+                    font.pixelSize: clockCard.cc.fs23
+                    font.bold: true
+                    color: clockCard.cc.uiAccent
+                    opacity: clockCard.cc.timeSecEven ? 1.0 : 0.35
+                    Behavior on opacity { enabled: !clockCard.cc.perfMode; NumberAnimation { duration: 160 } }
+                }
+
+                Text {
+                    text: clockCard.cc.timeMM
+                    textFormat: Text.PlainText
+                    font.family: clockCard.cc.uiFontDisplay
+                    font.pixelSize: clockCard.cc.fs27
+                    font.weight: Font.Medium
+                    color: clockCard.cc.uiText
+                }
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.topMargin: 4
+                    width: 24
+                    height: 15
+                    radius: clockCard.cc.rad5
+                    color: clockCard.cc.cAccent20
+                    border.width: 1
+                    border.color: clockCard.cc.uiAccent
+
+                    Text {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: clockCard.cc.timeSS
+                        textFormat: Text.PlainText
+                        font.family: clockCard.cc.uiFontMono
+                        font.pixelSize: clockCard.cc.fs9
+                        font.bold: true
+                        color: clockCard.cc.uiAccent
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                width: 128
+                height: 2.5
+                radius: 1.5
+                color: clockCard.cc.uiElevated
+
+                Rectangle {
+                    width: parent.width * clockCard.cc.timeSecRatio
+                    height: parent.height
+                    radius: 1.5
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: "#ff2a6d" }
+                        GradientStop { position: 0.55; color: clockCard.cc.uiAccent }
+                        GradientStop { position: 1.0; color: "#05d9e8" }
+                    }
+                    Behavior on width { enabled: !clockCard.cc.perfMode; NumberAnimation { duration: clockCard.cc.uiDur(260); easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: "#ffffff"
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: digitalClockComp
+        Item {
+            Rectangle {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: 138
+                height: 32
+                radius: clockCard.cc.rad6
+                color: clockCard.cc.uiBg
+                border.width: 1
+                border.color: clockCard.cc.cAccent45
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "88:88"
+                    textFormat: Text.PlainText
+                    font.family: clockCard.cc.uiFontMono
+                    font.pixelSize: 22
+                    font.bold: true
+                    color: clockCard.cc.uiMatrixOff
+                    opacity: 0.45
+                }
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: clockCard.cc.timeHH + ":" + clockCard.cc.timeMM
+                    textFormat: Text.PlainText
+                    font.family: clockCard.cc.uiFontMono
+                    font.pixelSize: 22
+                    font.bold: true
+                    color: clockCard.cc.uiText
+                }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 7
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 5
+                    text: clockCard.cc.timeSS
+                    textFormat: Text.PlainText
+                    font.family: clockCard.cc.uiFontMono
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: clockCard.cc.uiAccent
+                }
+            }
+        }
+    }
+
+    Component {
+        id: pixelClockComp
+        Item {
+            Row {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 5
+
+                Rectangle {
+                    width: 44
+                    height: 30
+                    radius: 3
+                    color: clockCard.cc.uiElevated
+                    border.width: 1
+                    border.color: clockCard.cc.uiBorderActive
+                    Text {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: clockCard.cc.timeHH
+                        textFormat: Text.PlainText
+                        font.family: clockCard.cc.uiFontMono
+                        font.pixelSize: 21
+                        font.bold: true
+                        font.letterSpacing: 1.5
+                        color: clockCard.cc.uiText
+                    }
+                }
+
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 5
+                    Rectangle { width: 4; height: 4; rotation: 45; color: clockCard.cc.uiAccent }
+                    Rectangle { width: 4; height: 4; rotation: 45; color: clockCard.cc.uiAccent }
+                }
+
+                Rectangle {
+                    width: 44
+                    height: 30
+                    radius: 3
+                    color: clockCard.cc.uiElevated
+                    border.width: 1
+                    border.color: clockCard.cc.uiBorderActive
+                    Text {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: clockCard.cc.timeMM
+                        textFormat: Text.PlainText
+                        font.family: clockCard.cc.uiFontMono
+                        font.pixelSize: 21
+                        font.bold: true
+                        font.letterSpacing: 1.5
+                        color: clockCard.cc.uiText
+                    }
+                }
+
+                Rectangle {
+                    width: 28
+                    height: 30
+                    radius: 3
+                    color: clockCard.cc.cAccent18
+                    border.width: 1
+                    border.color: clockCard.cc.uiAccent
+                    Text {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: clockCard.cc.timeSS
+                        textFormat: Text.PlainText
+                        font.family: clockCard.cc.uiFontMono
+                        font.pixelSize: 13
+                        font.bold: true
+                        color: clockCard.cc.uiAccent
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: defaultClockComp
+        Row {
+            spacing: 4
+
+            Text {
+                text: SystemState.cfgTime24h ? clockCard.cc.timeFull24 : clockCard.cc.timeFull12
+                textFormat: Text.PlainText
+                font.family: clockCard.cc.uiFontMono
+                font.pixelSize: SystemState.cfgTime24h ? 26 : 20
+                font.bold: true
+                color: clockCard.cc.uiText
+            }
+
+            Item {
+                width: 22
+                height: 20
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 15
+                    radius: 4
+                    color: clockCard.cc.cAccent20
+                }
+                Text {
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: clockCard.cc.timeSS
+                    textFormat: Text.PlainText
+                    font.family: clockCard.cc.uiFontMono
+                    font.pixelSize: 12
+                    font.bold: true
+                    color: clockCard.cc.uiAccent
                 }
             }
         }
@@ -185,282 +488,11 @@ Rectangle {
             scale: clockCard.flipScale
             transform: Translate { y: clockCard.flipY }
 
-            // СТИЛЬ 0: MODERN
-            Item {
-                id: modernClockItem
-                visible: cc.clockStyleIndex === 0
+            Loader {
                 anchors.fill: parent
-
-                readonly property real rgbOff: (cc.chromaSplit * 2.8) + (clockCard.fractureFlash * 2.2) + 0.6
-
-                // Chromatic RGB echo (TikTok-edit split на часах)
-                Row {
-                    visible: !cc.perfMode
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    opacity: 0.24 + cc.chromaSplit * 0.45 + clockCard.fractureFlash * 0.35
-                    transform: Translate { x: -modernClockItem.rgbOff }
-                    Text { text: Qt.formatTime(cc.now, SystemState.cfgTime24h ? "HH" : "hh"); font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(27); font.bold: true; color: "#ff2a6d" }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: ":"; font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(23); font.bold: true; color: "#ff2a6d"; opacity: (cc.now.getSeconds() % 2 === 0) ? 1.0 : 0.45 }
-                    Text { text: Qt.formatTime(cc.now, "mm"); font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(27); font.weight: Font.Medium; color: "#ff2a6d" }
-                }
-                Row {
-                    visible: !cc.perfMode
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    opacity: 0.24 + cc.chromaSplit * 0.45 + clockCard.fractureFlash * 0.35
-                    transform: Translate { x: modernClockItem.rgbOff }
-                    Text { text: Qt.formatTime(cc.now, SystemState.cfgTime24h ? "HH" : "hh"); font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(27); font.bold: true; color: "#05d9e8" }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: ":"; font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(23); font.bold: true; color: "#05d9e8"; opacity: (cc.now.getSeconds() % 2 === 0) ? 1.0 : 0.45 }
-                    Text { text: Qt.formatTime(cc.now, "mm"); font.family: cc.uiFontDisplay; font.pixelSize: cc.uiFs(27); font.weight: Font.Medium; color: "#05d9e8" }
-                }
-
-                Row {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-
-                    Text {
-                        text: Qt.formatTime(cc.now, SystemState.cfgTime24h ? "HH" : "hh")
-                        font.family: cc.uiFontDisplay
-                        font.pixelSize: cc.uiFs(27)
-                        font.bold: true
-                        color: cc.uiText
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: ":"
-                        font.family: cc.uiFontDisplay
-                        font.pixelSize: cc.uiFs(23)
-                        font.bold: true
-                        color: cc.uiAccent
-                        opacity: (cc.now.getSeconds() % 2 === 0) ? 1.0 : 0.35
-                        Behavior on opacity { NumberAnimation { duration: 160 } }
-                    }
-
-                    Text {
-                        text: Qt.formatTime(cc.now, "mm")
-                        font.family: cc.uiFontDisplay
-                        font.pixelSize: cc.uiFs(27)
-                        font.weight: Font.Medium
-                        color: cc.uiText
-                    }
-
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.topMargin: 4
-                        width: 24
-                        height: 15
-                        radius: cc.uiRad(5)
-                        color: Qt.alpha(cc.uiAccent, 0.20)
-                        border.width: 1
-                        border.color: cc.uiAccent
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: Qt.formatTime(cc.now, "ss")
-                            font.family: cc.uiFontMono
-                            font.pixelSize: cc.uiFs(9)
-                            font.bold: true
-                            color: cc.uiAccent
-                        }
-                    }
-                }
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.bottom: parent.bottom
-                    width: 128
-                    height: 2.5
-                    radius: 1.5
-                    color: cc.uiElevated
-
-                    Rectangle {
-                        id: secProgFill
-                        width: parent.width * (cc.now.getSeconds() / 59.0)
-                        height: parent.height
-                        radius: 1.5
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: "#ff2a6d" }
-                            GradientStop { position: 0.55; color: cc.uiAccent }
-                            GradientStop { position: 1.0; color: "#05d9e8" }
-                        }
-                        Behavior on width { NumberAnimation { duration: cc.uiDur(260); easing.type: Easing.OutCubic } }
-
-                        Rectangle {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 4
-                            height: 4
-                            radius: 2
-                            color: "#ffffff"
-                        }
-                    }
-                }
-            }
-
-            // СТИЛЬ 1: DIGITAL
-            Item {
-                visible: cc.clockStyleIndex === 1
-                anchors.fill: parent
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 138
-                    height: 32
-                    radius: cc.uiRad(6)
-                    color: cc.uiBg
-                    border.width: 1
-                    border.color: Qt.alpha(cc.uiAccent, 0.45)
-
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "88:88"
-                        font.family: cc.uiFontMono
-                        font.pixelSize: 22
-                        font.bold: true
-                        color: cc.uiMatrixOff
-                        opacity: 0.45
-                    }
-
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Qt.formatTime(cc.now, SystemState.cfgTime24h ? "HH:mm" : "hh:mm")
-                        font.family: cc.uiFontMono
-                        font.pixelSize: 22
-                        font.bold: true
-                        color: cc.uiText
-                    }
-
-                    Text {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 7
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 5
-                        text: Qt.formatTime(cc.now, "ss")
-                        font.family: cc.uiFontMono
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: cc.uiAccent
-                    }
-                }
-            }
-
-            // СТИЛЬ 2: PIXEL
-            Item {
-                visible: cc.clockStyleIndex === 2
-                anchors.fill: parent
-
-                Row {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 5
-
-                    Rectangle {
-                        width: 44
-                        height: 30
-                        radius: 3
-                        color: cc.uiElevated
-                        border.width: 1
-                        border.color: cc.uiBorderActive
-                        Text {
-                            anchors.centerIn: parent
-                            text: Qt.formatTime(cc.now, SystemState.cfgTime24h ? "HH" : "hh")
-                            font.family: cc.uiFontMono
-                            font.pixelSize: 21
-                            font.bold: true
-                            font.letterSpacing: 1.5
-                            color: cc.uiText
-                        }
-                    }
-
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 5
-                        Rectangle { width: 4; height: 4; rotation: 45; color: cc.uiAccent }
-                        Rectangle { width: 4; height: 4; rotation: 45; color: cc.uiAccent }
-                    }
-
-                    Rectangle {
-                        width: 44
-                        height: 30
-                        radius: 3
-                        color: cc.uiElevated
-                        border.width: 1
-                        border.color: cc.uiBorderActive
-                        Text {
-                            anchors.centerIn: parent
-                            text: Qt.formatTime(cc.now, "mm")
-                            font.family: cc.uiFontMono
-                            font.pixelSize: 21
-                            font.bold: true
-                            font.letterSpacing: 1.5
-                            color: cc.uiText
-                        }
-                    }
-
-                    Rectangle {
-                        width: 28
-                        height: 30
-                        radius: 3
-                        color: Qt.alpha(cc.uiAccent, 0.18)
-                        border.width: 1
-                        border.color: cc.uiAccent
-                        Text {
-                            anchors.centerIn: parent
-                            text: Qt.formatTime(cc.now, "ss")
-                            font.family: cc.uiFontMono
-                            font.pixelSize: 13
-                            font.bold: true
-                            color: cc.uiAccent
-                        }
-                    }
-                }
-            }
-
-            // СТИЛЬ 3: DEFAULT
-            Row {
-                visible: cc.clockStyleIndex === 3
-                anchors.fill: parent
-                spacing: 4
-
-                Text {
-                    text: Qt.formatTime(cc.now, SystemState.cfgTime24h ? "HH:mm" : "hh:mm AP")
-                    font.family: cc.uiFontMono
-                    font.pixelSize: SystemState.cfgTime24h ? 26 : 20
-                    font.bold: true
-                    color: cc.uiText
-                }
-
-                Item {
-                    width: 22
-                    height: 20
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 20
-                        height: 15
-                        radius: 4
-                        color: cc.uiAccent
-                        opacity: 0.2
-                    }
-                    Text {
-                        anchors.centerIn: parent
-                        text: Qt.formatTime(cc.now, "ss")
-                        font.family: cc.uiFontMono
-                        font.pixelSize: 12
-                        font.bold: true
-                        color: cc.uiAccent
-                    }
-                }
+                sourceComponent: clockCard.cc.clockStyleIndex === 0 ? modernClockComp
+                               : (clockCard.cc.clockStyleIndex === 1 ? digitalClockComp
+                               : (clockCard.cc.clockStyleIndex === 2 ? pixelClockComp : defaultClockComp))
             }
 
             MouseArea {
@@ -468,32 +500,35 @@ Rectangle {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 width: 142
+                hoverEnabled: false
                 cursorShape: Qt.PointingHandCursor
-                onClicked: cc.copyText(Qt.formatDateTime(cc.now, "yyyy-MM-dd HH:mm:ss"), "TIME", "clock")
+                onClicked: clockCard.cc.copyText(Qt.formatDateTime(clockCard.cc.now, "yyyy-MM-dd HH:mm:ss"), "TIME", "clock")
             }
         }
 
         Text {
-            text: cc.dayNames[cc.now.getDay()] + ", " +
-                  cc.now.getDate() + " " + cc.monthNames[cc.now.getMonth()]
-            font.family: cc.uiFontDisplay
-            font.pixelSize: cc.uiFs(11)
-            color: cc.uiTextDim
+            text: clockCard.cc.dateFormatted
+            textFormat: Text.PlainText
+            font.family: clockCard.cc.uiFontDisplay
+            font.pixelSize: clockCard.cc.fs11
+            color: clockCard.cc.uiTextDim
         }
 
         Row {
             spacing: 8
             Text {
-                text: "󰃭 Week " + cc.weekNumber(cc.now)
-                font.family: cc.uiFontMono
-                font.pixelSize: cc.uiFs(9)
-                color: cc.uiTextDim
+                text: "󰃭 Week " + clockCard.cc.weekNum
+                textFormat: Text.PlainText
+                font.family: clockCard.cc.uiFontMono
+                font.pixelSize: clockCard.cc.fs9
+                color: clockCard.cc.uiTextDim
             }
             Text {
-                text: "󰥔 Day " + cc.dayOfYear(cc.now) + "/365"
-                font.family: cc.uiFontMono
-                font.pixelSize: cc.uiFs(9)
-                color: cc.uiTextDim
+                text: "󰥔 Day " + clockCard.cc.dayOfYearNum + "/365"
+                textFormat: Text.PlainText
+                font.family: clockCard.cc.uiFontMono
+                font.pixelSize: clockCard.cc.fs9
+                color: clockCard.cc.uiTextDim
             }
         }
     }

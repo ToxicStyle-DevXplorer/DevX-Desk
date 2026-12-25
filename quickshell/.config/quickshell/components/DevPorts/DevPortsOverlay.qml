@@ -1,4 +1,3 @@
-pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -19,7 +18,7 @@ PanelWindow {
     property string searchQuery: ""
 
     readonly property string helperPath: decodeURIComponent(
-        Qt.resolvedUrl("../../scripts/devports_helper.py").toString().replace(/^file:\/\//, "")
+        Qt.resolvedUrl("../../scripts/devports_helper").toString().replace(/^file:\/\//, "")
     )
 
     readonly property bool isDark: Theme.uiIsDark
@@ -33,12 +32,35 @@ PanelWindow {
     readonly property color cBorder: Theme.uiBorder
     readonly property color cDanger: Theme.uiDanger
     readonly property color cSuccess: Theme.uiSuccess
-    readonly property color cWarning: Theme.uiWarning
     readonly property color cInfo: Theme.uiInfo
     readonly property string fDisplay: Theme.uiFontDisplay
     readonly property string fMono: Theme.uiFontMono
-    function r(n) { return Theme.uiRad(n); }
-    function fs(n) { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
+
+    // Cached alpha colors (0 per-delegate Qt.alpha calls)
+    readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.48 : 0.24)
+    readonly property color cPanelBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.86, Theme.uiAlpha))
+    readonly property color cDevRowBg: Qt.alpha(cAccent, isDark ? 0.14 : 0.10)
+    readonly property color cRunningBg: Qt.alpha(cSuccess, 0.12)
+
+    // Cached radii & font sizes
+    readonly property int rad6: r(6)
+    readonly property int rad8: r(8)
+    readonly property int rad10: r(10)
+    readonly property int rad12: r(12)
+    readonly property int rad22: r(22)
+    readonly property int fs10: fs(10)
+    readonly property int fs12: fs(12)
+    readonly property int fs16: fs(16)
+
+    readonly property var emptyList: []
+    readonly property var tabMeta: [
+        { idx: 0, title: "Ports" },
+        { idx: 1, title: "Docker" },
+        { idx: 2, title: "Systemd" }
+    ]
+
+    function r(n: real): int { return Theme.uiRad(n); }
+    function fs(n: real): int { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
 
     property var ports: []
     property var dockerInfo: ({ available: false, error: "", containers: [] })
@@ -49,14 +71,29 @@ PanelWindow {
     property string logsText: ""
     property string statusText: ""
     property string errorText: ""
+    property string _lastPortsJson: ""
+    property string _lastDockerJson: ""
+    property string _lastSysUserJson: ""
+    property string _lastSysSysJson: ""
+    property bool _lastScanUdp: false
+
+    readonly property bool scanning: scanProc.running
+    readonly property bool logsLoading: logsProc.running
+
+    signal logsUpdated()
+    signal mangaImpactRequested()
 
     readonly property var filteredPorts: {
         const q = searchQuery.trim().toLowerCase();
-        return ports.filter(p => {
-            if (devOnly && !p.isDev) return false;
-            if (q === "") return true;
-            return String(p.port).indexOf(q) >= 0 || String(p.process).toLowerCase().indexOf(q) >= 0;
-        });
+        if (!devOnly && q === "") return ports;
+        const out = [];
+        for (let i = 0; i < ports.length; i++) {
+            const p = ports[i];
+            if (devOnly && !p.isDev) continue;
+            if (q !== "" && p._searchKey.indexOf(q) === -1) continue;
+            out.push(p);
+        }
+        return out;
     }
 
     visible: overlayVisible
@@ -68,76 +105,113 @@ PanelWindow {
     WlrLayershell.keyboardFocus: overlayVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
-    function open() {
+    onCurrentTabChanged: {
+        if (currentTab !== 0 && searchField.activeFocus) {
+            searchField.focus = false;
+            keyCatcher.forceActiveFocus();
+        }
+    }
+
+    Timer {
+        id: confirmResetTimer
+        interval: 3500
+        repeat: false
+        onTriggered: root.confirmStopKey = ""
+    }
+
+    Timer {
+        id: statusClearTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.statusText = ""
+    }
+
+    Timer {
+        id: pollTimer
+        interval: 5000
+        repeat: true
+        running: root.overlayVisible
+        onTriggered: root.refresh(false)
+    }
+
+    function setTransientStatus(msg: string): void {
+        statusText = msg;
+        if (msg !== "") statusClearTimer.restart();
+        else statusClearTimer.stop();
+    }
+
+    function open(): void {
+        if (overlayVisible) return;
         overlayVisible = true;
         confirmStopKey = "";
         errorText = "";
-        refresh();
-        if (Theme.uiIsManga) mangaChrome.triggerImpact();
+        refresh(true);
+        if (Theme.uiIsManga) mangaImpactRequested();
+        Qt.callLater(() => {
+            if (root.overlayVisible) keyCatcher.forceActiveFocus();
+        });
     }
 
-    function close() {
+    function close(): void {
         overlayVisible = false;
         confirmStopKey = "";
+        confirmResetTimer.stop();
+        statusClearTimer.stop();
+        scanProc.running = false;
+        logsProc.running = false;
     }
 
-    function toggle() {
+    function toggle(): void {
         if (overlayVisible) close();
         else open();
     }
 
-    function copyText(txt, label) {
-        const p = procFactory.createObject(root, {
-            command: ["python3", "-c", "import sys,subprocess; subprocess.run(['wl-copy'], input=sys.stdin.readline().rstrip('\\n').encode(), check=False)"],
-            stdinEnabled: true
-        });
-        p.done.connect(() => { statusText = "Copied " + label; p.destroy(); });
-        p.started.connect(() => { p.write(txt + "\n"); });
-        p.running = true;
+    // Copies full single- or multi-line text directly via wl-copy (0 Python overhead)
+    function copyText(txt: string, label: string): void {
+        if (!txt || txt === "") return;
+        Quickshell.execDetached(["wl-copy", "--", txt]);
+        setTransientStatus("Copied " + label);
     }
 
-    function refresh() {
-        if (!scanProc.running) {
-            scanProc.command = ["python3", root.helperPath, "scan", root.includeUdp ? "1" : "0"];
-            scanProc.running = true;
+    function refresh(force: bool): void {
+        const wantUdp = includeUdp;
+        if (scanProc.running) {
+            if (!force && wantUdp === _lastScanUdp) return;
+            scanProc.running = false;
         }
+        _lastScanUdp = wantUdp;
+        errorText = "";
+        scanProc.command = [root.helperPath, "scan", wantUdp ? "1" : "0"];
+        scanProc.running = true;
     }
 
-    function loadLogs(kind, id, title) {
+    function loadLogs(kind: string, id: var, title: string): void {
+        errorText = "";
         logsTitle = title;
         logsText = "Loading logs…";
-        const p = procFactory.createObject(root, {
-            command: ["python3", root.helperPath, "logs", kind, String(id)]
-        });
-        p.done.connect(out => {
-            try {
-                const res = JSON.parse((out || "").trim() || "{}");
-                root.logsText = res.logs || "No logs";
-            } catch (e) { root.logsText = "Log parse error"; }
-            p.destroy();
-        });
-        p.running = true;
+        logsProc.running = false;
+        logsProc.command = [root.helperPath, "logs", kind, String(id)];
+        logsProc.running = true;
     }
 
-    function requestStop(kind, id, key) {
+    function closeLogs(): void {
+        logsProc.running = false;
+        logsTitle = "";
+        logsText = "";
+    }
+
+    function requestStop(kind: string, id: var, key: string): void {
         if (confirmStopKey !== key) {
             confirmStopKey = key;
+            confirmResetTimer.restart();
             return;
         }
         confirmStopKey = "";
-        const p = procFactory.createObject(root, {
-            command: ["python3", root.helperPath, "stop", kind, String(id)]
-        });
-        p.done.connect(out => {
-            try {
-                const res = JSON.parse((out || "").trim() || "{}");
-                if (res.ok) root.statusText = res.message || "Stopped";
-                else root.errorText = res.error || "Stop failed";
-            } catch (e) {}
-            root.refresh();
-            p.destroy();
-        });
-        p.running = true;
+        confirmResetTimer.stop();
+        errorText = "";
+        stopProc.running = false;
+        stopProc.command = [root.helperPath, "stop", kind, String(id)];
+        stopProc.running = true;
     }
 
     Process {
@@ -145,83 +219,196 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    const d = JSON.parse((text || "").trim() || "{}");
-                    if (Array.isArray(d.ports)) root.ports = d.ports;
-                    if (d.docker) root.dockerInfo = d.docker;
-                    if (d.systemd) {
-                        root.systemdUser = Array.isArray(d.systemd.user) ? d.systemd.user : [];
-                        root.systemdSys = Array.isArray(d.systemd.system) ? d.systemd.system : [];
+                    const d = JSON.parse((this.text || "").trim() || "{}");
+                    if (Array.isArray(d.ports)) {
+                        const pj = JSON.stringify(d.ports);
+                        if (pj !== root._lastPortsJson) {
+                            root._lastPortsJson = pj;
+                            const enriched = [];
+                            for (let i = 0; i < d.ports.length; i++) {
+                                const p = d.ports[i];
+                                p._searchKey = (String(p.port) + " " + String(p.process || "")).toLowerCase();
+                                enriched.push(p);
+                            }
+                            root.ports = enriched;
+                        }
                     }
-                } catch (e) {}
+                    if (d.docker) {
+                        const dj = JSON.stringify(d.docker);
+                        if (dj !== root._lastDockerJson) {
+                            root._lastDockerJson = dj;
+                            root.dockerInfo = d.docker;
+                        }
+                    }
+                    if (d.systemd) {
+                        const uList = Array.isArray(d.systemd.user) ? d.systemd.user : [];
+                        const uj = JSON.stringify(uList);
+                        if (uj !== root._lastSysUserJson) {
+                            root._lastSysUserJson = uj;
+                            root.systemdUser = uList;
+                        }
+                        const sList = Array.isArray(d.systemd.system) ? d.systemd.system : [];
+                        const sj = JSON.stringify(sList);
+                        if (sj !== root._lastSysSysJson) {
+                            root._lastSysSysJson = sj;
+                            root.systemdSys = sList;
+                        }
+                    }
+                } catch (e) {
+                    root.errorText = "Failed to parse scan output";
+                }
             }
         }
     }
 
-    Component {
-        id: procFactory
-        Process {
-            id: p
-            property string buf: ""
-            signal done(string output)
-            stdout: SplitParser {
-                splitMarker: ""
-                onRead: chunk => { p.buf += chunk; }
+    Process {
+        id: logsProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const res = JSON.parse((this.text || "").trim() || "{}");
+                    root.logsText = res.logs || "No logs";
+                } catch (e) {
+                    root.logsText = "Log parse error";
+                }
+                root.logsUpdated();
             }
-            onExited: p.done(p.buf)
         }
     }
 
-    Timer {
-        interval: 5000
-        repeat: true
-        running: root.overlayVisible
-        onTriggered: root.refresh()
+    Process {
+        id: stopProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const res = JSON.parse((this.text || "").trim() || "{}");
+                    if (res.ok) root.setTransientStatus(res.message || "Stopped");
+                    else root.errorText = res.error || "Stop failed";
+                } catch (e) {
+                    root.errorText = "Stop response parse error";
+                }
+                root.refresh(true);
+            }
+        }
+    }
+
+    Component.onDestruction: {
+        scanProc.running = false;
+        logsProc.running = false;
+        stopProc.running = false;
+        pollTimer.stop();
+        confirmResetTimer.stop();
+        statusClearTimer.stop();
+    }
+
+    component ActionBtn: Rectangle {
+        id: ab
+        property string label: ""
+        property color labelColor: root.cText
+        property int btnWidth: 46
+        property int btnHeight: 24
+        property bool armed: false
+        property bool danger: false
+        signal triggered()
+
+        Layout.preferredHeight: btnHeight
+        Layout.preferredWidth: btnWidth
+        radius: root.rad6
+        color: armed ? root.cDanger : (danger ? "transparent" : root.cElevated)
+        border.width: 1
+        border.color: armed ? root.cDanger : root.cBorder
+
+        Text {
+            anchors.fill: parent
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: ab.label
+            textFormat: Text.PlainText
+            font.family: root.fMono
+            font.pixelSize: 9
+            font.bold: ab.armed
+            color: ab.armed ? "#FFFFFF" : ab.labelColor
+        }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: false
+            cursorShape: Qt.PointingHandCursor
+            onClicked: ab.triggered()
+        }
     }
 
     Item {
+        id: keyCatcher
         anchors.fill: parent
         focus: root.overlayVisible
 
         Keys.onEscapePressed: {
-            if (root.logsTitle !== "") root.logsTitle = "";
-            else if (root.confirmStopKey !== "") root.confirmStopKey = "";
+            if (root.logsTitle !== "") root.closeLogs();
+            else if (root.confirmStopKey !== "") { root.confirmStopKey = ""; confirmResetTimer.stop(); }
             else root.close();
         }
         Keys.onPressed: (event) => {
             if (searchField.activeFocus) return;
+            const ctrl = Boolean(event.modifiers & Qt.ControlModifier);
             if (event.key === Qt.Key_1) { root.currentTab = 0; event.accepted = true; }
             else if (event.key === Qt.Key_2) { root.currentTab = 1; event.accepted = true; }
             else if (event.key === Qt.Key_3) { root.currentTab = 2; event.accepted = true; }
-            else if (event.key === Qt.Key_R) { root.refresh(); event.accepted = true; }
+            else if (event.key === Qt.Key_R && !ctrl) { root.refresh(true); event.accepted = true; }
+            else if ((event.key === Qt.Key_Slash && !ctrl) || (ctrl && event.key === Qt.Key_F)) {
+                root.currentTab = 0;
+                Qt.callLater(() => searchField.forceActiveFocus());
+                event.accepted = true;
+            }
         }
 
         Rectangle {
             anchors.fill: parent
-            color: Qt.alpha("#000000", root.isDark ? 0.48 : 0.24)
-            MouseArea { anchors.fill: parent; onClicked: root.close() }
+            color: root.cBackdrop
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: false
+                onClicked: root.close()
+            }
         }
 
         Rectangle {
-            width: Math.min(820, parent.width - 36)
-            height: Math.min(720, parent.height - 44)
+            id: mainCard
+            width: Math.round(Math.max(420, Math.min(820, parent.width - 36)))
+            height: Math.round(Math.max(420, Math.min(720, parent.height - 44)))
             anchors.centerIn: parent
-            radius: root.r(22)
-            color: Qt.alpha(root.cBg, Theme.uiSolid ? 1.0 : Math.max(0.86, Theme.uiAlpha))
+            radius: root.rad22
+            color: root.cPanelBg
             border.width: 1
             border.color: root.cBorder
-            clip: true
 
-            MouseArea { anchors.fill: parent }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: false
+            }
 
-            MangaEditChrome_UI {
-                id: mangaChrome
-                visible: root.overlayVisible && Theme.uiIsManga
-                fxEnabled: root.overlayVisible && Theme.uiFxEnabled
-                accent: root.cAccent
-                radius: parent.radius
-                isDark: root.isDark
-                perfMode: Theme.uiPerfMode
-                tagText: "DEVX // DEV PORTS"
+            Loader {
+                id: mangaLoader
+                anchors.fill: parent
+                active: root.overlayVisible && Theme.uiIsManga
+                asynchronous: true
+                sourceComponent: Component {
+                    MangaEditChrome_UI {
+                        id: mangaChrome
+                        visible: root.overlayVisible && Theme.uiIsManga
+                        fxEnabled: root.overlayVisible && Theme.uiFxEnabled && !Theme.uiPerfMode
+                        accent: root.cAccent
+                        radius: mainCard.radius
+                        isDark: root.isDark
+                        perfMode: Theme.uiPerfMode
+                        tagText: "DEVX // DEV PORTS"
+                        Connections {
+                            target: root
+                            function onMangaImpactRequested() {
+                                mangaChrome.triggerImpact();
+                            }
+                        }
+                    }
+                }
             }
 
             ColumnLayout {
@@ -232,37 +419,96 @@ PanelWindow {
 
                 // Header
                 RowLayout {
-                    Layout.fillWidth: true; spacing: 10
-                    WindowControls_UI { onCloseRequested: root.close(); onMinimizeRequested: root.close(); onMaximizeToggled: {} }
+                    Layout.fillWidth: true
+                    spacing: 10
+                    WindowControls_UI {
+                        onCloseRequested: root.close()
+                        onMinimizeRequested: root.close()
+                    }
                     Column {
                         spacing: 1
-                        Text { text: "DevPorts"; font.family: root.fDisplay; font.pixelSize: root.fs(16); font.bold: true; color: root.cText }
-                        Text { text: root.ports.length + " PORTS · " + root.systemdUser.length + " USER UNITS"; font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim }
+                        Text {
+                            text: "DevPorts"
+                            textFormat: Text.PlainText
+                            font.family: root.fDisplay
+                            font.pixelSize: root.fs16
+                            font.bold: true
+                            color: root.cText
+                        }
+                        Text {
+                            text: root.ports.length + " PORTS · " + root.systemdUser.length + " USER UNITS"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 10
+                            color: root.cTextDim
+                        }
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        height: 28; width: 32; radius: root.r(8); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                        Text { anchors.centerIn: parent; text: "󰑐"; font.family: root.fMono; font.pixelSize: 12; color: root.cText }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.refresh() }
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 32
+                        radius: root.rad8
+                        color: root.cElevated
+                        border.width: 1
+                        border.color: root.cBorder
+                        opacity: root.scanning ? 0.45 : 1.0
+                        Text {
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "󰑐"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 12
+                            color: root.cText
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: false
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.refresh(true)
+                        }
                     }
                 }
 
-                // Tabs
+                // Tabs (static model — 0 delegate churn on search/scan)
                 RowLayout {
-                    Layout.fillWidth: true; spacing: 6
+                    Layout.fillWidth: true
+                    spacing: 6
                     Repeater {
-                        model: [
-                            { idx: 0, label: "Ports (" + root.filteredPorts.length + ")" },
-                            { idx: 1, label: "Docker (" + (root.dockerInfo.containers ? root.dockerInfo.containers.length : 0) + ")" },
-                            { idx: 2, label: "Systemd" }
-                        ]
+                        model: root.tabMeta
                         delegate: Rectangle {
+                            id: tabBtn
                             required property var modelData
                             readonly property bool sel: root.currentTab === modelData.idx
-                            Layout.fillWidth: true; Layout.preferredHeight: 32; radius: root.r(10)
-                            color: sel ? root.cAccent : root.cCard; border.width: 1; border.color: sel ? root.cAccent : root.cBorder
-                            Text { anchors.centerIn: parent; text: modelData.label; font.family: root.fMono; font.pixelSize: root.fs(10); font.bold: sel; color: sel ? root.cOnAccent : root.cTextDim }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.currentTab = modelData.idx }
+                            readonly property string tabLabel: modelData.idx === 0
+                                                               ? ("Ports (" + root.filteredPorts.length + ")")
+                                                               : (modelData.idx === 1
+                                                                  ? ("Docker (" + (root.dockerInfo.containers ? root.dockerInfo.containers.length : 0) + ")")
+                                                                  : "Systemd")
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 32
+                            radius: root.rad10
+                            color: sel ? root.cAccent : root.cCard
+                            border.width: 1
+                            border.color: sel ? root.cAccent : root.cBorder
+                            Text {
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: tabBtn.tabLabel
+                                textFormat: Text.PlainText
+                                font.family: root.fMono
+                                font.pixelSize: root.fs10
+                                font.bold: tabBtn.sel
+                                color: tabBtn.sel ? root.cOnAccent : root.cTextDim
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: false
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.currentTab = tabBtn.modelData.idx
+                            }
                         }
                     }
                 }
@@ -270,27 +516,99 @@ PanelWindow {
                 // Filter bar on Ports tab
                 RowLayout {
                     visible: root.currentTab === 0
-                    Layout.fillWidth: true; spacing: 6
+                    Layout.fillWidth: true
+                    spacing: 6
                     TextField {
                         id: searchField
-                        Layout.fillWidth: true; implicitHeight: 28
-                        placeholderText: "Filter by port or process…"
-                        text: root.searchQuery
-                        onTextChanged: root.searchQuery = text
-                        font.family: root.fMono; font.pixelSize: 11; color: root.cText; placeholderTextColor: root.cTextDim
-                        background: Rectangle { radius: root.r(8); color: root.cCard; border.width: 1; border.color: searchField.activeFocus ? root.cAccent : root.cBorder }
+                        Layout.fillWidth: true
+                        implicitHeight: 28
+                        selectByMouse: true
+                        clip: true
+                        placeholderText: "Filter by port or process… (/)"
+                        onTextEdited: root.searchQuery = text
+                        font.family: root.fMono
+                        font.pixelSize: 11
+                        color: root.cText
+                        placeholderTextColor: root.cTextDim
+                        background: Rectangle {
+                            radius: root.rad8
+                            color: root.cCard
+                            border.width: 1
+                            border.color: searchField.activeFocus ? root.cAccent : root.cBorder
+                        }
+                        Keys.onEscapePressed: {
+                            if (root.searchQuery !== "") {
+                                root.searchQuery = "";
+                                searchField.text = "";
+                            } else {
+                                searchField.focus = false;
+                                keyCatcher.forceActiveFocus();
+                            }
+                        }
+                    }
+                    ActionBtn {
+                        visible: root.searchQuery !== ""
+                        label: "×"
+                        btnWidth: 28
+                        btnHeight: 28
+                        onTriggered: {
+                            root.searchQuery = "";
+                            searchField.text = "";
+                            keyCatcher.forceActiveFocus();
+                        }
                     }
                     Rectangle {
-                        height: 28; width: 72; radius: root.r(8)
-                        color: root.devOnly ? root.cAccent : root.cCard; border.width: 1; border.color: root.devOnly ? root.cAccent : root.cBorder
-                        Text { anchors.centerIn: parent; text: "DEV ONLY"; font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.devOnly ? root.cOnAccent : root.cTextDim }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.devOnly = !root.devOnly }
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 72
+                        radius: root.rad8
+                        color: root.devOnly ? root.cAccent : root.cCard
+                        border.width: 1
+                        border.color: root.devOnly ? root.cAccent : root.cBorder
+                        Text {
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "DEV ONLY"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 9
+                            font.bold: true
+                            color: root.devOnly ? root.cOnAccent : root.cTextDim
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: false
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.devOnly = !root.devOnly
+                        }
                     }
                     Rectangle {
-                        height: 28; width: 54; radius: root.r(8)
-                        color: root.includeUdp ? root.cInfo : root.cCard; border.width: 1; border.color: root.includeUdp ? root.cInfo : root.cBorder
-                        Text { anchors.centerIn: parent; text: "+UDP"; font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.includeUdp ? "#111216" : root.cTextDim }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.includeUdp = !root.includeUdp; root.refresh(); } }
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 54
+                        radius: root.rad8
+                        color: root.includeUdp ? root.cInfo : root.cCard
+                        border.width: 1
+                        border.color: root.includeUdp ? root.cInfo : root.cBorder
+                        Text {
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "+UDP"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 9
+                            font.bold: true
+                            color: root.includeUdp ? "#111216" : root.cTextDim
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: false
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.includeUdp = !root.includeUdp;
+                                root.refresh(true);
+                            }
+                        }
                     }
                 }
 
@@ -300,112 +618,262 @@ PanelWindow {
                     Layout.fillHeight: true
 
                     // TAB 0: Ports
-                    ListView {
+                    Item {
                         visible: root.currentTab === 0
-                        anchors.fill: parent; clip: true; spacing: 6
-                        model: root.filteredPorts
-                        boundsBehavior: Flickable.StopAtBounds
+                        anchors.fill: parent
 
-                        delegate: Rectangle {
-                            id: pRow
-                            required property var modelData
-                            readonly property string stopKey: "pid:" + modelData.pid + ":" + modelData.port
-                            width: parent ? parent.width : 0
-                            height: 48; radius: root.r(10)
-                            color: modelData.isDev ? Qt.alpha(root.cAccent, root.isDark ? 0.14 : 0.10) : root.cCard
-                            border.width: 1; border.color: modelData.isDev ? root.cAccent : root.cBorder
+                        Rectangle {
+                            visible: root.filteredPorts.length === 0
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 48
+                            radius: root.rad10
+                            color: root.cCard
+                            border.width: 1
+                            border.color: root.cBorder
+                            Text {
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: "No listening ports match filter"
+                                textFormat: Text.PlainText
+                                font.family: root.fMono
+                                font.pixelSize: 10
+                                color: root.cTextDim
+                            }
+                        }
 
-                            RowLayout {
-                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 8
-                                Rectangle {
-                                    height: 22; width: 56; radius: root.r(6)
-                                    color: pRow.modelData.isDev ? root.cAccent : root.cElevated
-                                    Text {
-                                        anchors.centerIn: parent; text: ":" + pRow.modelData.port
-                                        font.family: root.fMono; font.pixelSize: 10; font.bold: true
-                                        color: pRow.modelData.isDev ? root.cOnAccent : root.cText
+                        ListView {
+                            visible: root.filteredPorts.length > 0
+                            anchors.fill: parent
+                            clip: true
+                            reuseItems: true
+                            cacheBuffer: 320
+                            pixelAligned: true
+                            interactive: contentHeight > height
+                            spacing: 6
+                            model: root.filteredPorts
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            delegate: Rectangle {
+                                id: pRow
+                                required property var modelData
+                                readonly property bool isDev: Boolean(modelData.isDev)
+                                readonly property bool hasPid: modelData.pid > 0
+                                readonly property string stopKey: "pid:" + modelData.pid + ":" + modelData.port
+
+                                width: ListView.view ? ListView.view.width : 0
+                                height: 48
+                                radius: root.rad10
+                                color: isDev ? root.cDevRowBg : root.cCard
+                                border.width: 1
+                                border.color: isDev ? root.cAccent : root.cBorder
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 10
+                                    spacing: 8
+
+                                    Rectangle {
+                                        Layout.preferredHeight: 22
+                                        Layout.preferredWidth: 56
+                                        radius: root.rad6
+                                        color: pRow.isDev ? root.cAccent : root.cElevated
+                                        Text {
+                                            anchors.fill: parent
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: ":" + pRow.modelData.port
+                                            textFormat: Text.PlainText
+                                            font.family: root.fMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: pRow.isDev ? root.cOnAccent : root.cText
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: pRow.modelData.process + (pRow.hasPid ? ("  (PID " + pRow.modelData.pid + ")") : "")
+                                            textFormat: Text.PlainText
+                                            font.family: root.fDisplay
+                                            font.pixelSize: root.fs12
+                                            font.bold: true
+                                            color: root.cText
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: pRow.modelData.proto + " · " + pRow.modelData.addr + ":" + pRow.modelData.port
+                                            textFormat: Text.PlainText
+                                            font.family: root.fMono
+                                            font.pixelSize: 9
+                                            color: root.cTextDim
+                                        }
+                                    }
+
+                                    ActionBtn {
+                                        label: "COPY"
+                                        onTriggered: root.copyText(pRow.modelData.url, pRow.modelData.url)
+                                    }
+                                    ActionBtn {
+                                        label: "OPEN"
+                                        labelColor: root.cInfo
+                                        onTriggered: {
+                                            if (pRow.modelData.url) Quickshell.execDetached(["xdg-open", pRow.modelData.url]);
+                                        }
+                                    }
+                                    ActionBtn {
+                                        visible: pRow.hasPid
+                                        label: "LOGS"
+                                        onTriggered: root.loadLogs("pid", pRow.modelData.pid, pRow.modelData.process + " (PID " + pRow.modelData.pid + ")")
+                                    }
+                                    ActionBtn {
+                                        visible: pRow.hasPid
+                                        danger: true
+                                        armed: root.confirmStopKey === pRow.stopKey
+                                        btnWidth: armed ? 64 : 46
+                                        label: armed ? "KILL?" : "STOP"
+                                        labelColor: root.cDanger
+                                        onTriggered: root.requestStop("pid", pRow.modelData.pid, pRow.stopKey)
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    // TAB 1: Docker (lazy Loader)
+                    Loader {
+                        anchors.fill: parent
+                        active: root.overlayVisible && root.currentTab === 1
+                        visible: active
+                        sourceComponent: Component {
+                            Flickable {
+                                id: dkFlick
+                                readonly property var containers: root.dockerInfo.containers || root.emptyList
+                                clip: true
+                                pixelAligned: true
+                                interactive: contentHeight > height
+                                contentHeight: dkCol.implicitHeight
+                                boundsBehavior: Flickable.StopAtBounds
+
                                 ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 1
-                                    Text { text: pRow.modelData.process + (pRow.modelData.pid > 0 ? "  (PID " + pRow.modelData.pid + ")" : ""); font.family: root.fDisplay; font.pixelSize: root.fs(12); font.bold: true; color: root.cText; elide: Text.ElideRight }
-                                    Text { text: pRow.modelData.proto + " · " + pRow.modelData.addr + ":" + pRow.modelData.port; font.family: root.fMono; font.pixelSize: 9; color: root.cTextDim }
-                                }
-                                Rectangle {
-                                    height: 24; width: 46; radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                                    Text { anchors.centerIn: parent; text: "COPY"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.copyText(pRow.modelData.url, pRow.modelData.url) }
-                                }
-                                Rectangle {
-                                    height: 24; width: 46; radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                                    Text { anchors.centerIn: parent; text: "OPEN"; font.family: root.fMono; font.pixelSize: 9; color: root.cInfo }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["xdg-open", pRow.modelData.url]) }
-                                }
-                                Rectangle {
-                                    visible: pRow.modelData.pid > 0
-                                    height: 24; width: 46; radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                                    Text { anchors.centerIn: parent; text: "LOGS"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.loadLogs("pid", pRow.modelData.pid, pRow.modelData.process + " (PID " + pRow.modelData.pid + ")") }
-                                }
-                                Rectangle {
-                                    id: pStopBtn
-                                    visible: pRow.modelData.pid > 0
-                                    readonly property bool armed: root.confirmStopKey === pRow.stopKey
-                                    height: 24; width: armed ? 64 : 46; radius: root.r(6)
-                                    color: armed ? root.cDanger : "transparent"; border.width: 1; border.color: armed ? root.cDanger : root.cBorder
-                                    Text { anchors.centerIn: parent; text: pStopBtn.armed ? "KILL?" : "STOP"; font.family: root.fMono; font.pixelSize: 9; font.bold: pStopBtn.armed; color: pStopBtn.armed ? "#FFFFFF" : root.cDanger }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.requestStop("pid", pRow.modelData.pid, pRow.stopKey) }
-                                }
-                            }
-                        }
-                    }
+                                    id: dkCol
+                                    width: dkFlick.width
+                                    spacing: 8
 
-                    // TAB 1: Docker
-                    Flickable {
-                        visible: root.currentTab === 1
-                        anchors.fill: parent; clip: true
-                        contentHeight: dkCol.implicitHeight
-                        boundsBehavior: Flickable.StopAtBounds
-                        ColumnLayout {
-                            id: dkCol; width: parent.width; spacing: 8
-                            Rectangle {
-                                visible: !root.dockerInfo.available
-                                Layout.fillWidth: true; Layout.preferredHeight: 68; radius: root.r(12)
-                                color: root.cCard; border.width: 1; border.color: root.cBorder
-                                Column {
-                                    anchors.centerIn: parent; spacing: 4
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Docker unavailable"; font.family: root.fDisplay; font.pixelSize: 13; font.bold: true; color: root.cText }
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.dockerInfo.error || "sudo pacman -S docker"; font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim }
-                                }
-                            }
-                            Repeater {
-                                model: root.dockerInfo.containers || []
-                                delegate: Rectangle {
-                                    id: dkRow
-                                    required property var modelData
-                                    readonly property bool running: modelData.state === "running"
-                                    readonly property string stopKey: "docker:" + modelData.id
-                                    Layout.fillWidth: true; Layout.preferredHeight: 54; radius: root.r(10)
-                                    color: running ? Qt.alpha(root.cSuccess, 0.12) : root.cCard; border.width: 1; border.color: running ? root.cSuccess : root.cBorder
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 8
-                                        ColumnLayout {
-                                            Layout.fillWidth: true; spacing: 2
-                                            Text { text: dkRow.modelData.name + "  (" + dkRow.modelData.image + ")"; font.family: root.fDisplay; font.pixelSize: 12; font.bold: true; color: root.cText; elide: Text.ElideRight }
-                                            Text { text: dkRow.modelData.status + (dkRow.modelData.ports ? " · " + dkRow.modelData.ports : ""); font.family: root.fMono; font.pixelSize: 9; color: root.cTextDim; elide: Text.ElideRight }
+                                    Rectangle {
+                                        visible: !root.dockerInfo.available
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 68
+                                        radius: root.rad12
+                                        color: root.cCard
+                                        border.width: 1
+                                        border.color: root.cBorder
+                                        Column {
+                                            anchors.centerIn: parent
+                                            spacing: 4
+                                            Text {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                text: "Docker unavailable"
+                                                textFormat: Text.PlainText
+                                                font.family: root.fDisplay
+                                                font.pixelSize: 13
+                                                font.bold: true
+                                                color: root.cText
+                                            }
+                                            Text {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                text: root.dockerInfo.error || "sudo pacman -S docker"
+                                                textFormat: Text.PlainText
+                                                font.family: root.fMono
+                                                font.pixelSize: 10
+                                                color: root.cTextDim
+                                            }
                                         }
-                                        Rectangle {
-                                            height: 24; width: 46; radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                                            Text { anchors.centerIn: parent; text: "LOGS"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.loadLogs("docker", dkRow.modelData.id, dkRow.modelData.name) }
+                                    }
+
+                                    Rectangle {
+                                        visible: root.dockerInfo.available && dkFlick.containers.length === 0
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 48
+                                        radius: root.rad10
+                                        color: root.cCard
+                                        border.width: 1
+                                        border.color: root.cBorder
+                                        Text {
+                                            anchors.fill: parent
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: "No Docker containers"
+                                            textFormat: Text.PlainText
+                                            font.family: root.fMono
+                                            font.pixelSize: 10
+                                            color: root.cTextDim
                                         }
-                                        Rectangle {
-                                            id: dkStopBtn
-                                            visible: dkRow.running
-                                            readonly property bool armed: root.confirmStopKey === dkRow.stopKey
-                                            height: 24; width: armed ? 60 : 46; radius: root.r(6); color: armed ? root.cDanger : "transparent"; border.width: 1; border.color: armed ? root.cDanger : root.cBorder
-                                            Text { anchors.centerIn: parent; text: dkStopBtn.armed ? "STOP?" : "STOP"; font.family: root.fMono; font.pixelSize: 9; color: dkStopBtn.armed ? "#FFFFFF" : root.cDanger }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.requestStop("docker", dkRow.modelData.id, dkRow.stopKey) }
+                                    }
+
+                                    Repeater {
+                                        model: dkFlick.containers
+                                        delegate: Rectangle {
+                                            id: dkRow
+                                            required property var modelData
+                                            readonly property bool running: modelData.state === "running"
+                                            readonly property string stopKey: "docker:" + modelData.id
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 54
+                                            radius: root.rad10
+                                            color: running ? root.cRunningBg : root.cCard
+                                            border.width: 1
+                                            border.color: running ? root.cSuccess : root.cBorder
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 12
+                                                anchors.rightMargin: 10
+                                                spacing: 8
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 2
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideRight
+                                                        text: dkRow.modelData.name + "  (" + dkRow.modelData.image + ")"
+                                                        textFormat: Text.PlainText
+                                                        font.family: root.fDisplay
+                                                        font.pixelSize: 12
+                                                        font.bold: true
+                                                        color: root.cText
+                                                    }
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideRight
+                                                        text: dkRow.modelData.status + (dkRow.modelData.ports ? " · " + dkRow.modelData.ports : "")
+                                                        textFormat: Text.PlainText
+                                                        font.family: root.fMono
+                                                        font.pixelSize: 9
+                                                        color: root.cTextDim
+                                                    }
+                                                }
+                                                ActionBtn {
+                                                    label: "LOGS"
+                                                    onTriggered: root.loadLogs("docker", dkRow.modelData.id, dkRow.modelData.name)
+                                                }
+                                                ActionBtn {
+                                                    visible: dkRow.running
+                                                    danger: true
+                                                    armed: root.confirmStopKey === dkRow.stopKey
+                                                    btnWidth: armed ? 60 : 46
+                                                    label: armed ? "STOP?" : "STOP"
+                                                    labelColor: root.cDanger
+                                                    onTriggered: root.requestStop("docker", dkRow.modelData.id, dkRow.stopKey)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -413,61 +881,160 @@ PanelWindow {
                         }
                     }
 
-                    // TAB 2: Systemd units
-                    Flickable {
-                        visible: root.currentTab === 2
-                        anchors.fill: parent; clip: true
-                        contentHeight: sdCol.implicitHeight
-                        boundsBehavior: Flickable.StopAtBounds
-                        ColumnLayout {
-                            id: sdCol; width: parent.width; spacing: 6
-                            Text { text: "SYSTEM DEV SERVICES"; font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cAccent }
-                            Repeater {
-                                model: root.systemdSys
-                                delegate: Rectangle {
-                                    id: suRow
-                                    required property var modelData
-                                    readonly property bool act: modelData.active === "active"
-                                    Layout.fillWidth: true; Layout.preferredHeight: 40; radius: root.r(8)
-                                    color: root.cCard; border.width: 1; border.color: act ? root.cSuccess : root.cBorder
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 8
-                                        Text { text: suRow.modelData.unit; font.family: root.fMono; font.pixelSize: 10; font.bold: suRow.act; color: root.cText; Layout.fillWidth: true; elide: Text.ElideRight }
-                                        Text { text: suRow.modelData.active; font.family: root.fMono; font.pixelSize: 9; color: suRow.act ? root.cSuccess : root.cTextDim }
-                                        Rectangle {
-                                            height: 22; width: 42; radius: root.r(6); color: root.cElevated
-                                            Text { anchors.centerIn: parent; text: "LOGS"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.loadLogs("sys_unit", suRow.modelData.unit, suRow.modelData.unit) }
+                    // TAB 2: Systemd units (lazy Loader)
+                    Loader {
+                        anchors.fill: parent
+                        active: root.overlayVisible && root.currentTab === 2
+                        visible: active
+                        sourceComponent: Component {
+                            Flickable {
+                                id: sdFlick
+                                clip: true
+                                pixelAligned: true
+                                interactive: contentHeight > height
+                                contentHeight: sdCol.implicitHeight
+                                boundsBehavior: Flickable.StopAtBounds
+
+                                ColumnLayout {
+                                    id: sdCol
+                                    width: sdFlick.width
+                                    spacing: 6
+
+                                    Text {
+                                        text: "SYSTEM DEV SERVICES"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: root.cAccent
+                                    }
+
+                                    Text {
+                                        visible: root.systemdSys.length === 0
+                                        text: "No tracked system dev services found"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 9
+                                        color: root.cTextDim
+                                    }
+
+                                    Repeater {
+                                        model: root.systemdSys
+                                        delegate: Rectangle {
+                                            id: suRow
+                                            required property var modelData
+                                            readonly property bool act: modelData.active === "active"
+                                            readonly property string unitName: String(modelData.unit || "")
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 40
+                                            radius: root.rad8
+                                            color: root.cCard
+                                            border.width: 1
+                                            border.color: act ? root.cSuccess : root.cBorder
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 10
+                                                anchors.rightMargin: 8
+                                                spacing: 8
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: suRow.unitName
+                                                    textFormat: Text.PlainText
+                                                    font.family: root.fMono
+                                                    font.pixelSize: 10
+                                                    font.bold: suRow.act
+                                                    color: root.cText
+                                                }
+                                                Text {
+                                                    text: suRow.modelData.active
+                                                    textFormat: Text.PlainText
+                                                    font.family: root.fMono
+                                                    font.pixelSize: 9
+                                                    color: suRow.act ? root.cSuccess : root.cTextDim
+                                                }
+                                                ActionBtn {
+                                                    btnHeight: 22
+                                                    btnWidth: 42
+                                                    label: "LOGS"
+                                                    onTriggered: root.loadLogs("sys_unit", suRow.unitName, suRow.unitName)
+                                                }
+                                            }
                                         }
                                     }
-                                }
-                            }
-                            Text { Layout.topMargin: 6; text: "USER SERVICES"; font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cAccent }
-                            Repeater {
-                                model: root.systemdUser
-                                delegate: Rectangle {
-                                    id: uuRow
-                                    required property var modelData
-                                    readonly property bool act: modelData.active === "active"
-                                    readonly property string stopKey: "user:" + modelData.unit
-                                    Layout.fillWidth: true; Layout.preferredHeight: 40; radius: root.r(8)
-                                    color: root.cCard; border.width: 1; border.color: act ? root.cInfo : root.cBorder
-                                    RowLayout {
-                                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 8
-                                        Text { text: uuRow.modelData.unit; font.family: root.fMono; font.pixelSize: 10; font.bold: uuRow.act; color: root.cText; Layout.fillWidth: true; elide: Text.ElideRight }
-                                        Text { text: uuRow.modelData.active; font.family: root.fMono; font.pixelSize: 9; color: uuRow.act ? root.cInfo : root.cTextDim }
-                                        Rectangle {
-                                            height: 22; width: 42; radius: root.r(6); color: root.cElevated
-                                            Text { anchors.centerIn: parent; text: "LOGS"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.loadLogs("user_unit", uuRow.modelData.unit, uuRow.modelData.unit) }
-                                        }
-                                        Rectangle {
-                                            id: uuStopBtn
-                                            visible: uuRow.act
-                                            readonly property bool armed: root.confirmStopKey === uuRow.stopKey
-                                            height: 22; width: armed ? 52 : 42; radius: root.r(6); color: armed ? root.cDanger : "transparent"; border.width: 1; border.color: armed ? root.cDanger : root.cBorder
-                                            Text { anchors.centerIn: parent; text: uuStopBtn.armed ? "STOP?" : "STOP"; font.family: root.fMono; font.pixelSize: 9; color: uuStopBtn.armed ? "#FFFFFF" : root.cDanger }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.requestStop("user_unit", uuRow.modelData.unit, uuRow.stopKey) }
+
+                                    Text {
+                                        Layout.topMargin: 6
+                                        text: "USER SERVICES"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: root.cAccent
+                                    }
+
+                                    Text {
+                                        visible: root.systemdUser.length === 0
+                                        text: "No user services found"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 9
+                                        color: root.cTextDim
+                                    }
+
+                                    Repeater {
+                                        model: root.systemdUser
+                                        delegate: Rectangle {
+                                            id: uuRow
+                                            required property var modelData
+                                            readonly property bool act: modelData.active === "active"
+                                            readonly property string unitName: String(modelData.unit || "")
+                                            readonly property string stopKey: "user:" + unitName
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 40
+                                            radius: root.rad8
+                                            color: root.cCard
+                                            border.width: 1
+                                            border.color: act ? root.cInfo : root.cBorder
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 10
+                                                anchors.rightMargin: 8
+                                                spacing: 8
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: uuRow.unitName
+                                                    textFormat: Text.PlainText
+                                                    font.family: root.fMono
+                                                    font.pixelSize: 10
+                                                    font.bold: uuRow.act
+                                                    color: root.cText
+                                                }
+                                                Text {
+                                                    text: uuRow.modelData.active
+                                                    textFormat: Text.PlainText
+                                                    font.family: root.fMono
+                                                    font.pixelSize: 9
+                                                    color: uuRow.act ? root.cInfo : root.cTextDim
+                                                }
+                                                ActionBtn {
+                                                    btnHeight: 22
+                                                    btnWidth: 42
+                                                    label: "LOGS"
+                                                    onTriggered: root.loadLogs("user_unit", uuRow.unitName, uuRow.unitName)
+                                                }
+                                                ActionBtn {
+                                                    visible: uuRow.act
+                                                    danger: true
+                                                    armed: root.confirmStopKey === uuRow.stopKey
+                                                    btnHeight: 22
+                                                    btnWidth: armed ? 52 : 42
+                                                    label: armed ? "STOP?" : "STOP"
+                                                    labelColor: root.cDanger
+                                                    onTriggered: root.requestStop("user_unit", uuRow.unitName, uuRow.stopKey)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -476,36 +1043,98 @@ PanelWindow {
                     }
                 }
 
-                // Inline collapsible logs viewer
-                Rectangle {
-                    visible: root.logsTitle !== ""
+                // Inline collapsible logs viewer (lazy Loader)
+                Loader {
+                    active: root.logsTitle !== ""
+                    visible: active
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 160
-                    radius: root.r(10)
-                    color: root.cElevated
-                    border.width: 1
-                    border.color: root.cAccent
+                    Layout.preferredHeight: active ? 160 : 0
+                    sourceComponent: Component {
+                        Rectangle {
+                            radius: root.rad10
+                            color: root.cElevated
+                            border.width: 1
+                            border.color: root.cAccent
 
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 8; spacing: 4
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { Layout.fillWidth: true; text: "LOGS // " + root.logsTitle; font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cAccent; elide: Text.ElideRight }
-                            Text {
-                                text: "COPY"; font.family: root.fMono; font.pixelSize: 9; color: root.cTextDim
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.copyText(root.logsText, "logs") }
+                            Connections {
+                                target: root
+                                function onLogsUpdated() {
+                                    Qt.callLater(() => {
+                                        logsFlick.contentY = Math.max(0, logsFlick.contentHeight - logsFlick.height);
+                                    });
+                                }
                             }
-                            Text {
-                                text: "  ×"; font.family: root.fMono; font.pixelSize: 12; color: root.cTextDim
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.logsTitle = "" }
-                            }
-                        }
-                        Flickable {
-                            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                            contentWidth: width; contentHeight: logOut.implicitHeight
-                            Text {
-                                id: logOut; width: parent.width; wrapMode: Text.WrapAnywhere
-                                text: root.logsText; font.family: root.fMono; font.pixelSize: 9; color: root.cText
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 4
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "LOGS // " + root.logsTitle
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: root.cAccent
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        text: "COPY"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 9
+                                        color: root.cTextDim
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            hoverEnabled: false
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.copyText(root.logsText, "logs")
+                                        }
+                                    }
+                                    Text {
+                                        text: "  ×"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 12
+                                        color: root.cTextDim
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            hoverEnabled: false
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.closeLogs()
+                                        }
+                                    }
+                                }
+                                Flickable {
+                                    id: logsFlick
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    clip: true
+                                    pixelAligned: true
+                                    interactive: contentHeight > height
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    contentWidth: width
+                                    contentHeight: logOut.implicitHeight
+                                    opacity: root.logsLoading ? 0.6 : 1.0
+
+                                    TextEdit {
+                                        id: logOut
+                                        width: logsFlick.width
+                                        readOnly: true
+                                        selectByMouse: true
+                                        textFormat: TextEdit.PlainText
+                                        wrapMode: TextEdit.Wrap
+                                        text: root.logsText
+                                        font.family: root.fMono
+                                        font.pixelSize: 9
+                                        color: root.cText
+                                        selectionColor: root.cDevRowBg
+                                        selectedTextColor: root.cText
+                                    }
+                                }
                             }
                         }
                     }
@@ -513,9 +1142,12 @@ PanelWindow {
 
                 Text {
                     visible: root.errorText !== "" || root.statusText !== ""
-                    Layout.fillWidth: true; elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                     text: root.errorText !== "" ? root.errorText : root.statusText
-                    font.family: root.fMono; font.pixelSize: 10
+                    textFormat: Text.PlainText
+                    font.family: root.fMono
+                    font.pixelSize: 10
                     color: root.errorText !== "" ? root.cDanger : root.cTextDim
                 }
             }

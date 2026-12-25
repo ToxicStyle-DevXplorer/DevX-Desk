@@ -258,6 +258,12 @@ def humanize_action(raw_act: str, vars_map: dict) -> tuple[str, str]:
             return "Island: Previous Tab", cmd
         if "island action" in cmd:
             return "Island: Quick Action", cmd
+        if "dropshelf addClipboard" in cmd:
+            return "DropShelf: Add from Clipboard", cmd
+        if "dropshelf toggle" in cmd:
+            return "DropShelf: Toggle Shelf", cmd
+        if "dropshelf open" in cmd:
+            return "DropShelf: Open Shelf", cmd
         if "ffpick" in cmd:
             return "Fastfetch Logo Picker", cmd
         if "wpctl set-volume" in cmd and "+" in cmd:

@@ -1,702 +1,334 @@
-// =========================================================================
-
-// [UX] DEVX FILE MANAGER — INTERACTIVE LIST VIEW & CLONE AFTERIMAGE
-
-// =========================================================================
-
+pragma ComponentBehavior: Bound
 import QtQuick
-
 import QtQuick.Layouts
-
-import QtQuick.Controls
-
-import Quickshell
-
-import Quickshell.Io
-
-import "../../theme"
-
 import "../../services"
 
-import "../Shared"
-
-
-
 ListView {
-
-    id: fileList
-
+    id: listView
     required property var host
 
-    property bool restoringScroll: false
-
-
-
-    spacing: 3
-
-    cacheBuffer: 280
-
-    model: host.filteredItems
-
-    currentIndex: host.selectedIndex
-
+    anchors.fill: parent
     clip: true
+    spacing: 2
+    model: host.filteredItems
+    currentIndex: host.selectedIndex
+    reuseItems: true
+    pixelAligned: true
+    boundsBehavior: Flickable.StopAtBounds
+    interactive: contentHeight > height
+    cacheBuffer: 240
+    highlightFollowsCurrentItem: true
+    highlightMoveDuration: host.dur(180)
 
-
-
-    function scheduleScrollRestore() {
-
-        if (count <= 0) return
-
-        const targetY = host.scrollYFor("list")
-
-        restoringScroll = true
-
-        Qt.callLater(function() {
-
-            if (!fileList) return
-
-            const maxY = Math.max(0, fileList.contentHeight - fileList.height)
-
-            fileList.contentY = Math.max(0, Math.min(targetY, maxY))
-
-            if (fileList.currentItem) {
-
-                host.speechPointerY = Math.max(24, fileList.currentItem.y - fileList.contentY + 12)
-
-            }
-
-            restoringScroll = false
-
-        })
-
+    function restoreSavedScroll() {
+        const saved = host.scrollYFor("list")
+        const maxY = Math.max(0, contentHeight - height)
+        contentY = Math.max(0, Math.min(saved, maxY))
     }
 
+    function syncSpeechPointer() {
+        if (currentItem) {
+            const pos = currentItem.y - contentY + currentItem.height * 0.5
+            host.speechPointerY = Math.max(32, Math.min(height - 32, pos))
+        }
+    }
 
-
-    Component.onCompleted: scheduleScrollRestore()
-
-
+    Component.onCompleted: {
+        if (host.scrollYFor("list") > 0) Qt.callLater(restoreSavedScroll)
+        Qt.callLater(syncSpeechPointer)
+    }
+    onCurrentItemChanged: syncSpeechPointer()
+    onContentYChanged: {
+        host.updateActiveTabScroll("list", contentY)
+        syncSpeechPointer()
+    }
 
     Connections {
-
-        target: host
-
-        function onScrollRestoreSeqChanged() {
-
-            fileList.scheduleScrollRestore()
-
-        }
-
+        target: listView.host
+        function onScrollRestoreSeqChanged() { Qt.callLater(listView.restoreSavedScroll) }
     }
 
+    // Ленивые 3 шлейфа Manga Clone Afterimage (0 элементов в perfMode)
+    Loader {
+        anchors.fill: parent
+        active: listView.host.fxHeavy
+        z: 0
+        sourceComponent: Component {
+            Item {
+                id: cloneLayer
+                readonly property real targetY: listView.currentItem ? listView.currentItem.y - listView.contentY : 0
+                readonly property real targetH: listView.currentItem ? listView.currentItem.height : 36
+                readonly property bool hasTarget: listView.currentItem !== null && listView.host.selectedIndex >= 0
 
-
-    onCurrentIndexChanged: {
-
-        if (currentIndex >= 0) {
-
-            if (!restoringScroll && !host._restoringTab && !host._restoringScroll) {
-
-                positionViewAtIndex(currentIndex, ListView.Contain)
-
+                Rectangle {
+                    visible: cloneLayer.hasTarget
+                    x: 0; width: listView.width; height: cloneLayer.targetH
+                    radius: listView.host.r10
+                    color: listView.host.cCrimson
+                    opacity: 0.14
+                    y: cloneLayer.targetY
+                    Behavior on y { SpringAnimation { spring: 2.2; damping: 0.42; mass: 1.0 } }
+                }
+                Rectangle {
+                    visible: cloneLayer.hasTarget
+                    x: 0; width: listView.width; height: cloneLayer.targetH
+                    radius: listView.host.r10
+                    color: listView.host.cCyan
+                    opacity: 0.22
+                    y: cloneLayer.targetY
+                    Behavior on y { SpringAnimation { spring: 3.4; damping: 0.40; mass: 1.0 } }
+                }
+                Rectangle {
+                    visible: cloneLayer.hasTarget
+                    x: 0; width: listView.width; height: cloneLayer.targetH
+                    radius: listView.host.r10
+                    color: listView.host.accent
+                    opacity: 0.30
+                    y: cloneLayer.targetY
+                    Behavior on y { SpringAnimation { spring: 5.0; damping: 0.38; mass: 1.0 } }
+                }
             }
-
-            if (currentItem) host.speechPointerY = Math.max(24, currentItem.y - contentY + 12)
-
         }
-
     }
 
-    onContentYChanged: {
-
-        if (currentItem) host.speechPointerY = Math.max(24, currentItem.y - contentY + 12)
-
-        if (!restoringScroll && !host._restoringTab && !host._restoringScroll && count > 0) {
-
-            host.updateActiveTabScroll("list", contentY)
-
-        }
-
+    highlight: Rectangle {
+        radius: listView.host.r10
+        color: listView.host.cAccent18
+        border.width: 1
+        border.color: listView.host.accent
+        z: 1
     }
 
-
-
-    highlightFollowsCurrentItem: false
-
-    highlight: Item {
-
-        id: listHighlightHost
-
-        x: 0
-
-        y: 0
-
-        width: fileList.width
-
-        height: fileList.height
-
-        visible: host.selectedIndex >= 0
-
-        readonly property real targetY: fileList.currentItem ? fileList.currentItem.y : 0
-
-        readonly property real rowH: Math.round(38 * host.densK)
-
-
-
-        // Клон-шлейф #3 (дальний малиновый контур, высокий damping)
-
-        Rectangle {
-
-            width: parent.width
-
-            height: listHighlightHost.rowH
-
-            y: listHighlightHost.targetY
-
-            radius: host.r(12)
-
-            color: "transparent"
-
-            border.width: 1.5
-
-            border.color: host.cCrimson
-
-            scale: 0.975
-
-            visible: host.fxHeavy && opacity > 0.02
-
-            opacity: Math.min(0.42, Math.abs(y - listHighlightHost.targetY) / 44.0)
-
-            Behavior on y {
-
-                enabled: host.fxHeavy
-
-                SpringAnimation { spring: 3.1; damping: 0.54; mass: 0.88 }
-
-            }
-
-        }
-
-
-
-        // Клон-шлейф #2 (средний циановый контур, средний damping)
-
-        Rectangle {
-
-            width: parent.width
-
-            height: listHighlightHost.rowH
-
-            y: listHighlightHost.targetY
-
-            radius: host.r(12)
-
-            color: "transparent"
-
-            border.width: 1.5
-
-            border.color: host.cCyan
-
-            scale: 0.988
-
-            visible: host.fxHeavy && opacity > 0.02
-
-            opacity: Math.min(0.55, Math.abs(y - listHighlightHost.targetY) / 34.0)
-
-            Behavior on y {
-
-                enabled: host.fxHeavy
-
-                SpringAnimation { spring: 4.0; damping: 0.44; mass: 0.72 }
-
-            }
-
-        }
-
-
-
-        // Клон-шлейф #1 (ближний акцентный контур, быстрый damping)
-
-        Rectangle {
-
-            width: parent.width
-
-            height: listHighlightHost.rowH
-
-            y: listHighlightHost.targetY
-
-            radius: host.r(12)
-
-            color: host.glass(host.accent, 0.10)
-
-            border.width: 2
-
-            border.color: host.accent
-
-            visible: host.fxHeavy && opacity > 0.02
-
-            opacity: Math.min(0.72, Math.abs(y - listHighlightHost.targetY) / 24.0)
-
-            Behavior on y {
-
-                enabled: host.fxHeavy
-
-                SpringAnimation { spring: 4.9; damping: 0.36; mass: 0.60 }
-
-            }
-
-        }
-
-
-
-        // Ведущая плашка выделения
-
-        Rectangle {
-
-            width: parent.width
-
-            height: listHighlightHost.rowH
-
-            y: listHighlightHost.targetY
-
-            radius: host.r(12)
-
-            color: host.selKind === "fill" ? host.accent : host.glass(host.accent, 0.16)
-
-            border.width: host.selKind === "outline" ? 1 : 0
-
-            border.color: host.accent
-
-            Behavior on y {
-
-                enabled: !host.perfMode && host.durMul > 0
-
-                SpringAnimation { spring: 5.8; damping: 0.31; mass: 0.50 }
-
-            }
-
-        }
-
-    }
-
-
-
-    ScrollBar.vertical: ScrollBar {
-
-        width: 4
-
-        policy: ScrollBar.AsNeeded
-
-        contentItem: Rectangle {
-
-            radius: 2
-
-            color: host.glass(host.accent, 0.45)
-
-        }
-
-    }
-
-
-
-    delegate: Item {
-
-        id: rowDelegate
-
+    delegate: Rectangle {
+        id: rowItem
+        required property int index
         required property var modelData
 
-        required property int index
-
-        width: fileList.width
-
-        height: Math.round(38 * host.densK)
-
-        readonly property bool isSel: index === host.selectedIndex
-
-        readonly property bool isMarked: host.isPathMarked(modelData.path)
-
-        readonly property bool isCut: host.isPathInCutBuffer(modelData.path)
-
-        readonly property color selTxt: (isSel && host.selKind === "fill") ? host.onAccent : (isSel ? host.accent : host.cText)
-
-        readonly property color selDim: (isSel && host.selKind === "fill") ? host.onAccent : host.cTextDim
-
-
+        readonly property bool isSel: index === listView.host.selectedIndex
+        readonly property bool isMarked: modelData ? listView.host.isPathMarked(modelData.path) : false
+        readonly property bool isCut: modelData ? listView.host.isPathInCutBuffer(modelData.path) : false
+        readonly property color catCol: listView.host.categoryColor(modelData)
 
         property real hiddenStrobeOp: 1.0
-
-        readonly property int strobeToken: modelData.hidden ? host.hiddenStrobeSeq : 0
-
-        onStrobeTokenChanged: {
-
-            if (strobeToken > 0 && host.fxHeavy) hiddenStrobeAnim.restart()
-
-        }
-
-        NumberAnimation { id: hiddenStrobeAnim; target: rowDelegate; property: "hiddenStrobeOp"; from: 0.45; to: 1.0; duration: 140; easing.type: Easing.OutQuad }
-
-
-
-        opacity: (isCut ? 0.55 : 1.0) * hiddenStrobeOp
-
-
-
-        Rectangle {
-
-            anchors.fill: parent
-
-            radius: host.r(12)
-
-            color: isMarked
-
-                   ? host.glass(host.accent, 0.12)
-
-                   : ((!isSel && rowMouse.containsMouse) ? host.glass(host.cText, 0.06) : "transparent")
-
-            border.width: isMarked && !isSel ? 1 : 0
-
-            border.color: host.glass(host.accent, 0.45)
-
-            Behavior on color { ColorAnimation { duration: host.dur(120) } }
-
-        }
-
-
-
-        Rectangle {
-
-            anchors.left: parent.left
-
-            anchors.leftMargin: 3
-
-            anchors.verticalCenter: parent.verticalCenter
-
-            width: 3
-
-            height: 18
-
-            radius: 1.5
-
-            color: (isSel && host.selKind === "fill") ? host.onAccent : host.categoryColor(modelData)
-
-            opacity: isSel ? 1.0 : 0.75
-
-        }
-
-
-
-        RowLayout {
-
-            anchors.fill: parent
-
-            anchors.leftMargin: 13
-
-            anchors.rightMargin: 12
-
-            spacing: 10
-
-
-
-            Text {
-
-                visible: isMarked
-
-                text: "◆"
-
-                color: (isSel && host.selKind === "fill") ? host.onAccent : host.accent
-
-                font.family: "JetBrainsMono Nerd Font"
-
-                font.pixelSize: host.fs(10)
-
-            }
-
-
-
-            Text {
-
-                text: host.iconFor(modelData)
-
-                color: isSel ? selTxt : host.categoryColor(modelData)
-
-                font.family: "JetBrainsMono Nerd Font"
-
-                font.pixelSize: host.fs(15)
-
-            }
-
-
-
-            Text {
-
-                Layout.fillWidth: true
-
-                text: modelData.name + (modelData.isSymlink ? " →" : "")
-
-                elide: Text.ElideRight
-
-                color: selTxt
-
-                font.family: host.fontUi
-
-                font.pixelSize: host.fs(13)
-
-                font.weight: isSel ? Font.DemiBold : Font.Normal
-
-                opacity: modelData.hidden ? 0.72 : 1.0
-
-            }
-
-
-
-            Text {
-
-                text: modelData.sizeText
-
-                color: selDim
-
-                font.family: "JetBrainsMono Nerd Font"
-
-                font.pixelSize: host.fs(11)
-
-                opacity: isSel ? 0.9 : 0.75
-
-            }
-
-        }
-
-
-
-        readonly property var hoverRoute: modelData.isDir ? ({ defaultId: "", options: [] }) : StudioRouter.routeOptionsForFile(modelData.path, modelData.category, modelData.size || 0)
-
-        readonly property var hoverOpts: hoverRoute.options || []
-
         property bool hoverPillVisible: false
+        property var hoverOptions: listView.host.emptyList
 
-
-
-        HoverHandler {
-
-            id: rowHover
-
-            onHoveredChanged: {
-
-                if (hovered && rowDelegate.hoverOpts.length > 0) {
-
-                    rowPillTimer.restart()
-
-                } else {
-
-                    rowPillTimer.stop()
-
-                    rowDelegate.hoverPillVisible = false
-
-                }
-
-            }
-
+        function resetHover() {
+            hoverPillTimer.stop()
+            hoverPillVisible = false
+            hoverOptions = listView.host.emptyList
         }
 
+        function computeHoverOptions() {
+            if (!modelData || modelData.isDir) {
+                hoverOptions = listView.host.emptyList
+                return
+            }
+            const r = StudioRouter.routeOptionsForFile(modelData.path, modelData.category, modelData.size || 0)
+            hoverOptions = (r && r.options && r.options.length > 0) ? r.options : listView.host.emptyList
+        }
 
+        ListView.onPooled: {
+            hiddenStrobeAnim.stop()
+            hiddenStrobeOp = 1.0
+            resetHover()
+        }
+        ListView.onReused: {
+            hiddenStrobeAnim.stop()
+            hiddenStrobeOp = 1.0
+            resetHover()
+        }
+        onModelDataChanged: {
+            hiddenStrobeAnim.stop()
+            hiddenStrobeOp = 1.0
+            resetHover()
+        }
 
         Timer {
-
-            id: rowPillTimer
-
-            interval: 280
-
+            id: hoverPillTimer
+            interval: 220
             repeat: false
-
-            onTriggered: if (rowHover.hovered && rowDelegate.hoverOpts.length > 0) rowDelegate.hoverPillVisible = true
-
+            onTriggered: {
+                if (!rowMouse.containsMouse) return
+                rowItem.computeHoverOptions()
+                if (rowItem.hoverOptions.length > 0) rowItem.hoverPillVisible = true
+            }
         }
 
-
-
-        onModelDataChanged: {
-
-            rowPillTimer.stop()
-
-            hoverPillVisible = false
-
+        SequentialAnimation {
+            id: hiddenStrobeAnim
+            NumberAnimation { target: rowItem; property: "hiddenStrobeOp"; from: 0.15; to: 1.0; duration: 70 }
+            NumberAnimation { target: rowItem; property: "hiddenStrobeOp"; to: 0.35; duration: 55 }
+            NumberAnimation { target: rowItem; property: "hiddenStrobeOp"; to: 1.0; duration: 95 }
         }
 
+        Connections {
+            target: listView.host
+            function onHiddenStrobeSeqChanged() {
+                if (listView.host.fxHeavy && rowItem.modelData && rowItem.modelData.hidden) {
+                    hiddenStrobeAnim.restart()
+                }
+            }
+        }
 
+        width: listView.width
+        height: Math.round(36 * listView.host.densK)
+        radius: listView.host.r10
+        color: isMarked ? listView.host.cGold16
+             : (rowMouse.containsMouse && !isSel ? listView.host.cText06 : "transparent")
+        border.width: isMarked ? 1 : 0
+        border.color: isMarked ? listView.host.cGold70 : "transparent"
+        opacity: (isCut ? 0.45 : (modelData && modelData.hidden ? 0.68 : 1.0)) * hiddenStrobeOp
+        z: hoverPillVisible ? 20 : 2
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 12
+            spacing: 10
+
+            Text {
+                visible: rowItem.isMarked
+                text: "\uf00c"
+                textFormat: Text.PlainText
+                color: listView.host.cGold
+                font.family: listView.host.fontMono
+                font.pixelSize: listView.host.fs11
+            }
+
+            Text {
+                text: listView.host.iconFor(rowItem.modelData)
+                textFormat: Text.PlainText
+                color: rowItem.catCol
+                font.family: listView.host.fontMono
+                font.pixelSize: listView.host.fs14
+                Layout.preferredWidth: 18
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: rowItem.modelData ? rowItem.modelData.name : ""
+                textFormat: Text.PlainText
+                color: rowItem.isSel ? listView.host.cText : (rowItem.modelData && rowItem.modelData.isDir ? listView.host.cText : listView.host.cTextDim)
+                font.family: listView.host.fontUi
+                font.pixelSize: listView.host.fs12
+                font.weight: (rowItem.isSel || (rowItem.modelData && rowItem.modelData.isDir)) ? Font.Medium : Font.Normal
+                elide: Text.ElideRight
+            }
+
+            Text {
+                visible: Boolean(rowItem.modelData && rowItem.modelData.isSymlink)
+                text: "\uf0c1"
+                textFormat: Text.PlainText
+                color: listView.host.cCyan
+                font.family: listView.host.fontMono
+                font.pixelSize: listView.host.fs10
+            }
+
+            Text {
+                visible: !rowItem.hoverPillVisible
+                text: rowItem.modelData ? (rowItem.modelData.isDir ? "DIR" : rowItem.modelData.sizeText) : ""
+                textFormat: Text.PlainText
+                color: listView.host.cTextDim
+                font.family: listView.host.fontMono
+                font.pixelSize: listView.host.fs10
+            }
+        }
 
         MouseArea {
-
             id: rowMouse
-
             anchors.fill: parent
-
             hoverEnabled: true
-
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
-
+            onContainsMouseChanged: {
+                if (containsMouse) {
+                    if (rowItem.modelData && !rowItem.modelData.isDir) hoverPillTimer.restart()
+                } else {
+                    rowItem.resetHover()
+                }
+            }
             onClicked: (mouse) => {
-
-                if (mouse.modifiers & Qt.ControlModifier) {
-
-                    host.toggleMarkItem(modelData)
-
+                if (mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ControlModifier)) {
+                    listView.host.toggleMarkItem(rowItem.modelData)
+                    listView.host.selectedIndex = rowItem.index
+                    listView.host.schedulePreview()
+                } else {
+                    listView.host.selectedIndex = rowItem.index
+                    listView.host.schedulePreview()
                 }
-
-                host.selectedIndex = index
-
-                host.schedulePreview()
-
-                host.focusMainKeys()
-
             }
-
-            onDoubleClicked: host.activateItem(modelData)
-
+            onDoubleClicked: listView.host.activateItem(rowItem.modelData)
         }
 
-
-
-        // Hover Action Pill («Открыть в…») — появляется через ~280 мс без сдвига вёрстки
-
-        Rectangle {
-
-            id: rowActionPill
-
+        // Ленивый контекстный pill студий (создаётся только при активном hover)
+        Loader {
             anchors.right: parent.right
-
             anchors.rightMargin: 8
-
             anchors.verticalCenter: parent.verticalCenter
+            z: 10
+            active: rowItem.hoverPillVisible && rowItem.hoverOptions.length > 0
+            sourceComponent: Component {
+                Rectangle {
+                    width: pillRow.implicitWidth + 10
+                    height: 24
+                    radius: listView.host.r8
+                    color: listView.host.cBg92
+                    border.width: 1
+                    border.color: listView.host.cAccent55
 
-            z: 20
+                    Row {
+                        id: pillRow
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Repeater {
+                            model: rowItem.hoverOptions
+                            delegate: Rectangle {
+                                id: optChip
+                                required property var modelData
+                                height: 18
+                                width: optChipRow.implicitWidth + 10
+                                radius: listView.host.r6
+                                color: optChipM.containsMouse ? listView.host.accent : listView.host.cAccent16
 
-            visible: opacity > 0.01
-
-            opacity: rowDelegate.hoverPillVisible ? 1.0 : 0.0
-
-            height: 26
-
-            width: rowPillRow.implicitWidth + 10
-
-            radius: host.r(9)
-
-            color: host.isDark ? Qt.alpha(host.cBg, 0.94) : Qt.alpha(host.cSurface, 0.96)
-
-            border.width: 1
-
-            border.color: host.glass(host.accent, 0.55)
-
-
-
-            Behavior on opacity { NumberAnimation { duration: host.dur(140); easing.type: Easing.OutCubic } }
-
-
-
-            Row {
-
-                id: rowPillRow
-
-                anchors.centerIn: parent
-
-                spacing: 4
-
-
-
-                Repeater {
-
-                    model: rowDelegate.hoverOpts.slice(0, 3)
-
-                    delegate: Rectangle {
-
-                        required property var modelData
-
-                        height: 20
-
-                        width: optChipRow.implicitWidth + 10
-
-                        radius: host.r(6)
-
-                        color: optM.containsMouse ? host.accent : host.glass(host.accent, 0.14)
-
-                        border.width: 1
-
-                        border.color: optM.containsMouse ? host.accent : host.glass(host.accent, 0.35)
-
-                        Behavior on color { ColorAnimation { duration: 100 } }
-
-
-
-                        Row {
-
-                            id: optChipRow
-
-                            anchors.centerIn: parent
-
-                            spacing: 4
-
-                            Text {
-
-                                anchors.verticalCenter: parent.verticalCenter
-
-                                text: modelData.icon || "\uf08e"
-
-                                color: optM.containsMouse ? host.onAccent : host.accent
-
-                                font.family: "JetBrainsMono Nerd Font"
-
-                                font.pixelSize: host.fs(10)
-
+                                Row {
+                                    id: optChipRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: optChip.modelData.icon || "\uf121"
+                                        textFormat: Text.PlainText
+                                        font.family: listView.host.fontMono
+                                        font.pixelSize: listView.host.fs9
+                                        color: optChipM.containsMouse ? listView.host.cOnAccent : listView.host.accent
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: optChip.modelData.shortLabel || optChip.modelData.label || ""
+                                        textFormat: Text.PlainText
+                                        font.family: listView.host.fontUi
+                                        font.pixelSize: listView.host.fs9
+                                        font.bold: true
+                                        color: optChipM.containsMouse ? listView.host.cOnAccent : listView.host.cText
+                                    }
+                                }
+                                MouseArea {
+                                    id: optChipM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (mouse) => {
+                                        mouse.accepted = true
+                                        listView.host.runHoverOption(optChip.modelData, rowItem.modelData)
+                                    }
+                                }
                             }
-
-                            Text {
-
-                                anchors.verticalCenter: parent.verticalCenter
-
-                                text: modelData.label || ""
-
-                                color: optM.containsMouse ? host.onAccent : host.cText
-
-                                font.family: host.fontUi
-
-                                font.pixelSize: host.fs(10)
-
-                                font.weight: Font.DemiBold
-
-                            }
-
                         }
-
-
-
-                        MouseArea {
-
-                            id: optM
-
-                            anchors.fill: parent
-
-                            hoverEnabled: true
-
-                            cursorShape: Qt.PointingHandCursor
-
-                            onClicked: {
-
-                                host.selectedIndex = rowDelegate.index
-
-                                host.runHoverOption(modelData, rowDelegate.modelData)
-
-                            }
-
-                        }
-
                     }
-
                 }
-
             }
-
         }
-
     }
-
 }
-

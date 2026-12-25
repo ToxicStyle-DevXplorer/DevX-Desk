@@ -35,6 +35,16 @@ Singleton {
     property var tabs: []
     property int activeTabIndex: -1
     readonly property var activeTab: (activeTabIndex >= 0 && activeTabIndex < tabs.length) ? tabs[activeTabIndex] : null
+    property string _activeFileViewPath: ""
+
+    function _syncActiveFileViewPath() {
+        let t = (activeTabIndex >= 0 && activeTabIndex < tabs.length) ? tabs[activeTabIndex] : null;
+        let nextPath = (t && !t.isScratch && t.blockedReason === "") ? t.path : "";
+        if (_activeFileViewPath !== nextPath) _activeFileViewPath = nextPath;
+    }
+
+    onTabsChanged: Qt.callLater(_syncActiveFileViewPath)
+    onActiveTabIndexChanged: Qt.callLater(_syncActiveFileViewPath)
     property int bufferVersion: 0 // bumped when active tab content is loaded/reloaded programmatically
 
     // --- Recent Files & Persisted Editor Preferences ---
@@ -745,47 +755,53 @@ Singleton {
     }
 
     property FileView activeFileView: FileView {
-        path: (root.activeTab && !root.activeTab.isScratch && root.activeTab.blockedReason === "")
-              ? root.activeTab.path : ""
+        path: root._activeFileViewPath
         atomicWrites: true
         watchChanges: true
         blockLoading: false
 
         onLoaded: {
-            if (!root.activeTab || root.activeTab.path !== path) return;
             if (root._selfSaveGuard || root.isSaving) return;
+            let loadedPath = path;
             let loadedText = text();
-            let idx = root.activeTabIndex;
-            let t = root.tabs[idx];
-            if (!t) return;
-            if (t.isDirty) {
-                if (loadedText !== t.savedContent) {
-                    root._replaceTabAt(idx, { externalChanged: true });
+            Qt.callLater(() => {
+                let idx = root.activeTabIndex;
+                let t = (idx >= 0 && idx < root.tabs.length) ? root.tabs[idx] : null;
+                if (!t || t.path !== loadedPath) return;
+                if (t.isDirty) {
+                    if (loadedText !== t.savedContent) {
+                        root._replaceTabAt(idx, { externalChanged: true });
+                    }
+                    return;
                 }
-                return;
-            }
-            root._replaceTabAt(idx, {
-                content: loadedText,
-                savedContent: loadedText,
-                isDirty: false,
-                fileSize: loadedText.length,
-                externalChanged: false
+                root._replaceTabAt(idx, {
+                    content: loadedText,
+                    savedContent: loadedText,
+                    isDirty: false,
+                    fileSize: loadedText.length,
+                    externalChanged: false
+                });
+                root.bufferVersion++;
+                if (root.pendingGotoLine > 0) {
+                    root.pendingGotoSeq++;
+                }
+                root.focusEditorRequested();
             });
-            root.bufferVersion++;
-            if (root.pendingGotoLine > 0) {
-                root.pendingGotoSeq++;
-            }
-            root.focusEditorRequested();
         }
 
         onFileChanged: {
             if (root._selfSaveGuard || root.isSaving) return;
-            if (!root.activeTab || root.activeTab.path !== path) return;
-            if (root.activeTab.isDirty) {
-                root._replaceTabAt(root.activeTabIndex, { externalChanged: true });
-            } else {
-                reload();
-            }
+            let changedPath = path;
+            Qt.callLater(() => {
+                let idx = root.activeTabIndex;
+                let t = (idx >= 0 && idx < root.tabs.length) ? root.tabs[idx] : null;
+                if (!t || t.path !== changedPath) return;
+                if (t.isDirty) {
+                    root._replaceTabAt(idx, { externalChanged: true });
+                } else {
+                    activeFileView.reload();
+                }
+            });
         }
 
         onSaved: {

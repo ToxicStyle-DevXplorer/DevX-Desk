@@ -187,7 +187,7 @@ Item {
         ColumnLayout {
             anchors.centerIn: parent; width: parent.width - 32; spacing: 6
             Row {
-                anchors.horizontalCenter: parent.horizontalCenter; spacing: 4
+                Layout.alignment: Qt.AlignHCenter; spacing: 4
                 Text { text: root.pct + "%"; color: root.fgMain; font.family: "sans-serif"; font.pixelSize: 16; font.bold: true }
                 Text { anchors.baseline: parent.children[0].baseline; text: "Battery"; color: root.fgSub; font.family: "sans-serif"; font.pixelSize: 12 }
             }

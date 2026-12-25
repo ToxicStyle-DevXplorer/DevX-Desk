@@ -536,7 +536,7 @@ Item {
             "# Preserve personal user JSON state before pulling patch\n" +
             "PRES=\"/tmp/devx-ota-preserve-$$\"\n" +
             "mkdir -p \"$PRES\"\n" +
-            "for F in devx-ui.json music_state.json filemanager_state.json island.json widgets.json screenshot.json devx-power.json reminders.json screentime.json github_user.txt; do\n" +
+            "for F in devx-ui.json music_state.json filemanager_state.json island.json widgets.json screenshot.json devx-power.json devx-dropshelf.json reminders.json screentime.json github_user.txt; do\n" +
             "  [ -f \"$QS_DIR/$F\" ] && cp -f \"$QS_DIR/$F\" \"$PRES/$F\" 2>/dev/null || true\n" +
             "done\n" +
             "cd \"$REPO\" || { rm -rf \"$PRES\"; printf '1|Cannot enter repo\\n'; exit 0; }\n" +

@@ -1,394 +1,404 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [UI] DEVX CLIPBOARD — 16:9 PREVIEW MONITOR WITH WHIP-CUT & CHROMATIC FX
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
-import Quickshell
-import Quickshell.Io
-import "../../theme"
-import "../../services"
-import "../Shared"
 
-                        Rectangle {
+Rectangle {
+    id: previewMonitorFrame
     required property var host
-                            id: previewMonitorFrame
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: host.r(20)
-                            color: Qt.alpha(host.cBgCard, 0.94)
-                            border.width: 1
-                            border.color: host.cBorder
-                            clip: true
 
-                            // Chromatic Split (Cyan / Crimson) на стыках Whip-Cut / Razor Slice / Export Slam
-                            Rectangle {
-                                visible: host.fxHeavy && host.chromaticSplit > 0.1
-                                x: Math.round(-host.chromaticSplit)
-                                y: 0
-                                width: parent.width
-                                height: parent.height
-                                radius: parent.radius
-                                color: "transparent"
-                                border.width: 2
-                                border.color: Qt.alpha(host.cCyan, 0.75)
-                            }
-                            Rectangle {
-                                visible: host.fxHeavy && host.chromaticSplit > 0.1
-                                x: Math.round(host.chromaticSplit)
-                                y: 0
-                                width: parent.width
-                                height: parent.height
-                                radius: parent.radius
-                                color: "transparent"
-                                border.width: 2
-                                border.color: Qt.alpha(host.cCrimson, 0.75)
-                            }
+    readonly property string specLabel: {
+        if (!host.curItem) return "";
+        if (host.curItem.type === "image") {
+            const dim = host.curItem.width > 0 ? (host.curItem.width + "x" + host.curItem.height) : "RAW";
+            return "PNG " + dim + " // " + (host.curItem.timestamp || "");
+        }
+        return (host.curItem._subUpper || "TXT") + " // " + host.textDraft.length + " CHARS // UTF-8";
+    }
 
-                            // Центрированный 16:9 экран монитора с безопасными зонами
-                            Rectangle {
-                                id: screen16x9
-                                readonly property real availW: parent.width - 24
-                                readonly property real availH: parent.height - 24
-                                readonly property real fitW: Math.min(availW, Math.round(availH * 16.0 / 9.0))
-                                readonly property real fitH: Math.round(fitW * 9.0 / 16.0)
-                                readonly property int cornerKick: host.fxHeavy ? Math.round((host.snapPulse - 1.0) * 14) : 0
+    Layout.fillWidth: true
+    Layout.fillHeight: true
+    radius: host.rad20
+    color: host.cPanelBg94
+    border.width: 1
+    border.color: host.cBorder
 
-                                anchors.centerIn: parent
-                                width: Math.max(260, Math.round(fitW))
-                                height: Math.max(150, Math.round(fitH))
-                                radius: host.r(14)
-                                color: Qt.alpha(host.cBgBase, 0.95)
-                                border.width: 1
-                                border.color: Qt.alpha(host.cAccent, 0.35)
-                                clip: true
-                                scale: 1.0 + host.exportSlamProgress * 0.03
+    // Chromatic Split (GPU Translate)
+    Rectangle {
+        visible: previewMonitorFrame.host.fxHeavy && previewMonitorFrame.host.chromaticSplit > 0.1
+        width: parent.width
+        height: parent.height
+        radius: parent.radius
+        color: "transparent"
+        border.width: 2
+        border.color: previewMonitorFrame.host.cCyan75
+        transform: Translate { x: Math.round(-previewMonitorFrame.host.chromaticSplit) }
+    }
+    Rectangle {
+        visible: previewMonitorFrame.host.fxHeavy && previewMonitorFrame.host.chromaticSplit > 0.1
+        width: parent.width
+        height: parent.height
+        radius: parent.radius
+        color: "transparent"
+        border.width: 2
+        border.color: previewMonitorFrame.host.cCrimson75
+        transform: Translate { x: Math.round(previewMonitorFrame.host.chromaticSplit) }
+    }
 
-                                // Направляющая безопасной зоны (Action Safe 90%)
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: Math.round(parent.width * 0.90)
-                                    height: Math.round(parent.height * 0.88)
-                                    color: "transparent"
-                                    border.width: 1
-                                    border.color: Qt.alpha(host.cText, 0.07)
-                                    visible: !host.perfMode
-                                }
+    // Центрированный 16:9 экран монитора
+    Rectangle {
+        id: screen16x9
+        readonly property real availW: parent.width - 24
+        readonly property real availH: parent.height - 24
+        readonly property real fitW: Math.min(availW, Math.round(availH * 16.0 / 9.0))
+        readonly property real fitH: Math.round(fitW * 9.0 / 16.0)
+        readonly property int cornerKick: previewMonitorFrame.host.fxHeavy ? Math.round((previewMonitorFrame.host.snapPulse - 1.0) * 14) : 0
 
-                                // Перекрестие видоискателя в центре
-                                Item {
-                                    anchors.centerIn: parent
-                                    width: 16
-                                    height: 16
-                                    opacity: 0.22
-                                    visible: !host.perfMode
-                                    Rectangle { anchors.centerIn: parent; width: 16; height: 1; color: host.cText }
-                                    Rectangle { anchors.centerIn: parent; width: 1; height: 16; color: host.cText }
-                                }
+        anchors.centerIn: parent
+        width: Math.max(260, Math.round(fitW))
+        height: Math.max(150, Math.round(fitH))
+        radius: previewMonitorFrame.host.rad14
+        color: previewMonitorFrame.host.cBase95
+        border.width: 1
+        border.color: previewMonitorFrame.host.cAccent35
+        clip: previewMonitorFrame.host.whipProgress < 0.999 || previewMonitorFrame.host.ocrRunning
+        scale: 1.0 + previewMonitorFrame.host.exportSlamProgress * 0.03
 
-                                // 4 угловых маркера кадра (⌜ ⌝ ⌞ ⌟) с магнитным отскоком при привязке клипа
-                                Rectangle { x: 8 - screen16x9.cornerKick; y: 8 - screen16x9.cornerKick; width: 12; height: 2; color: host.cAccent }
-                                Rectangle { x: 8 - screen16x9.cornerKick; y: 8 - screen16x9.cornerKick; width: 2; height: 12; color: host.cAccent }
-                                Rectangle { x: parent.width - 20 + screen16x9.cornerKick; y: 8 - screen16x9.cornerKick; width: 12; height: 2; color: host.cAccent }
-                                Rectangle { x: parent.width - 10 + screen16x9.cornerKick; y: 8 - screen16x9.cornerKick; width: 2; height: 12; color: host.cAccent }
-                                Rectangle { x: 8 - screen16x9.cornerKick; y: parent.height - 10 + screen16x9.cornerKick; width: 12; height: 2; color: host.cAccent }
-                                Rectangle { x: 8 - screen16x9.cornerKick; y: parent.height - 20 + screen16x9.cornerKick; width: 2; height: 12; color: host.cAccent }
-                                Rectangle { x: parent.width - 20 + screen16x9.cornerKick; y: parent.height - 10 + screen16x9.cornerKick; width: 12; height: 2; color: host.cAccent }
-                                Rectangle { x: parent.width - 10 + screen16x9.cornerKick; y: parent.height - 20 + screen16x9.cornerKick; width: 2; height: 12; color: host.cAccent }
+        // Action Safe 90%
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.round(parent.width * 0.90)
+            height: Math.round(parent.height * 0.88)
+            color: "transparent"
+            border.width: 1
+            border.color: previewMonitorFrame.host.cText07
+            visible: !previewMonitorFrame.host.perfMode
+        }
 
-                                // Верхняя телеметрия монитора + кнопки PIN / DEL
-                                RowLayout {
-                                    id: monitorHudTop
-                                    anchors.top: parent.top
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.topMargin: 14
-                                    anchors.leftMargin: 18
-                                    anchors.rightMargin: 18
-                                    spacing: 8
-                                    z: 20
+        // Перекрестие видоискателя
+        Item {
+            anchors.centerIn: parent
+            width: 16
+            height: 16
+            opacity: 0.22
+            visible: !previewMonitorFrame.host.perfMode
+            Rectangle { anchors.centerIn: parent; width: 16; height: 1; color: previewMonitorFrame.host.cText }
+            Rectangle { anchors.centerIn: parent; width: 1; height: 16; color: previewMonitorFrame.host.cText }
+        }
 
-                                    Rectangle {
-                                        width: Math.round(monTagTxt.implicitWidth + 14)
-                                        height: 22
-                                        radius: host.r(8)
-                                        color: Qt.alpha(host.cBgCard, 0.85)
-                                        border.width: 1
-                                        border.color: host.cBorder
+        // 4 угловых маркера кадра с GPU Translate
+        Item {
+            x: 8; y: 8; width: 12; height: 12
+            transform: Translate { x: -screen16x9.cornerKick; y: -screen16x9.cornerKick }
+            Rectangle { width: 12; height: 2; color: previewMonitorFrame.host.cAccent }
+            Rectangle { width: 2; height: 12; color: previewMonitorFrame.host.cAccent }
+        }
+        Item {
+            x: parent.width - 20; y: 8; width: 12; height: 12
+            transform: Translate { x: screen16x9.cornerKick; y: -screen16x9.cornerKick }
+            Rectangle { width: 12; height: 2; color: previewMonitorFrame.host.cAccent }
+            Rectangle { x: 10; width: 2; height: 12; color: previewMonitorFrame.host.cAccent }
+        }
+        Item {
+            x: 8; y: parent.height - 20; width: 12; height: 12
+            transform: Translate { x: -screen16x9.cornerKick; y: screen16x9.cornerKick }
+            Rectangle { y: 10; width: 12; height: 2; color: previewMonitorFrame.host.cAccent }
+            Rectangle { width: 2; height: 12; color: previewMonitorFrame.host.cAccent }
+        }
+        Item {
+            x: parent.width - 20; y: parent.height - 20; width: 12; height: 12
+            transform: Translate { x: screen16x9.cornerKick; y: screen16x9.cornerKick }
+            Rectangle { y: 10; width: 12; height: 2; color: previewMonitorFrame.host.cAccent }
+            Rectangle { x: 10; width: 2; height: 12; color: previewMonitorFrame.host.cAccent }
+        }
 
-                                        Text {
-                                            id: monTagTxt
-                                            anchors.centerIn: parent
-                                            text: "MONITOR // 16:9"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: host.fs(9)
-                                            font.bold: true
-                                            color: host.cAccent
-                                        }
-                                    }
+        // Верхняя телеметрия монитора + кнопки PIN / DEL
+        RowLayout {
+            id: monitorHudTop
+            anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 14; leftMargin: 18; rightMargin: 18 }
+            spacing: 8
+            z: 20
 
-                                    Rectangle {
-                                        visible: host.curItem !== null
-                                        width: Math.round(monSpecTxt.implicitWidth + 14)
-                                        height: 22
-                                        radius: host.r(8)
-                                        color: Qt.alpha(host.cBgCard, 0.85)
-                                        border.width: 1
-                                        border.color: host.cBorder
+            Rectangle {
+                Layout.preferredWidth: Math.round(monTagTxt.implicitWidth + 14)
+                Layout.preferredHeight: 22
+                radius: previewMonitorFrame.host.rad8
+                color: previewMonitorFrame.host.cPanelBg85
+                border.width: 1
+                border.color: previewMonitorFrame.host.cBorder
 
-                                        Text {
-                                            id: monSpecTxt
-                                            anchors.centerIn: parent
-                                            text: {
-                                                if (!host.curItem) return "";
-                                                if (host.curItem.type === "image") {
-                                                    const dim = host.curItem.width > 0 ? (host.curItem.width + "x" + host.curItem.height) : "RAW";
-                                                    return "PNG " + dim + " // " + (host.curItem.timestamp || "");
-                                                }
-                                                const len = host.textDraft.length;
-                                                const sub = (host.curItem.subtype || "TXT").toUpperCase().replace("OCR_", "");
-                                                return sub + " // " + len + " CHARS // UTF-8";
-                                            }
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: host.fs(9)
-                                            color: host.cSubtext
-                                        }
-                                    }
+                Text {
+                    id: monTagTxt
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: "MONITOR // 16:9"
+                    textFormat: Text.PlainText
+                    font.family: previewMonitorFrame.host.fontMono
+                    font.pixelSize: previewMonitorFrame.host.fs9
+                    font.bold: true
+                    color: previewMonitorFrame.host.cAccent
+                }
+            }
 
-                                    Item { Layout.fillWidth: true }
+            Rectangle {
+                visible: previewMonitorFrame.host.curItem !== null
+                Layout.preferredWidth: Math.round(monSpecTxt.implicitWidth + 14)
+                Layout.preferredHeight: 22
+                radius: previewMonitorFrame.host.rad8
+                color: previewMonitorFrame.host.cPanelBg85
+                border.width: 1
+                border.color: previewMonitorFrame.host.cBorder
 
-                                    Text {
-                                        visible: host.filteredItems.length > 0
-                                        text: "CLIP " + host.pad2(host.selectedIndex + 1) + " / " + host.pad2(host.filteredItems.length)
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: host.fs(10)
-                                        font.bold: true
-                                        color: host.cSubtext
-                                    }
+                Text {
+                    id: monSpecTxt
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: previewMonitorFrame.specLabel
+                    textFormat: Text.PlainText
+                    font.family: previewMonitorFrame.host.fontMono
+                    font.pixelSize: previewMonitorFrame.host.fs9
+                    color: previewMonitorFrame.host.cSubtext
+                }
+            }
 
-                                    // Кнопка-печать PIN (Alt+P)
-                                    Rectangle {
-                                        visible: host.curItem !== null
-                                        width: Math.round(pinStampTxt.implicitWidth + 14)
-                                        height: 24
-                                        radius: host.r(8)
-                                        readonly property bool isPinned: Boolean(host.curItem && host.curItem.pinned)
-                                        color: isPinned ? Qt.alpha(host.cGold, 0.22) : (pinMonM.containsMouse ? Qt.alpha(host.cText, 0.1) : Qt.alpha(host.cBgCard, 0.85))
-                                        border.width: 1
-                                        border.color: isPinned ? host.cGold : host.cBorder
+            Item { Layout.fillWidth: true }
 
-                                        Text {
-                                            id: pinStampTxt
-                                            anchors.centerIn: parent
-                                            text: (parent.isPinned ? "◆ PINNED" : "◆ PIN (Alt+P)")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: host.fs(9)
-                                            font.bold: true
-                                            color: parent.isPinned ? host.cGold : host.cSubtext
-                                        }
+            Text {
+                visible: previewMonitorFrame.host.filteredItems.length > 0
+                text: "CLIP " + previewMonitorFrame.host.pad2(previewMonitorFrame.host.selectedIndex + 1) + " / " + previewMonitorFrame.host.pad2(previewMonitorFrame.host.filteredItems.length)
+                textFormat: Text.PlainText
+                font.family: previewMonitorFrame.host.fontMono
+                font.pixelSize: previewMonitorFrame.host.fs10
+                font.bold: true
+                color: previewMonitorFrame.host.cSubtext
+            }
 
-                                        MouseArea {
-                                            id: pinMonM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: host.togglePinItem(host.curItem)
-                                        }
-                                    }
+            Rectangle {
+                id: pinMonBtn
+                visible: previewMonitorFrame.host.curItem !== null
+                Layout.preferredWidth: Math.round(pinStampTxt.implicitWidth + 14)
+                Layout.preferredHeight: 24
+                radius: previewMonitorFrame.host.rad8
+                readonly property bool isPinned: Boolean(previewMonitorFrame.host.curItem && previewMonitorFrame.host.curItem.pinned)
+                color: isPinned ? previewMonitorFrame.host.cGold22 : (pinMonM.containsMouse ? previewMonitorFrame.host.cHover10 : previewMonitorFrame.host.cPanelBg85)
+                border.width: 1
+                border.color: isPinned ? previewMonitorFrame.host.cGold : previewMonitorFrame.host.cBorder
 
-                                    // Кнопка-печать DEL (Del)
-                                    Rectangle {
-                                        visible: host.curItem !== null
-                                        width: Math.round(delStampTxt.implicitWidth + 14)
-                                        height: 24
-                                        radius: host.r(8)
-                                        color: delMonM.containsMouse ? Qt.alpha(host.cDanger, 0.22) : Qt.alpha(host.cBgCard, 0.85)
-                                        border.width: 1
-                                        border.color: delMonM.containsMouse ? host.cDanger : host.cBorder
+                Text {
+                    id: pinStampTxt
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: pinMonBtn.isPinned ? "◆ PINNED" : "◆ PIN (Alt+P)"
+                    textFormat: Text.PlainText
+                    font.family: previewMonitorFrame.host.fontMono
+                    font.pixelSize: previewMonitorFrame.host.fs9
+                    font.bold: true
+                    color: pinMonBtn.isPinned ? previewMonitorFrame.host.cGold : previewMonitorFrame.host.cSubtext
+                }
 
-                                        Text {
-                                            id: delStampTxt
-                                            anchors.centerIn: parent
-                                            text: "\uf1f8 DEL"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: host.fs(9)
-                                            font.bold: true
-                                            color: delMonM.containsMouse ? host.cDanger : host.cSubtext
-                                        }
+                MouseArea {
+                    id: pinMonM
+                    anchors.fill: parent
+                    hoverEnabled: previewMonitorFrame.host.hoverFx
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: previewMonitorFrame.host.togglePinItem(previewMonitorFrame.host.curItem)
+                }
+            }
 
-                                        MouseArea {
-                                            id: delMonM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: host.deleteHistoryItem(host.curItem)
-                                        }
-                                    }
-                                }
+            Rectangle {
+                visible: previewMonitorFrame.host.curItem !== null
+                Layout.preferredWidth: Math.round(delStampTxt.implicitWidth + 14)
+                Layout.preferredHeight: 24
+                radius: previewMonitorFrame.host.rad8
+                color: delMonM.containsMouse ? previewMonitorFrame.host.cDanger22 : previewMonitorFrame.host.cPanelBg85
+                border.width: 1
+                border.color: delMonM.containsMouse ? previewMonitorFrame.host.cDanger : previewMonitorFrame.host.cBorder
 
-                                // СЦЕНА КОНТЕНТА С DIRECTIONAL WHIP-CUT ПЕРЕХОДОМ
-                                Item {
-                                    id: monitorMediaStage
-                                    anchors.top: monitorHudTop.bottom
-                                    anchors.bottom: parent.bottom
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.margins: 16
+                Text {
+                    id: delStampTxt
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: "\uf1f8 DEL"
+                    textFormat: Text.PlainText
+                    font.family: previewMonitorFrame.host.fontMono
+                    font.pixelSize: previewMonitorFrame.host.fs9
+                    font.bold: true
+                    color: delMonM.containsMouse ? previewMonitorFrame.host.cDanger : previewMonitorFrame.host.cSubtext
+                }
 
-                                    readonly property real whipK: 1.0 - host.whipProgress
-                                    scale: host.fxHeavy ? (1.0 + whipK * 0.055) : 1.0
-                                    opacity: host.fxHeavy ? (0.45 + host.whipProgress * 0.55) : 1.0
-                                    transform: Translate {
-                                        x: host.fxHeavy ? Math.round(monitorMediaStage.whipK * 30 * host.navDir) : 0
-                                    }
+                MouseArea {
+                    id: delMonM
+                    anchors.fill: parent
+                    hoverEnabled: previewMonitorFrame.host.hoverFx
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: previewMonitorFrame.host.deleteHistoryItem(previewMonitorFrame.host.curItem)
+                }
+            }
+        }
 
-                                    // КОНТЕНТ МОНИТОРА: ИЗОБРАЖЕНИЕ + ЛАЗЕРНЫЙ СКАНЕР OCR
-                                    Item {
-                                        anchors.fill: parent
-                                        visible: host.curItem !== null && host.curItem.type === "image"
+        // СЦЕНА КОНТЕНТА С DIRECTIONAL WHIP-CUT
+        Item {
+            id: monitorMediaStage
+            anchors { top: monitorHudTop.bottom; bottom: parent.bottom; left: parent.left; right: parent.right; margins: 16 }
 
-                                        Image {
-                                            id: monitorImagePreview
-                                            anchors.fill: parent
-                                            source: (host.curItem && host.curItem.type === "image" && host.curItem.imagePath)
-                                                    ? ("file://" + host.curItem.imagePath)
-                                                    : ""
-                                            sourceSize: Qt.size(960, 540)
-                                            fillMode: Image.PreserveAspectFit
-                                            asynchronous: true
-                                        }
+            readonly property real whipK: 1.0 - previewMonitorFrame.host.whipProgress
+            scale: previewMonitorFrame.host.fxHeavy ? (1.0 + whipK * 0.055) : 1.0
+            opacity: previewMonitorFrame.host.fxHeavy ? (0.45 + previewMonitorFrame.host.whipProgress * 0.55) : 1.0
+            transform: Translate {
+                x: previewMonitorFrame.host.fxHeavy ? Math.round(monitorMediaStage.whipK * 30 * previewMonitorFrame.host.navDir) : 0
+            }
 
-                                        // Неоновый лазерный сканер во время ocrRunning
-                                        Item {
-                                            anchors.fill: parent
-                                            visible: host.ocrRunning && host.fxHeavy
+            // ИЗОБРАЖЕНИЕ + ЛАЗЕРНЫЙ СКАНЕР OCR
+            Item {
+                anchors.fill: parent
+                visible: previewMonitorFrame.host.curItem !== null && previewMonitorFrame.host.curItem.type === "image"
 
-                                            Rectangle {
-                                                y: Math.round(parent.height * host.ocrScanPos) - 18
-                                                width: parent.width
-                                                height: 20
-                                                gradient: Gradient {
-                                                    orientation: Gradient.Vertical
-                                                    GradientStop { position: 0.0; color: "transparent" }
-                                                    GradientStop { position: 0.85; color: Qt.alpha(host.cCyan, 0.25) }
-                                                    GradientStop { position: 1.0; color: host.cCyan }
-                                                }
-                                            }
-                                        }
+                Image {
+                    id: monitorImagePreview
+                    anchors.fill: parent
+                    source: (previewMonitorFrame.host.curItem && previewMonitorFrame.host.curItem.type === "image" && previewMonitorFrame.host.curItem.imagePath)
+                            ? ("file://" + previewMonitorFrame.host.curItem.imagePath)
+                            : ""
+                    sourceSize: Qt.size(960, 540)
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: true
+                }
 
-                                        // Ромб ключевого кадра ◆ после завершения OCR
-                                        Rectangle {
-                                            anchors.right: parent.right
-                                            anchors.bottom: parent.bottom
-                                            anchors.margins: 6
-                                            width: Math.round(ocrDoneBadge.implicitWidth + 14)
-                                            height: 24
-                                            radius: host.r(8)
-                                            color: Qt.alpha(host.cBgCard, 0.92)
-                                            border.width: 1
-                                            border.color: host.cGold
-                                            visible: host.ocrDraftText !== "" && !host.ocrRunning
-                                            scale: host.ocrCompleteDiamond > 0.1 ? host.ocrCompleteDiamond : 1.0
+                // Неоновый лазерный сканер (GPU Translate)
+                Item {
+                    anchors.fill: parent
+                    visible: previewMonitorFrame.host.ocrRunning && previewMonitorFrame.host.fxHeavy
 
-                                            Text {
-                                                id: ocrDoneBadge
-                                                anchors.centerIn: parent
-                                                text: "◆ " + (host.activeOcrMode === "latex" ? "LATEX EXTRACTED" : "OCR EXTRACTED")
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: host.fs(9)
-                                                font.bold: true
-                                                color: host.cGold
-                                            }
-                                        }
-                                    }
-
-                                    // КОНТЕНТ МОНИТОРА: ТЕКСТ / КОД / URL + AE LINEAR WIPE ШТОРКА
-                                    Item {
-                                        id: textWipeContainer
-                                        anchors.top: parent.top
-                                        anchors.bottom: parent.bottom
-                                        anchors.left: parent.left
-                                        width: host.fxHeavy ? Math.round(parent.width * host.wipeProgress) : parent.width
-                                        visible: host.curItem !== null && host.curItem.type !== "image"
-                                        clip: true
-
-                                        Flickable {
-                                            id: monitorTextFlick
-                                            anchors.top: parent.top
-                                            anchors.bottom: parent.bottom
-                                            anchors.left: parent.left
-                                            width: monitorMediaStage.width
-                                            contentWidth: width
-                                            contentHeight: monitorTextBody.paintedHeight
-                                            clip: true
-                                            boundsBehavior: Flickable.StopAtBounds
-
-                                            TextEdit {
-                                                id: monitorTextBody
-                                                width: monitorTextFlick.width
-                                                readOnly: true
-                                                selectByMouse: true
-                                                text: (host.curItem && host.curItem.type !== "image") ? host.textDraft : ""
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: host.fs(13)
-                                                color: host.cText
-                                                wrapMode: TextEdit.Wrap
-                                            }
-                                        }
-
-                                        // Неоновая кромка среза Linear Wipe при трансформации текста
-                                        Rectangle {
-                                            visible: host.fxHeavy && host.wipeProgress < 0.995
-                                            anchors.right: parent.right
-                                            anchors.top: parent.top
-                                            anchors.bottom: parent.bottom
-                                            width: 2
-                                            color: host.cCyan
-                                        }
-                                    }
-                                }
-
-                                // Заглушка пустого монитора
-                                Text {
-                                    anchors.centerIn: parent
-                                    visible: host.curItem === null
-                                    text: "NO SIGNAL // MEDIA POOL EMPTY"
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: host.fs(13)
-                                    font.bold: true
-                                    color: host.cSubtext
-                                }
-
-                                // 65ms Impact Frame вспышка при копировании (Enter)
-                                Rectangle {
-                                    anchors.fill: parent
-                                    color: host.isDark ? "#ffffff" : "#000000"
-                                    opacity: host.impactFlash
-                                    visible: host.fxHeavy && host.impactFlash > 0.001
-                                    z: 40
-                                }
-
-                                // Штамп Beat-Drop Export Slam
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: Math.round(exportStampTxt.implicitWidth + 36)
-                                    height: 44
-                                    radius: host.r(12)
-                                    color: host.cAccent
-                                    visible: host.exporting
-                                    scale: 1.06 - host.exportSlamProgress * 0.06
-                                    z: 50
-
-                                    Text {
-                                        id: exportStampTxt
-                                        anchors.centerIn: parent
-                                        text: "COPIED TO CLIPBOARD"
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: host.fs(13)
-                                        font.bold: true
-                                        color: host.onAccent
-                                    }
-                                }
-                            }
+                    Rectangle {
+                        y: 0
+                        width: parent.width
+                        height: 20
+                        transform: Translate { y: Math.round(monitorMediaStage.height * previewMonitorFrame.host.ocrScanPos) - 18 }
+                        gradient: Gradient {
+                            orientation: Gradient.Vertical
+                            GradientStop { position: 0.0; color: "transparent" }
+                            GradientStop { position: 0.85; color: previewMonitorFrame.host.cCyan25 }
+                            GradientStop { position: 1.0; color: previewMonitorFrame.host.cCyan }
                         }
+                    }
+                }
 
+                Rectangle {
+                    anchors { right: parent.right; bottom: parent.bottom; margins: 6 }
+                    width: Math.round(ocrDoneBadge.implicitWidth + 14)
+                    height: 24
+                    radius: previewMonitorFrame.host.rad8
+                    color: previewMonitorFrame.host.cPanelBg92
+                    border.width: 1
+                    border.color: previewMonitorFrame.host.cGold
+                    visible: previewMonitorFrame.host.ocrDraftText !== "" && !previewMonitorFrame.host.ocrRunning
+                    scale: previewMonitorFrame.host.ocrCompleteDiamond > 0.1 ? previewMonitorFrame.host.ocrCompleteDiamond : 1.0
+
+                    Text {
+                        id: ocrDoneBadge
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: "◆ " + (previewMonitorFrame.host.activeOcrMode === "latex" ? "LATEX EXTRACTED" : "OCR EXTRACTED")
+                        textFormat: Text.PlainText
+                        font.family: previewMonitorFrame.host.fontMono
+                        font.pixelSize: previewMonitorFrame.host.fs9
+                        font.bold: true
+                        color: previewMonitorFrame.host.cGold
+                    }
+                }
+            }
+
+            // ТЕКСТ / КОД / URL + AE LINEAR WIPE (clip ONLY during wipe!)
+            Item {
+                id: textWipeContainer
+                anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
+                width: previewMonitorFrame.host.fxHeavy ? Math.round(parent.width * previewMonitorFrame.host.wipeProgress) : parent.width
+                visible: previewMonitorFrame.host.curItem !== null && previewMonitorFrame.host.curItem.type !== "image"
+                clip: previewMonitorFrame.host.fxHeavy && previewMonitorFrame.host.wipeProgress < 0.999
+
+                Flickable {
+                    id: monitorTextFlick
+                    anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
+                    width: monitorMediaStage.width
+                    contentWidth: width
+                    contentHeight: monitorTextBody.paintedHeight
+                    clip: true
+                    pixelAligned: true
+                    interactive: contentHeight > height
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    TextEdit {
+                        id: monitorTextBody
+                        width: monitorTextFlick.width
+                        readOnly: true
+                        selectByMouse: true
+                        textFormat: TextEdit.PlainText
+                        text: (previewMonitorFrame.host.curItem && previewMonitorFrame.host.curItem.type !== "image") ? previewMonitorFrame.host.textDraft : ""
+                        font.family: previewMonitorFrame.host.fontMono
+                        font.pixelSize: previewMonitorFrame.host.fs13
+                        color: previewMonitorFrame.host.cText
+                        wrapMode: TextEdit.Wrap
+                    }
+                }
+
+                Rectangle {
+                    visible: previewMonitorFrame.host.fxHeavy && previewMonitorFrame.host.wipeProgress < 0.995
+                    anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                    width: 2
+                    color: previewMonitorFrame.host.cCyan
+                }
+            }
+        }
+
+        Text {
+            anchors.centerIn: parent
+            visible: previewMonitorFrame.host.curItem === null
+            text: "NO SIGNAL // MEDIA POOL EMPTY"
+            textFormat: Text.PlainText
+            font.family: previewMonitorFrame.host.fontMono
+            font.pixelSize: previewMonitorFrame.host.fs13
+            font.bold: true
+            color: previewMonitorFrame.host.cSubtext
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: previewMonitorFrame.host.isDark ? "#ffffff" : "#000000"
+            opacity: previewMonitorFrame.host.impactFlash
+            visible: previewMonitorFrame.host.fxHeavy && previewMonitorFrame.host.impactFlash > 0.001
+            z: 40
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.round(exportStampTxt.implicitWidth + 36)
+            height: 44
+            radius: previewMonitorFrame.host.rad12
+            color: previewMonitorFrame.host.cAccent
+            visible: previewMonitorFrame.host.exporting
+            scale: 1.06 - previewMonitorFrame.host.exportSlamProgress * 0.06
+            z: 50
+
+            Text {
+                id: exportStampTxt
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: "COPIED TO CLIPBOARD"
+                textFormat: Text.PlainText
+                font.family: previewMonitorFrame.host.fontMono
+                font.pixelSize: previewMonitorFrame.host.fs13
+                font.bold: true
+                color: previewMonitorFrame.host.cOnAccent
+            }
+        }
+    }
+}

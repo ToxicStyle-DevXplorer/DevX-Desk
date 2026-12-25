@@ -135,7 +135,7 @@ QtObject {
 
     function _onColor(c) {
         const col = Qt.lighter(c, 1.0);
-        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.60 ? "#111216" : "#FAFAFC";
+        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.56 ? "#111216" : "#FAFAFC";
     }
 
     readonly property var _uiSty: _findById(_stylePresets, uiStylePreset, 0)
@@ -161,10 +161,8 @@ QtObject {
         const c = _uiBaseAccent;
         const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
         if (uiDynamicColor) return Qt.hsla(h, Math.min(s, 0.72), uiIsDark ? 0.76 : 0.42, 1);
-        if (_uiSty.id === "system" && uiAccentMode !== "custom") {
-            return (!uiIsDark && l > 0.68) ? Qt.hsla(h, Math.min(0.85, s + 0.08), 0.50, 1) : c;
-        }
-        if (!uiIsDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1);
+        if (!uiIsDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0);
+        if (_uiSty.id === "system" && uiAccentMode !== "custom") return c;
         if (uiIsDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1);
         return c;
     }

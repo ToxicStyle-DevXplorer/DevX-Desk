@@ -31,6 +31,9 @@ quickshell/.config/quickshell/screentime.json
 quickshell/.config/quickshell/filemanager_state.json
 quickshell/.config/quickshell/music_state.json
 quickshell/.config/quickshell/devx-power.json
+quickshell/.config/quickshell/devx-dropshelf.json
+quickshell/.config/quickshell/devx-agent.json
+quickshell/.config/quickshell/denpa-state.json
 quickshell/.config/quickshell/github_user.txt
 quickshell/.config/quickshell/reminders.json
 quickshell/.config/quickshell/denpa-jellyfin.json

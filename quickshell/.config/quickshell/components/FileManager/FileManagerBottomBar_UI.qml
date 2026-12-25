@@ -1,135 +1,149 @@
-// =========================================================================
-// [UI] DEVX FILE MANAGER — BOTTOM ACTION, RENAME/NEW & STATUS BAR
-// =========================================================================
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
-import Quickshell
-import Quickshell.Io
-import "../../theme"
-import "../../services"
-import "../Shared"
 
-                Rectangle {
+Rectangle {
     id: bottomBarRoot
     required property var host
-    property var keyFocusTarget: null
-    property alias actionInput: actionInput
-                    readonly property bool barActive: host.actionMode !== "" || host.statusError !== "" || host.statusToast !== ""
-                    visible: barActive
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: barActive ? 40 : 0
-                    height: 40
-                    radius: host.r(16)
-                    color: host.glass(host.cSurface, 0.65)
-                    border.width: 2
-                    border.color: host.actionMode !== ""
-                                  ? (host.actionMode === "trash" ? host.cDanger : host.accent)
-                                  : (host.statusError !== "" ? host.cDanger : (host.statusToast !== "" ? host.cSuccess : host.cMangaBorder))
-                    Behavior on border.color { ColorAnimation { duration: host.dur(150) } }
+    required property var keyFocusTarget
+    readonly property alias actionInput: actionInput
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
-                        spacing: 10
+    Layout.fillWidth: true
+    height: 38
+    radius: host.r14
+    color: host.actionMode === "trash" ? host.cDanger15 : host.cSurf52
+    border.width: host.actionMode !== "" ? 2 : 1
+    border.color: host.actionMode === "trash" ? host.cDanger
+                : (host.actionMode !== "" ? host.accent : host.cText08)
+    Behavior on color { enabled: !bottomBarRoot.host.perfMode; ColorAnimation { duration: bottomBarRoot.host.dur(150) } }
+    Behavior on border.color { enabled: !bottomBarRoot.host.perfMode; ColorAnimation { duration: bottomBarRoot.host.dur(150) } }
 
-                        Text {
-                            visible: host.actionMode === ""
-                            Layout.fillWidth: true
-                            text: host.statusError !== "" ? ("Error: " + host.statusError)
-                                  : (host.statusToast !== "" ? ("◆ " + host.statusToast)
-                                  : (host.filteredItems.length + " items · Space: Mark · Ctrl+C/X/V: URI · Ctrl+Shift+C: Path · Ctrl+D: Clone · Ctrl+Shift+V: Paste Clip"))
-                            color: host.statusError !== "" ? host.cDanger : (host.statusToast !== "" ? host.cSuccess : host.cTextDim)
-                            font.family: host.fontUi
-                            font.pixelSize: host.fs(11)
-                            font.bold: host.statusError !== "" || host.statusToast !== ""
-                            elide: Text.ElideRight
-                        }
+    // Режим статуса и подсказок
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        visible: bottomBarRoot.host.actionMode === ""
+        spacing: 12
 
-                        Text {
-                            visible: host.actionMode === "mkdir" || host.actionMode === "mkfile" || host.actionMode === "rename"
-                            text: host.actionMode === "mkdir" ? "New folder:" : (host.actionMode === "mkfile" ? "New file:" : "Rename to:")
-                            color: host.accent
-                            font.family: host.fontUi
-                            font.pixelSize: host.fs(11)
-                            font.bold: true
-                        }
-                        TextInput {
-                            id: actionInput
-                            visible: host.actionMode === "mkdir" || host.actionMode === "mkfile" || host.actionMode === "rename"
-                            Layout.fillWidth: true
-                            color: host.cText
-                            font.family: host.fontUi
-                            font.pixelSize: host.fs(12)
-                            Keys.onReturnPressed: host.commitAction()
-                            Keys.onEscapePressed: { host.actionMode = ""; bottomBarRoot.keyFocusTarget.forceActiveFocus() }
-                        }
+        Text {
+            text: bottomBarRoot.host.filteredItems.length + " items" + (bottomBarRoot.host.selectedPaths.length > 0 ? ("  •  " + bottomBarRoot.host.selectedPaths.length + " marked") : "")
+            textFormat: Text.PlainText
+            color: bottomBarRoot.host.cText
+            font.family: bottomBarRoot.host.fontUi
+            font.pixelSize: bottomBarRoot.host.fs11
+            font.weight: Font.Medium
+        }
 
-                        RowLayout {
-                            visible: host.actionMode === "trash"
-                            Layout.fillWidth: true
-                            spacing: 8
+        Text {
+            visible: bottomBarRoot.host.statusError !== ""
+            text: "\uf071  " + bottomBarRoot.host.statusError
+            textFormat: Text.PlainText
+            color: bottomBarRoot.host.cDanger
+            font.family: bottomBarRoot.host.fontUi
+            font.pixelSize: bottomBarRoot.host.fs11
+            font.bold: true
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
 
-                            Text {
-                                Layout.fillWidth: true
-                                text: host.selectedPaths.length > 1
-                                      ? ("Move " + host.selectedPaths.length + " marked items to Trash?")
-                                      : (host.selectedItem ? ("Move '" + host.selectedItem.name + "' to Trash?") : "")
-                                color: host.cDanger
-                                font.family: host.fontUi
-                                font.pixelSize: host.fs(11)
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
+        Text {
+            visible: bottomBarRoot.host.statusToast !== "" && bottomBarRoot.host.statusError === ""
+            text: "\uf00c  " + bottomBarRoot.host.statusToast
+            textFormat: Text.PlainText
+            color: bottomBarRoot.host.cSuccess
+            font.family: bottomBarRoot.host.fontUi
+            font.pixelSize: bottomBarRoot.host.fs11
+            font.bold: true
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
 
-                            Rectangle {
-                                width: 98; height: 26; radius: host.r(13)
-                                color: confirmTrashMouse.containsMouse ? host.cDanger : host.glass(host.cDanger, 0.22)
-                                scale: confirmTrashMouse.pressed ? 0.94 : ((host.hoverFx && confirmTrashMouse.containsMouse) ? 1.04 : 1.0)
-                                Behavior on color { ColorAnimation { duration: host.dur(130) } }
-                                Behavior on scale { NumberAnimation { duration: host.dur(130); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "Confirm ↵"
-                                    color: confirmTrashMouse.containsMouse ? "#ffffff" : host.cDanger
-                                    font.family: host.fontUi
-                                    font.pixelSize: host.fs(10)
-                                    font.bold: true
-                                }
-                                MouseArea {
-                                    id: confirmTrashMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: host.commitAction()
-                                }
-                            }
+        Item {
+            Layout.fillWidth: true
+            visible: bottomBarRoot.host.statusError === "" && bottomBarRoot.host.statusToast === ""
+        }
 
-                            Rectangle {
-                                width: 80; height: 26; radius: host.r(13)
-                                color: cancelTrashMouse.containsMouse ? host.glass(host.cText, 0.12) : "transparent"
-                                border.width: 1
-                                border.color: host.glass(host.cText, 0.15)
-                                scale: cancelTrashMouse.pressed ? 0.94 : ((host.hoverFx && cancelTrashMouse.containsMouse) ? 1.04 : 1.0)
-                                Behavior on color { ColorAnimation { duration: host.dur(130) } }
-                                Behavior on scale { NumberAnimation { duration: host.dur(130); easing.type: host.easeEmph; easing.overshoot: host.overshoot } }
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "Cancel"
-                                    color: host.cTextDim
-                                    font.family: host.fontUi
-                                    font.pixelSize: host.fs(10)
-                                }
-                                MouseArea {
-                                    id: cancelTrashMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: { host.actionMode = ""; bottomBarRoot.keyFocusTarget.forceActiveFocus() }
-                                }
-                            }
-                        }
-                    }
-                }
+        Text {
+            visible: bottomBarRoot.host.statusError === "" && bottomBarRoot.host.statusToast === ""
+            text: "Space: Mark • Ctrl+C/X/V • Ctrl+Shift+C: Path • Ctrl+Shift+V: PasteSys • Ctrl+T/W: Tabs • Alt+←/→: Hist • F2 • Del"
+            textFormat: Text.PlainText
+            color: bottomBarRoot.host.cTextDim
+            font.family: bottomBarRoot.host.fontUi
+            font.pixelSize: bottomBarRoot.host.fs10
+            elide: Text.ElideLeft
+        }
+    }
 
+    // Режим ввода (mkdir / mkfile / rename)
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        visible: bottomBarRoot.host.actionMode === "mkdir" || bottomBarRoot.host.actionMode === "mkfile" || bottomBarRoot.host.actionMode === "rename"
+        spacing: 10
+
+        Text {
+            text: bottomBarRoot.host.actionMode === "mkdir" ? "NEW FOLDER:"
+                : (bottomBarRoot.host.actionMode === "mkfile" ? "NEW FILE:" : "RENAME:")
+            textFormat: Text.PlainText
+            color: bottomBarRoot.host.accent
+            font.family: bottomBarRoot.host.fontUi
+            font.pixelSize: bottomBarRoot.host.fs11
+            font.bold: true
+        }
+        TextInput {
+            id: actionInput
+            Layout.fillWidth: true
+            color: bottomBarRoot.host.cText
+            font.family: bottomBarRoot.host.fontUi
+            font.pixelSize: bottomBarRoot.host.fs12
+            selectionColor: bottomBarRoot.host.accent
+            selectedTextColor: bottomBarRoot.host.cOnAccent
+            selectByMouse: true
+            clip: true
+            Keys.onReturnPressed: bottomBarRoot.host.commitAction()
+            Keys.onEnterPressed: bottomBarRoot.host.commitAction()
+            Keys.onEscapePressed: {
+                bottomBarRoot.host.actionMode = ""
+                if (bottomBarRoot.keyFocusTarget) bottomBarRoot.keyFocusTarget.forceActiveFocus()
+            }
+        }
+        Text {
+            text: "Enter — OK  |  Esc — Cancel"
+            textFormat: Text.PlainText
+            color: bottomBarRoot.host.cTextDim
+            font.family: bottomBarRoot.host.fontUi
+            font.pixelSize: bottomBarRoot.host.fs10
+        }
+    }
+
+    // Режим подтверждения Trash
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        visible: bottomBarRoot.host.actionMode === "trash"
+        spacing: 10
+
+        Text {
+            text: "\uf1f8"
+            textFormat: Text.PlainText
+            color: bottomBarRoot.host.cDanger
+            font.family: bottomBarRoot.host.fontMono
+            font.pixelSize: bottomBarRoot.host.fs13
+        }
+        Text {
+            Layout.fillWidth: true
+            text: bottomBarRoot.host.selectedPaths.length > 0
+                  ? ("Move " + bottomBarRoot.host.selectedPaths.length + " marked item(s) to Trash?  (Enter — Confirm, Esc — Cancel)")
+                  : ("Move '" + (bottomBarRoot.host.selectedItem ? bottomBarRoot.host.selectedItem.name : "") + "' to Trash?  (Enter — Confirm, Esc — Cancel)")
+            textFormat: Text.PlainText
+            color: bottomBarRoot.host.cText
+            font.family: bottomBarRoot.host.fontUi
+            font.pixelSize: bottomBarRoot.host.fs12
+            font.weight: Font.Medium
+            elide: Text.ElideRight
+        }
+    }
+}

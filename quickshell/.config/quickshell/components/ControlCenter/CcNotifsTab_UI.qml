@@ -1,15 +1,13 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Wayland
-import "../../theme"
 import "../../services"
 
 ColumnLayout {
     id: notifsTabPage
     required property var cc
     readonly property bool active: cc.rightTab === "notifs"
-    x: active ? 0 : 18
+    x: 0
     scale: active ? 1.0 : 0.96
     width: parent.width
     height: parent.height
@@ -17,9 +15,12 @@ ColumnLayout {
     visible: opacity > 0.01
     spacing: 6
 
-    Behavior on x { NumberAnimation { duration: cc.uiDur(210); easing.type: cc.uiEaseStd } }
-    Behavior on scale { NumberAnimation { duration: cc.uiDur(200); easing.type: cc.uiEaseStd } }
-    Behavior on opacity { NumberAnimation { duration: cc.uiDur(160); easing.type: cc.uiEaseStd } }
+    transform: Translate {
+        x: notifsTabPage.active ? 0 : 18
+        Behavior on x { enabled: !notifsTabPage.cc.perfMode; NumberAnimation { duration: notifsTabPage.cc.uiDur(210); easing.type: notifsTabPage.cc.uiEaseStd } }
+    }
+    Behavior on scale { enabled: !notifsTabPage.cc.perfMode; NumberAnimation { duration: notifsTabPage.cc.uiDur(200); easing.type: notifsTabPage.cc.uiEaseStd } }
+    Behavior on opacity { enabled: !notifsTabPage.cc.perfMode; NumberAnimation { duration: notifsTabPage.cc.uiDur(160); easing.type: notifsTabPage.cc.uiEaseStd } }
 
     RowLayout {
         Layout.fillWidth: true
@@ -28,10 +29,11 @@ ColumnLayout {
 
         Text {
             text: "RECENT ALERTS"
-            font.family: cc.uiFontMono
-            font.pixelSize: cc.uiFs(8)
+            textFormat: Text.PlainText
+            font.family: notifsTabPage.cc.uiFontMono
+            font.pixelSize: notifsTabPage.cc.fs8
             font.bold: true
-            color: cc.uiAccent
+            color: notifsTabPage.cc.uiAccent
         }
 
         Item { Layout.fillWidth: true }
@@ -39,22 +41,25 @@ ColumnLayout {
         Rectangle {
             visible: NotifService.history.count > 0
             Layout.preferredHeight: 16
-            Layout.preferredWidth: clrTxt.implicitWidth + 10
-            radius: cc.uiRad(5)
-            color: clrMouse.containsMouse ? cc.uiAccent : cc.uiElevated
+            Layout.preferredWidth: Math.round(clrTxt.implicitWidth + 10)
+            radius: notifsTabPage.cc.rad5
+            color: clrMouse.containsMouse ? notifsTabPage.cc.uiAccent : notifsTabPage.cc.uiElevated
             border.width: 1
-            border.color: clrMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
+            border.color: clrMouse.containsMouse ? notifsTabPage.cc.uiAccent : notifsTabPage.cc.uiBorderDefault
             scale: clrMouse.pressed ? 0.93 : 1.0
-            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on scale { enabled: !notifsTabPage.cc.perfMode; NumberAnimation { duration: 90 } }
 
             Text {
                 id: clrTxt
-                anchors.centerIn: parent
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: "CLEAR"
-                font.family: cc.uiFontMono
-                font.pixelSize: cc.uiFs(8)
+                textFormat: Text.PlainText
+                font.family: notifsTabPage.cc.uiFontMono
+                font.pixelSize: notifsTabPage.cc.fs8
                 font.bold: true
-                color: clrMouse.containsMouse ? cc.uiOnAccent : cc.uiText
+                color: clrMouse.containsMouse ? notifsTabPage.cc.uiOnAccent : notifsTabPage.cc.uiText
             }
             MouseArea {
                 id: clrMouse
@@ -62,7 +67,7 @@ ColumnLayout {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    cc.triggerRightEdgePulse();
+                    notifsTabPage.cc.triggerRightEdgePulse();
                     NotifService.clearHistory();
                 }
             }
@@ -74,8 +79,8 @@ ColumnLayout {
         Layout.preferredHeight: 1
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: cc.uiAccent }
-            GradientStop { position: 0.5; color: cc.uiElevated }
+            GradientStop { position: 0.0; color: notifsTabPage.cc.uiAccent }
+            GradientStop { position: 0.5; color: notifsTabPage.cc.uiElevated }
             GradientStop { position: 1.0; color: "transparent" }
         }
     }
@@ -92,17 +97,19 @@ ColumnLayout {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: NotifService.dndEnabled ? "󰂛" : "󰂚"
-                font.family: cc.uiFontMono
+                textFormat: Text.PlainText
+                font.family: notifsTabPage.cc.uiFontMono
                 font.pixelSize: 18
-                color: cc.uiMatrixOff
+                color: notifsTabPage.cc.uiMatrixOff
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: NotifService.dndEnabled ? "DND MODE ACTIVE" : "NO NOTIFICATIONS"
-                font.family: cc.uiFontMono
-                font.pixelSize: cc.uiFs(9)
-                color: cc.uiTextDim
+                textFormat: Text.PlainText
+                font.family: notifsTabPage.cc.uiFontMono
+                font.pixelSize: notifsTabPage.cc.fs9
+                color: notifsTabPage.cc.uiTextDim
             }
         }
     }
@@ -112,22 +119,31 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
+        reuseItems: true
+        pixelAligned: true
+        cacheBuffer: 240
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
         spacing: 6
         model: NotifService.history
 
         delegate: Rectangle {
             id: notifItemCard
-            width: ListView.view.width
-            height: histCol.implicitHeight + 12
-            radius: cc.uiRad(7)
-            color: notifCardMouse.containsMouse ? cc.uiBg : cc.uiElevated
+            required property string appName
+            required property string time
+            required property string summary
+            required property string body
+
+            width: ListView.view ? ListView.view.width : 0
+            height: Math.round(histCol.implicitHeight + 12)
+            radius: notifsTabPage.cc.rad7
+            color: notifCardMouse.containsMouse ? notifsTabPage.cc.uiBg : notifsTabPage.cc.uiElevated
             border.width: 1
-            border.color: notifCardMouse.containsMouse ? cc.uiAccent : cc.uiBorderDefault
-            clip: true
+            border.color: notifCardMouse.containsMouse ? notifsTabPage.cc.uiAccent : notifsTabPage.cc.uiBorderDefault
 
             scale: notifCardMouse.pressed ? 0.96 : 1.0
-            Behavior on scale { NumberAnimation { duration: 90 } }
-            Behavior on border.color { ColorAnimation { duration: 130 } }
+            Behavior on scale { enabled: !notifsTabPage.cc.perfMode; NumberAnimation { duration: 90 } }
+            Behavior on border.color { enabled: !notifsTabPage.cc.perfMode; ColorAnimation { duration: 130 } }
 
             Rectangle {
                 anchors.left: parent.left
@@ -137,10 +153,11 @@ ColumnLayout {
                 anchors.bottomMargin: 3
                 width: 2.5
                 radius: 1
-                color: cc.uiAccent
+                color: notifsTabPage.cc.uiAccent
             }
 
             Rectangle {
+                visible: !notifsTabPage.cc.perfMode
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.rightMargin: 2
@@ -148,7 +165,7 @@ ColumnLayout {
                 width: 7
                 height: 1
                 rotation: -45
-                color: cc.uiAccent
+                color: notifsTabPage.cc.uiAccent
                 opacity: notifCardMouse.containsMouse ? 0.9 : 0.35
             }
 
@@ -166,39 +183,43 @@ ColumnLayout {
                     width: parent.width
                     Text {
                         Layout.fillWidth: true
-                        text: model.appName.toUpperCase()
-                        font.family: cc.uiFontMono
-                        font.pixelSize: cc.uiFs(8)
+                        text: notifItemCard.appName.toUpperCase()
+                        textFormat: Text.PlainText
+                        font.family: notifsTabPage.cc.uiFontMono
+                        font.pixelSize: notifsTabPage.cc.fs8
                         font.bold: true
-                        color: cc.uiAccent
+                        color: notifsTabPage.cc.uiAccent
                         elide: Text.ElideRight
                     }
                     Text {
-                        text: model.time
-                        font.family: cc.uiFontMono
-                        font.pixelSize: cc.uiFs(8)
-                        color: cc.uiTextDim
+                        text: notifItemCard.time
+                        textFormat: Text.PlainText
+                        font.family: notifsTabPage.cc.uiFontMono
+                        font.pixelSize: notifsTabPage.cc.fs8
+                        color: notifsTabPage.cc.uiTextDim
                     }
                 }
 
                 Text {
                     width: parent.width
-                    visible: model.summary !== ""
-                    text: model.summary
-                    font.family: cc.uiFontDisplay
-                    font.pixelSize: cc.uiFs(10)
+                    visible: notifItemCard.summary !== ""
+                    text: notifItemCard.summary
+                    textFormat: Text.PlainText
+                    font.family: notifsTabPage.cc.uiFontDisplay
+                    font.pixelSize: notifsTabPage.cc.fs10
                     font.bold: true
-                    color: cc.uiText
+                    color: notifsTabPage.cc.uiText
                     elide: Text.ElideRight
                 }
 
                 Text {
                     width: parent.width
-                    visible: model.body !== ""
-                    text: model.body
-                    font.family: cc.uiFontDisplay
-                    font.pixelSize: cc.uiFs(9)
-                    color: cc.uiTextDim
+                    visible: notifItemCard.body !== ""
+                    text: notifItemCard.body
+                    textFormat: Text.PlainText
+                    font.family: notifsTabPage.cc.uiFontDisplay
+                    font.pixelSize: notifsTabPage.cc.fs9
+                    color: notifsTabPage.cc.uiTextDim
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -211,9 +232,9 @@ ColumnLayout {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    const txt = "[" + model.appName + "] " + model.summary +
-                                (model.body !== "" ? (": " + model.body) : "");
-                    cc.copyText(txt, "NOTIF", "right");
+                    const txt = "[" + notifItemCard.appName + "] " + notifItemCard.summary +
+                                (notifItemCard.body !== "" ? (": " + notifItemCard.body) : "");
+                    notifsTabPage.cc.copyText(txt, "NOTIF", "right");
                 }
             }
         }

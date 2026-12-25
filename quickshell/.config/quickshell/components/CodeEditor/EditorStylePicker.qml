@@ -12,14 +12,25 @@ Rectangle {
 
     required property var editor
 
+    readonly property var shellPresets: [
+        { id: "devx",  name: "DevX Default",  sub: "Из текущей Theme" },
+        { id: "oled",  name: "OLED Minimal",  sub: "#000000 · чистый код" },
+        { id: "hud",   name: "Tactical HUD",  sub: "Острые грани · разметка" },
+        { id: "glass", name: "Frosted Glass", sub: "Полупрозрачный блюр" },
+        { id: "soft",  name: "Soft Contrast", sub: "Мягкий ночной матовый" }
+    ]
+    readonly property var langChoices: ["Auto", "QML", "Lua", "Python", "Bash", "JSON", "C++", "JavaScript", "TypeScript", "CSS", "HTML", "Markdown", "INI Files", "YAML", "TOML"]
+    readonly property var themeModel: ["auto"].concat(EditorService.availableSyntaxThemes)
+    readonly property var fontModel: EditorService.installedMonoFonts.slice(0, 8)
+    readonly property string activeLang: EditorService.activeTab ? (EditorService.activeTab.manualLanguage || "Auto") : "Auto"
+
     visible: editor.stylePickerOpen
     width: 348
-    height: Math.min(parent.height - 96, pickerCol.implicitHeight + 28)
+    height: Math.round(Math.min(parent ? parent.height - 96 : 560, pickerCol.implicitHeight + 28))
     radius: editor.rOuter
-    color: editor.isDark ? Qt.alpha("#0C0D12", 0.98) : Qt.alpha(Theme.uiBg, 0.98)
+    color: editor.cPickerBg
     border.width: 1.5
-    border.color: Qt.alpha(editor.cAccent, 0.65)
-    clip: true
+    border.color: editor.cAccentBorder65
     z: 80
 
     // Top accent hairline
@@ -27,8 +38,11 @@ Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.leftMargin: Math.min(8, pickerRoot.editor.rOuter)
+        anchors.rightMargin: Math.min(8, pickerRoot.editor.rOuter)
         height: 2
-        color: editor.cAccent
+        radius: 1
+        color: pickerRoot.editor.cAccent
     }
 
     Flickable {
@@ -36,6 +50,8 @@ Rectangle {
         anchors.margins: 14
         contentHeight: pickerCol.implicitHeight
         clip: true
+        pixelAligned: true
+        interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -50,14 +66,16 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: "Стиль и подсветка"
-                    color: editor.cText
+                    textFormat: Text.PlainText
+                    color: pickerRoot.editor.cText
                     font.family: Theme.uiFontDisplay
                     font.pixelSize: 13
                     font.bold: true
                 }
                 Text {
                     text: "×"
-                    color: closePickM.containsMouse ? Theme.uiDanger : editor.cTextDim
+                    textFormat: Text.PlainText
+                    color: closePickM.containsMouse ? Theme.uiDanger : pickerRoot.editor.cTextDim
                     font.family: Theme.uiFontMono
                     font.pixelSize: 14
                     font.bold: true
@@ -67,7 +85,7 @@ Rectangle {
                         anchors.margins: -5
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: editor.stylePickerOpen = false
+                        onClicked: pickerRoot.editor.stylePickerOpen = false
                     }
                 }
             }
@@ -78,7 +96,8 @@ Rectangle {
                 spacing: 6
                 Text {
                     text: "ПРЕСЕТ ОБОЛОЧКИ"
-                    color: editor.cTextDim
+                    textFormat: Text.PlainText
+                    color: pickerRoot.editor.cTextDim
                     font.family: Theme.uiFontMono
                     font.pixelSize: 10
                     font.bold: true
@@ -90,23 +109,17 @@ Rectangle {
                     rowSpacing: 6
 
                     Repeater {
-                        model: [
-                            { id: "devx",  name: "DevX Default",  sub: "Из текущей Theme" },
-                            { id: "oled",  name: "OLED Minimal",  sub: "#000000 · чистый код" },
-                            { id: "hud",   name: "Tactical HUD",  sub: "Острые грани · разметка" },
-                            { id: "glass", name: "Frosted Glass", sub: "Полупрозрачный блюр" },
-                            { id: "soft",  name: "Soft Contrast", sub: "Мягкий ночной матовый" }
-                        ]
+                        model: pickerRoot.shellPresets
                         delegate: Rectangle {
                             id: pCard
                             required property var modelData
                             readonly property bool isSel: EditorService.stylePreset === modelData.id
                             Layout.fillWidth: true
                             Layout.preferredHeight: 44
-                            radius: editor.rSmall
-                            color: isSel ? Qt.alpha(editor.cAccent, 0.20) : Qt.alpha(editor.cText, 0.05)
+                            radius: pickerRoot.editor.rSmall
+                            color: isSel ? pickerRoot.editor.cAccentBg20 : pickerRoot.editor.cTextHover05
                             border.width: isSel ? 1.5 : 1
-                            border.color: isSel ? editor.cAccent : editor.cBorder
+                            border.color: isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cBorder
 
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -118,7 +131,8 @@ Rectangle {
                                 Text {
                                     width: parent.width
                                     text: pCard.modelData.name
-                                    color: pCard.isSel ? editor.cAccent : editor.cText
+                                    textFormat: Text.PlainText
+                                    color: pCard.isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cText
                                     font.family: Theme.uiFontDisplay
                                     font.pixelSize: 11
                                     font.bold: true
@@ -127,7 +141,8 @@ Rectangle {
                                 Text {
                                     width: parent.width
                                     text: pCard.modelData.sub
-                                    color: editor.cTextDim
+                                    textFormat: Text.PlainText
+                                    color: pickerRoot.editor.cTextDim
                                     font.family: Theme.uiFontDisplay
                                     font.pixelSize: 9
                                     elide: Text.ElideRight
@@ -136,6 +151,7 @@ Rectangle {
 
                             MouseArea {
                                 anchors.fill: parent
+                                hoverEnabled: false
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: EditorService.stylePreset = pCard.modelData.id
                             }
@@ -150,7 +166,8 @@ Rectangle {
                 spacing: 6
                 Text {
                     text: "ПАЛИТРА ПОДСВЕТКИ СИНТАКСИСА"
-                    color: editor.cTextDim
+                    textFormat: Text.PlainText
+                    color: pickerRoot.editor.cTextDim
                     font.family: Theme.uiFontMono
                     font.pixelSize: 10
                     font.bold: true
@@ -160,11 +177,11 @@ Rectangle {
                 Rectangle {
                     visible: !EditorService.syntaxHighlightingAvailable
                     Layout.fillWidth: true
-                    Layout.preferredHeight: hintCol.implicitHeight + 14
-                    radius: editor.rSmall
-                    color: Qt.alpha(Theme.uiWarning, 0.14)
+                    Layout.preferredHeight: Math.round(hintCol.implicitHeight + 14)
+                    radius: pickerRoot.editor.rSmall
+                    color: pickerRoot.editor.cWarnBg
                     border.width: 1
-                    border.color: Qt.alpha(Theme.uiWarning, 0.55)
+                    border.color: pickerRoot.editor.cWarnBorder55
                     Column {
                         id: hintCol
                         anchors.left: parent.left
@@ -175,6 +192,7 @@ Rectangle {
                         Text {
                             width: parent.width
                             text: "Модуль org.kde.syntaxhighlighting не найден"
+                            textFormat: Text.PlainText
                             color: Theme.uiWarning
                             font.family: Theme.uiFontDisplay
                             font.pixelSize: 11
@@ -184,7 +202,8 @@ Rectangle {
                         Text {
                             width: parent.width
                             text: "sudo pacman -S syntax-highlighting qt6-declarative"
-                            color: editor.cText
+                            textFormat: Text.PlainText
+                            color: pickerRoot.editor.cText
                             font.family: Theme.uiFontMono
                             font.pixelSize: 10
                             wrapMode: Text.WordWrap
@@ -197,31 +216,34 @@ Rectangle {
                     visible: EditorService.syntaxHighlightingAvailable
                     Layout.fillWidth: true
                     Layout.preferredHeight: 132
-                    radius: editor.rSmall
-                    color: Qt.alpha(editor.cText, 0.04)
+                    radius: pickerRoot.editor.rSmall
+                    color: pickerRoot.editor.cTextHover04
                     border.width: 1
-                    border.color: editor.cBorder
-                    clip: true
+                    border.color: pickerRoot.editor.cBorder
 
                     ListView {
                         anchors.fill: parent
                         anchors.margins: 4
                         spacing: 2
                         clip: true
+                        reuseItems: true
+                        pixelAligned: true
+                        cacheBuffer: 160
+                        interactive: contentHeight > height
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                        model: ["auto"].concat(EditorService.availableSyntaxThemes)
+                        model: pickerRoot.themeModel
 
                         delegate: Rectangle {
                             id: thRow
                             required property string modelData
                             readonly property bool isSel: EditorService.syntaxTheme === modelData
-                            width: ListView.view.width
+                            width: ListView.view ? ListView.view.width : 0
                             height: 26
-                            radius: Math.max(3, editor.rSmall - 2)
-                            color: isSel ? Qt.alpha(editor.cAccent, 0.22) : (thM.containsMouse ? Qt.alpha(editor.cText, 0.07) : "transparent")
+                            radius: Math.max(3, pickerRoot.editor.rSmall - 2)
+                            color: isSel ? pickerRoot.editor.cAccentBg22 : (thM.containsMouse ? pickerRoot.editor.cTextHover07 : "transparent")
                             border.width: isSel ? 1 : 0
-                            border.color: Qt.alpha(editor.cAccent, 0.55)
+                            border.color: pickerRoot.editor.cAccentBorder55
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -230,7 +252,8 @@ Rectangle {
                                 anchors.leftMargin: 8
                                 anchors.rightMargin: 8
                                 text: thRow.modelData === "auto" ? "Auto (по теме Dark / Light)" : thRow.modelData
-                                color: thRow.isSel ? editor.cAccent : editor.cText
+                                textFormat: Text.PlainText
+                                color: thRow.isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cText
                                 font.family: Theme.uiFontDisplay
                                 font.pixelSize: 11
                                 font.weight: thRow.isSel ? Font.DemiBold : Font.Normal
@@ -256,7 +279,8 @@ Rectangle {
                 spacing: 6
                 Text {
                     text: "ЯЗЫК ПОДСВЕТКИ"
-                    color: editor.cTextDim
+                    textFormat: Text.PlainText
+                    color: pickerRoot.editor.cTextDim
                     font.family: Theme.uiFontMono
                     font.pixelSize: 10
                     font.bold: true
@@ -265,30 +289,33 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: 5
                     Repeater {
-                        model: ["Auto", "QML", "Lua", "Python", "Bash", "JSON", "C++", "JavaScript", "TypeScript", "CSS", "HTML", "Markdown", "INI Files", "YAML", "TOML"]
+                        model: pickerRoot.langChoices
                         delegate: Rectangle {
                             id: lChip
                             required property string modelData
-                            readonly property string curLang: EditorService.activeTab ? (EditorService.activeTab.manualLanguage || "Auto") : "Auto"
-                            readonly property bool isSel: curLang === modelData
+                            readonly property bool isSel: pickerRoot.activeLang === modelData
                             height: 24
-                            width: lTxt.implicitWidth + 14
-                            radius: editor.rSmall
-                            color: isSel ? Qt.alpha(editor.cAccent, 0.22) : Qt.alpha(editor.cText, 0.05)
+                            width: Math.round(lTxt.implicitWidth + 14)
+                            radius: pickerRoot.editor.rSmall
+                            color: isSel ? pickerRoot.editor.cAccentBg22 : pickerRoot.editor.cTextHover05
                             border.width: 1
-                            border.color: isSel ? editor.cAccent : editor.cBorder
+                            border.color: isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cBorder
 
                             Text {
                                 id: lTxt
-                                anchors.centerIn: parent
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
                                 text: lChip.modelData
-                                color: lChip.isSel ? editor.cAccent : editor.cText
+                                textFormat: Text.PlainText
+                                color: lChip.isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cText
                                 font.family: Theme.uiFontMono
                                 font.pixelSize: 10
                                 font.bold: lChip.isSel
                             }
                             MouseArea {
                                 anchors.fill: parent
+                                hoverEnabled: false
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: EditorService.setActiveLanguage(lChip.modelData === "Auto" ? "" : lChip.modelData)
                             }
@@ -303,7 +330,8 @@ Rectangle {
                 spacing: 8
                 Text {
                     text: "ТИПОГРАФИКА И ОТСТУПЫ"
-                    color: editor.cTextDim
+                    textFormat: Text.PlainText
+                    color: pickerRoot.editor.cTextDim
                     font.family: Theme.uiFontMono
                     font.pixelSize: 10
                     font.bold: true
@@ -313,28 +341,32 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: 5
                     Repeater {
-                        model: EditorService.installedMonoFonts.slice(0, 8)
+                        model: pickerRoot.fontModel
                         delegate: Rectangle {
                             id: fChip
                             required property string modelData
                             readonly property bool isSel: EditorService.fontFamily === modelData
                             height: 24
-                            width: fTxt.implicitWidth + 14
-                            radius: editor.rSmall
-                            color: isSel ? Qt.alpha(editor.cAccent, 0.22) : Qt.alpha(editor.cText, 0.05)
+                            width: Math.round(fTxt.implicitWidth + 14)
+                            radius: pickerRoot.editor.rSmall
+                            color: isSel ? pickerRoot.editor.cAccentBg22 : pickerRoot.editor.cTextHover05
                             border.width: 1
-                            border.color: isSel ? editor.cAccent : editor.cBorder
+                            border.color: isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cBorder
 
                             Text {
                                 id: fTxt
-                                anchors.centerIn: parent
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
                                 text: fChip.modelData
-                                color: fChip.isSel ? editor.cAccent : editor.cText
+                                textFormat: Text.PlainText
+                                color: fChip.isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cText
                                 font.family: fChip.modelData
                                 font.pixelSize: 10
                             }
                             MouseArea {
                                 anchors.fill: parent
+                                hoverEnabled: false
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: EditorService.fontFamily = fChip.modelData
                             }
@@ -348,7 +380,8 @@ Rectangle {
 
                     Text {
                         text: "Размер: " + Math.round(EditorService.fontSize) + " px"
-                        color: editor.cText
+                        textFormat: Text.PlainText
+                        color: pickerRoot.editor.cText
                         font.family: Theme.uiFontMono
                         font.pixelSize: 11
                         Layout.fillWidth: true
@@ -374,7 +407,8 @@ Rectangle {
 
                     Text {
                         text: "Отступ:"
-                        color: editor.cTextDim
+                        textFormat: Text.PlainText
+                        color: pickerRoot.editor.cTextDim
                         font.family: Theme.uiFontMono
                         font.pixelSize: 11
                     }
@@ -406,17 +440,20 @@ Rectangle {
         signal triggered()
 
         height: 24
-        width: Math.max(28, sbTxt.implicitWidth + 14)
-        radius: editor.rSmall
-        color: active ? Qt.alpha(editor.cAccent, 0.22) : (sbM.containsMouse ? Qt.alpha(editor.cText, 0.10) : Qt.alpha(editor.cText, 0.05))
+        width: Math.round(Math.max(28, sbTxt.implicitWidth + 14))
+        radius: pickerRoot.editor.rSmall
+        color: active ? pickerRoot.editor.cAccentBg22 : (sbM.containsMouse ? pickerRoot.editor.cTextHover10 : pickerRoot.editor.cTextHover05)
         border.width: 1
-        border.color: active ? editor.cAccent : editor.cBorder
+        border.color: active ? pickerRoot.editor.cAccent : pickerRoot.editor.cBorder
 
         Text {
             id: sbTxt
-            anchors.centerIn: parent
+            anchors.fill: parent
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
             text: sb.label
-            color: sb.active ? editor.cAccent : editor.cText
+            textFormat: Text.PlainText
+            color: sb.active ? pickerRoot.editor.cAccent : pickerRoot.editor.cText
             font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: sb.active

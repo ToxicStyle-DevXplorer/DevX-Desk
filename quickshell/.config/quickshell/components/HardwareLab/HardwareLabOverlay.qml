@@ -14,7 +14,7 @@ PanelWindow {
     // IPC: quickshell ipc call hardwarelab toggle | open | close
     property bool overlayVisible: false
     readonly property string helperPath: decodeURIComponent(
-        Qt.resolvedUrl("../../scripts/hardware_helper.py").toString().replace(/^file:\/\//, "")
+        Qt.resolvedUrl("../../scripts/hardware_helper").toString().replace(/^file:\/\//, "")
     )
 
     readonly property bool isDark: Theme.uiIsDark
@@ -31,8 +31,28 @@ PanelWindow {
     readonly property color cWarning: Theme.uiWarning
     readonly property string fDisplay: Theme.uiFontDisplay
     readonly property string fMono: Theme.uiFontMono
-    function r(n) { return Theme.uiRad(n); }
-    function fs(n) { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
+
+    // Кэшированные полупрозрачные цвета, радиусы и шрифты
+    readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.48 : 0.24)
+    readonly property color cPanelBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.86, Theme.uiAlpha))
+    readonly property color cWarningTint: Qt.alpha(cWarning, 0.16)
+    readonly property color cTermBg: Qt.alpha("#000000", isDark ? 0.35 : 0.06)
+    readonly property color cBatTrackBg: Qt.alpha(cText, 0.12)
+
+    readonly property int rad5: r(5)
+    readonly property int rad6: r(6)
+    readonly property int rad7: r(7)
+    readonly property int rad8: r(8)
+    readonly property int rad14: r(14)
+    readonly property int rad22: r(22)
+    readonly property int fs16: fs(16)
+
+    readonly property var baudRates: [9600, 115200, 921600]
+    readonly property var batKindIcons: ({ "mouse": "󰍽", "keyboard": "󰌌", "audio": "󰋋" })
+    readonly property int maxLogLines: 600
+
+    function r(n: real): int { return Theme.uiRad(n); }
+    function fs(n: real): int { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
 
     property var ports: []
     property bool inUucp: true
@@ -41,10 +61,16 @@ PanelWindow {
     property int baudRate: 115200
     property bool serialConnected: false
     property bool autoScroll: true
-    property string serialLog: ""
     property string statusText: ""
     property string kbLayerPath: Quickshell.env("HOME") + "/.cache/devx-kb-layer"
     property string kbLayerText: ""
+
+    property var _rxBuf: []
+    property string _lastPortsJson: ""
+    property string _lastBatsJson: ""
+    property string _pendingSavePayload: ""
+    property var _txHistory: []
+    property int _txHistIdx: -1
 
     visible: overlayVisible
     color: "transparent"
@@ -55,85 +81,210 @@ PanelWindow {
     WlrLayershell.keyboardFocus: overlayVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
-    function open() {
-        overlayVisible = true;
-        refresh();
-        if (Theme.uiIsManga) mangaChrome.triggerImpact();
+    function setStatus(msg: string, autoClear: bool): void {
+        statusText = msg;
+        if (autoClear && msg !== "") statusClearTimer.restart();
+        else statusClearTimer.stop();
     }
 
-    function close() {
+    function parseKbLayer(raw: string): string {
+        const s = (raw || "").trim();
+        if (s === "") return "";
+        try {
+            const obj = JSON.parse(s);
+            if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+                const layer = obj.layer !== undefined ? String(obj.layer) : "Layer";
+                return (obj.index !== undefined && obj.index !== null) ? (layer + " [#" + obj.index + "]") : layer;
+            }
+        } catch (e) {}
+        return s.slice(0, 48);
+    }
+
+    function open(): void {
+        if (overlayVisible) return;
+        overlayVisible = true;
+        refresh();
+        kbLayerView.reload();
+        if (Theme.uiIsManga && mangaLoader.item) {
+            const mc = mangaLoader.item as MangaEditChrome_UI;
+            if (mc) mc.triggerImpact();
+        }
+        Qt.callLater(() => {
+            if (root.overlayVisible) keyCatcher.forceActiveFocus();
+        });
+    }
+
+    function close(): void {
         stopSerial();
+        rxFlushTimer.stop();
+        statusClearTimer.stop();
+        statusProc.running = false;
+        saveProc.running = false;
         overlayVisible = false;
     }
 
-    function toggle() {
+    function toggle(): void {
         if (overlayVisible) close();
         else open();
     }
 
-    function refresh() {
+    function refresh(): void {
         if (!statusProc.running) {
-            statusProc.command = ["python3", root.helperPath, "status", root.kbLayerPath];
+            statusProc.command = [root.helperPath, "status", root.kbLayerPath];
             statusProc.running = true;
         }
     }
 
-    function startSerial() {
+    function startSerial(): void {
         if (selectedPort === "" || serialConnected) return;
-        serialProc.command = ["python3", root.helperPath, "serial", selectedPort, String(baudRate)];
+        serialProc.lastErr = "";
+        serialProc.command = [root.helperPath, "serial", selectedPort, String(baudRate)];
         serialProc.running = true;
         serialConnected = true;
+        setStatus("Connected: " + selectedPort + " @ " + baudRate, true);
     }
 
-    function stopSerial() {
-        if (serialProc.running) {
-            serialProc.running = false;
-        }
+    function stopSerial(): void {
+        rxFlushTimer.stop();
+        flushRxBuffer();
+        if (serialProc.running) serialProc.running = false;
         serialConnected = false;
     }
 
-    function sendSerial() {
-        if (!serialProc.running || txField.text === "") return;
-        serialProc.write(txField.text + "\n");
-        serialLog += "> " + txField.text + "\n";
+    function selectBaud(rate: int): void {
+        if (baudRate === rate) return;
+        baudRate = rate;
+        if (serialConnected) {
+            stopSerial();
+            startSerial();
+        }
+    }
+
+    function selectPort(path: string): void {
+        if (selectedPort === path) return;
+        selectedPort = path;
+        if (serialConnected) {
+            stopSerial();
+            startSerial();
+        }
+    }
+
+    function flushRxBuffer(): void {
+        if (_rxBuf.length === 0) return;
+        const batch = _rxBuf;
+        _rxBuf = [];
+        const startIdx = batch.length > maxLogLines ? (batch.length - maxLogLines) : 0;
+        for (let i = startIdx; i < batch.length; i++) {
+            serialModel.append({ line: batch[i], isTx: false });
+        }
+        if (serialModel.count > maxLogLines) {
+            serialModel.remove(0, serialModel.count - maxLogLines);
+        }
+        if (autoScroll) logList.positionViewAtEnd();
+    }
+
+    function clearSerialLog(): void {
+        rxFlushTimer.stop();
+        _rxBuf = [];
+        serialModel.clear();
+        setStatus("Log cleared", true);
+    }
+
+    function sendSerial(): void {
+        if (!serialProc.running) {
+            setStatus("Serial port is not open", true);
+            return;
+        }
+        const txt = txField.text;
+        if (txt.length === 0) return;
+        serialProc.write(txt + "\n");
+        serialModel.append({ line: "> " + txt, isTx: true });
+        if (serialModel.count > maxLogLines) {
+            serialModel.remove(0, serialModel.count - maxLogLines);
+        }
+        if (_txHistory.length === 0 || _txHistory[_txHistory.length - 1] !== txt) {
+            _txHistory.push(txt);
+            if (_txHistory.length > 10) _txHistory.shift();
+        }
+        _txHistIdx = -1;
         txField.text = "";
-        if (autoScroll) logFlick.contentY = Math.max(0, logFlick.contentHeight - logFlick.height);
+        if (autoScroll) logList.positionViewAtEnd();
     }
 
-    function saveSerialLog() {
-        if (serialLog === "") return;
-        const p = saveProcFactory.createObject(root, {
-            command: ["python3", root.helperPath, "save-log-stdin"],
-            stdinEnabled: true
-        });
-        p.done.connect(out => {
-            try {
-                const res = JSON.parse((out || "").trim() || "{}");
-                root.statusText = res.ok ? ("Saved: " + res.path) : (res.error || "Save failed");
-            } catch (e) {}
-            p.destroy();
-        });
-        p.started.connect(() => {
-            p.write(JSON.stringify({ port: root.selectedPort || "serial", text: root.serialLog }) + "\n");
-        });
-        p.running = true;
+    function saveSerialLog(): void {
+        flushRxBuffer();
+        if (serialModel.count === 0) return;
+        let lines = new Array(serialModel.count);
+        for (let i = 0; i < serialModel.count; i++) lines[i] = serialModel.get(i).line;
+        _pendingSavePayload = JSON.stringify({
+            port: root.selectedPort || "serial",
+            text: lines.join("\n") + "\n"
+        }) + "\n";
+        if (!saveProc.running) {
+            saveProc.stdinEnabled = true;
+            saveProc.running = true;
+        }
     }
 
-    Component.onDestruction: stopSerial()
+    Component.onDestruction: {
+        statusTimer.stop();
+        rxFlushTimer.stop();
+        statusClearTimer.stop();
+        stopSerial();
+        statusProc.running = false;
+        saveProc.running = false;
+    }
+
+    ListModel { id: serialModel }
+
+    // Мгновенное обновление SPLIT KB LAYER через inotify (только когда окно открыто)
+    FileView {
+        id: kbLayerView
+        path: root.kbLayerPath
+        watchChanges: root.overlayVisible
+        blockLoading: false
+        onFileChanged: reload()
+        onLoaded: root.kbLayerText = root.parseKbLayer(text())
+        onLoadFailed: root.kbLayerText = ""
+    }
 
     Process {
         id: statusProc
-        command: ["python3", root.helperPath, "status"]
+        command: [root.helperPath, "status", root.kbLayerPath]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     const d = JSON.parse((text || "").trim() || "{}");
-                    root.ports = Array.isArray(d.ports) ? d.ports : [];
+                    const newPorts = Array.isArray(d.ports) ? d.ports : [];
+                    const portsJson = JSON.stringify(newPorts);
+                    if (portsJson !== root._lastPortsJson) {
+                        root._lastPortsJson = portsJson;
+                        root.ports = newPorts;
+                    }
                     root.inUucp = d.inUucp !== undefined ? !!d.inUucp : true;
-                    root.batteries = Array.isArray(d.batteries) ? d.batteries : [];
-                    root.kbLayerText = d.kbLayer ? String(d.kbLayer) : "";
-                    if (root.selectedPort === "" && root.ports.length > 0) root.selectedPort = root.ports[0].path;
-                } catch (e) {}
+                    const newBats = Array.isArray(d.batteries) ? d.batteries : [];
+                    const batsJson = JSON.stringify(newBats);
+                    if (batsJson !== root._lastBatsJson) {
+                        root._lastBatsJson = batsJson;
+                        root.batteries = newBats;
+                    }
+                    if (d.kbLayer !== undefined) root.kbLayerText = String(d.kbLayer);
+
+                    // Авто-выбор / проверка исчезнувшего порта
+                    if (!root.serialConnected) {
+                        let stillExists = false;
+                        for (let i = 0; i < root.ports.length; i++) {
+                            if (root.ports[i].path === root.selectedPort) { stillExists = true; break; }
+                        }
+                        if (!stillExists) {
+                            root.selectedPort = root.ports.length > 0 ? root.ports[0].path : "";
+                        }
+                    } else if (root.selectedPort === "" && root.ports.length > 0) {
+                        root.selectedPort = root.ports[0].path;
+                    }
+                } catch (e) {
+                    root.setStatus("Status parse error", true);
+                }
             }
         }
     }
@@ -141,33 +292,68 @@ PanelWindow {
     Process {
         id: serialProc
         stdinEnabled: true
+        property string lastErr: ""
         stdout: SplitParser {
             onRead: (line) => {
-                let next = root.serialLog + line + "\n";
-                if (next.length > 24000) next = next.slice(-18000);
-                root.serialLog = next;
-                if (root.autoScroll) {
-                    Qt.callLater(() => {
-                        logFlick.contentY = Math.max(0, logFlick.contentHeight - logFlick.height);
-                    });
-                }
+                root._rxBuf.push(line);
+                if (!rxFlushTimer.running) rxFlushTimer.start();
             }
         }
-        onExited: root.serialConnected = false
+        stderr: StdioCollector {
+            onStreamFinished: {
+                serialProc.lastErr = (text || "").trim();
+            }
+        }
+        onExited: (exitCode) => {
+            root.serialConnected = false;
+            rxFlushTimer.stop();
+            root.flushRxBuffer();
+            if (exitCode !== 0 && root.overlayVisible) {
+                const detail = serialProc.lastErr !== "" ? serialProc.lastErr : "check uucp permissions";
+                root.setStatus("Serial closed (" + detail + ")", false);
+            }
+        }
     }
 
-    Component {
-        id: saveProcFactory
-        Process {
-            id: p
-            property string buf: ""
-            signal done(string output)
-            stdout: SplitParser { splitMarker: ""; onRead: chunk => { p.buf += chunk; } }
-            onExited: p.done(p.buf)
+    Process {
+        id: saveProc
+        command: [root.helperPath, "save-log-stdin"]
+        stdinEnabled: true
+        onStarted: {
+            if (root._pendingSavePayload !== "") {
+                write(root._pendingSavePayload);
+                root._pendingSavePayload = "";
+            }
+            stdinEnabled = false;
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const res = JSON.parse((text || "").trim() || "{}");
+                    root.setStatus(res.ok ? ("Saved: " + res.path) : (res.error || "Save failed"), true);
+                } catch (e) {
+                    root.setStatus("Save parse error", true);
+                }
+            }
         }
     }
 
     Timer {
+        id: rxFlushTimer
+        interval: 33
+        repeat: false
+        onTriggered: root.flushRxBuffer()
+    }
+
+    Timer {
+        id: statusClearTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.statusText = ""
+    }
+
+    Timer {
+        id: statusTimer
         interval: 6000
         repeat: true
         running: root.overlayVisible && !root.serialConnected
@@ -175,36 +361,60 @@ PanelWindow {
     }
 
     Item {
+        id: keyCatcher
         anchors.fill: parent
         focus: root.overlayVisible
-        Keys.onEscapePressed: root.close()
-
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.alpha("#000000", root.isDark ? 0.48 : 0.24)
-            MouseArea { anchors.fill: parent; onClicked: root.close() }
+        Keys.onPressed: (event) => {
+            if (event.key === Qt.Key_Escape) {
+                root.close();
+                event.accepted = true;
+            } else if (!txField.activeFocus) {
+                const ctrl = Boolean(event.modifiers & Qt.ControlModifier);
+                if (event.key === Qt.Key_R && !ctrl) {
+                    root.refresh();
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_L && ctrl) {
+                    root.clearSerialLog();
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_S && ctrl) {
+                    root.saveSerialLog();
+                    event.accepted = true;
+                }
+            }
         }
 
         Rectangle {
-            width: Math.min(760, parent.width - 36)
-            height: Math.min(700, parent.height - 44)
+            anchors.fill: parent
+            color: root.cBackdrop
+            MouseArea { anchors.fill: parent; hoverEnabled: false; onClicked: root.close() }
+        }
+
+        Rectangle {
+            id: panelCard
+            width: Math.round(Math.max(420, Math.min(760, parent.width - 36)))
+            height: Math.round(Math.min(700, parent.height - 44))
             anchors.centerIn: parent
-            radius: root.r(22)
-            color: Qt.alpha(root.cBg, Theme.uiSolid ? 1.0 : Math.max(0.86, Theme.uiAlpha))
+            radius: root.rad22
+            color: root.cPanelBg
             border.width: 1; border.color: root.cBorder
-            clip: true
 
-            MouseArea { anchors.fill: parent }
+            MouseArea { anchors.fill: parent; hoverEnabled: false }
 
-            MangaEditChrome_UI {
-                id: mangaChrome
-                visible: root.overlayVisible && Theme.uiIsManga
-                fxEnabled: root.overlayVisible && Theme.uiFxEnabled
-                accent: root.cAccent
-                radius: parent.radius
-                isDark: root.isDark
-                perfMode: Theme.uiPerfMode
-                tagText: "DEVX // HARDWARE LAB"
+            Loader {
+                id: mangaLoader
+                anchors.fill: parent
+                active: root.overlayVisible && Theme.uiIsManga
+                asynchronous: true
+                sourceComponent: Component {
+                    MangaEditChrome_UI {
+                        fxEnabled: root.overlayVisible && Theme.uiFxEnabled && !Theme.uiPerfMode
+                        accent: root.cAccent
+                        radius: panelCard.radius
+                        isDark: root.isDark
+                        perfMode: Theme.uiPerfMode
+                        tagText: "DEVX // HARDWARE LAB"
+                    }
+                }
             }
 
             ColumnLayout {
@@ -213,17 +423,32 @@ PanelWindow {
                 // Header
                 RowLayout {
                     Layout.fillWidth: true; spacing: 10
-                    WindowControls_UI { onCloseRequested: root.close(); onMinimizeRequested: root.close(); onMaximizeToggled: {} }
+                    WindowControls_UI { onCloseRequested: root.close(); onMinimizeRequested: root.close() }
                     Column {
                         spacing: 1
-                        Text { text: "Hardware Lab"; font.family: root.fDisplay; font.pixelSize: root.fs(16); font.bold: true; color: root.cText }
-                        Text { text: "SERIAL MONITOR · PERIPHERAL BATTERIES · KB LAYER"; font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim }
+                        Text {
+                            text: "Hardware Lab"
+                            textFormat: Text.PlainText
+                            font.family: root.fDisplay; font.pixelSize: root.fs16; font.bold: true; color: root.cText
+                        }
+                        Text {
+                            text: "SERIAL MONITOR · PERIPHERAL BATTERIES · KB LAYER"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim
+                        }
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        height: 28; width: 32; radius: root.r(8); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                        Text { anchors.centerIn: parent; text: "󰑐"; font.family: root.fMono; font.pixelSize: 12; color: root.cText }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.refresh() }
+                        Layout.preferredWidth: 32; Layout.preferredHeight: 28
+                        radius: root.rad8; color: root.cElevated; border.width: 1; border.color: root.cBorder
+                        opacity: statusProc.running ? 0.45 : 1.0
+                        Text {
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                            text: "󰑐"; textFormat: Text.PlainText
+                            font.family: root.fMono; font.pixelSize: 12; color: root.cText
+                        }
+                        MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: root.refresh() }
                     }
                 }
 
@@ -232,7 +457,7 @@ PanelWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.minimumHeight: 260
-                    radius: root.r(14)
+                    radius: root.rad14
                     color: root.cCard; border.width: 1; border.color: root.serialConnected ? root.cSuccess : root.cBorder
 
                     ColumnLayout {
@@ -240,80 +465,160 @@ PanelWindow {
 
                         RowLayout {
                             Layout.fillWidth: true; spacing: 6
-                            Text { text: "SERIAL"; font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cAccent }
+                            Text {
+                                text: "SERIAL"; textFormat: Text.PlainText
+                                font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cAccent
+                            }
                             Text {
                                 Layout.fillWidth: true
                                 text: root.ports.length > 0 ? root.selectedPort : "No /dev/ttyUSB* or /dev/ttyACM* detected"
-                                font.family: root.fMono; font.pixelSize: 10; color: root.ports.length > 0 ? root.cText : root.cTextDim; elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                font.family: root.fMono; font.pixelSize: 10
+                                color: root.ports.length > 0 ? root.cText : root.cTextDim
+                                elide: Text.ElideRight
                             }
                             Repeater {
-                                model: [9600, 115200, 921600]
+                                model: root.baudRates
                                 delegate: Rectangle {
+                                    id: baudChip
                                     required property int modelData
-                                    height: 22; width: bTxt.implicitWidth + 10; radius: root.r(5)
-                                    color: root.baudRate === modelData ? root.cAccent : root.cElevated
-                                    Text { id: bTxt; anchors.centerIn: parent; text: String(modelData); font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.baudRate === modelData ? root.cOnAccent : root.cTextDim }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.baudRate = modelData }
+                                    Layout.preferredWidth: bTxt.implicitWidth + 10
+                                    Layout.preferredHeight: 22
+                                    radius: root.rad5
+                                    color: root.baudRate === baudChip.modelData ? root.cAccent : root.cElevated
+                                    Text {
+                                        id: bTxt
+                                        anchors.fill: parent
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        text: String(baudChip.modelData)
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono; font.pixelSize: 9; font.bold: true
+                                        color: root.baudRate === baudChip.modelData ? root.cOnAccent : root.cTextDim
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.selectBaud(baudChip.modelData)
+                                    }
                                 }
                             }
                             Rectangle {
-                                height: 24; width: 68; radius: root.r(6)
+                                Layout.preferredWidth: 68; Layout.preferredHeight: 24; radius: root.rad6
                                 color: root.serialConnected ? root.cDanger : (root.ports.length > 0 ? root.cSuccess : root.cElevated)
                                 Text {
-                                    anchors.centerIn: parent
+                                    anchors.fill: parent
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                     text: root.serialConnected ? "STOP" : "OPEN"
+                                    textFormat: Text.PlainText
                                     font.family: root.fMono; font.pixelSize: 9; font.bold: true
                                     color: (root.serialConnected || root.ports.length > 0) ? "#FFFFFF" : root.cTextDim
                                 }
                                 MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    anchors.fill: parent; hoverEnabled: false
+                                    enabled: root.serialConnected || root.ports.length > 0
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onClicked: root.serialConnected ? root.stopSerial() : root.startSerial()
                                 }
                             }
                         }
 
-                        // Port selector chips if multiple
+                        // Port selector chips
                         Flow {
                             visible: root.ports.length > 0
                             Layout.fillWidth: true; spacing: 6
                             Repeater {
                                 model: root.ports
                                 delegate: Rectangle {
+                                    id: portChip
                                     required property var modelData
-                                    height: 22; width: ptT.implicitWidth + 12; radius: root.r(6)
-                                    color: root.selectedPort === modelData.path ? root.cAccent : root.cElevated
-                                    Text { id: ptT; anchors.centerIn: parent; text: modelData.label; font.family: root.fMono; font.pixelSize: 9; color: root.selectedPort === modelData.path ? root.cOnAccent : root.cText }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.selectedPort = modelData.path }
+                                    height: 22
+                                    width: Math.min(280, ptT.implicitWidth + 12)
+                                    radius: root.rad6
+                                    color: root.selectedPort === portChip.modelData.path ? root.cAccent : root.cElevated
+                                    Text {
+                                        id: ptT
+                                        anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        text: portChip.modelData.label
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        font.family: root.fMono; font.pixelSize: 9
+                                        color: root.selectedPort === portChip.modelData.path ? root.cOnAccent : root.cText
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.selectPort(portChip.modelData.path)
+                                    }
                                 }
                             }
                         }
 
-                        // uucp permission warning
-                        Rectangle {
-                            visible: !root.inUucp
-                            Layout.fillWidth: true; Layout.preferredHeight: 24; radius: root.r(6)
-                            color: Qt.alpha(root.cWarning, 0.16)
-                            Text {
-                                anchors.centerIn: parent
-                                text: "Hint: user not in 'uucp' group — run: sudo usermod -aG uucp $USER"
-                                font.family: root.fMono; font.pixelSize: 9; color: root.cWarning
+                        // Ленивый баннер uucp с клик-копированием команды
+                        Loader {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: active ? 24 : 0
+                            active: !root.inUucp
+                            visible: active
+                            sourceComponent: Component {
+                                Rectangle {
+                                    radius: root.rad6
+                                    color: root.cWarningTint
+                                    Text {
+                                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        text: "Hint: user not in 'uucp' group — click to copy: sudo usermod -aG uucp $USER"
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        font.family: root.fMono; font.pixelSize: 9; color: root.cWarning
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            Quickshell.execDetached(["wl-copy", "--", "sudo usermod -aG uucp $USER"]);
+                                            root.setStatus("Copied: sudo usermod -aG uucp $USER", true);
+                                        }
+                                    }
+                                }
                             }
                         }
 
-                        // Terminal output area
+                        // Terminal output area (ListView + ListModel ring buffer, 60-144 FPS)
                         Rectangle {
-                            Layout.fillWidth: true; Layout.fillHeight: true; radius: root.r(8)
-                            color: Qt.alpha("#000000", root.isDark ? 0.35 : 0.06)
+                            Layout.fillWidth: true; Layout.fillHeight: true; radius: root.rad8
+                            color: root.cTermBg
                             border.width: 1; border.color: root.cBorder
-                            Flickable {
-                                id: logFlick
-                                anchors.fill: parent; anchors.margins: 8; clip: true
-                                contentWidth: width; contentHeight: serText.implicitHeight
-                                Text {
-                                    id: serText; width: parent.width; wrapMode: Text.WrapAnywhere
-                                    text: root.serialLog !== "" ? root.serialLog : "Serial output will stream here…"
-                                    font.family: root.fMono; font.pixelSize: 10
-                                    color: root.serialLog !== "" ? root.cText : root.cTextDim
+
+                            Text {
+                                visible: serialModel.count === 0
+                                anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 8
+                                text: "Serial output will stream here…"
+                                textFormat: Text.PlainText
+                                font.family: root.fMono; font.pixelSize: 10
+                                color: root.cTextDim
+                            }
+
+                            ListView {
+                                id: logList
+                                anchors.fill: parent; anchors.margins: 8
+                                clip: true
+                                model: serialModel
+                                reuseItems: true
+                                cacheBuffer: 300
+                                pixelAligned: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                interactive: contentHeight > height
+                                spacing: 1
+
+                                delegate: Text {
+                                    id: logLine
+                                    required property string line
+                                    required property bool isTx
+                                    width: logList.width
+                                    text: logLine.line
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    font.family: root.fMono
+                                    font.pixelSize: 10
+                                    color: logLine.isTx ? root.cAccent : root.cText
                                 }
                             }
                         }
@@ -323,31 +628,90 @@ PanelWindow {
                             Layout.fillWidth: true; spacing: 6
                             TextField {
                                 id: txField
-                                Layout.fillWidth: true; implicitHeight: 28
+                                Layout.fillWidth: true; Layout.preferredHeight: 28
                                 placeholderText: "Send line to serial port…"
                                 font.family: root.fMono; font.pixelSize: 10; color: root.cText; placeholderTextColor: root.cTextDim
-                                background: Rectangle { radius: root.r(7); color: root.cElevated; border.width: 1; border.color: txField.activeFocus ? root.cAccent : root.cBorder }
+                                selectByMouse: true
+                                clip: true
+                                background: Rectangle {
+                                    radius: root.rad7; color: root.cElevated
+                                    border.width: 1; border.color: txField.activeFocus ? root.cAccent : root.cBorder
+                                }
                                 onAccepted: root.sendSerial()
+                                Keys.onEscapePressed: {
+                                    txField.focus = false;
+                                    keyCatcher.forceActiveFocus();
+                                }
+                                Keys.onUpPressed: {
+                                    if (root._txHistory.length === 0) return;
+                                    root._txHistIdx = (root._txHistIdx < 0) ? (root._txHistory.length - 1) : Math.max(0, root._txHistIdx - 1);
+                                    txField.text = root._txHistory[root._txHistIdx];
+                                }
+                                Keys.onDownPressed: {
+                                    if (root._txHistIdx < 0) return;
+                                    if (root._txHistIdx >= root._txHistory.length - 1) {
+                                        root._txHistIdx = -1;
+                                        txField.text = "";
+                                    } else {
+                                        root._txHistIdx++;
+                                        txField.text = root._txHistory[root._txHistIdx];
+                                    }
+                                }
                             }
                             Rectangle {
-                                height: 28; width: 52; radius: root.r(7); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                                Text { anchors.centerIn: parent; text: "SEND"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.sendSerial() }
+                                Layout.preferredWidth: 52; Layout.preferredHeight: 28; radius: root.rad7
+                                color: root.cElevated; border.width: 1; border.color: root.cBorder
+                                opacity: root.serialConnected ? 1.0 : 0.45
+                                Text {
+                                    anchors.fill: parent
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    text: "SEND"; textFormat: Text.PlainText
+                                    font.family: root.fMono; font.pixelSize: 9; color: root.cText
+                                }
+                                MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: root.sendSerial() }
                             }
                             Rectangle {
-                                height: 28; width: 58; radius: root.r(7); color: root.autoScroll ? root.cAccent : root.cElevated
-                                Text { anchors.centerIn: parent; text: root.autoScroll ? "AUTO" : "PAUSE"; font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.autoScroll ? root.cOnAccent : root.cTextDim }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.autoScroll = !root.autoScroll }
+                                Layout.preferredWidth: 58; Layout.preferredHeight: 28; radius: root.rad7
+                                color: root.autoScroll ? root.cAccent : root.cElevated
+                                Text {
+                                    anchors.fill: parent
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    text: root.autoScroll ? "AUTO" : "PAUSE"
+                                    textFormat: Text.PlainText
+                                    font.family: root.fMono; font.pixelSize: 9; font.bold: true
+                                    color: root.autoScroll ? root.cOnAccent : root.cTextDim
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.autoScroll = !root.autoScroll;
+                                        if (root.autoScroll) logList.positionViewAtEnd();
+                                    }
+                                }
                             }
                             Rectangle {
-                                height: 28; width: 48; radius: root.r(7); color: root.cElevated
-                                Text { anchors.centerIn: parent; text: "CLR"; font.family: root.fMono; font.pixelSize: 9; color: root.cTextDim }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.serialLog = "" }
+                                Layout.preferredWidth: 48; Layout.preferredHeight: 28; radius: root.rad7
+                                color: root.cElevated
+                                opacity: serialModel.count > 0 ? 1.0 : 0.45
+                                Text {
+                                    anchors.fill: parent
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    text: "CLR"; textFormat: Text.PlainText
+                                    font.family: root.fMono; font.pixelSize: 9; color: root.cTextDim
+                                }
+                                MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: root.clearSerialLog() }
                             }
                             Rectangle {
-                                height: 28; width: 48; radius: root.r(7); color: root.cElevated
-                                Text { anchors.centerIn: parent; text: "SAVE"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.saveSerialLog() }
+                                Layout.preferredWidth: 48; Layout.preferredHeight: 28; radius: root.rad7
+                                color: root.cElevated
+                                opacity: serialModel.count > 0 ? 1.0 : 0.45
+                                Text {
+                                    anchors.fill: parent
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    text: "SAVE"; textFormat: Text.PlainText
+                                    font.family: root.fMono; font.pixelSize: 9; color: root.cText
+                                }
+                                MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: root.saveSerialLog() }
                             }
                         }
                     }
@@ -361,34 +725,66 @@ PanelWindow {
 
                     // Batteries card
                     Rectangle {
-                        Layout.fillWidth: true; Layout.fillHeight: true; radius: root.r(14)
+                        Layout.fillWidth: true; Layout.fillHeight: true; radius: root.rad14
                         color: root.cCard; border.width: 1; border.color: root.cBorder
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 12; spacing: 6
-                            Text { text: "WIRELESS & SYSTEM BATTERIES (" + root.batteries.length + ")"; font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.cAccent }
+                            Text {
+                                text: "WIRELESS & SYSTEM BATTERIES (" + root.batteries.length + ")"
+                                textFormat: Text.PlainText
+                                font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.cAccent
+                            }
+                            Text {
+                                visible: root.batteries.length === 0
+                                Layout.fillWidth: true; Layout.fillHeight: true
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                text: "No batteries detected"
+                                textFormat: Text.PlainText
+                                font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim
+                            }
                             Flickable {
+                                visible: root.batteries.length > 0
                                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                                 contentHeight: batCol.implicitHeight
+                                pixelAligned: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                interactive: contentHeight > height
                                 ColumnLayout {
                                     id: batCol; width: parent.width; spacing: 5
                                     Repeater {
                                         model: root.batteries
                                         delegate: RowLayout {
+                                            id: batRow
                                             required property var modelData
+                                            readonly property int pct: Math.max(0, Math.min(100, Number(modelData.percent) || 0))
                                             Layout.fillWidth: true; spacing: 8
                                             Text {
-                                                text: modelData.kind === "mouse" ? "󰍽" : (modelData.kind === "keyboard" ? "󰌌" : (modelData.kind === "audio" ? "󰋋" : "󰁹"))
+                                                text: root.batKindIcons[batRow.modelData.kind] || "󰁹"
+                                                textFormat: Text.PlainText
                                                 font.family: root.fMono; font.pixelSize: 13; color: root.cAccent
                                             }
-                                            Text { Layout.fillWidth: true; text: modelData.name; font.family: root.fDisplay; font.pixelSize: 11; color: root.cText; elide: Text.ElideRight }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: batRow.modelData.name
+                                                textFormat: Text.PlainText
+                                                font.family: root.fDisplay; font.pixelSize: 11; color: root.cText
+                                                elide: Text.ElideRight
+                                            }
                                             Rectangle {
-                                                width: 60; height: 6; radius: 3; color: Qt.alpha(root.cText, 0.12)
+                                                Layout.preferredWidth: 60; Layout.preferredHeight: 6; radius: 3
+                                                color: root.cBatTrackBg
                                                 Rectangle {
-                                                    width: Math.max(2, parent.width * (modelData.percent / 100.0)); height: parent.height; radius: 3
-                                                    color: modelData.percent <= 20 ? root.cDanger : root.cSuccess
+                                                    width: Math.max(2, Math.round(parent.width * (batRow.pct / 100.0)))
+                                                    height: parent.height; radius: 3
+                                                    color: batRow.pct <= 20 ? root.cDanger : root.cSuccess
                                                 }
                                             }
-                                            Text { text: modelData.percent + "%"; font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cText; Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight }
+                                            Text {
+                                                text: batRow.pct + "%"
+                                                textFormat: Text.PlainText
+                                                font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cText
+                                                Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight
+                                            }
                                         }
                                     }
                                 }
@@ -398,21 +794,28 @@ PanelWindow {
 
                     // Keyboard Layer indicator
                     Rectangle {
-                        Layout.preferredWidth: 230; Layout.fillHeight: true; radius: root.r(14)
+                        Layout.preferredWidth: 230; Layout.fillHeight: true; radius: root.rad14
                         color: root.cCard; border.width: 1; border.color: root.cBorder
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 12; spacing: 6
-                            Text { text: "SPLIT KB LAYER"; font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.cAccent }
+                            Text {
+                                text: "SPLIT KB LAYER"
+                                textFormat: Text.PlainText
+                                font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.cAccent
+                            }
                             Item { Layout.fillHeight: true }
                             Text {
                                 Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
                                 text: root.kbLayerText !== "" ? root.kbLayerText : "Not connected"
+                                textFormat: Text.PlainText
                                 font.family: root.fMono; font.pixelSize: 13; font.bold: true
                                 color: root.kbLayerText !== "" ? root.cSuccess : root.cTextDim
+                                elide: Text.ElideRight
                             }
                             Text {
                                 Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                                 text: "~/.cache/devx-kb-layer\n(text or {\"layer\":\"NAV\"})"
+                                textFormat: Text.PlainText
                                 font.family: root.fMono; font.pixelSize: 9; color: root.cTextDim
                             }
                             Item { Layout.fillHeight: true }
@@ -423,7 +826,13 @@ PanelWindow {
                 Text {
                     visible: root.statusText !== ""
                     Layout.fillWidth: true; elide: Text.ElideRight
-                    text: root.statusText; font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim
+                    text: root.statusText
+                    textFormat: Text.PlainText
+                    font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim
+                    MouseArea {
+                        anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                        onClicked: Quickshell.execDetached(["wl-copy", "--", root.statusText])
+                    }
                 }
             }
         }

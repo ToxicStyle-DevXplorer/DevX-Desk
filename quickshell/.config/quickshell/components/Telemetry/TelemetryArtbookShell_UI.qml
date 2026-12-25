@@ -442,9 +442,9 @@ Item {
         property real gap: 8 * book.unit
             id: c
             TelemetryPolygonPanel_UI {
+        id: pan
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
-                id: pan
+        Connections { target: book; function onEntrance() { if (pan.visible && typeof pan.enter === "function") pan.enter(); } }
                 x: c.gap
                 y: 13
                 width: c.width - 2 * x
@@ -452,13 +452,14 @@ Item {
                 title: "CPU   /   HISTORY"
                 hot: book.dash.cpuValue > 75 || book.dash.fanBoostActive
                 TelemetryGraph_UI {
+                    id: cpuGraph
                     anchors.fill: parent
                     samples: book.dash.cpuSamples
                 
         accent: book.tint
         ink: book.ink
         activePage: book.enabled && book.currentPage === 0 && !flip.isFlipping
-        Connections { target: book; function onRefresh() { parent.refresh(); } }
+        Connections { target: book; function onRefresh() { if (typeof cpuGraph.refresh === "function") cpuGraph.refresh(); } }
     }
             }
             Rectangle {
@@ -497,9 +498,9 @@ Item {
         Text { id: stkrCap_1; anchors.centerIn: parent; width: parent.width - 12; text: stkr_1.copy; horizontalAlignment: Text.AlignHCenter; color: book.ink; font.family: book.dash.fontUi; font.pixelSize: book.small + 1; font.weight: Font.DemiBold; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
     }
             TelemetryPolygonPanel_UI {
+        id: threads
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
-                id: threads
+        Connections { target: book; function onEntrance() { if (threads.visible && typeof threads.enter === "function") threads.enter(); } }
                 x: c.gap
                 y: c.height * 0.48 + c.gap
                 width: (c.width - 3 * c.gap) * 0.62
@@ -563,8 +564,9 @@ Item {
                 }
             }
             TelemetryPolygonPanel_UI {
+        id: powerPanel
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
+        Connections { target: book; function onEntrance() { if (powerPanel.visible && typeof powerPanel.enter === "function") powerPanel.enter(); } }
                 x: threads.x + threads.width + c.gap
                 y: threads.y
                 width: c.width - x - c.gap
@@ -640,9 +642,9 @@ Item {
         property real gap: 8 * book.unit
             id: g
             TelemetryPolygonPanel_UI {
+        id: render
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
-                id: render
+        Connections { target: book; function onEntrance() { if (render.visible && typeof render.enter === "function") render.enter(); } }
                 x: g.gap
                 y: g.gap
                 width: (g.width - g.gap * 4) * 0.48
@@ -671,6 +673,7 @@ Item {
                         text: "DRAW   /   " + book.dash.gpuPowerWatts
                     }
                     TelemetryGraph_UI {
+                        id: gpuGraph
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         samples: book.dash.gpuHistory
@@ -678,14 +681,14 @@ Item {
         accent: book.tint
         ink: book.ink
         activePage: book.enabled && book.currentPage === 1 && !flip.isFlipping
-        Connections { target: book; function onRefresh() { parent.refresh(); } }
+        Connections { target: book; function onRefresh() { if (typeof gpuGraph.refresh === "function") gpuGraph.refresh(); } }
     }
                 }
             }
             TelemetryPolygonPanel_UI {
+        id: matrix
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
-                id: matrix
+        Connections { target: book; function onEntrance() { if (matrix.visible && typeof matrix.enter === "function") matrix.enter(); } }
                 x: render.x + render.width + g.gap
                 y: g.gap
                 width: (g.width - g.gap * 4) * 0.27
@@ -744,8 +747,9 @@ Item {
                 }
             }
             TelemetryPolygonPanel_UI {
+        id: irisPanel
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
+        Connections { target: book; function onEntrance() { if (irisPanel.visible && typeof irisPanel.enter === "function") irisPanel.enter(); } }
                 x: matrix.x + matrix.width + g.gap
                 y: g.gap
                 width: g.width - x - g.gap
@@ -798,9 +802,9 @@ Item {
         property real gap: 8 * book.unit
             id: m
             TelemetryPolygonPanel_UI {
+        id: mem
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
-                id: mem
+        Connections { target: book; function onEntrance() { if (mem.visible && typeof mem.enter === "function") mem.enter(); } }
                 x: m.gap
                 y: m.gap
                 width: (m.width - 3 * m.gap) * 0.65
@@ -808,18 +812,20 @@ Item {
                 title: "MEMORY   /   " + book.dash.ramPercentSafe + "%"
                 kind: 1
                 TelemetryGraph_UI {
+                    id: ramGraph
                     anchors.fill: parent
                     samples: book.dash.ramSamples
                 
         accent: book.tint
         ink: book.ink
         activePage: book.enabled && book.currentPage === 2 && !flip.isFlipping
-        Connections { target: book; function onRefresh() { parent.refresh(); } }
+        Connections { target: book; function onRefresh() { if (typeof ramGraph.refresh === "function") ramGraph.refresh(); } }
     }
             }
             TelemetryPolygonPanel_UI {
+        id: storagePanel
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
+        Connections { target: book; function onEntrance() { if (storagePanel.visible && typeof storagePanel.enter === "function") storagePanel.enter(); } }
                 x: mem.width + 2 * m.gap
                 y: m.gap
                 width: m.width - x - m.gap
@@ -838,9 +844,9 @@ Item {
     }
             }
             TelemetryPolygonPanel_UI {
+        id: swap
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
-                id: swap
+        Connections { target: book; function onEntrance() { if (swap.visible && typeof swap.enter === "function") swap.enter(); } }
                 x: m.gap
                 y: mem.height + 2 * m.gap
                 width: (m.width - 3 * m.gap) * 0.36
@@ -859,8 +865,9 @@ Item {
     }
             }
             TelemetryPolygonPanel_UI {
+        id: ramTopPanel
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
+        Connections { target: book; function onEntrance() { if (ramTopPanel.visible && typeof ramTopPanel.enter === "function") ramTopPanel.enter(); } }
                 x: swap.width + 2 * m.gap
                 y: swap.y
                 width: m.width - x - m.gap
@@ -913,9 +920,9 @@ Item {
         property real gap: 8 * book.unit
             id: o
             TelemetryPolygonPanel_UI {
+        id: wifi
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
-                id: wifi
+        Connections { target: book; function onEntrance() { if (wifi.visible && typeof wifi.enter === "function") wifi.enter(); } }
                 x: o.gap
                 y: o.gap
                 width: (o.width - 3 * o.gap) / 2
@@ -933,8 +940,9 @@ Item {
     }
             }
             TelemetryPolygonPanel_UI {
+        id: batteryPanel
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
+        Connections { target: book; function onEntrance() { if (batteryPanel.visible && typeof batteryPanel.enter === "function") batteryPanel.enter(); } }
                 x: wifi.width + 2 * o.gap
                 y: o.gap
                 width: wifi.width
@@ -974,8 +982,9 @@ Item {
                 }
             }
             TelemetryPolygonPanel_UI {
+        id: netPanel
         bookRef: book
-        Connections { target: book; function onEntrance() { if (parent.visible) parent.enter(); } }
+        Connections { target: book; function onEntrance() { if (netPanel.visible && typeof netPanel.enter === "function") netPanel.enter(); } }
                 x: o.gap
                 y: wifi.height + 2 * o.gap
                 width: o.width - 2 * x
@@ -984,6 +993,7 @@ Item {
                 kind: 3
                 order: 2
                 TelemetryGraph_UI {
+                    id: netGraph
                     anchors.fill: parent
                     network: true
                     samples: book.dash.netHistory
@@ -991,7 +1001,7 @@ Item {
         accent: book.tint
         ink: book.ink
         activePage: book.enabled && book.currentPage === 3 && !flip.isFlipping
-        Connections { target: book; function onRefresh() { parent.refresh(); } }
+        Connections { target: book; function onRefresh() { if (typeof netGraph.refresh === "function") netGraph.refresh(); } }
     }
             }
             Row {

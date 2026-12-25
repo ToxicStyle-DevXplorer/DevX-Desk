@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
 // [UI] EDITOR STATUS BAR — Short Path, Ln:Col, Size, Status & Quick Toggles
 // =========================================================================
@@ -13,6 +14,27 @@ Rectangle {
     property int cursorLine: 1
     property int cursorCol: 1
 
+    readonly property var actTab: EditorService.activeTab
+    readonly property bool hasEditableTab: actTab !== null && actTab.blockedReason === ""
+    readonly property string shortPath: actTab
+                                        ? (actTab.path ? EditorService.shortenPath(actTab.path) : (actTab.name + " (scratch)"))
+                                        : "DevX Micro-Editor"
+    readonly property string sizeLabel: actTab ? EditorService.formatBytes(actTab.fileSize) : ""
+    readonly property string stateText: {
+        if (EditorService.statusMessage !== "") return EditorService.statusMessage;
+        if (!actTab) return "";
+        if (actTab.isReadOnly) return "RO";
+        if (actTab.isDirty) return "Modified";
+        return "Saved";
+    }
+    readonly property color stateColor: {
+        if (EditorService.statusIsError) return Theme.uiDanger;
+        if (EditorService.statusMessage !== "") return Theme.uiSuccess;
+        if (actTab && actTab.isReadOnly) return Theme.uiWarning;
+        if (actTab && actTab.isDirty) return editor.cAccent;
+        return editor.cTextDim;
+    }
+
     Layout.fillWidth: true
     Layout.preferredHeight: 28
     color: editor.cBarBg
@@ -22,7 +44,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         height: 1
-        color: editor.cBorder
+        color: statusBar.editor.cBorder
     }
 
     RowLayout {
@@ -34,10 +56,9 @@ Rectangle {
         // Shortened Path (~/)
         Text {
             Layout.fillWidth: true
-            text: EditorService.activeTab
-                  ? (EditorService.activeTab.path ? EditorService.shortenPath(EditorService.activeTab.path) : (EditorService.activeTab.name + " (scratch)"))
-                  : "DevX Micro-Editor"
-            color: editor.cTextDim
+            text: statusBar.shortPath
+            textFormat: Text.PlainText
+            color: statusBar.editor.cTextDim
             font.family: Theme.uiFontMono
             font.pixelSize: 10
             elide: Text.ElideMiddle
@@ -45,22 +66,10 @@ Rectangle {
 
         // Transient status / Saved / Modified / RO badge
         Text {
-            readonly property string stateText: {
-                if (EditorService.statusMessage !== "") return EditorService.statusMessage;
-                if (!EditorService.activeTab) return "";
-                if (EditorService.activeTab.isReadOnly) return "RO";
-                if (EditorService.activeTab.isDirty) return "Modified";
-                return "Saved";
-            }
-            visible: stateText !== ""
-            text: stateText
-            color: {
-                if (EditorService.statusIsError) return Theme.uiDanger;
-                if (EditorService.statusMessage !== "") return Theme.uiSuccess;
-                if (EditorService.activeTab && EditorService.activeTab.isReadOnly) return Theme.uiWarning;
-                if (EditorService.activeTab && EditorService.activeTab.isDirty) return editor.cAccent;
-                return editor.cTextDim;
-            }
+            visible: statusBar.stateText !== ""
+            text: statusBar.stateText
+            textFormat: Text.PlainText
+            color: statusBar.stateColor
             font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
@@ -68,9 +77,10 @@ Rectangle {
 
         // Ln:Col (click opens Ctrl+G jump)
         Text {
-            visible: EditorService.activeTab !== null && EditorService.activeTab.blockedReason === ""
+            visible: statusBar.hasEditableTab
             text: "Ln " + statusBar.cursorLine + ", Col " + statusBar.cursorCol
-            color: lnM.containsMouse ? editor.cAccent : editor.cTextDim
+            textFormat: Text.PlainText
+            color: lnM.containsMouse ? statusBar.editor.cAccent : statusBar.editor.cTextDim
             font.family: Theme.uiFontMono
             font.pixelSize: 10
             MouseArea {
@@ -78,15 +88,16 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: editor.openGotoBar()
+                onClicked: statusBar.editor.openGotoBar()
             }
         }
 
         // File size
         Text {
-            visible: EditorService.activeTab !== null
-            text: EditorService.activeTab ? EditorService.formatBytes(EditorService.activeTab.fileSize) : ""
-            color: editor.cTextDim
+            visible: statusBar.actTab !== null
+            text: statusBar.sizeLabel
+            textFormat: Text.PlainText
+            color: statusBar.editor.cTextDim
             font.family: Theme.uiFontMono
             font.pixelSize: 10
         }
@@ -94,7 +105,8 @@ Rectangle {
         // Tab width toggle (2 / 4 spaces)
         Text {
             text: "Spaces: " + EditorService.tabWidth
-            color: tabWM.containsMouse ? editor.cAccent : editor.cTextDim
+            textFormat: Text.PlainText
+            color: tabWM.containsMouse ? statusBar.editor.cAccent : statusBar.editor.cTextDim
             font.family: Theme.uiFontMono
             font.pixelSize: 10
             MouseArea {
@@ -109,7 +121,8 @@ Rectangle {
         // Wrap toggle
         Text {
             text: EditorService.wordWrap ? "Wrap: ON" : "Wrap: OFF"
-            color: EditorService.wordWrap ? editor.cAccent : (wrapM.containsMouse ? editor.cText : editor.cTextDim)
+            textFormat: Text.PlainText
+            color: EditorService.wordWrap ? statusBar.editor.cAccent : (wrapM.containsMouse ? statusBar.editor.cText : statusBar.editor.cTextDim)
             font.family: Theme.uiFontMono
             font.pixelSize: 10
             MouseArea {
@@ -123,9 +136,10 @@ Rectangle {
 
         // Language selector shortcut
         Text {
-            visible: EditorService.activeTab !== null
-            text: EditorService.activeTab ? (EditorService.activeTab.manualLanguage || EditorService.activeTab.language || "Normal") : ""
-            color: langM.containsMouse ? editor.cAccent : editor.cText
+            visible: statusBar.actTab !== null
+            text: statusBar.actTab ? (statusBar.actTab.manualLanguage || statusBar.actTab.language || "Normal") : ""
+            textFormat: Text.PlainText
+            color: langM.containsMouse ? statusBar.editor.cAccent : statusBar.editor.cText
             font.family: Theme.uiFontMono
             font.pixelSize: 10
             font.bold: true
@@ -134,7 +148,7 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: editor.stylePickerOpen = !editor.stylePickerOpen
+                onClicked: statusBar.editor.stylePickerOpen = !statusBar.editor.stylePickerOpen
             }
         }
     }

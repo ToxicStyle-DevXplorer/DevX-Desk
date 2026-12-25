@@ -27,6 +27,7 @@ import "components/DevPorts"
 import "components/HardwareLab"
 import "components/AgentDrawer"
 import "components/DeviceBridge"
+import "components/DropShelf"
 
 ShellRoot {
     DesktopWidgets { id: desktopWidgets }
@@ -634,4 +635,70 @@ ShellRoot {
         interval: 550
         onTriggered: if (!deviceBridgeLoader.item || !deviceBridgeLoader.item.overlayVisible) deviceBridgeLoader.active = false
     }
+
+    // --- 8. DropShelf (Super + Alt + I): floating shelf for files, images, text, URLs ---
+    IpcHandler {
+        target: "dropshelf"
+        function _dispatch(action: string, argPath: string): void {
+            dropShelfUnloadTimer.stop();
+            if (dropShelfLoader.active && dropShelfLoader.item) {
+                dropShelfLoader.runAction(action, argPath);
+            } else {
+                dropShelfLoader.pendingAction = action;
+                dropShelfLoader.pendingPath = argPath || "";
+                dropShelfLoader.active = true;
+                if (dropShelfLoader.item) dropShelfLoader.flushPending();
+            }
+        }
+        function toggle(): void { _dispatch("toggle", ""); }
+        function open(): void { _dispatch("open", ""); }
+        function close(): void {
+            dropShelfLoader.pendingAction = "";
+            dropShelfLoader.pendingPath = "";
+            if (dropShelfLoader.item) dropShelfLoader.item.close();
+        }
+        function addClipboard(): void { _dispatch("addClipboard", ""); }
+        function addPath(path: string): void { _dispatch("addPath", path); }
+    }
+    LazyLoader {
+        id: dropShelfLoader
+        active: false
+        property string pendingAction: ""
+        property string pendingPath: ""
+        function runAction(action, argPath) {
+            if (!item) return;
+            if (action === "toggle") item.toggle();
+            else if (action === "open") item.open();
+            else if (action === "addClipboard") item.addClipboard();
+            else if (action === "addPath") item.addPath(argPath);
+        }
+        function flushPending() {
+            if (!item || !pendingAction) return;
+            let act = pendingAction;
+            let p = pendingPath;
+            pendingAction = "";
+            pendingPath = "";
+            runAction(act, p);
+        }
+        onItemChanged: if (item) flushPending()
+        component: Component { DropShelfOverlay {} }
+    }
+    Connections {
+        target: dropShelfLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (dropShelfLoader.item && (dropShelfLoader.item.overlayVisible || dropShelfLoader.item.busy)) dropShelfUnloadTimer.stop();
+            else dropShelfUnloadTimer.restart();
+        }
+        function onBusyChanged() {
+            if (dropShelfLoader.item && (dropShelfLoader.item.overlayVisible || dropShelfLoader.item.busy)) dropShelfUnloadTimer.stop();
+            else dropShelfUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: dropShelfUnloadTimer
+        interval: 550
+        onTriggered: if (!dropShelfLoader.item || (!dropShelfLoader.item.overlayVisible && !dropShelfLoader.item.busy)) dropShelfLoader.active = false
+    }
 }
+

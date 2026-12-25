@@ -1,14 +1,13 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Wayland
-import "../../theme"
 import "../../services"
 
 Rectangle {
     id: sysStrip
     required property var cc
     readonly property real t: cc.shardT(0.24)
+    readonly property var metricNames: ["CPU", "RAM", "DISK", "BAT"]
 
     Layout.fillWidth: true
     Layout.preferredHeight: 56
@@ -16,7 +15,6 @@ Rectangle {
     color: cc.uiCard
     border.width: 1
     border.color: (stripHover.hovered || fractureFlash > 0.1) ? cc.uiAccent : cc.uiBorderDefault
-    clip: true
     antialiasing: true
 
     property real fractureFlash: 0.0
@@ -24,12 +22,12 @@ Rectangle {
     opacity: t
     scale: (0.96 + 0.04 * t) * (stripMouse.pressed ? 0.97 : 1.0)
     transform: Translate { y: (1.0 - sysStrip.t) * 10 }
-    Behavior on border.color { ColorAnimation { duration: cc.uiDur(140) } }
+    Behavior on border.color { enabled: !sysStrip.cc.perfMode; ColorAnimation { duration: sysStrip.cc.uiDur(140) } }
 
     Connections {
-        target: cc
+        target: sysStrip.cc
         function onClipboardResonance(sourceId) {
-            if (sourceId === "strip" && cc.uiFxEnabled) fractureAnim.restart();
+            if (sourceId === "strip" && sysStrip.cc.uiFxEnabled) fractureAnim.restart();
         }
     }
 
@@ -44,10 +42,12 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         anchors.margins: 1
-        radius: Math.max(0, cc.uiRadInner - 1)
+        radius: Math.max(0, sysStrip.cc.uiRadInner - 1)
         color: "transparent"
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, (cc.uiIsDark ? 0.06 : 0.25) + sysStrip.fractureFlash * 0.25)
+        border.color: sysStrip.fractureFlash > 0.01
+                      ? Qt.rgba(1, 1, 1, (sysStrip.cc.uiIsDark ? 0.06 : 0.25) + sysStrip.fractureFlash * 0.25)
+                      : (sysStrip.cc.uiIsDark ? sysStrip.cc.cWhite06 : sysStrip.cc.cWhite25)
         z: 1
     }
     Rectangle {
@@ -59,23 +59,25 @@ Rectangle {
         z: 2
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.35) }
+            GradientStop { position: 0.0; color: sysStrip.cc.cWhite35 }
             GradientStop { position: 1.0; color: "transparent" }
         }
     }
 
     Item {
+        id: stripFractures
         anchors.fill: parent
-        visible: !cc.perfMode
+        visible: !sysStrip.cc.perfMode
         z: 2
         readonly property real fOp: Math.min(1.0, (stripHover.hovered ? 0.85 : 0.26) + sysStrip.fractureFlash * 0.74)
-        Rectangle { x: 3; y: 7; width: 10; height: 1; rotation: -45; color: cc.uiAccent; opacity: parent.fOp }
-        Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.rightMargin: 3; anchors.bottomMargin: 7; width: 10; height: 1; rotation: -45; color: cc.uiAccent; opacity: parent.fOp }
+        Rectangle { x: 3; y: 7; width: 10; height: 1; rotation: -45; color: sysStrip.cc.uiAccent; opacity: stripFractures.fOp }
+        Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.rightMargin: 3; anchors.bottomMargin: 7; width: 10; height: 1; rotation: -45; color: sysStrip.cc.uiAccent; opacity: stripFractures.fOp }
     }
 
     MouseArea {
         id: stripMouse
         anchors.fill: parent
+        hoverEnabled: false
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         z: 3
@@ -85,7 +87,7 @@ Rectangle {
                               "RAM: " + SystemState.ramPercent + "% (" + SystemState.ramUsedGb + "G) | " +
                               "DISK: " + SystemState.diskPercent + "% | " +
                               "BAT: " + SystemState.batteryPercent + "% (" + SystemState.batteryStatus + ")";
-                cc.copyText(stats, "STATS", "strip");
+                sysStrip.cc.copyText(stats, "STATS", "strip");
             } else {
                 SystemState.openTaskManager();
             }
@@ -100,7 +102,7 @@ Rectangle {
         z: 4
 
         Repeater {
-            model: ["CPU", "RAM", "DISK", "BAT"]
+            model: sysStrip.metricNames
 
             delegate: Row {
                 id: metricRow
@@ -125,19 +127,28 @@ Rectangle {
                     width: 46
                     height: 46
                     anchors.verticalCenter: parent.verticalCenter
+                    renderStrategy: Canvas.Cooperative
 
                     readonly property int val: metricRow.pct
                     readonly property bool isCritical: metricRow.critical
-                    readonly property color ringColor: isCritical ? "#ff3355" : cc.uiAccent
-                    readonly property color trackColor: cc.uiElevated
-                    property real pulsePhase: 0.0
+                    readonly property color ringColor: isCritical ? "#ff3355" : sysStrip.cc.uiAccent
+                    readonly property color trackColor: sysStrip.cc.uiElevated
+                    readonly property bool perf: sysStrip.cc.perfMode
+                    readonly property bool pulseActive: isCritical && SystemState.controlCenterOpen && sysStrip.cc.openProg > 0.90 && visible && !perf
 
-                    // Пульсация раздробленных колец (только когда открыто и критично)
-                    SequentialAnimation on pulsePhase {
-                        running: ringCanvas.isCritical && SystemState.controlCenterOpen && cc.openProg > 0.90 && ringCanvas.visible && !cc.perfMode
+                    // Pure GPU pulse on scale + opacity (0 CPU Canvas repaints per frame!)
+                    SequentialAnimation {
+                        running: ringCanvas.pulseActive
                         loops: Animation.Infinite
-                        NumberAnimation { to: 1.0; duration: 540; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 0.0; duration: 540; easing.type: Easing.InOutSine }
+                        onStopped: { ringCanvas.scale = 1.0; ringCanvas.opacity = 1.0; }
+                        ParallelAnimation {
+                            NumberAnimation { target: ringCanvas; property: "scale"; to: 1.07; duration: 540; easing.type: Easing.InOutSine }
+                            NumberAnimation { target: ringCanvas; property: "opacity"; to: 1.0; duration: 540; easing.type: Easing.InOutSine }
+                        }
+                        ParallelAnimation {
+                            NumberAnimation { target: ringCanvas; property: "scale"; to: 1.0; duration: 540; easing.type: Easing.InOutSine }
+                            NumberAnimation { target: ringCanvas; property: "opacity"; to: 0.82; duration: 540; easing.type: Easing.InOutSine }
+                        }
                     }
 
                     Connections {
@@ -151,26 +162,26 @@ Rectangle {
                     onIsCriticalChanged: if (SystemState.controlCenterOpen && visible) requestPaint()
                     onRingColorChanged: if (SystemState.controlCenterOpen && visible) requestPaint()
                     onTrackColorChanged: if (SystemState.controlCenterOpen && visible) requestPaint()
-                    onPulsePhaseChanged: if (isCritical && SystemState.controlCenterOpen && visible) requestPaint()
-                    onVisibleChanged: if (visible && SystemState.controlCenterOpen) requestPaint()
-                    Component.onCompleted: requestPaint()
+                    onPerfChanged: if (SystemState.controlCenterOpen && visible) requestPaint()
+                    Component.onCompleted: if (SystemState.controlCenterOpen) requestPaint()
 
                     onPaint: {
                         const ctx = getContext("2d");
                         ctx.clearRect(0, 0, width, height);
                         const cx = width / 2;
                         const cy = height / 2;
-                        const r = 13.5 + (isCritical ? pulsePhase * 1.0 : 0);
+                        const r = 13.5;
                         const clamped = Math.min(100, Math.max(0, val));
                         const startAngle = -Math.PI / 2;
                         const sweep = Math.PI * 2 * (clamped / 100.0);
                         const endAngle = startAngle + sweep;
 
                         // Фоновое кольцо
+                        ctx.globalAlpha = 1.0;
                         ctx.lineWidth = 3;
                         ctx.strokeStyle = trackColor;
                         ctx.beginPath();
-                        ctx.arc(cx, cy, 13.5, 0, Math.PI * 2);
+                        ctx.arc(cx, cy, r, 0, Math.PI * 2);
                         ctx.stroke();
 
                         if (clamped <= 0) return;
@@ -181,22 +192,21 @@ Rectangle {
                             const segStep = (Math.PI * 2) / segCount;
                             const activeSegs = Math.max(1, Math.ceil((clamped / 100.0) * segCount));
 
-                            // Мягкий внешний ореол без тяжёлого shadowBlur
                             ctx.strokeStyle = ringColor;
                             ctx.lineCap = "butt";
-                            ctx.globalAlpha = 0.22 + pulsePhase * 0.14;
-                            ctx.lineWidth = 6;
-                            for (let s = 0; s < activeSegs; s++) {
-                                const a0 = startAngle + s * segStep + gapRad * 0.5;
-                                const a1 = startAngle + (s + 1) * segStep - gapRad * 0.5;
-                                const segR = r + ((s % 2 === 0) ? 0.6 : -0.4);
-                                ctx.beginPath();
-                                ctx.arc(cx, cy, segR, a0, a1);
-                                ctx.stroke();
+                            if (!perf) {
+                                ctx.globalAlpha = 0.28;
+                                ctx.lineWidth = 6;
+                                for (let s = 0; s < activeSegs; s++) {
+                                    const a0 = startAngle + s * segStep + gapRad * 0.5;
+                                    const a1 = startAngle + (s + 1) * segStep - gapRad * 0.5;
+                                    const segR = r + ((s % 2 === 0) ? 0.6 : -0.4);
+                                    ctx.beginPath();
+                                    ctx.arc(cx, cy, segR, a0, a1);
+                                    ctx.stroke();
+                                }
                             }
-
-                            // Чёткие кристаллические сегменты
-                            ctx.globalAlpha = 0.78 + pulsePhase * 0.22;
+                            ctx.globalAlpha = 0.92;
                             ctx.lineWidth = 3.2;
                             for (let s = 0; s < activeSegs; s++) {
                                 const a0 = startAngle + s * segStep + gapRad * 0.5;
@@ -208,57 +218,63 @@ Rectangle {
                             }
                             ctx.globalAlpha = 1.0;
                         } else {
-                            // Хроматическое эхо-кольцо (TikTok Edit RGB aura)
-                            ctx.globalAlpha = 0.26;
-                            ctx.lineWidth = 7.5;
-                            ctx.strokeStyle = ringColor;
                             ctx.lineCap = "round";
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, 13.5, startAngle, endAngle);
-                            ctx.stroke();
+                            if (!perf) {
+                                // Хроматическое эхо-кольцо (TikTok Edit RGB aura)
+                                ctx.globalAlpha = 0.26;
+                                ctx.lineWidth = 7.5;
+                                ctx.strokeStyle = ringColor;
+                                ctx.beginPath();
+                                ctx.arc(cx, cy, r, startAngle, endAngle);
+                                ctx.stroke();
 
-                            ctx.globalAlpha = 0.38;
-                            ctx.lineWidth = 1.6;
-                            ctx.strokeStyle = "#05d9e8";
-                            ctx.beginPath();
-                            ctx.arc(cx + 0.9, cy, 13.8, startAngle, endAngle);
-                            ctx.stroke();
+                                ctx.globalAlpha = 0.38;
+                                ctx.lineWidth = 1.6;
+                                ctx.strokeStyle = "#05d9e8";
+                                ctx.beginPath();
+                                ctx.arc(cx + 0.9, cy, 13.8, startAngle, endAngle);
+                                ctx.stroke();
 
-                            ctx.strokeStyle = "#ff2a6d";
-                            ctx.beginPath();
-                            ctx.arc(cx - 0.9, cy, 13.2, startAngle, endAngle);
-                            ctx.stroke();
+                                ctx.strokeStyle = "#ff2a6d";
+                                ctx.beginPath();
+                                ctx.arc(cx - 0.9, cy, 13.2, startAngle, endAngle);
+                                ctx.stroke();
+                            }
 
                             // Основная неоновая дуга
                             ctx.globalAlpha = 1.0;
                             ctx.lineWidth = 3.2;
                             ctx.strokeStyle = ringColor;
                             ctx.beginPath();
-                            ctx.arc(cx, cy, 13.5, startAngle, endAngle);
+                            ctx.arc(cx, cy, r, startAngle, endAngle);
                             ctx.stroke();
 
-                            // Белая искра на острие дуги + ореол
-                            const tipX = cx + Math.cos(endAngle) * 13.5;
-                            const tipY = cy + Math.sin(endAngle) * 13.5;
-                            ctx.globalAlpha = 0.45;
-                            ctx.fillStyle = "#ffffff";
-                            ctx.beginPath();
-                            ctx.arc(tipX, tipY, 3.2, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.globalAlpha = 1.0;
-                            ctx.beginPath();
-                            ctx.arc(tipX, tipY, 1.7, 0, Math.PI * 2);
-                            ctx.fill();
+                            if (!perf) {
+                                const tipX = cx + Math.cos(endAngle) * r;
+                                const tipY = cy + Math.sin(endAngle) * r;
+                                ctx.globalAlpha = 0.45;
+                                ctx.fillStyle = "#ffffff";
+                                ctx.beginPath();
+                                ctx.arc(tipX, tipY, 3.2, 0, Math.PI * 2);
+                                ctx.fill();
+                                ctx.globalAlpha = 1.0;
+                                ctx.beginPath();
+                                ctx.arc(tipX, tipY, 1.7, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
                         }
                     }
 
                     Text {
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: metricRow.pct + "%"
-                        font.family: cc.uiFontMono
-                        font.pixelSize: cc.uiFs(8)
+                        textFormat: Text.PlainText
+                        font.family: sysStrip.cc.uiFontMono
+                        font.pixelSize: sysStrip.cc.fs8
                         font.bold: true
-                        color: metricRow.critical ? "#ff3355" : cc.uiText
+                        color: metricRow.critical ? "#ff3355" : sysStrip.cc.uiText
                     }
                 }
 
@@ -267,16 +283,18 @@ Rectangle {
                     spacing: 1
                     Text {
                         text: metricRow.modelData
-                        font.family: cc.uiFontMono
-                        font.pixelSize: cc.uiFs(9)
+                        textFormat: Text.PlainText
+                        font.family: sysStrip.cc.uiFontMono
+                        font.pixelSize: sysStrip.cc.fs9
                         font.bold: true
-                        color: metricRow.critical ? "#ff3355" : cc.uiText
+                        color: metricRow.critical ? "#ff3355" : sysStrip.cc.uiText
                     }
                     Text {
                         text: metricRow.sub
-                        font.family: cc.uiFontMono
-                        font.pixelSize: cc.uiFs(8)
-                        color: cc.uiTextDim
+                        textFormat: Text.PlainText
+                        font.family: sysStrip.cc.uiFontMono
+                        font.pixelSize: sysStrip.cc.fs8
+                        color: sysStrip.cc.uiTextDim
                     }
                 }
             }
@@ -284,9 +302,10 @@ Rectangle {
 
         Text {
             text: "󰍉"
-            font.family: cc.uiFontMono
+            textFormat: Text.PlainText
+            font.family: sysStrip.cc.uiFontMono
             font.pixelSize: 13
-            color: cc.uiAccent
+            color: sysStrip.cc.uiAccent
         }
     }
 }

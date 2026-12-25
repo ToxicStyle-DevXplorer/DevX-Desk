@@ -1,6 +1,5 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
-import "../../theme"
 import "../../services"
 
 Rectangle {
@@ -14,6 +13,14 @@ Rectangle {
     readonly property bool isLowBattery: SystemState.hasBattery && SystemState.batteryPercent <= 15 && SystemState.batteryStatus !== "Charging"
     readonly property int notifCount: NotifService.history.count
     readonly property bool containsPointer: islandHoverHandler.hovered
+    readonly property bool isVisibleOnScreen: barWindow.shown || osdMode
+
+    // Cached semantic colors (avoid repeated impactActive ternaries)
+    readonly property color inkColor: "#08080a"
+    readonly property color activeFg: impactActive ? inkColor : ui.uiText
+    readonly property color activeAccent: impactActive ? inkColor : ui.uiAccent
+    readonly property color activeAlert: (isOverheated || isLowBattery) ? "#ff3b5c"
+                                        : (SystemState.isRecording ? "#ff3b5c" : ui.uiAccent)
 
     // --- Состояния Katana Slash FX ---
     property real shakeX: 0.0
@@ -26,30 +33,30 @@ Rectangle {
     property bool muteFlash: false
     property string clipMiniStatus: ""
 
-    function triggerChromaBurst() {
-        if (!ui.uiKatanaFx) return;
+    function triggerChromaBurst(): void {
+        if (!ui.uiKatanaFx || !isVisibleOnScreen) return;
         chromaPulseAnim.restart();
     }
 
-    function triggerMicroShake() {
-        if (!ui.uiKatanaFx) return;
+    function triggerMicroShake(): void {
+        if (!ui.uiKatanaFx || !isVisibleOnScreen) return;
         microShakeAnim.restart();
     }
 
-    function triggerImpactFrame() {
-        if (!ui.uiKatanaFx) return;
+    function triggerImpactFrame(): void {
+        if (!ui.uiKatanaFx || !isVisibleOnScreen) return;
         impactAnim.restart();
     }
 
-    function triggerSheathGlint() {
-        if (!ui.uiKatanaFx) return;
+    function triggerSheathGlint(): void {
+        if (!ui.uiKatanaFx || !isVisibleOnScreen) return;
         sheathGlintAnim.restart();
     }
 
-    function triggerClipScan(label, heavyImpact) {
+    function triggerClipScan(label: string, heavyImpact: bool): void {
         clipMiniStatus = label || "COPY";
         clipStatusTimer.restart();
-        if (!ui.uiKatanaFx) return;
+        if (!ui.uiKatanaFx || !isVisibleOnScreen) return;
         clipScanAnim.restart();
         chromaPulseAnim.restart();
         if (heavyImpact) {
@@ -70,7 +77,7 @@ Rectangle {
         target: SystemState
         function onMutedChanged() {
             if (SystemState.muted) {
-                if (ui.uiKatanaFx) {
+                if (bottomIsland.ui.uiKatanaFx && bottomIsland.isVisibleOnScreen) {
                     muteStrikeAnim.restart();
                     muteRecoilAnim.restart();
                     chromaPulseAnim.restart();
@@ -110,7 +117,7 @@ Rectangle {
         NumberAnimation { target: bottomIsland; property: "shakeX"; to: 0.0; duration: 24 }
     }
 
-    // 5. Mute Cross-Slash Strike (110мс + вспышка + отдача 0.94 -> 1.02 -> 1.0)
+    // Mute Cross-Slash Strike (110ms + recoil)
     SequentialAnimation {
         id: muteStrikeAnim
         ScriptAction { script: { bottomIsland.muteSlashProgress = 0.0; bottomIsland.muteFlash = true; } }
@@ -131,7 +138,7 @@ Rectangle {
         property: "sheathProgress"
         from: 0.0
         to: 1.0
-        duration: ui.uiDur(240)
+        duration: bottomIsland.ui.uiDur(240)
         easing.type: Easing.OutCubic
         onStopped: bottomIsland.sheathProgress = -1.0
     }
@@ -142,7 +149,7 @@ Rectangle {
         property: "scanProgress"
         from: 0.0
         to: 1.0
-        duration: ui.uiDur(260)
+        duration: bottomIsland.ui.uiDur(260)
         easing.type: Easing.OutQuad
         onStopped: bottomIsland.scanProgress = -1.0
     }
@@ -153,13 +160,12 @@ Rectangle {
         onTriggered: bottomIsland.clipMiniStatus = ""
     }
 
-    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarUp_UI ===
-    x: (barWindow.shown || osdMode) ? barWindow.islandMargin : barWindow.islandHiddenX
+    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarUp_UI (x сохранен для Wayland Region mask) ===
+    x: isVisibleOnScreen ? barWindow.islandMargin : barWindow.islandHiddenX
     anchors.bottom: parent.bottom
     anchors.bottomMargin: 10
 
     width: barWindow.islandWidth
-    // 6. Kinetic OSD Morph (height: 106px)
     height: osdMode ? 106 : (contentColumn.implicitHeight + 16)
     radius: barWindow.islandRadius
     antialiasing: true
@@ -170,47 +176,41 @@ Rectangle {
     gradient: Gradient {
         GradientStop {
             position: 0.0
-            color: bottomIsland.impactActive
-                   ? "#08080a"
-                   : ((bottomIsland.isOverheated || bottomIsland.isLowBattery)
-                      ? "#ff3b5c"
-                      : (SystemState.isRecording ? "#ff3b5c" : ui.uiAccent))
+            color: bottomIsland.impactActive ? bottomIsland.inkColor : bottomIsland.activeAlert
         }
         GradientStop {
             position: 1.0
             color: bottomIsland.impactActive
-                   ? "#08080a"
-                   : ((bottomIsland.isOverheated || bottomIsland.isLowBattery) ? "#881122" : ui.uiBorderActive)
+                   ? bottomIsland.inkColor
+                   : ((bottomIsland.isOverheated || bottomIsland.isLowBattery) ? "#881122" : bottomIsland.ui.uiBorderActive)
         }
     }
 
-    // 5. Хроматическая аберрация клинка (Единый TikTok-Edit RGB Split: #05d9e8 / #ff2a6d)
+    // 5. Хроматическая аберрация клинка (GPU Translate)
     Rectangle {
         visible: bottomIsland.chromaOffset > 0.05
-        x: -bottomIsland.chromaOffset
-        y: 0
         width: parent.width
         height: parent.height
         radius: parent.radius
         color: "transparent"
         border.width: 1.5
-        border.color: Qt.alpha("#05d9e8", 0.88)
+        border.color: bottomIsland.ui.cChromaCyan
         antialiasing: true
         z: 1
+        transform: Translate { x: -bottomIsland.chromaOffset }
     }
 
     Rectangle {
         visible: bottomIsland.chromaOffset > 0.05
-        x: bottomIsland.chromaOffset
-        y: 0
         width: parent.width
         height: parent.height
         radius: parent.radius
         color: "transparent"
         border.width: 1.5
-        border.color: Qt.alpha("#ff2a6d", 0.88)
+        border.color: bottomIsland.ui.cChromaPink
         antialiasing: true
         z: 1
+        transform: Translate { x: bottomIsland.chromaOffset }
     }
 
     // Внутренний чернильный корпус капсулы
@@ -219,16 +219,16 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 1.25
         radius: Math.max(2, parent.radius - 1.25)
-        color: bottomIsland.impactActive ? "#f5f5f7" : Qt.alpha(ui.uiBg, ui.uiPanelAlpha)
+        color: bottomIsland.impactActive ? "#f5f5f7" : bottomIsland.ui.cInnerBg
         border.width: 0.75
-        border.color: bottomIsland.impactActive ? "#08080a" : Qt.alpha(ui.uiText, ui.isDark ? 0.10 : 0.14)
+        border.color: bottomIsland.impactActive ? bottomIsland.inkColor : bottomIsland.ui.cInnerBorder
         clip: true
         antialiasing: true
         z: 1
 
         // Единый TikTok-Edit RGB луч сверху и снизу капсулы
         Rectangle {
-            visible: !ui.perfMode
+            visible: !bottomIsland.ui.perfMode && bottomIsland.isVisibleOnScreen
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
@@ -238,12 +238,12 @@ Rectangle {
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: "#ff2a6d" }
-                GradientStop { position: 0.5; color: ui.uiAccent }
+                GradientStop { position: 0.5; color: bottomIsland.ui.uiAccent }
                 GradientStop { position: 1.0; color: "#05d9e8" }
             }
         }
         Rectangle {
-            visible: !ui.perfMode
+            visible: !bottomIsland.ui.perfMode && bottomIsland.isVisibleOnScreen
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
@@ -258,20 +258,23 @@ Rectangle {
             }
         }
 
-        // 3. Halftone Screentone на подложке OSD и при ховере
+        // 3. Halftone Screentone (фиксированная высота 220 — рисуется 1 раз, НЕ при ресайзе OSD!)
         Canvas {
             id: osdHalftone
-            anchors.fill: parent
-            opacity: (bottomIsland.osdMode || bottomIsland.containsPointer) ? (ui.isManga ? 0.22 : 0.12) : 0.0
-            visible: opacity > 0.01 && !ui.perfMode
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 220
+            opacity: (bottomIsland.osdMode || bottomIsland.containsPointer) ? (bottomIsland.ui.isManga ? 0.22 : 0.12) : 0.0
+            visible: opacity > 0.01 && !bottomIsland.ui.perfMode
 
-            property color dotColor: (bottomIsland.isOverheated || bottomIsland.isLowBattery) ? "#ff3b5c" : ui.uiAccent
-            onDotColorChanged: requestPaint()
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
+            property color dotColor: (bottomIsland.isOverheated || bottomIsland.isLowBattery) ? "#ff3b5c" : bottomIsland.ui.uiAccent
+            onDotColorChanged: if (visible) requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
 
             Behavior on opacity {
-                NumberAnimation { duration: ui.uiDur(160); easing.type: Easing.OutQuad }
+                enabled: !bottomIsland.ui.perfMode
+                NumberAnimation { duration: bottomIsland.ui.uiDur(160); easing.type: Easing.OutQuad }
             }
 
             onPaint: {
@@ -292,29 +295,31 @@ Rectangle {
             }
         }
 
-        // 9. Диагональный блик при выезде из ножен
+        // 9. Диагональный блик при выезде из ножен (GPU Translate)
         Rectangle {
             visible: bottomIsland.sheathProgress >= 0.0
             x: -10
-            y: -26 + bottomIsland.sheathProgress * (parent.height + 52)
+            y: 0
             width: parent.width + 20
             height: 10
             rotation: -45
-            color: Qt.alpha("#ffffff", 0.42)
+            color: bottomIsland.ui.cSheathWhite
             z: 17
+            transform: Translate { y: -26 + bottomIsland.sheathProgress * (innerShell.height + 52) }
         }
 
-        // 10. Световой скан при работе с буфером обмена
+        // 10. Световой скан при работе с буфером обмена (GPU Translate)
         Rectangle {
             visible: bottomIsland.scanProgress >= 0.0
             anchors.left: parent.left
             anchors.right: parent.right
-            y: -12 + bottomIsland.scanProgress * (parent.height + 24)
+            y: 0
             height: 14
             z: 19
+            transform: Translate { y: -12 + bottomIsland.scanProgress * (innerShell.height + 24) }
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.5; color: Qt.alpha(ui.uiAccent, 0.75) }
+                GradientStop { position: 0.5; color: bottomIsland.ui.cScanAccent }
                 GradientStop { position: 0.55; color: "#ffffff" }
                 GradientStop { position: 1.0; color: "transparent" }
             }
@@ -327,18 +332,21 @@ Rectangle {
 
     scale: (bottomIslandMouse.pressed ? 0.95 : 1.0) * bottomIsland.recoilScale
     Behavior on scale {
-        NumberAnimation { duration: ui.uiDur(100); easing.type: Easing.OutQuad }
+        enabled: !bottomIsland.ui.perfMode
+        NumberAnimation { duration: bottomIsland.ui.uiDur(100); easing.type: Easing.OutQuad }
     }
     Behavior on x {
-        NumberAnimation { duration: ui.uiDur(200); easing.type: ui.uiEaseStd }
+        enabled: !bottomIsland.ui.perfMode
+        NumberAnimation { duration: bottomIsland.ui.uiDur(200); easing.type: bottomIsland.ui.uiEaseStd }
     }
     Behavior on height {
-        NumberAnimation { duration: ui.uiDur(210); easing.type: ui.uiEaseEmph; easing.overshoot: Math.min(1.15, ui.uiOvershoot) }
+        enabled: !bottomIsland.ui.perfMode
+        NumberAnimation { duration: bottomIsland.ui.uiDur(210); easing.type: bottomIsland.ui.uiEaseEmph; easing.overshoot: Math.min(1.15, bottomIsland.ui.uiOvershoot) }
     }
 
-    // Дыхание капсулы при перегреве CPU >= 85°C или критическом заряде <= 15%
+    // Дыхание капсулы при перегреве или разряде (останавливается, когда панель скрыта)
     SequentialAnimation on opacity {
-        running: (bottomIsland.isOverheated || bottomIsland.isLowBattery) && !ui.perfMode
+        running: bottomIsland.isVisibleOnScreen && (bottomIsland.isOverheated || bottomIsland.isLowBattery) && !bottomIsland.ui.perfMode
         loops: Animation.Infinite
         NumberAnimation { to: 0.74; duration: 480; easing.type: Easing.InOutQuad }
         NumberAnimation { to: 1.00; duration: 480; easing.type: Easing.InOutQuad }
@@ -348,13 +356,23 @@ Rectangle {
     WheelHandler {
         target: bottomIsland
         acceptedModifiers: Qt.NoModifier | Qt.ShiftModifier
-        onWheel: (event) => {
+        onWheel: function(event) {
             const step = (event.angleDelta.y > 0) ? 5 : -5;
             if (event.modifiers & Qt.ShiftModifier) {
-                SystemState.setBrightnessPercent(SystemState.brightness + step);
+                const curB = SystemState.brightness;
+                if ((step > 0 && curB >= 100) || (step < 0 && curB <= 0)) {
+                    SystemState.showOsd("brightness");
+                    return;
+                }
+                SystemState.setBrightnessPercent(curB + step);
                 SystemState.showOsd("brightness");
             } else {
-                SystemState.setVolumePercent(SystemState.volume + step);
+                const curV = SystemState.volume;
+                if ((step > 0 && curV >= 100) || (step < 0 && curV <= 0)) {
+                    SystemState.showOsd("volume");
+                    return;
+                }
+                SystemState.setVolumePercent(curV + step);
                 SystemState.showOsd("volume");
             }
         }
@@ -365,18 +383,19 @@ Rectangle {
         id: bottomIslandMouse
         anchors.fill: parent
         z: 2
+        hoverEnabled: false
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         pressAndHoldInterval: 500
 
         property bool held: false
-        onPressAndHold: (mouse) => {
+        onPressAndHold: function(mouse) {
             if (mouse.modifiers !== Qt.NoModifier) return;
             held = true;
             bottomIsland.triggerChromaBurst();
             NotifService.toggleDnd();
         }
-        onClicked: (mouse) => {
+        onClicked: function(mouse) {
             if (held) {
                 held = false;
                 return;
@@ -384,29 +403,24 @@ Rectangle {
             const ctrl = (mouse.modifiers & Qt.ControlModifier) !== 0;
             const shift = (mouse.modifiers & Qt.ShiftModifier) !== 0;
 
-            // 4.10 Ctrl + Shift + СКМ -> Полная очистка буфера обмена
             if (ctrl && shift && mouse.button === Qt.MiddleButton) {
-                barWindow.wipeClipboard();
+                bottomIsland.barWindow.wipeClipboard();
                 return;
             }
-            // 4.5 Ctrl + ЛКМ -> Копирование системного снапшота
             if (ctrl && !shift && mouse.button === Qt.LeftButton) {
-                barWindow.copySystemSnapshot();
+                bottomIsland.barWindow.copySystemSnapshot();
                 return;
             }
-            // 4.6 Shift + ЛКМ -> Быстрый поиск выделенного текста
             if (shift && !ctrl && mouse.button === Qt.LeftButton) {
-                barWindow.searchPrimary();
+                bottomIsland.barWindow.searchPrimary();
                 return;
             }
-            // 4.7 Shift + СКМ -> Копирование HEX акцента темы
             if (shift && !ctrl && mouse.button === Qt.MiddleButton) {
-                barWindow.copyAccentHex();
+                bottomIsland.barWindow.copyAccentHex();
                 return;
             }
-            // 4.8 Shift + ПКМ -> Быстрый клип-инбокс в ~/Notes/quick-clips.md
             if (shift && !ctrl && mouse.button === Qt.RightButton) {
-                barWindow.appendClipInbox();
+                bottomIsland.barWindow.appendClipInbox();
                 return;
             }
 
@@ -422,7 +436,7 @@ Rectangle {
         onReleased: held = false
     }
 
-    // Общий вертикальный контейнер содержимого (z: 10 — приоритет кликов)
+    // Общий вертикальный контейнер содержимого (z: 10)
     Column {
         id: contentColumn
         anchors.centerIn: parent
@@ -436,10 +450,11 @@ Rectangle {
             width: parent.width
             height: SystemState.isRecording ? 32 : 0
             visible: height > 0
-            clip: true
+            clip: recHeightAnim.running
 
             Behavior on height {
-                NumberAnimation { duration: ui.uiDur(200); easing.type: ui.uiEaseStd }
+                enabled: !bottomIsland.ui.perfMode
+                NumberAnimation { id: recHeightAnim; duration: bottomIsland.ui.uiDur(200); easing.type: bottomIsland.ui.uiEaseStd }
             }
 
             Column {
@@ -454,7 +469,7 @@ Rectangle {
                     color: "#ff3b5c"
 
                     SequentialAnimation on opacity {
-                        running: SystemState.isRecording && !ui.perfMode
+                        running: SystemState.isRecording && bottomIsland.barWindow.shown && !bottomIsland.ui.perfMode
                         loops: Animation.Infinite
                         NumberAnimation { to: 0.22; duration: 520 }
                         NumberAnimation { to: 1.00; duration: 520 }
@@ -464,15 +479,17 @@ Rectangle {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: SystemState.formatTimeSec(SystemState.recordingSeconds)
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(7)
+                    textFormat: Text.PlainText
+                    font.family: bottomIsland.ui.uiFontMono
+                    font.pixelSize: bottomIsland.ui.fs7
                     font.bold: true
-                    color: bottomIsland.impactActive ? "#08080a" : "#ff3b5c"
+                    color: bottomIsland.impactActive ? bottomIsland.inkColor : "#ff3b5c"
                 }
             }
 
             MouseArea {
                 anchors.fill: parent
+                hoverEnabled: false
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     bottomIsland.triggerChromaBurst();
@@ -506,16 +523,19 @@ Rectangle {
             width: Math.min(24, clipStatTxt.implicitWidth + 4)
             height: 12
             radius: 3
-            color: ui.uiAccent
+            color: bottomIsland.ui.uiAccent
 
             Text {
                 id: clipStatTxt
-                anchors.centerIn: parent
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: bottomIsland.clipMiniStatus
-                font.family: ui.uiFontMono
+                textFormat: Text.PlainText
+                font.family: bottomIsland.ui.uiFontMono
                 font.pixelSize: 6
                 font.bold: true
-                color: ui.uiOnAccent
+                color: bottomIsland.ui.uiOnAccent
             }
         }
 
@@ -531,26 +551,30 @@ Rectangle {
                 anchors.centerIn: parent
                 width: Math.max(13, notifText.implicitWidth + 6)
                 height: 13
-                radius: ui.isManga ? 4 : 6.5
-                color: bottomIsland.impactActive ? "#08080a" : ui.uiAccent
+                radius: bottomIsland.ui.isManga ? 4 : 6.5
+                color: bottomIsland.activeAccent
 
                 Text {
                     id: notifText
-                    anchors.centerIn: parent
+                    anchors.fill: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                     text: bottomIsland.notifCount > 9 ? "9+" : ("" + bottomIsland.notifCount)
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(7)
+                    textFormat: Text.PlainText
+                    font.family: bottomIsland.ui.uiFontMono
+                    font.pixelSize: bottomIsland.ui.fs7
                     font.bold: true
-                    color: bottomIsland.impactActive ? "#f5f5f7" : ui.uiOnAccent
+                    color: bottomIsland.impactActive ? "#f5f5f7" : bottomIsland.ui.uiOnAccent
                 }
             }
 
             MouseArea {
                 anchors.fill: parent
                 anchors.margins: -2
+                hoverEnabled: false
                 cursorShape: Qt.PointingHandCursor
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                onClicked: (mouse) => {
+                onClicked: function(mouse) {
                     bottomIsland.triggerChromaBurst();
                     if (mouse.button === Qt.MiddleButton) {
                         NotifService.clearHistory();
@@ -575,7 +599,7 @@ Rectangle {
                 color: "#ff9e64"
                 visible: SystemState.micActive
                 SequentialAnimation on opacity {
-                    running: SystemState.micActive && !ui.perfMode
+                    running: SystemState.micActive && bottomIsland.barWindow.shown && !bottomIsland.osdMode && !bottomIsland.ui.perfMode
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.35; duration: 500 }
                     NumberAnimation { to: 1.00; duration: 500 }
@@ -589,7 +613,7 @@ Rectangle {
                 color: "#9ece6a"
                 visible: SystemState.camActive
                 SequentialAnimation on opacity {
-                    running: SystemState.camActive && !ui.perfMode
+                    running: SystemState.camActive && bottomIsland.barWindow.shown && !bottomIsland.osdMode && !bottomIsland.ui.perfMode
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.35; duration: 500 }
                     NumberAnimation { to: 1.00; duration: 500 }
@@ -607,22 +631,24 @@ Rectangle {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "\uf11c"
-                font.family: ui.uiFontMono
-                font.pixelSize: ui.uiFs(12)
-                color: bottomIsland.impactActive ? "#08080a" : ui.uiAccent
+                textFormat: Text.PlainText
+                font.family: bottomIsland.ui.uiFontMono
+                font.pixelSize: bottomIsland.ui.fs12
+                color: bottomIsland.activeAccent
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: SystemState.layout
-                font.family: ui.uiFontMono
-                font.pixelSize: ui.uiFs(10)
+                textFormat: Text.PlainText
+                font.family: bottomIsland.ui.uiFontMono
+                font.pixelSize: bottomIsland.ui.fs10
                 font.bold: true
-                color: bottomIsland.impactActive ? "#08080a" : ui.uiText
+                color: bottomIsland.activeFg
             }
         }
 
-        // --- OSD ГРОМКОСТИ И ЯРКОСТИ (ANGLED BLADE GAUGE + CROSS-SLASH MUTE) ---
+        // --- OSD ГРОМКОСТИ И ЯРКОСТИ (PURE GPU ANGLED BLADE GAUGE + CROSS-SLASH MUTE) ---
         Column {
             id: osdCol
             anchors.horizontalCenter: parent.horizontalCenter
@@ -630,7 +656,6 @@ Rectangle {
             spacing: 5
             visible: bottomIsland.osdMode && !bottomIsland.layoutOsd
 
-            // Иконка динамика / яркости с манга-перечёркиванием при Mute
             Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 16
@@ -641,12 +666,12 @@ Rectangle {
                     text: SystemState.osdType === "volume"
                           ? (SystemState.muted || SystemState.volume === 0 ? "\uf026" : "\uf028")
                           : "\uf185"
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(11)
-                    color: bottomIsland.impactActive ? "#08080a" : ui.uiAccent
+                    textFormat: Text.PlainText
+                    font.family: bottomIsland.ui.uiFontMono
+                    font.pixelSize: bottomIsland.ui.fs11
+                    color: bottomIsland.activeAccent
                 }
 
-                // 8. Манга-перечёркивание Mute (Cross-Slash Mute)
                 Item {
                     visible: SystemState.osdType === "volume" && (SystemState.muted || bottomIsland.muteSlashProgress > 0.01)
                     anchors.centerIn: parent
@@ -658,9 +683,9 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         width: parent.width * bottomIsland.muteSlashProgress
-                        height: 4
-                        radius: 2
-                        color: Qt.alpha(ui.uiAccent, 0.72)
+                        height: 4.0
+                        radius: 2.0
+                        color: bottomIsland.ui.cSlashGlow
                     }
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
@@ -673,8 +698,9 @@ Rectangle {
                 }
             }
 
-            // 9. Вертикальная шкала OSD со срезом клинка 45° и белой кромкой
+            // 9. Pure GPU SceneGraph vertical blade gauge (zero CPU Canvas!)
             Item {
+                id: bladeGauge
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 8
                 height: 50
@@ -682,59 +708,46 @@ Rectangle {
                 property real animPct: SystemState.osdType === "volume"
                                        ? (SystemState.muted ? 0 : SystemState.volume)
                                        : SystemState.brightness
+                readonly property real clampedPct: Math.max(0, Math.min(100, animPct))
+                readonly property real fillH: clampedPct > 0 ? Math.max(6, Math.round((height * clampedPct) / 100.0)) : 0
 
                 Behavior on animPct {
-                    NumberAnimation { duration: ui.uiDur(160); easing.type: ui.uiEaseEmph; easing.overshoot: Math.min(1.1, ui.uiOvershoot) }
+                    enabled: !bottomIsland.ui.perfMode
+                    NumberAnimation { duration: bottomIsland.ui.uiDur(160); easing.type: bottomIsland.ui.uiEaseEmph; easing.overshoot: Math.min(1.1, bottomIsland.ui.uiOvershoot) }
                 }
 
-                Canvas {
-                    id: bladeGaugeCanvas
-                    anchors.fill: parent
-                    property real pct: parent.animPct
-                    property color fillCol: bottomIsland.impactActive ? "#08080a" : ui.uiAccent
-                    property color trackCol: ui.uiSurface
+                Rectangle {
+                    anchors { top: parent.top; bottom: parent.bottom; left: parent.left; right: parent.right; leftMargin: 1; rightMargin: 1 }
+                    radius: 2
+                    color: bottomIsland.ui.uiSurface
+                    clip: true
 
-                    onPctChanged: requestPaint()
-                    onFillColChanged: requestPaint()
-                    onTrackColChanged: requestPaint()
+                    // Filled blade column
+                    Rectangle {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                        height: bladeGauge.fillH
+                        color: bottomIsland.activeAccent
+                        visible: bladeGauge.fillH > 0
 
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        const w = width;
-                        const h = height;
-                        if (w <= 0 || h <= 0) return;
-
-                        // Подложка трека
-                        ctx.fillStyle = trackCol;
-                        ctx.beginPath();
-                        ctx.roundedRect(1, 0, w - 2, h, 2, 2);
-                        ctx.fill();
-
-                        const clamped = Math.max(0, Math.min(100, pct));
-                        if (clamped <= 0) return;
-
-                        const fillH = Math.max(6, (h * clamped) / 100.0);
-                        const topY = h - fillH;
-                        const bevel = Math.min(w - 2, fillH * 0.55);
-
-                        // Заполнение со скосом 45° сверху
-                        ctx.fillStyle = fillCol;
-                        ctx.beginPath();
-                        ctx.moveTo(1, h);
-                        ctx.lineTo(w - 1, h);
-                        ctx.lineTo(w - 1, topY);
-                        ctx.lineTo(1, topY + bevel);
-                        ctx.closePath();
-                        ctx.fill();
-
-                        // Яркая белая кромка клинка на границе заполнения
-                        ctx.strokeStyle = "#ffffff";
-                        ctx.lineWidth = 1.5;
-                        ctx.beginPath();
-                        ctx.moveTo(1, topY + bevel);
-                        ctx.lineTo(w - 1, topY);
-                        ctx.stroke();
+                        // 45° angled bevel cut mask + bright white blade edge
+                        Rectangle {
+                            x: -3
+                            y: -3
+                            width: 12
+                            height: 5
+                            rotation: -35
+                            color: bottomIsland.ui.uiSurface
+                            antialiasing: true
+                        }
+                        Rectangle {
+                            x: -2
+                            y: 1
+                            width: 11
+                            height: 1.5
+                            rotation: -35
+                            color: "#ffffff"
+                            antialiasing: true
+                        }
                     }
                 }
             }
@@ -744,10 +757,11 @@ Rectangle {
                 text: SystemState.osdType === "volume"
                       ? (SystemState.muted ? "MUTE" : SystemState.volume + "%")
                       : (SystemState.brightness + "%")
-                font.family: ui.uiFontMono
-                font.pixelSize: ui.uiFs(7)
+                textFormat: Text.PlainText
+                font.family: bottomIsland.ui.uiFontMono
+                font.pixelSize: bottomIsland.ui.fs7
                 font.bold: true
-                color: bottomIsland.impactActive ? "#08080a" : ui.uiText
+                color: bottomIsland.activeFg
             }
         }
 
@@ -758,7 +772,6 @@ Rectangle {
             spacing: 5
             visible: !bottomIsland.osdMode
 
-            // Компактный индикатор Mute с Cross-Slash в обычном режиме (появляется при Mute)
             Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: SystemState.muted || bottomIsland.muteFlash
@@ -768,9 +781,10 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: "\uf026"
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(10)
-                    color: bottomIsland.impactActive ? "#08080a" : ui.uiAccent
+                    textFormat: Text.PlainText
+                    font.family: bottomIsland.ui.uiFontMono
+                    font.pixelSize: bottomIsland.ui.fs10
+                    color: bottomIsland.activeAccent
                 }
 
                 Item {
@@ -785,7 +799,7 @@ Rectangle {
                         width: parent.width * bottomIsland.muteSlashProgress
                         height: 3.5
                         radius: 1.75
-                        color: Qt.alpha(ui.uiAccent, 0.72)
+                        color: bottomIsland.ui.cSlashGlow
                     }
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
@@ -801,18 +815,20 @@ Rectangle {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: SystemState.wifiEnabled ? "\uf1eb" : "\uf127"
-                font.family: ui.uiFontMono
-                font.pixelSize: ui.uiFs(11)
-                color: bottomIsland.impactActive ? "#08080a" : (SystemState.wifiEnabled ? ui.uiText : ui.uiTextDim)
+                textFormat: Text.PlainText
+                font.family: bottomIsland.ui.uiFontMono
+                font.pixelSize: bottomIsland.ui.fs11
+                color: bottomIsland.impactActive ? bottomIsland.inkColor : (SystemState.wifiEnabled ? bottomIsland.ui.uiText : bottomIsland.ui.uiTextDim)
                 opacity: SystemState.wifiEnabled ? 1.0 : 0.55
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "\uf293"
-                font.family: ui.uiFontMono
-                font.pixelSize: ui.uiFs(11)
-                color: bottomIsland.impactActive ? "#08080a" : (SystemState.btEnabled ? ui.uiText : ui.uiTextDim)
+                textFormat: Text.PlainText
+                font.family: bottomIsland.ui.uiFontMono
+                font.pixelSize: bottomIsland.ui.fs11
+                color: bottomIsland.impactActive ? bottomIsland.inkColor : (SystemState.btEnabled ? bottomIsland.ui.uiText : bottomIsland.ui.uiTextDim)
                 opacity: SystemState.btEnabled ? 1.0 : 0.48
             }
 
@@ -820,11 +836,12 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: SystemState.powerProfile === "performance" ? "\uf0e7"
                     : (SystemState.powerProfile === "power-saver" ? "\uf06c" : "\uf24e")
-                font.family: ui.uiFontMono
-                font.pixelSize: ui.uiFs(11)
+                textFormat: Text.PlainText
+                font.family: bottomIsland.ui.uiFontMono
+                font.pixelSize: bottomIsland.ui.fs11
                 color: bottomIsland.impactActive
-                       ? "#08080a"
-                       : (SystemState.powerProfile === "performance" ? ui.uiAccent : ui.uiText)
+                       ? bottomIsland.inkColor
+                       : (SystemState.powerProfile === "performance" ? bottomIsland.ui.uiAccent : bottomIsland.ui.uiText)
             }
 
             Row {
@@ -835,45 +852,49 @@ Rectangle {
                 Text {
                     visible: SystemState.capsLockOn
                     text: "\uf062"
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(8)
-                    color: bottomIsland.impactActive ? "#08080a" : ui.uiAccent
+                    textFormat: Text.PlainText
+                    font.family: bottomIsland.ui.uiFontMono
+                    font.pixelSize: bottomIsland.ui.fs8
+                    color: bottomIsland.activeAccent
                 }
                 Text {
                     visible: SystemState.vpnActive
                     text: "\uf023"
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(8)
-                    color: bottomIsland.impactActive ? "#08080a" : "#7aa2f7"
+                    textFormat: Text.PlainText
+                    font.family: bottomIsland.ui.uiFontMono
+                    font.pixelSize: bottomIsland.ui.fs8
+                    color: bottomIsland.impactActive ? bottomIsland.inkColor : "#7aa2f7"
                 }
                 Text {
                     visible: SystemState.usbMounted
                     text: "\uf287"
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(8)
-                    color: bottomIsland.impactActive ? "#08080a" : "#bb9af7"
+                    textFormat: Text.PlainText
+                    font.family: bottomIsland.ui.uiFontMono
+                    font.pixelSize: bottomIsland.ui.fs8
+                    color: bottomIsland.impactActive ? bottomIsland.inkColor : "#bb9af7"
                 }
             }
 
-            // 4.9 Индикатор типа данных в буфере обмена (текст / изображение / ссылка)
+            // 4.9 Индикатор типа данных в буфере обмена
             Item {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: barWindow.clipType !== "empty"
+                visible: bottomIsland.barWindow.clipType !== "empty"
                 width: 14
                 height: 12
 
                 Text {
                     anchors.centerIn: parent
-                    text: barWindow.clipType === "image" ? "\uf03e"
-                        : (barWindow.clipType === "link" ? "\uf0c1" : "\uf0c5")
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(9)
-                    color: bottomIsland.impactActive ? "#08080a" : ui.uiAccent
+                    text: bottomIsland.barWindow.clipType === "image" ? "\uf03e"
+                        : (bottomIsland.barWindow.clipType === "link" ? "\uf0c1" : "\uf0c5")
+                    textFormat: Text.PlainText
+                    font.family: bottomIsland.ui.uiFontMono
+                    font.pixelSize: bottomIsland.ui.fs9
+                    color: bottomIsland.activeAccent
                     opacity: 0.92
                 }
             }
 
-            // 2. Диагональная фаска-насечка клинка (45° Blade Notch) над батареей
+            // 2. Диагональная фаска-насечка клинка над батареей
             Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: SystemState.hasBattery
@@ -890,85 +911,83 @@ Rectangle {
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0.0; color: "transparent" }
-                        GradientStop { position: 0.5; color: bottomIsland.impactActive ? "#08080a" : ui.uiAccent }
+                        GradientStop { position: 0.5; color: bottomIsland.activeAccent }
                         GradientStop { position: 1.0; color: "transparent" }
                     }
                 }
             }
 
-            // 9. Индикатор зарядки со срезом клинка (Angled Blade Battery Gauge)
+            // 9. Pure GPU SceneGraph Battery Blade Gauge (zero CPU Canvas!)
             Item {
+                id: batGauge
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: SystemState.hasBattery
                 width: 14
                 height: 18
 
                 property int chargePhase: 0
+                readonly property bool isCharging: SystemState.batteryStatus === "Charging"
+                readonly property int effPct: isCharging
+                    ? Math.min(100, Math.max(18, SystemState.batteryPercent + chargePhase * 8))
+                    : Math.max(0, Math.min(100, SystemState.batteryPercent))
+                readonly property color fillCol: bottomIsland.impactActive
+                    ? bottomIsland.inkColor
+                    : ((SystemState.batteryPercent <= 20 && !isCharging) ? "#ff3b5c" : bottomIsland.ui.uiAccent)
+                readonly property color frameCol: bottomIsland.impactActive ? bottomIsland.inkColor : bottomIsland.ui.uiBorderDefault
+
                 Timer {
                     interval: 450
-                    running: SystemState.batteryStatus === "Charging" && !ui.perfMode
+                    running: batGauge.isCharging && bottomIsland.barWindow.shown && !bottomIsland.osdMode && !bottomIsland.ui.perfMode
                     repeat: true
-                    onTriggered: parent.chargePhase = (parent.chargePhase + 1) % 4
+                    onTriggered: batGauge.chargePhase = (batGauge.chargePhase + 1) % 4
                 }
 
-                Canvas {
-                    id: batBladeCanvas
+                Item {
                     anchors.centerIn: parent
                     width: 10
                     height: 16
-                    property int pct: SystemState.batteryPercent
-                    property bool charging: SystemState.batteryStatus === "Charging"
-                    property int phase: parent.chargePhase
-                    property color fillCol: bottomIsland.impactActive
-                                            ? "#08080a"
-                                            : ((pct <= 20 && !charging) ? "#ff3b5c" : ui.uiAccent)
-                    property color frameCol: bottomIsland.impactActive ? "#08080a" : ui.uiBorderDefault
 
-                    onPctChanged: requestPaint()
-                    onChargingChanged: requestPaint()
-                    onPhaseChanged: requestPaint()
-                    onFillColChanged: requestPaint()
-                    onFrameColChanged: requestPaint()
+                    // Клемма сверху
+                    Rectangle {
+                        x: 3
+                        y: 0
+                        width: 4
+                        height: 2
+                        color: batGauge.frameCol
+                    }
 
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        const w = width;
-                        const h = height;
+                    // Корпус батареи
+                    Rectangle {
+                        x: 1
+                        y: 2
+                        width: 8
+                        height: 13
+                        radius: 2
+                        color: "transparent"
+                        border.width: 1.2
+                        border.color: batGauge.frameCol
 
-                        // Клемма сверху
-                        ctx.fillStyle = frameCol;
-                        ctx.fillRect(3, 0, 4, 2);
+                        // Внутренний клип для заполнения
+                        Item {
+                            anchors { fill: parent; margins: 1.5 }
+                            clip: true
 
-                        // Контур корпуса
-                        ctx.strokeStyle = frameCol;
-                        ctx.lineWidth = 1.2;
-                        ctx.beginPath();
-                        ctx.roundedRect(1, 2, w - 2, h - 3, 2, 2);
-                        ctx.stroke();
+                            Rectangle {
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                height: Math.max(2, Math.round((parent.height * batGauge.effPct) / 100.0))
+                                color: batGauge.fillCol
 
-                        const effPct = charging ? Math.min(100, Math.max(18, pct + phase * 8)) : pct;
-                        const innerH = h - 6;
-                        const fillH = Math.max(3, (innerH * Math.max(0, Math.min(100, effPct))) / 100.0);
-                        const bottomY = h - 2.5;
-                        const topY = bottomY - fillH;
-                        const bevel = Math.min(w - 4, fillH * 0.45);
-
-                        ctx.fillStyle = fillCol;
-                        ctx.beginPath();
-                        ctx.moveTo(2.2, bottomY);
-                        ctx.lineTo(w - 2.2, bottomY);
-                        ctx.lineTo(w - 2.2, topY);
-                        ctx.lineTo(2.2, topY + bevel);
-                        ctx.closePath();
-                        ctx.fill();
-
-                        ctx.strokeStyle = "#ffffff";
-                        ctx.lineWidth = 1.1;
-                        ctx.beginPath();
-                        ctx.moveTo(2.2, topY + bevel);
-                        ctx.lineTo(w - 2.2, topY);
-                        ctx.stroke();
+                                Rectangle {
+                                    x: -2
+                                    y: 0
+                                    width: 10
+                                    height: 1.2
+                                    rotation: -28
+                                    color: "#ffffff"
+                                    antialiasing: true
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -981,8 +1000,7 @@ Rectangle {
             height: 4
             radius: 2
             visible: SystemState.gitDirty && !bottomIsland.osdMode
-            color: bottomIsland.impactActive ? "#08080a" : "#e0af68"
-            antialiasing: true
+            color: bottomIsland.impactActive ? bottomIsland.inkColor : "#e0af68"
         }
     }
 }

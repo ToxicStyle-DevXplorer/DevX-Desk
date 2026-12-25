@@ -1,6 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
@@ -21,15 +21,8 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: SystemState.overviewOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
+    anchors { top: true; bottom: true; left: true; right: true }
 
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-
-    // IPC для синхронизации стиля с Settings и внешнего переключения
     IpcHandler {
         target: "overview"
         function reloadStyle() { uiCfgFile.reload() }
@@ -39,7 +32,13 @@ PanelWindow {
     // =====================================================================
     // ===  ДВИЖОК СТИЛЯ И АНИМАЦИЙ (синхронизируется с Settings devx-ui.json)
     // =====================================================================
-    readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string uiCfgPath: homeDir + "/.config/quickshell/devx-ui.json"
+    readonly property string helperBin: decodeURIComponent(
+        Qt.resolvedUrl("../../scripts/overview_helper").toString().replace(/^file:\/\//, "")
+    )
+    readonly property string fontMono: "JetBrainsMono Nerd Font"
+    readonly property var emptyList: []
 
     property string stylePreset: "oneui"
     property string colorMode: "dark"
@@ -67,7 +66,7 @@ PanelWindow {
     property bool perfMode: false
 
     property real userOpacityOverride: -1
-    property real nowMs: Date.now()
+    property int nowHour: new Date().getHours()
     property bool animShown: false
     property real bootScanProgress: 0.0
 
@@ -78,39 +77,41 @@ PanelWindow {
         "animProfile", "animSpeed", "overshootMul", "reduceMotion", "animWindow", "animHover", "perfMode"
     ]
 
-    readonly property var stylePresets: [
-        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }, light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
-        { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, title: 26, dyn: false, dark: { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" }, light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
-        { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      anim: "m3",      border: 0, title: 26, dyn: true,  dark: { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" }, light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
-        { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      anim: "coloros", border: 0, title: 26, dyn: false, dark: { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" }, light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
-        { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, title: 26, dyn: false, dark: { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" }, light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      anim: "ios",     border: 1, title: 28, dyn: false, dark: { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" }, light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
-        { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, title: 26, dyn: false, dark: { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" }, light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
-        { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, title: 22, dyn: false, dark: { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" }, light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      anim: "macos",   border: 1, title: 22, dyn: false, dark: { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" }, light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
-        { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, title: 22, dyn: false, dark: { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" }, light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
-        { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      anim: "kde",     border: 1, title: 21, dyn: false, dark: { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" }, light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
-        { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      anim: "off",     border: 1, title: 22, dyn: false, dark: { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" }, light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
-    ]
+    readonly property var stylePresetMap: ({
+        "system":   { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }, light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
+        "oneui":    { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, title: 26, dyn: false, dark: { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" }, light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
+        "material": { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      anim: "m3",      border: 0, title: 26, dyn: true,  dark: { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" }, light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
+        "coloros":  { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      anim: "coloros", border: 0, title: 26, dyn: false, dark: { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" }, light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
+        "hyperos":  { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, title: 26, dyn: false, dark: { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" }, light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
+        "ios":      { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      anim: "ios",     border: 1, title: 28, dyn: false, dark: { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" }, light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
+        "nothing":  { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, title: 26, dyn: false, dark: { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" }, light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
+        "fluent":   { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, title: 22, dyn: false, dark: { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" }, light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
+        "macos":    { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      anim: "macos",   border: 1, title: 22, dyn: false, dark: { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" }, light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
+        "gnome":    { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, title: 22, dyn: false, dark: { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" }, light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
+        "kde":      { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      anim: "kde",     border: 1, title: 21, dyn: false, dark: { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" }, light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
+        "lite":     { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      anim: "off",     border: 1, title: 22, dyn: false, dark: { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" }, light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
+    })
 
-    readonly property var animProfiles: [
-        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, openScale: 0.92, openY: 0 },
-        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.7,  openScale: 0.86, openY: 0 },
-        { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  openScale: 0.88, openY: 0 },
-        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  openScale: 0.90, openY: 0 },
-        { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3,  openScale: 0.96, openY: 36 },
-        { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  openScale: 0.98, openY: 22 },
-        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  openScale: 0.97, openY: 0 },
-        { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  openScale: 0.95, openY: 0 },
-        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  openScale: 0.96, openY: 0 },
-        { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.2,  openScale: 0.74, openY: 0 },
-        { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  openScale: 1.0,  openY: 0 },
-        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  openScale: 1.0,  openY: 0 }
-    ]
+    readonly property var animProfileMap: ({
+        "oneui":   { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, openScale: 0.92, openY: 0 },
+        "m3":      { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.7,  openScale: 0.86, openY: 0 },
+        "coloros": { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  openScale: 0.88, openY: 0 },
+        "hyperos": { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  openScale: 0.90, openY: 0 },
+        "ios":     { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3,  openScale: 0.96, openY: 36 },
+        "fluent":  { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  openScale: 0.98, openY: 22 },
+        "macos":   { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  openScale: 0.97, openY: 0 },
+        "gnome":   { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  openScale: 0.95, openY: 0 },
+        "kde":     { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  openScale: 0.96, openY: 0 },
+        "playful": { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.2,  openScale: 0.74, openY: 0 },
+        "minimal": { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  openScale: 1.0,  openY: 0 },
+        "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  openScale: 1.0,  openY: 0 }
+    })
 
-    readonly property var sty: findById(stylePresets, stylePreset, 1)
-    readonly property var mot: findById(animProfiles, reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
-    readonly property int nowHour: new Date(nowMs).getHours()
+    readonly property var sty: stylePresetMap[stylePreset] || stylePresetMap["oneui"]
+    readonly property var mot: {
+        const key = reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
+        return animProfileMap[key] || animProfileMap["oneui"]
+    }
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
     readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? Theme.accentPrimary
                                        : (accentMode === "custom" ? customAccent : sty.accent)
@@ -118,8 +119,8 @@ PanelWindow {
         const c = baseAccent
         const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness
         if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1)
+        if (!isDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0)
         if (sty.id === "system" && accentMode !== "custom") return c
-        if (!isDark && l > 0.62) return Qt.hsla(h, s, 0.46, 1)
         if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1)
         return c
     }
@@ -131,14 +132,15 @@ PanelWindow {
                 : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) }
         }
         if (sty.id === "system" && isDark) return { bg: Theme.bgBase, surface: Theme.bgElevated, text: Theme.textPrimary, dim: Theme.textSecondary }
-        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }) : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" })
+        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" })
+                      : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" })
     }
 
     readonly property color cBg: pal.bg
     readonly property color cSurface: pal.surface
     readonly property color cText: pal.text
     readonly property color cTextDim: pal.dim
-    readonly property color onAccent: onColor(accent)
+    readonly property color cOnAccent: onColor(accent)
     readonly property color cDanger: "#ef4444"
     readonly property color cSuccess: "#22c55e"
     readonly property color cYamanote: "#80C241"
@@ -163,8 +165,78 @@ PanelWindow {
     readonly property bool fxHeavy: !perfMode && !reduceMotion
     readonly property bool hoverFx: animHover && fxHeavy && durMul > 0
 
+    // Кэшированные полупрозрачные цвета
+    readonly property color cBackdrop: Qt.alpha(cBg, effectiveDimAlpha)
+    readonly property color cContainerBg: Qt.alpha(cBg, effectivePanelAlpha)
+    readonly property color cContainerBorder: glass(accent, 0.30)
+    readonly property color cDualRimBorder: Qt.alpha(cText, isDark ? 0.07 : 0.12)
+    readonly property color cCardBg: glass(cSurface, 0.58)
+    readonly property color cCardOverlay: isDark ? Qt.alpha(cBg, 0.36) : Qt.alpha(cBg, 0.24)
+    readonly property color cBoardBg: glass(cSurface, 0.60)
+    readonly property color cListBg: glass(cBg, 0.60)
+    readonly property color cTopPillBg: glass(cSurface, 0.78)
+    readonly property color cTopPillBorder: glass(cText, 0.10)
+    readonly property color cSearchBg: glass(cSurface, 0.78)
+    readonly property color cSearchBorder: glass(cText, 0.12)
+    readonly property color cSurf90: glass(cSurface, 0.90)
+    readonly property color cSurf95: glass(cSurface, 0.95)
+    readonly property color cBg65: glass(cBg, 0.65)
+    readonly property color cBg72: glass(cBg, 0.72)
+    readonly property color cBg74: glass(cBg, 0.74)
+    readonly property color cBg82: glass(cBg, 0.82)
+    readonly property color cBg86: glass(cBg, 0.86)
+    readonly property color cBg88: glass(cBg, 0.88)
+    readonly property color cBg90: glass(cBg, 0.90)
+    readonly property color cBg92: glass(cBg, 0.92)
+    readonly property color cBg95: Qt.alpha(cBg, 0.95)
+    readonly property color cBg96: Qt.alpha(cBg, 0.96)
+    readonly property color cText06: glass(cText, 0.06)
+    readonly property color cText10: glass(cText, 0.10)
+    readonly property color cText12: glass(cText, 0.12)
+    readonly property color cText14: glass(cText, 0.14)
+    readonly property color cText16: glass(cText, 0.16)
+    readonly property color cText08Alpha: Qt.alpha(cText, 0.08)
+    readonly property color cText16Alpha: Qt.alpha(cText, 0.16)
+    readonly property color cWhite35: Qt.alpha("#ffffff", 0.35)
+    readonly property color cYamanote09: Qt.alpha(cYamanote, 0.09)
+    readonly property color cYamanote20: Qt.alpha(cYamanote, 0.20)
+    readonly property color cYamanote22: Qt.alpha(cYamanote, 0.22)
+    readonly property color cYamanote25: Qt.alpha(cYamanote, 0.25)
+    readonly property color cYamanote26: Qt.alpha(cYamanote, 0.26)
+    readonly property color cYamanote55: Qt.alpha(cYamanote, 0.55)
+    readonly property color cYamanote88: Qt.alpha(cYamanote, 0.88)
+    readonly property color cDanger22: Qt.alpha(cDanger, 0.22)
+    readonly property color cDanger24: Qt.rgba(0.95, 0.35, 0.45, 0.24)
+    readonly property color cAccent14: Qt.alpha(accent, 0.14)
+    readonly property color cAccent24: glass(accent, 0.24)
+    readonly property color cAccent32: Qt.alpha(accent, 0.32)
+    readonly property color cCyan16: Qt.alpha("#00F5D4", 0.16)
+    readonly property color cCyan24: glass("#00F5D4", 0.24)
+    readonly property color cOrange45: Qt.alpha("#FF9500", 0.45)
+    readonly property color cTextDim72: Qt.alpha(cTextDim, 0.72)
+    readonly property color cHudBg: Qt.alpha("#0b0c10", 0.84)
+
+    // Кэшированные радиусы и размеры шрифтов
+    readonly property int rad8: r(8)
+    readonly property int rad10: r(10)
+    readonly property int rad12: r(12)
+    readonly property int rad14: r(14)
+    readonly property int rad16: r(16)
+    readonly property int rad18: r(18)
+    readonly property int rad19: r(19)
+    readonly property int rad20: r(20)
+    readonly property int rad22: r(22)
+    readonly property int rad24: r(24)
+    readonly property int rad28: r(28)
+    readonly property int fs9: fs(9)
+    readonly property int fs10: fs(10)
+    readonly property int fs11: fs(11)
+    readonly property int fs12: fs(12)
+    readonly property int fs13: fs(13)
+    readonly property int fsTitle: fs(Math.min(20, sty.title))
+
     // =====================================================================
-    // ===  TOKYO METRO LINES & appIconRules (10..1, БЕЗ CJK)  =============
+    // ===  TOKYO METRO LINES & БЫСТРЫЙ appIconRules + КЭШ  ================
     // =====================================================================
     readonly property var metroLines: ({
         10: { code: "JY", name: "Yamanote",   shortLabel: "Dev",   jp: "DEV // STUDIO",   color: "#80C241", tag: "dev" },
@@ -180,25 +252,48 @@ PanelWindow {
         0:  { code: "EX", name: "Express",    shortLabel: "Other", jp: "STANDBY // IDLE", color: "",        tag: "other" }
     })
 
-    // Безопасные списки бинарников для быстрого запуска (выбирается первый найденный через exec)
     readonly property var termBins: ["kitty", "foot", "alacritty", "ghostty", "wezterm"]
     readonly property var browserBins: ["zen-browser", "zen", "firefox", "chromium", "brave"]
     readonly property var filesBins: ["dolphin", "nautilus", "thunar", "nemo"]
 
+    readonly property var quickLaunchDefs: [
+        { label: "+ Term",    stationLabel: "\uf120 Term",    bins: termBins,    col: "#6CBB5A" },
+        { label: "+ Zen",     stationLabel: "\uf0ac Zen",     bins: browserBins, col: "#FF9500" },
+        { label: "+ Dolphin", stationLabel: "\uf07b Dolphin", bins: filesBins,   col: "#C1A470" }
+    ]
+
+    // O(1) словарь частых классов (обходит 45 RegExp в 90% случаев!)
+    readonly property var fastClassMap: ({
+        "kitty": { prio: 1, glyph: "\uf120" }, "ghostty": { prio: 1, glyph: "\uf120" },
+        "alacritty": { prio: 1, glyph: "\uf120" }, "foot": { prio: 1, glyph: "\uf120" },
+        "wezterm": { prio: 1, glyph: "\uf120" }, "org.wezfurlong.wezterm": { prio: 1, glyph: "\uf120" },
+        "firefox": { prio: 9, glyph: "\uf269" }, "zen": { prio: 9, glyph: "\uf0ac" },
+        "zen-browser": { prio: 9, glyph: "\uf0ac" }, "chromium": { prio: 9, glyph: "\uf268" },
+        "google-chrome": { prio: 9, glyph: "\uf268" }, "brave-browser": { prio: 9, glyph: "\uf0ac" },
+        "code": { prio: 10, glyph: "\uf121" }, "code-oss": { prio: 10, glyph: "\uf121" },
+        "codium": { prio: 10, glyph: "\uf121" }, "cursor": { prio: 10, glyph: "\uf121" },
+        "dev.zed.zed": { prio: 10, glyph: "\uf121" }, "neovide": { prio: 10, glyph: "\uf121" },
+        "obsidian": { prio: 4, glyph: "\uf249" }, "org.telegram.desktop": { prio: 8, glyph: "\uf2c6" },
+        "telegramdesktop": { prio: 8, glyph: "\uf2c6" }, "ayugram-desktop": { prio: 8, glyph: "\uf2c6" },
+        "discord": { prio: 8, glyph: "\uf1d8" }, "vesktop": { prio: 8, glyph: "\uf1d8" },
+        "org.kde.dolphin": { prio: 3, glyph: "\uf07b" }, "dolphin": { prio: 3, glyph: "\uf07b" },
+        "thunar": { prio: 3, glyph: "\uf07b" }, "spotify": { prio: 7, glyph: "\uf1bc" },
+        "mpv": { prio: 7, glyph: "\uf144" }, "vlc": { prio: 7, glyph: "\uf008" },
+        "steam": { prio: 6, glyph: "\uf1b6" }, "obs": { prio: 5, glyph: "\uf03d" },
+        "blender": { prio: 5, glyph: "\uf1b2" }, "gimp": { prio: 5, glyph: "\uf1fc" }
+    })
+
     readonly property var appIconRules: [
-        // 10: IDE и код
         { re: /(vscodium|codium|\bcode\b|code-oss|visual-studio-code|cursor|\bzed\b|dev\.zed\.zed|zeditor|neovim|nvim|neovide|\bvim\b|gvim|emacs|sublime|pycharm|goland|rustrover|webstorm|clion|android-studio|jetbrains|intellij|idea|datagrip|rider|phpstorm|rubymine|qtcreator|kate|kwrite|lapce|helix)/, prio: 10, glyph: "\uf121" },
         { re: /(geany|mousepad|gedit|gnome-text-editor|leafpad|featherpad)/, prio: 10, glyph: "\uf15c" },
         { re: /(postman|insomnia|bruno|hoppscotch)/, prio: 10, glyph: "\uf1e6" },
         { re: /(dbeaver|beekeeper|pgadmin)/, prio: 10, glyph: "\uf1c0" },
         { re: /(gitkraken|sublime_merge|gitahead|gitg|meld|kompare)/, prio: 10, glyph: "\uf1d3" },
-        // 9: Браузеры
         { re: /(firefox|librewolf|floorp|waterfox)/, prio: 9, glyph: "\uf269" },
         { re: /(google-chrome|chromium|thorium|ungoogled-chromium)/, prio: 9, glyph: "\uf268" },
         { re: /(opera)/, prio: 9, glyph: "\uf26a" },
         { re: /(microsoft-edge|\bedge\b)/, prio: 9, glyph: "\uf282" },
         { re: /(\bzen\b|zen-browser|zen_browser|brave|vivaldi|tor-browser|torbrowser|qutebrowser|epiphany|falkon|midori|nyxt)/, prio: 9, glyph: "\uf0ac" },
-        // 8: Мессенджеры и почта
         { re: /(telegram|ayugram|kotatogram|64gram)/, prio: 8, glyph: "\uf2c6" },
         { re: /(discord|vesktop|armcord|webcord|dorion)/, prio: 8, glyph: "\uf1d8" },
         { re: /(whatsapp|wasistlos|zapzap)/, prio: 8, glyph: "\uf232" },
@@ -206,31 +301,25 @@ PanelWindow {
         { re: /(signal|element|nheko|fractal|cinny|mattermost|rocketchat|zulip|hexchat|weechat)/, prio: 8, glyph: "\uf086" },
         { re: /(skype|viber|\bteams\b|teams-for-linux|\bzoom\b)/, prio: 8, glyph: "\uf03d" },
         { re: /(thunderbird|betterbird|geary|evolution|mailspring|kmail|claws-mail)/, prio: 8, glyph: "\uf0e0" },
-        // 7: Медиа
         { re: /(spotify)/, prio: 7, glyph: "\uf1bc" },
         { re: /(youtube-music|freetube|pear-desktop)/, prio: 7, glyph: "\uf16a" },
         { re: /(mpv)/, prio: 7, glyph: "\uf144" },
         { re: /(vlc|celluloid|haruna|smplayer|totem|dragon|clapper|stremio|kodi|plex)/, prio: 7, glyph: "\uf008" },
         { re: /(cider|amberol|rhythmbox|elisa|lollypop|strawberry|clementine|audacious|deadbeef|feishin|tauon)/, prio: 7, glyph: "\uf001" },
         { re: /(audacity|tenacity|ardour|lmms|reaper|bitwig|calf|carla)/, prio: 7, glyph: "\uf1de" },
-        // 6: Игры
         { re: /(steam)/, prio: 6, glyph: "\uf1b6" },
         { re: /(prismlauncher|minecraft|modrinth|atlauncher|multimc)/, prio: 6, glyph: "\uf1b2" },
         { re: /(lutris|heroic|gamescope|osu|bottles|wine|protontricks|retroarch|duckstation|pcsx2|rpcs3|dolphin-emu|yuzu|ryujinx|ppsspp|citra)/, prio: 6, glyph: "\uf11b" },
-        // 5: Графика и видео
         { re: /(blender|freecad|openscad|prusaslicer|orcaslicer|cura)/, prio: 5, glyph: "\uf1b2" },
         { re: /(gimp|inkscape|krita|figma|aseprite|libresprite|pinta|mypaint)/, prio: 5, glyph: "\uf1fc" },
         { re: /(\bobs\b|obsproject|kdenlive|resolve|shotcut|openshot|pitivi|handbrake)/, prio: 5, glyph: "\uf03d" },
         { re: /(darktable|rawtherapee|digikam|loupe|gwenview|\beog\b|swayimg|\bfeh\b|\bimv\b|nomacs|ristretto|viewnior)/, prio: 5, glyph: "\uf03e" },
-        // 4: Документы и заметки
         { re: /(obsidian|logseq|notion|joplin|anytype|appflowy|trilium|standard-notes|xournalpp|rnote)/, prio: 4, glyph: "\uf249" },
         { re: /(zathura|okular|evince|papers|sioyek|mupdf|qpdfview)/, prio: 4, glyph: "\uf1c1" },
         { re: /(calibre|foliate|koreader|anki)/, prio: 4, glyph: "\uf02d" },
         { re: /(libreoffice|soffice|swriter|scalc|simpress|onlyoffice|desktopeditors|wps)/, prio: 4, glyph: "\uf15c" },
-        // 3: Файлы и архивы
         { re: /(thunar|dolphin|nautilus|nemo|pcmanfm|caja|spacefm|doublecmd|krusader|yazi|ranger|\blf\b|\bmc\b|vifm|nnn)/, prio: 3, glyph: "\uf07b" },
         { re: /(file-roller|\bark\b|engrampa|xarchiver|peazip)/, prio: 3, glyph: "\uf1c6" },
-        // 2: Система и безопасность
         { re: /(keepassxc|1password|gnome-keyring|seahorse|bitwarden|wireguard|protonvpn|mullvad|openvpn)/, prio: 2, glyph: "\uf023" },
         { re: /(qbittorrent|transmission|deluge|fragments|motrix|aria2|nicotine)/, prio: 2, glyph: "\uf019" },
         { re: /(docker|podman|virt-manager|virtualbox|vmware|qemu|gnome-boxes)/, prio: 2, glyph: "\uf108" },
@@ -239,29 +328,35 @@ PanelWindow {
         { re: /(blueman|overskride)/, prio: 2, glyph: "\uf293" },
         { re: /(nm-connection|nm-applet|iwgtk|wireshark)/, prio: 2, glyph: "\uf1eb" },
         { re: /(gparted|gnome-disks|partitionmanager|baobab|qdirstat|filelight|pamac|bauh|octopi|nwg-look|qt5ct|qt6ct|lxappearance|kvantummanager|timeshift|bleachbit|stacer|grub-customizer)/, prio: 2, glyph: "\uf0ad" },
-        // 1: Терминалы
         { re: /(ghostty|kitty|alacritty|wezterm|foot|konsole|gnome-terminal|ptyxis|tilix|terminator|xterm|urxvt|\bst\b|st-256color|rio|warp)/, prio: 1, glyph: "\uf120" }
     ]
 
-    function lineMeta(prio) {
+    property var _appRuleCache: ({})
+    property int _appRuleCacheCount: 0
+
+    function lineMeta(prio: int): var {
         const m = metroLines[prio] || metroLines[0]
         return {
-            prio: prio,
-            code: m.code,
-            name: m.name,
-            shortLabel: m.shortLabel,
-            jp: m.jp,
-            color: m.color !== "" ? m.color : String(ovWindow.accent),
-            tag: m.tag
+            prio: prio, code: m.code, name: m.name, shortLabel: m.shortLabel,
+            jp: m.jp, color: m.color !== "" ? m.color : String(ovWindow.accent), tag: m.tag
         }
     }
 
-    function matchAppRule(clsLower, titleLower) {
-        let best = null
-        for (let i = 0; i < appIconRules.length; i++) {
-            const rule = appIconRules[i]
-            if (rule.re.test(clsLower)) {
-                if (!best || rule.prio > best.prio) best = rule
+    function matchAppRule(clsLower: string, titleLower: string): var {
+        const cacheKey = clsLower + "\u0000" + titleLower
+        const cached = _appRuleCache[cacheKey]
+        if (cached !== undefined) {
+            const lm = lineMeta(cached.prio)
+            return { prio: cached.prio, glyph: cached.glyph, lineCode: lm.code, lineName: lm.name, lineColor: lm.color, lineJp: lm.jp, lineTag: lm.tag }
+        }
+
+        let best = fastClassMap[clsLower] || null
+        if (!best) {
+            for (let i = 0; i < appIconRules.length; i++) {
+                const rule = appIconRules[i]
+                if (rule.re.test(clsLower)) {
+                    if (!best || rule.prio > best.prio) best = rule
+                }
             }
         }
         if (!best && titleLower) {
@@ -272,49 +367,41 @@ PanelWindow {
                 }
             }
         }
+
         const prio = best ? best.prio : 0
+        const glyph = (best && best.glyph !== "") ? best.glyph : "\uf2d0"
+        if (_appRuleCacheCount > 256) { _appRuleCache = {}; _appRuleCacheCount = 0 }
+        _appRuleCache[cacheKey] = { prio: prio, glyph: glyph }
+        _appRuleCacheCount++
+
         const lm = lineMeta(prio)
-        return {
-            prio: prio,
-            glyph: (best && best.glyph !== "") ? best.glyph : "\uf2d0",
-            lineCode: lm.code,
-            lineName: lm.name,
-            lineColor: lm.color,
-            lineJp: lm.jp,
-            lineTag: lm.tag
-        }
+        return { prio: prio, glyph: glyph, lineCode: lm.code, lineName: lm.name, lineColor: lm.color, lineJp: lm.jp, lineTag: lm.tag }
     }
 
-    function findById(list, id, fallbackIdx) {
-        for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i]
-        return list[fallbackIdx]
-    }
-    function inRange(h, from, to) {
+    function inRange(h: int, from: int, to: int): bool {
         if (from === to) return false
         return from < to ? (h >= from && h < to) : (h >= from || h < to)
     }
-    function onColor(c) {
-        const col = Qt.lighter(c, 1.0)
-        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#101114" : "#ffffff"
+    function onColor(c: color): color {
+        return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#101114" : "#ffffff"
     }
-    function glass(c, alpha) {
+    function glass(c: color, alpha: real): color {
         return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card)))
     }
-    function r(n) { return Math.max(0, Math.round(n * rMul)) }
-    function fs(n) { return Math.max(8, Math.round(n * fontScale)) }
-    function dur(ms) { return Math.round(ms * durMul) }
-    function iconRadius(sz) {
+    function r(n: real): int { return Math.max(0, Math.round(n * rMul)) }
+    function fs(n: real): int { return Math.max(8, Math.round(n * fontScale)) }
+    function dur(ms: int): int { return Math.round(ms * durMul) }
+    function iconRadius(sz: real): real {
         if (iconKind === "circle") return sz / 2
         if (iconKind === "squircle") return Math.round(sz * 0.28)
         if (iconKind === "square") return Math.max(3, Math.round(sz * 0.14))
         return 0
     }
-
-    function applyUiCfg(d) {
+    function applyUiCfg(d: var): void {
         if (!d) return
         for (let i = 0; i < uiCfgKeys.length; i++) {
             const k = uiCfgKeys[i]
-            if (d[k] !== undefined && d[k] !== null) ovWindow[k] = d[k]
+            if (d[k] !== undefined && d[k] !== null && ovWindow[k] !== d[k]) ovWindow[k] = d[k]
         }
     }
 
@@ -334,22 +421,21 @@ PanelWindow {
     property bool quickPeekActive: false
     property real expressPulse: 0.0
 
-    // Единое состояние перетаскивания (из сетки и из правого списка DEPARTURES)
     property string draggedAddress: ""
     property string draggedAddrClean: ""
     property var draggedClientData: null
     property int dragSourceWsId: -1
-    property string dragOrigin: ""          // "grid" | "sidebar"
+    property string dragOrigin: ""
     property int hoveredWsId: -1
     property string hoveredTargetAddr: ""
     property var hoveredTargetClient: null
     property var transitWaypoints: []
+    property var transitViaSet: ({})
     property var pinnedWaypoints: []
     property bool transitHoldMode: false
     property bool ctrlPressedDuringDrag: false
     property bool shiftPressedDuringDrag: false
 
-    // Координаты и скорость для Soft-Body Wobble
     property real dragCursorX: 0
     property real dragCursorY: 0
     property real _prevFrameDragX: 0
@@ -358,36 +444,45 @@ PanelWindow {
     property real dragVelY: 0
 
     property var tileRegistry: ({})
+    property var _cachedTileRects: []
     property var filteredClients: []
     property var clientsByWs: ({ 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [], 9: [] })
     property var indexByAddr: ({})
     property var waylandByAddr: ({})
     property var activeLinePrios: []
 
+    readonly property bool hasSearchOrFilter: searchQuery.trim() !== "" || activeLineFilter !== -1
     readonly property var currentSelectedClient: (filteredClients.length > 0 && selectedWindowIdx >= 0 && selectedWindowIdx < filteredClients.length)
         ? filteredClients[selectedWindowIdx] : null
+    readonly property string currentSelectedAddr: currentSelectedClient ? String(currentSelectedClient._addrClean || "") : ""
 
-    function normalizeAddr(rawAddr) {
+    onTransitWaypointsChanged: {
+        const s = {}
+        for (let i = 0; i < transitWaypoints.length; i++) s[transitWaypoints[i]] = true
+        transitViaSet = s
+    }
+
+    function normalizeAddr(rawAddr: string): string {
         const s = String(rawAddr || "").trim()
         if (s === "") return ""
         return s.startsWith("0x") ? s : ("0x" + s)
     }
 
-    function registerWinTile(addrClean, tileItem) {
+    function registerWinTile(addrClean: string, tileItem: var): void {
         if (!addrClean || !tileItem) return
         tileRegistry[addrClean] = tileItem
     }
 
-    function unregisterWinTile(addrClean, tileItem) {
+    function unregisterWinTile(addrClean: string, tileItem: var): void {
         if (!addrClean) return
         if (tileRegistry[addrClean] === tileItem) delete tileRegistry[addrClean]
     }
 
-    function isWaypointPinned(wsId) {
+    function isWaypointPinned(wsId: int): bool {
         return pinnedWaypoints.indexOf(wsId) !== -1
     }
 
-    function pinCurrentWaypoint() {
+    function pinCurrentWaypoint(): void {
         if (draggedAddress === "" || hoveredWsId <= 0) return
         const ws = hoveredWsId
         const nextWp = transitWaypoints.slice()
@@ -400,32 +495,40 @@ PanelWindow {
             nextPin.push(ws)
             pinnedWaypoints = nextPin
         }
-        transitCanvas.requestPaint()
+        if (activeTransitCanvas.visible) activeTransitCanvas.requestPaint()
     }
 
-    function recordTransitWaypoint(wsId) {
+    function recordTransitWaypoint(wsId: int): void {
         if (wsId <= 0) return
         const wp = transitWaypoints.slice()
-        if (wp.length === 0) {
-            wp.push(wsId)
-            transitWaypoints = wp
-            return
-        }
+        if (wp.length === 0) { wp.push(wsId); transitWaypoints = wp; return }
         const last = wp[wp.length - 1]
         if (last === wsId) return
-
         if (wp.length >= 2 && wp[wp.length - 2] === wsId && !isWaypointPinned(last)) {
-            wp.pop()
-            transitWaypoints = wp
-            return
+            wp.pop(); transitWaypoints = wp; return
         }
-
         wp.push(wsId)
         if (wp.length > 14) wp.shift()
         transitWaypoints = wp
     }
 
-    function resolveDropTargets(containerX, containerY) {
+    function snapshotTileRects(): void {
+        let rects = []
+        for (let addrKey in tileRegistry) {
+            if (addrKey === draggedAddrClean) continue
+            const tile = tileRegistry[addrKey]
+            if (!tile || !tile.visible || !tile.modelData) continue
+            const tl = tile.mapToItem(gridStage, 0, 0)
+            rects.push({
+                x: tl.x, y: tl.y, x2: tl.x + tile.width, y2: tl.y + tile.height,
+                focusOrder: (tile.modelData.focusHistoryID !== undefined) ? tile.modelData.focusHistoryID : 0,
+                client: tile.modelData
+            })
+        }
+        _cachedTileRects = rects
+    }
+
+    function resolveDropTargets(containerX: real, containerY: real): void {
         if (draggedAddress === "") return
         const pt = container.mapToItem(gridStage, containerX, containerY)
         if (pt.x < 0 || pt.x > gridStage.width || pt.y < 0 || pt.y > gridStage.height) {
@@ -433,38 +536,32 @@ PanelWindow {
                 hoveredWsId = -1
                 hoveredTargetAddr = ""
                 hoveredTargetClient = null
-                transitCanvas.requestPaint()
+                if (activeTransitCanvas.visible) activeTransitCanvas.requestPaint()
             }
             return
         }
 
-        const colGap = 12
-        const rowGap = 12
-        const cw = (gridStage.width - colGap * 2) / 3
-        const ch = (gridStage.height - rowGap * 2) / 3
-        const col = Math.max(0, Math.min(2, Math.floor(pt.x / (cw + colGap))))
-        const row = Math.max(0, Math.min(2, Math.floor(pt.y / (ch + rowGap))))
+        const cw = (gridStage.width - 24) / 3
+        const ch = (gridStage.height - 24) / 3
+        const col = Math.max(0, Math.min(2, Math.floor(pt.x / (cw + 12))))
+        const row = Math.max(0, Math.min(2, Math.floor(pt.y / (ch + 12))))
         const wsId = row * 3 + col + 1
 
+        let changed = false
         if (hoveredWsId !== wsId) {
             hoveredWsId = wsId
             recordTransitWaypoint(wsId)
+            changed = true
         }
 
-        // Точный поиск пересечения с другой плиткой окна через актуальные координаты
         let matchedClient = null
         let bestFocusOrder = 999999
-        for (let addrKey in tileRegistry) {
-            if (addrKey === draggedAddrClean) continue
-            const tile = tileRegistry[addrKey]
-            if (!tile || !tile.visible || !tile.modelData) continue
-            const topLeft = tile.mapToItem(gridStage, 0, 0)
-            if (pt.x >= topLeft.x && pt.x <= topLeft.x + tile.width &&
-                pt.y >= topLeft.y && pt.y <= topLeft.y + tile.height) {
-                const fOrder = (tile.modelData.focusHistoryID !== undefined) ? tile.modelData.focusHistoryID : 0
-                if (fOrder <= bestFocusOrder) {
-                    bestFocusOrder = fOrder
-                    matchedClient = tile.modelData
+        for (let i = 0; i < _cachedTileRects.length; i++) {
+            const r0 = _cachedTileRects[i]
+            if (pt.x >= r0.x && pt.x <= r0.x2 && pt.y >= r0.y && pt.y <= r0.y2) {
+                if (r0.focusOrder <= bestFocusOrder) {
+                    bestFocusOrder = r0.focusOrder
+                    matchedClient = r0.client
                 }
             }
         }
@@ -473,11 +570,12 @@ PanelWindow {
         if (hoveredTargetAddr !== nextTargetAddr) {
             hoveredTargetAddr = nextTargetAddr
             hoveredTargetClient = matchedClient
+            changed = true
         }
-        transitCanvas.requestPaint()
+        if (changed && activeTransitCanvas.visible) activeTransitCanvas.requestPaint()
     }
 
-    function beginDrag(client, sourceWsId, origin, containerX, containerY) {
+    function beginDrag(client: var, sourceWsId: int, origin: string, containerX: real, containerY: real): void {
         if (!client) return
         quickPeekActive = false
         draggedAddress = String(client.address || "")
@@ -496,21 +594,20 @@ PanelWindow {
         hoveredTargetClient = null
         transitWaypoints = sourceWsId > 0 ? [sourceWsId] : []
         pinnedWaypoints = []
-        transitCanvas.requestPaint()
+        snapshotTileRects()
+        if (activeTransitCanvas.visible) activeTransitCanvas.requestPaint()
     }
 
-    function updateDrag(containerX, containerY, modifiers) {
+    function updateDrag(containerX: real, containerY: real, modifiers: int): void {
         if (draggedAddress === "") return
         dragCursorX = containerX
         dragCursorY = containerY
-        if (modifiers !== undefined) {
-            ctrlPressedDuringDrag = !!(modifiers & Qt.ControlModifier)
-            shiftPressedDuringDrag = !!(modifiers & Qt.ShiftModifier)
-        }
+        ctrlPressedDuringDrag = !!(modifiers & Qt.ControlModifier)
+        shiftPressedDuringDrag = !!(modifiers & Qt.ShiftModifier)
         resolveDropTargets(containerX, containerY)
     }
 
-    function resetDragState() {
+    function resetDragState(): void {
         draggedAddress = ""
         draggedAddrClean = ""
         draggedClientData = null
@@ -521,35 +618,27 @@ PanelWindow {
         hoveredTargetClient = null
         transitWaypoints = []
         pinnedWaypoints = []
+        _cachedTileRects = []
         ctrlPressedDuringDrag = false
         shiftPressedDuringDrag = false
         dragVelX = 0
         dragVelY = 0
-        transitCanvas.requestPaint()
     }
 
-    function finishDrag(modifiers) {
-        if (draggedAddress === "") {
-            resetDragState()
-            return
-        }
+    function finishDrag(modifiers: int): void {
+        if (draggedAddress === "") { resetDragState(); return }
         const addr = draggedAddress
         const targetClient = hoveredTargetClient
         const targetWs = hoveredWsId
         const srcWs = dragSourceWsId
         const ctrlHeld = !!(modifiers & Qt.ControlModifier) || ctrlPressedDuringDrag
         const holdSeries = transitHoldMode || !!(modifiers & Qt.ShiftModifier) || shiftPressedDuringDrag
-
         resetDragState()
-
-        if (targetClient && !holdSeries) {
-            dropWindowOntoWindow(addr, targetClient, ctrlHeld)
-        } else if (targetWs > 0 && targetWs !== srcWs) {
-            moveWindowToWorkspace(addr, targetWs)
-        }
+        if (targetClient && !holdSeries) dropWindowOntoWindow(addr, targetClient, ctrlHeld)
+        else if (targetWs > 0 && targetWs !== srcWs) moveWindowToWorkspace(addr, targetWs)
     }
 
-    function rebuildWaylandIndex() {
+    function rebuildWaylandIndex(): void {
         let map = {}
         let hyprTops = modelToArray(Hyprland.toplevels)
         for (let i = 0; i < hyprTops.length; i++) {
@@ -561,9 +650,7 @@ PanelWindow {
         waylandByAddr = map
     }
 
-    function matchesSearchTokens(c, q) {
-        if (q === "") return true
-        const tokens = q.split(/\s+/)
+    function matchesTokensList(c: var, tokens: var): bool {
         for (let i = 0; i < tokens.length; i++) {
             const tok = tokens[i]
             if (tok === "") continue
@@ -589,8 +676,10 @@ PanelWindow {
         return true
     }
 
-    function rebuildFilteredState() {
+    function rebuildFilteredState(): void {
         const q = searchQuery.trim().toLowerCase()
+        const tokens = q === "" ? [] : q.split(/\s+/)
+        const hasTokens = tokens.length > 0
         const list = []
         const byWs = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [], 9: [] }
         const idxMap = {}
@@ -601,7 +690,7 @@ PanelWindow {
             if (!c) continue
             seenPrios[c._prio] = true
             if (activeLineFilter !== -1 && c._prio !== activeLineFilter) continue
-            if (!matchesSearchTokens(c, q)) continue
+            if (hasTokens && !matchesTokensList(c, tokens)) continue
             const idx = list.length
             list.push(c)
             idxMap[c._addrClean] = idx
@@ -616,10 +705,8 @@ PanelWindow {
         filteredClients = list
         clientsByWs = byWs
         indexByAddr = idxMap
-        if (selectedWindowIdx >= list.length) {
-            selectedWindowIdx = Math.max(0, list.length - 1)
-        }
-        if (ovWindow.visible) transitCanvas.requestPaint()
+        if (selectedWindowIdx >= list.length) selectedWindowIdx = Math.max(0, list.length - 1)
+        if (ovWindow.visible) staticMetroCanvas.requestPaint()
     }
 
     onSearchQueryChanged: rebuildFilteredState()
@@ -627,7 +714,6 @@ PanelWindow {
 
     onVisibleChanged: {
         if (!visible) {
-            // Освобождаем память: сбрасываем ссылки Wayland и реестр плиток при скрытии
             openAnimTimer.stop()
             refreshDelayTimer.stop()
             postLaunchRefreshTimer.stop()
@@ -637,14 +723,13 @@ PanelWindow {
             tileRegistry = ({})
         } else {
             sharedCardMask.scheduleUpdate()
-            blueprintGridCanvas.requestPaint()
-            transitCanvas.requestPaint()
+            staticMetroCanvas.requestPaint()
         }
     }
 
-    function initOverview() {
+    function initOverview(): void {
         instantHide = false
-        nowMs = Date.now()
+        if (colorMode === "auto") nowHour = new Date().getHours()
         searchQuery = ""
         activeLineFilter = -1
         selectedWindowIdx = 0
@@ -663,6 +748,16 @@ PanelWindow {
         else uiCfgFile.reload()
     }
 
+    Component.onDestruction: {
+        openAnimTimer.stop()
+        refreshDelayTimer.stop()
+        postLaunchRefreshTimer.stop()
+        bootScanAnim.stop()
+        expressPulseAnim.stop()
+        hyprQueryProc.running = false
+        thumbExtractProc.running = false
+    }
+
     Connections {
         target: SystemState
         function onOverviewOpenChanged() {
@@ -678,18 +773,18 @@ PanelWindow {
     }
 
     // =====================================================================
-    // ===  НАТИВНЫЕ И БЕЗОПАСНЫЕ КОМАНДЫ HYPRLAND  ========================
+    // ===  НАТИВНЫЕ КОМАНДЫ HYPRLAND (через C++20 overview_helper сокет)  ==
     // =====================================================================
-    function closeOverview() {
+    function closeOverview(): void {
         quickPeekActive = false
         SystemState.overviewOpen = false
     }
 
-    function refreshHyprState() {
+    function refreshHyprState(): void {
         if (!hyprQueryProc.running) hyprQueryProc.running = true
     }
 
-    function openAppearanceSettings() {
+    function openAppearanceSettings(): void {
         ovWindow.instantHide = true
         closeOverview()
         if (typeof SystemState.openSettingsTab === "function") {
@@ -699,7 +794,7 @@ PanelWindow {
         }
     }
 
-    function focusClient(client) {
+    function focusClient(client: var): void {
         if (!client) return
         const addr = normalizeAddr(client.address)
         const targetWs = client._wsId || -1
@@ -709,26 +804,21 @@ PanelWindow {
         closeOverview()
 
         Qt.callLater(() => {
-            if (addr !== "") {
-                Hyprland.dispatch("focuswindow address:" + addr)
-            } else if (targetWs > 0) {
-                Hyprland.dispatch("workspace " + String(targetWs))
-            }
-            if (waylandWin && typeof waylandWin.activate === "function") {
-                waylandWin.activate()
-            }
+            if (addr !== "") Hyprland.dispatch("focuswindow address:" + addr)
+            else if (targetWs > 0) Hyprland.dispatch("workspace " + String(targetWs))
+            if (waylandWin && typeof waylandWin.activate === "function") waylandWin.activate()
         })
     }
 
-    function closeWindow(rawAddr) {
+    function closeWindow(rawAddr: string): void {
         const addr = normalizeAddr(rawAddr)
         if (addr === "") return
         Hyprland.dispatch("closewindow address:" + addr)
         refreshDelayTimer.restart()
     }
 
-    function forceKillWindow(pid, rawAddr) {
-        if (pid && pid > 0) {
+    function forceKillWindow(pid: int, rawAddr: string): void {
+        if (pid > 0) {
             Quickshell.execDetached(["kill", "-9", String(pid)])
             refreshDelayTimer.restart()
         } else if (rawAddr) {
@@ -736,19 +826,18 @@ PanelWindow {
         }
     }
 
-    function switchWorkspace(wsId) {
+    function switchWorkspace(wsId: int): void {
         if (wsId < 1) return
         ovWindow.instantHide = true
         closeOverview()
         Qt.callLater(() => Hyprland.dispatch("workspace " + String(wsId)))
     }
 
-    function moveWindowToWorkspace(rawAddr, wsId) {
+    function moveWindowToWorkspace(rawAddr: string, wsId: int): void {
         const addr = normalizeAddr(rawAddr)
         if (addr === "" || wsId < 1) return
         const clean = addr.replace(/^0x/i, "").toLowerCase()
 
-        // Мгновенное оптимистичное обновление схемы
         const nextList = clientsList.slice()
         for (let i = 0; i < nextList.length; i++) {
             if (nextList[i] && nextList[i]._addrClean === clean) {
@@ -764,7 +853,7 @@ PanelWindow {
         refreshDelayTimer.restart()
     }
 
-    function dropWindowOntoWindow(draggedRawAddr, targetClient, ctrlHeld) {
+    function dropWindowOntoWindow(draggedRawAddr: string, targetClient: var, ctrlHeld: bool): void {
         const dAddr = normalizeAddr(draggedRawAddr)
         if (dAddr === "" || !targetClient) return
         const tAddr = normalizeAddr(targetClient.address)
@@ -783,30 +872,23 @@ PanelWindow {
                " ; dispatch fullscreen 1")
 
         Qt.callLater(() => {
-            Quickshell.execDetached(["hyprctl", "--batch", batch])
-            if (waylandWin && typeof waylandWin.activate === "function") {
-                waylandWin.activate()
-            }
+            Quickshell.execDetached([ovWindow.helperBin, "batch", batch])
+            if (waylandWin && typeof waylandWin.activate === "function") waylandWin.activate()
         })
     }
 
-    function dispatchAppOnWorkspace(wsId, binList) {
+    function dispatchAppOnWorkspace(wsId: int, binList: var): void {
         if (!binList || binList.length === 0) return
         const targetWs = (wsId && wsId > 0) ? wsId : ovWindow.activeWsId
-        const bins = binList.join(" ")
-        const launcher = "for app in " + bins + "; do command -v \"$app\" >/dev/null 2>&1 && exec \"$app\"; done"
-        Quickshell.execDetached([
-            "hyprctl", "dispatch", "exec",
-            "[workspace " + String(targetWs) + " silent] sh -c '" + launcher + "'"
-        ])
+        Quickshell.execDetached([ovWindow.helperBin, "launch-ws", String(targetWs)].concat(binList))
         refreshDelayTimer.restart()
         postLaunchRefreshTimer.restart()
     }
 
-    function swapWorkspaces(wsA, wsB) {
+    function swapWorkspaces(wsA: int, wsB: int): void {
         if (wsA < 1 || wsB < 1 || wsA === wsB) return
-        const listA = clientsByWs[wsA] || []
-        const listB = clientsByWs[wsB] || []
+        const listA = clientsByWs[wsA] || emptyList
+        const listB = clientsByWs[wsB] || emptyList
         const cmds = []
         for (let i = 0; i < listA.length; i++) {
             const addr = normalizeAddr(listA[i].address)
@@ -817,51 +899,51 @@ PanelWindow {
             if (addr !== "") cmds.push("dispatch movetoworkspacesilent " + String(wsA) + ",address:" + addr)
         }
         if (cmds.length > 0) {
-            Quickshell.execDetached(["hyprctl", "--batch", cmds.join(" ; ")])
+            Quickshell.execDetached([ovWindow.helperBin, "batch", cmds.join(" ; ")])
             refreshDelayTimer.restart()
         }
     }
 
-    function clearWorkspace(wsId) {
-        const list = clientsByWs[wsId] || []
+    function clearWorkspace(wsId: int): void {
+        const list = clientsByWs[wsId] || emptyList
         const cmds = []
         for (let i = 0; i < list.length; i++) {
             const addr = normalizeAddr(list[i].address)
             if (addr !== "") cmds.push("dispatch closewindow address:" + addr)
         }
         if (cmds.length > 0) {
-            Quickshell.execDetached(["hyprctl", "--batch", cmds.join(" ; ")])
+            Quickshell.execDetached([ovWindow.helperBin, "batch", cmds.join(" ; ")])
             refreshDelayTimer.restart()
         }
     }
 
-    function applyWindowModifier(rawAddr, dispatcher) {
+    function applyWindowModifier(rawAddr: string, dispatcher: string): void {
         const addr = normalizeAddr(rawAddr)
         if (addr === "") return
         Quickshell.execDetached([
-            "hyprctl", "--batch",
+            ovWindow.helperBin, "batch",
             "dispatch focuswindow address:" + addr + " ; dispatch " + dispatcher
         ])
         refreshDelayTimer.restart()
     }
 
-    function cycleOpacityPreset() {
+    function cycleOpacityPreset(): void {
         if (userOpacityOverride < 0) userOpacityOverride = 0.35
         else if (userOpacityOverride < 0.55) userOpacityOverride = 0.72
         else if (userOpacityOverride < 0.88) userOpacityOverride = 0.96
         else userOpacityOverride = -1
     }
 
-    function isVideoPath(p) {
+    function isVideoPath(p: string): bool {
         return /\.(mp4|mkv|webm|mov|avi|gif)$/i.test(p || "")
     }
 
-    function videoThumbPath(p) {
+    function videoThumbPath(p: string): string {
         let base = (p || "").split("/").pop().replace(/[^a-zA-Z0-9._-]/g, "_")
-        return Quickshell.env("HOME") + "/.cache/devx-wall-thumbs/" + base + ".jpg"
+        return homeDir + "/.cache/devx-wall-thumbs/" + base + ".jpg"
     }
 
-    function extractMissingVideoThumbs() {
+    function extractMissingVideoThumbs(): void {
         let paths = []
         if (isVideoPath(defaultWall)) paths.push(defaultWall)
         for (let k in wsWallMap) {
@@ -869,30 +951,20 @@ PanelWindow {
             if (isVideoPath(v) && paths.indexOf(v) === -1) paths.push(v)
         }
         if (paths.length === 0) return
-
-        let thumbDir = Quickshell.env("HOME") + "/.cache/devx-wall-thumbs"
-        let cmds = ["mkdir -p '" + thumbDir.replace(/'/g, "'\\''") + "'"]
-        for (let i = 0; i < paths.length; i++) {
-            let vp = paths[i]
-            let tp = videoThumbPath(vp)
-            let escV = vp.replace(/'/g, "'\\''")
-            let escT = tp.replace(/'/g, "'\\''")
-            cmds.push("[ -s '" + escT + "' ] || ffmpeg -loglevel error -y -ss 00:00:00.1 -i '" + escV + "' -frames:v 1 -q:v 4 '" + escT + "'")
-        }
-        thumbExtractProc.command = ["sh", "-c", cmds.join(" && ")]
+        thumbExtractProc.command = [ovWindow.helperBin, "thumbs", homeDir + "/.cache/devx-wall-thumbs"].concat(paths)
         if (!thumbExtractProc.running) thumbExtractProc.running = true
     }
 
-    function wallForWorkspace(wsId) {
+    function wallForWorkspace(wsId: int): string {
         if (!ovWindow.visible) return ""
-        let rev = thumbRevision
+        const _rev = thumbRevision
         let p = wsWallMap[String(wsId)] || defaultWall || ""
         if (isVideoPath(p)) p = videoThumbPath(p)
-        if (!p) p = Quickshell.env("HOME") + "/.cache/devx-current-wall.img"
+        if (!p) p = homeDir + "/.cache/devx-current-wall.img"
         return p.startsWith("file://") ? p : ("file://" + p)
     }
 
-    function modelToArray(m) {
+    function modelToArray(m: var): var {
         if (!m) return []
         if (m.values !== undefined) return m.values
         let arr = []
@@ -909,18 +981,18 @@ PanelWindow {
         id: uiCfgFile
         path: ovWindow.uiCfgPath
         watchChanges: true
+        blockLoading: false
         onFileChanged: reload()
         onLoaded: {
-            try {
-                ovWindow.applyUiCfg(JSON.parse(text().trim() || "{}"))
-            } catch (e) {}
+            try { ovWindow.applyUiCfg(JSON.parse(text().trim() || "{}")) } catch (e) {}
         }
     }
 
     FileView {
         id: wsWallFile
-        path: Quickshell.env("HOME") + "/.cache/devx-wall-ws.json"
+        path: ovWindow.homeDir + "/.cache/devx-wall-ws.json"
         watchChanges: true
+        blockLoading: false
         onFileChanged: reload()
         onLoaded: {
             try {
@@ -989,10 +1061,10 @@ PanelWindow {
         loops: Animation.Infinite
         running: ovWindow.visible && ovWindow.fxHeavy && ovWindow.draggedAddress !== "" &&
                  (ovWindow.transitWaypoints.length > 1 || (ovWindow.hoveredWsId > 0 && ovWindow.hoveredWsId !== ovWindow.dragSourceWsId))
-        onRunningChanged: if (running && ovWindow.visible) transitCanvas.requestPaint()
+        onRunningChanged: if (running && activeTransitCanvas.visible) activeTransitCanvas.requestPaint()
     }
 
-    onExpressPulseChanged: if (visible && draggedAddress !== "") transitCanvas.requestPaint()
+    onExpressPulseChanged: if (activeTransitCanvas.visible) activeTransitCanvas.requestPaint()
 
     Process {
         id: thumbExtractProc
@@ -1001,7 +1073,7 @@ PanelWindow {
 
     Process {
         id: hyprQueryProc
-        command: ["sh", "-c", "printf '{\"clients\":'; hyprctl -j clients; printf ',\"monitors\":'; hyprctl -j monitors; printf ',\"active\":'; hyprctl -j activeworkspace; printf '}'"]
+        command: [ovWindow.helperBin, "query"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -1011,8 +1083,7 @@ PanelWindow {
                     for (let i = 0; i < mons.length; i++) {
                         const m = mons[i]
                         mMap[m.id] = {
-                            x: m.x || 0,
-                            y: m.y || 0,
+                            x: m.x || 0, y: m.y || 0,
                             w: Math.max(1, m.width || 1920),
                             h: Math.max(1, m.height || 1080)
                         }
@@ -1043,13 +1114,11 @@ PanelWindow {
                     normalized.sort((a, b) => (a._wsId - b._wsId) || (a.focusHistoryID - b.focusHistoryID))
 
                     ovWindow.clientsList = normalized
-                    if (data.active && data.active.id) {
-                        ovWindow.activeWsId = data.active.id
-                    }
+                    if (data.active && data.active.id) ovWindow.activeWsId = data.active.id
                     ovWindow.rebuildWaylandIndex()
                     ovWindow.rebuildFilteredState()
                 } catch (e) {
-                    console.warn("Overview hyprctl parse failed:", e)
+                    console.warn("Overview query parse failed:", e)
                 }
             }
         }
@@ -1061,12 +1130,14 @@ PanelWindow {
     Rectangle {
         id: backdropDimmer
         anchors.fill: parent
-        color: Qt.alpha(ovWindow.cBg, ovWindow.effectiveDimAlpha)
+        color: ovWindow.cBackdrop
         opacity: ovWindow.animShown ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(190) : 0; easing.type: ovWindow.easeStd } }
+        visible: opacity > 0.001
+        Behavior on opacity { enabled: ovWindow.animWindow && !ovWindow.perfMode; NumberAnimation { duration: ovWindow.dur(190); easing.type: ovWindow.easeStd } }
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: false
             onClicked: ovWindow.closeOverview()
         }
     }
@@ -1083,12 +1154,8 @@ PanelWindow {
         transformOrigin: Item.Center
         focus: true
 
-        Keys.onReturnPressed: {
-            if (ovWindow.currentSelectedClient) ovWindow.focusClient(ovWindow.currentSelectedClient)
-        }
-        Keys.onEnterPressed: {
-            if (ovWindow.currentSelectedClient) ovWindow.focusClient(ovWindow.currentSelectedClient)
-        }
+        Keys.onReturnPressed: { if (ovWindow.currentSelectedClient) ovWindow.focusClient(ovWindow.currentSelectedClient) }
+        Keys.onEnterPressed: { if (ovWindow.currentSelectedClient) ovWindow.focusClient(ovWindow.currentSelectedClient) }
         Keys.onEscapePressed: {
             if (ovWindow.draggedAddress !== "") ovWindow.resetDragState()
             else if (ovWindow.quickPeekActive) ovWindow.quickPeekActive = false
@@ -1105,41 +1172,30 @@ PanelWindow {
             }
 
             if (event.key === Qt.Key_Space && !event.isAutoRepeat && !ovTopBar.searchInput.activeFocus && ovWindow.currentSelectedClient) {
-                ovWindow.quickPeekActive = true
-                event.accepted = true
+                ovWindow.quickPeekActive = true; event.accepted = true
             } else if (event.key >= Qt.Key_F1 && event.key <= Qt.Key_F9) {
-                ovWindow.switchWorkspace(event.key - Qt.Key_F1 + 1)
-                event.accepted = true
+                ovWindow.switchWorkspace(event.key - Qt.Key_F1 + 1); event.accepted = true
             } else if ((event.modifiers & Qt.AltModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
-                ovWindow.switchWorkspace(event.key - Qt.Key_0)
-                event.accepted = true
+                ovWindow.switchWorkspace(event.key - Qt.Key_0); event.accepted = true
             } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_F && ovWindow.currentSelectedClient) {
-                ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "togglefloating")
-                event.accepted = true
+                ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "togglefloating"); event.accepted = true
             } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_P && ovWindow.currentSelectedClient) {
-                ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "pin")
-                event.accepted = true
+                ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "pin"); event.accepted = true
             } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_M && ovWindow.currentSelectedClient) {
-                ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "fullscreen 1")
-                event.accepted = true
+                ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "fullscreen 1"); event.accepted = true
             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_J && ovWindow.filteredClients.length > 0) {
-                ovWindow.selectedWindowIdx = (ovWindow.selectedWindowIdx + 1) % ovWindow.filteredClients.length
-                event.accepted = true
+                ovWindow.selectedWindowIdx = (ovWindow.selectedWindowIdx + 1) % ovWindow.filteredClients.length; event.accepted = true
             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_K && ovWindow.filteredClients.length > 0) {
-                ovWindow.selectedWindowIdx = (ovWindow.selectedWindowIdx - 1 + ovWindow.filteredClients.length) % ovWindow.filteredClients.length
-                event.accepted = true
+                ovWindow.selectedWindowIdx = (ovWindow.selectedWindowIdx - 1 + ovWindow.filteredClients.length) % ovWindow.filteredClients.length; event.accepted = true
             } else if ((event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_W && ovWindow.currentSelectedClient) {
-                ovWindow.forceKillWindow(ovWindow.currentSelectedClient.pid, ovWindow.currentSelectedClient.address)
-                event.accepted = true
+                ovWindow.forceKillWindow(ovWindow.currentSelectedClient.pid, ovWindow.currentSelectedClient.address); event.accepted = true
             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_W && ovWindow.currentSelectedClient) {
-                ovWindow.closeWindow(ovWindow.currentSelectedClient.address)
-                event.accepted = true
+                ovWindow.closeWindow(ovWindow.currentSelectedClient.address); event.accepted = true
             }
         }
         Keys.onReleased: (event) => {
             ovWindow.ctrlPressedDuringDrag = !!(event.modifiers & Qt.ControlModifier)
             ovWindow.shiftPressedDuringDrag = !!(event.modifiers & Qt.ShiftModifier)
-
             if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
                 ovWindow.quickPeekActive = false
                 event.accepted = true
@@ -1149,163 +1205,165 @@ PanelWindow {
         Rectangle {
             id: container
             anchors.fill: parent
-            radius: ovWindow.r(28)
-            color: Qt.alpha(ovWindow.cBg, ovWindow.effectivePanelAlpha)
+            radius: ovWindow.rad28
+            color: ovWindow.cContainerBg
             border.width: 1.5
-            border.color: ovWindow.glass(ovWindow.accent, 0.30)
-            clip: true
+            border.color: ovWindow.cContainerBorder
+            clip: ovWindow.bootScanProgress > 0.01 && ovWindow.bootScanProgress < 0.99
+            layer.enabled: containerOpacityAnim.running || containerScaleAnim.running
 
             opacity: ovWindow.animShown ? 1.0 : 0.0
             scale: (ovWindow.animShown || !ovWindow.animWindow) ? 1.0 : ovWindow.mot.openScale
             transform: Translate {
                 y: (ovWindow.animShown || !ovWindow.animWindow) ? 0 : ovWindow.mot.openY
-                Behavior on y { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(320) : 0; easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+                Behavior on y { enabled: ovWindow.animWindow && !ovWindow.perfMode; NumberAnimation { duration: ovWindow.dur(320); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
             }
-            Behavior on opacity { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(200) : 0; easing.type: ovWindow.easeStd } }
-            Behavior on scale { NumberAnimation { duration: ovWindow.animWindow ? ovWindow.dur(300) : 0; easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+            Behavior on opacity {
+                enabled: ovWindow.animWindow && !ovWindow.perfMode
+                NumberAnimation { id: containerOpacityAnim; duration: ovWindow.dur(200); easing.type: ovWindow.easeStd }
+            }
+            Behavior on scale {
+                enabled: ovWindow.animWindow && !ovWindow.perfMode
+                NumberAnimation { id: containerScaleAnim; duration: ovWindow.dur(300); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot }
+            }
 
-            // Единый слой TikTok Edit × Manga (RGB лучи, видоискатели, полутона, катана-блик)
-            MangaEditChrome_UI {
-                id: ovEditChrome
-                accent: ovWindow.accent
-                radius: container.radius
-                isDark: ovWindow.isDark
-                perfMode: ovWindow.perfMode
-                fxEnabled: ovWindow.animWindow
-                durMul: ovWindow.durMul
-                tagText: ""
+            // Ленивый слой TikTok Edit × Manga
+            Loader {
+                id: ovChromeLoader
+                anchors.fill: parent
                 z: 88
-                Connections {
-                    target: ovWindow
-                    function onAnimShownChanged() {
-                        if (ovWindow.animShown) ovEditChrome.triggerImpact();
+                active: ovWindow.visible && !ovWindow.perfMode
+                sourceComponent: Component {
+                    MangaEditChrome_UI {
+                        id: ovEditChrome
+                        accent: ovWindow.accent
+                        radius: container.radius
+                        isDark: ovWindow.isDark
+                        perfMode: ovWindow.perfMode
+                        fxEnabled: ovWindow.animWindow
+                        durMul: ovWindow.durMul
+                        tagText: ""
+                        Connections {
+                            target: ovWindow
+                            function onAnimShownChanged() {
+                                if (ovWindow.animShown) ovEditChrome.triggerImpact()
+                            }
+                        }
                     }
                 }
             }
 
-            // Внутренний тонкий световой контур (Dual-Rim Blueprint Frame)
+            // Dual-Rim Blueprint Frame
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 2
                 radius: Math.max(0, container.radius - 2)
                 color: "transparent"
                 border.width: 1
-                border.color: Qt.alpha(ovWindow.cText, ovWindow.isDark ? 0.07 : 0.12)
+                border.color: ovWindow.cDualRimBorder
                 z: 1
             }
 
             MouseArea {
                 anchors.fill: parent
+                hoverEnabled: false
                 z: 0
                 onClicked: containerBox.forceActiveFocus()
             }
 
-            // =========================================================
-            // ИНЖЕНЕРНАЯ СЕТКА ЧЕРТЕЖА (BlueprintGridCanvas)
-            // =========================================================
-            Canvas {
-                id: blueprintGridCanvas
+            // Ленивая кэшированная инженерная сетка чертежа
+            Loader {
                 anchors.fill: parent
-                visible: ovWindow.visible
-                renderStrategy: Canvas.Cooperative
                 z: 0
+                active: ovWindow.visible && !ovWindow.perfMode
+                sourceComponent: Component {
+                    Canvas {
+                        id: blueprintGridCanvas
+                        renderStrategy: Canvas.Cooperative
+                        layer.enabled: true
 
-                onWidthChanged: if (visible) requestPaint()
-                onHeightChanged: if (visible) requestPaint()
-                Connections {
-                    target: ovWindow
-                    function onIsDarkChanged() { if (blueprintGridCanvas.visible) blueprintGridCanvas.requestPaint() }
-                    function onAccentChanged() { if (blueprintGridCanvas.visible) blueprintGridCanvas.requestPaint() }
-                    function onCTextChanged() { if (blueprintGridCanvas.visible) blueprintGridCanvas.requestPaint() }
-                }
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
+                        Connections {
+                            target: ovWindow
+                            function onIsDarkChanged() { blueprintGridCanvas.requestPaint() }
+                            function onAccentChanged() { blueprintGridCanvas.requestPaint() }
+                            function onCTextChanged() { blueprintGridCanvas.requestPaint() }
+                        }
 
-                onPaint: {
-                    if (!ovWindow.visible || width < 20 || height < 20) return
-                    const ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    const minor = 24
-                    const major = 120
-                    const baseCol = ovWindow.cText
+                        onPaint: {
+                            if (width < 20 || height < 20) return
+                            const ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            const minor = 24, major = 120
+                            const baseCol = ovWindow.cText
 
-                    ctx.lineWidth = 1
-                    ctx.strokeStyle = Qt.alpha(baseCol, 0.038)
-                    ctx.beginPath()
-                    for (let x = 0; x < width; x += minor) {
-                        ctx.moveTo(x + 0.5, 0)
-                        ctx.lineTo(x + 0.5, height)
-                    }
-                    for (let y = 0; y < height; y += minor) {
-                        ctx.moveTo(0, y + 0.5)
-                        ctx.lineTo(width, y + 0.5)
-                    }
-                    ctx.stroke()
+                            ctx.lineWidth = 1
+                            ctx.strokeStyle = Qt.alpha(baseCol, 0.038)
+                            ctx.beginPath()
+                            for (let x = 0; x < width; x += minor) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, height) }
+                            for (let y = 0; y < height; y += minor) { ctx.moveTo(0, y + 0.5); ctx.lineTo(width, y + 0.5) }
+                            ctx.stroke()
 
-                    ctx.strokeStyle = Qt.alpha(baseCol, 0.085)
-                    ctx.beginPath()
-                    for (let x2 = 0; x2 < width; x2 += major) {
-                        ctx.moveTo(x2 + 0.5, 0)
-                        ctx.lineTo(x2 + 0.5, height)
-                    }
-                    for (let y2 = 0; y2 < height; y2 += major) {
-                        ctx.moveTo(0, y2 + 0.5)
-                        ctx.lineTo(width, y2 + 0.5)
-                    }
-                    ctx.stroke()
+                            ctx.strokeStyle = Qt.alpha(baseCol, 0.085)
+                            ctx.beginPath()
+                            for (let x2 = 0; x2 < width; x2 += major) { ctx.moveTo(x2 + 0.5, 0); ctx.lineTo(x2 + 0.5, height) }
+                            for (let y2 = 0; y2 < height; y2 += major) { ctx.moveTo(0, y2 + 0.5); ctx.lineTo(width, y2 + 0.5) }
+                            ctx.stroke()
 
-                    // Угловые перекрестия калибровки (+)
-                    ctx.strokeStyle = Qt.alpha(ovWindow.accent, 0.34)
-                    ctx.lineWidth = 1.25
-                    const pts = [[18, 18], [width - 18, 18], [18, height - 18], [width - 18, height - 18]]
-                    for (let i = 0; i < pts.length; i++) {
-                        const px = pts[i][0], py = pts[i][1]
-                        ctx.beginPath()
-                        ctx.moveTo(px - 6, py); ctx.lineTo(px + 6, py)
-                        ctx.moveTo(px, py - 6); ctx.lineTo(px, py + 6)
-                        ctx.stroke()
+                            ctx.strokeStyle = Qt.alpha(ovWindow.accent, 0.34)
+                            ctx.lineWidth = 1.25
+                            const pts = [[18, 18], [width - 18, 18], [18, height - 18], [width - 18, height - 18]]
+                            ctx.beginPath()
+                            for (let i = 0; i < pts.length; i++) {
+                                const px = pts[i][0], py = pts[i][1]
+                                ctx.moveTo(px - 6, py); ctx.lineTo(px + 6, py)
+                                ctx.moveTo(px, py - 6); ctx.lineTo(px, py + 6)
+                            }
+                            ctx.stroke()
+                        }
                     }
                 }
             }
 
-            // Сканирующий луч при открытии
+            // Сканирующий луч (GPU Translate)
             Rectangle {
+                id: bootScanBeam
                 visible: ovWindow.visible && ovWindow.fxHeavy && ovWindow.bootScanProgress > 0.01 && ovWindow.bootScanProgress < 0.99
-                x: container.width * ovWindow.bootScanProgress - width / 2
                 y: 0
                 width: 96
                 height: container.height
                 z: 2
+                transform: Translate {
+                    x: Math.round(container.width * ovWindow.bootScanProgress - bootScanBeam.width / 2)
+                }
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 0.5; color: Qt.alpha(ovWindow.accent, 0.14) }
+                    GradientStop { position: 0.5; color: ovWindow.cAccent14 }
                     GradientStop { position: 1.0; color: "transparent" }
                 }
             }
 
             // Инженерные метки по углам чертежа
             Text {
-                anchors.left: parent.left
-                anchors.bottom: parent.bottom
-                anchors.leftMargin: 22
-                anchors.bottomMargin: 6
+                anchors.left: parent.left; anchors.bottom: parent.bottom
+                anchors.leftMargin: 22; anchors.bottomMargin: 6
                 text: ovWindow.draggedAddress !== ""
                     ? "DRAG: RMB / SPACE / T PIN VIA   ·   SHIFT: HOLD OVERVIEW   ·   CTRL+DROP ON WIN: TILE SPLIT"
                     : "SEC-A1 // GRID 1:100   ·   SPACE: QUICK PEEK   ·   ALT+1..9: JUMP   ·   DRAG ANY WINDOW TO REROUTE"
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 9
-                color: ovWindow.draggedAddress !== "" ? ovWindow.cYamanote : Qt.alpha(ovWindow.cTextDim, 0.72)
+                textFormat: Text.PlainText
+                font.family: ovWindow.fontMono; font.pixelSize: 9
+                color: ovWindow.draggedAddress !== "" ? ovWindow.cYamanote : ovWindow.cTextDim72
                 z: 4
             }
             Text {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.rightMargin: 22
-                anchors.bottomMargin: 6
+                anchors.right: parent.right; anchors.bottom: parent.bottom
+                anchors.rightMargin: 22; anchors.bottomMargin: 6
                 text: "YAMANOTE RING // TRANSIT CONTROL"
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 9
-                font.bold: true
-                color: Qt.alpha(ovWindow.cYamanote, 0.88)
+                textFormat: Text.PlainText
+                font.family: ovWindow.fontMono; font.pixelSize: 9; font.bold: true
+                color: ovWindow.cYamanote88
                 z: 4
             }
 
@@ -1316,14 +1374,8 @@ PanelWindow {
                 spacing: 12
                 z: 3
 
-                // =========================================================
-                // ВЕРХНЯЯ ПАНЕЛЬ: ШТАМП + ПОИСК + QUICK LAUNCH + TRANSIT + STYLE
-                // =========================================================
                 OverviewTopBar_UI { id: ovTopBar; host: ovWindow }
 
-                // =========================================================
-                // ОСНОВНАЯ ОБЛАСТЬ: СХЕМА СТАНЦИЙ + ТАБЛО ОТПРАВЛЕНИЯ
-                // =========================================================
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -1334,10 +1386,34 @@ PanelWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
 
-                        onWidthChanged: sharedCardMask.scheduleUpdate()
-                        onHeightChanged: sharedCardMask.scheduleUpdate()
+                        onWidthChanged: if (ovWindow.visible) sharedCardMask.scheduleUpdate()
+                        onHeightChanged: if (ovWindow.visible) sharedCardMask.scheduleUpdate()
 
-                        // Единая FBO-маска для всех 9 карточек (экономит 8x VRAM)
+                        function stationCenter(wsId: int): var {
+                            const col = (wsId - 1) % 3
+                            const row = Math.floor((wsId - 1) / 3)
+                            const cw = (width - 24) / 3
+                            const ch = (height - 24) / 3
+                            return { x: col * (cw + 12) + cw / 2, y: row * (ch + 12) + ch / 2 }
+                        }
+
+                        function drawOctilinear(ctx: var, p1: var, p2: var, offset: real): void {
+                            const dx = p2.x - p1.x, dy = p2.y - p1.y
+                            const sx = dx >= 0 ? 1 : -1, sy = dy >= 0 ? 1 : -1
+                            const ax = Math.abs(dx), ay = Math.abs(dy)
+                            const ox = offset * (ay > ax ? 1 : 0.5)
+                            const oy = offset * (ax >= ay ? 1 : 0.5)
+                            ctx.beginPath()
+                            ctx.moveTo(p1.x + ox, p1.y + oy)
+                            if (ax > 4 && ay > 4) {
+                                const diag = Math.min(ax, ay) * 0.45
+                                ctx.lineTo(p1.x + ox + sx * diag, p1.y + oy + sy * diag)
+                                ctx.lineTo(p2.x + ox - sx * diag * 0.3, p2.y + oy - sy * diag * 0.3)
+                            }
+                            ctx.lineTo(p2.x + ox, p2.y + oy)
+                            ctx.stroke()
+                        }
+
                         ShaderEffectSource {
                             id: sharedCardMask
                             hideSource: true
@@ -1346,90 +1422,31 @@ PanelWindow {
                             sourceItem: Rectangle {
                                 width: Math.max(2, Math.floor((gridStage.width - 24) / 3) - 2)
                                 height: Math.max(2, Math.floor((gridStage.height - 24) / 3) - 2)
-                                radius: Math.max(0, ovWindow.r(22) - 1)
+                                radius: Math.max(0, ovWindow.rad22 - 1)
                                 color: "#ffffff"
                             }
                         }
 
                         Connections {
                             target: ovWindow
-                            function onRMulChanged() { sharedCardMask.scheduleUpdate() }
+                            function onRMulChanged() { if (ovWindow.visible) sharedCardMask.scheduleUpdate() }
                         }
 
-                        // СЕТЬ МАРШРУТОВ МЕТРО И ТРАНЗИТНАЯ ТРАССА (TransitNetworkCanvas)
+                        // СЛОЙ 1: Статические ветки метро (кэшируются на GPU, не перерисовываются при Drag!)
                         Canvas {
-                            id: transitCanvas
+                            id: staticMetroCanvas
                             anchors.fill: parent
                             visible: ovWindow.visible
                             renderStrategy: Canvas.Cooperative
+                            layer.enabled: visible
                             z: 0
 
                             onWidthChanged: if (visible) requestPaint()
                             onHeightChanged: if (visible) requestPaint()
-
-                            function stationCenter(wsId) {
-                                const col = (wsId - 1) % 3
-                                const row = Math.floor((wsId - 1) / 3)
-                                const cw = (width - 24) / 3
-                                const ch = (height - 24) / 3
-                                return {
-                                    x: col * (cw + 12) + cw / 2,
-                                    y: row * (ch + 12) + ch / 2
-                                }
-                            }
-
-                            function traceRoundRect(ctx, x, y, w, h, rad) {
-                                const rr = Math.min(rad, w / 2, h / 2)
-                                ctx.beginPath()
-                                ctx.moveTo(x + rr, y)
-                                ctx.arcTo(x + w, y, x + w, y + h, rr)
-                                ctx.arcTo(x + w, y + h, x, y + h, rr)
-                                ctx.arcTo(x, y + h, x, y, rr)
-                                ctx.arcTo(x, y, x + w, y, rr)
-                                ctx.closePath()
-                            }
-
-                            function drawOctilinear(ctx, p1, p2, offset) {
-                                const dx = p2.x - p1.x
-                                const dy = p2.y - p1.y
-                                const sx = dx >= 0 ? 1 : -1
-                                const sy = dy >= 0 ? 1 : -1
-                                const ax = Math.abs(dx)
-                                const ay = Math.abs(dy)
-                                const ox = offset * (ay > ax ? 1 : 0.5)
-                                const oy = offset * (ax >= ay ? 1 : 0.5)
-
-                                ctx.beginPath()
-                                ctx.moveTo(p1.x + ox, p1.y + oy)
-                                if (ax > 4 && ay > 4) {
-                                    const diag = Math.min(ax, ay) * 0.45
-                                    ctx.lineTo(p1.x + ox + sx * diag, p1.y + oy + sy * diag)
-                                    ctx.lineTo(p2.x + ox - sx * diag * 0.3, p2.y + oy - sy * diag * 0.3)
-                                }
-                                ctx.lineTo(p2.x + ox, p2.y + oy)
-                                ctx.stroke()
-                            }
-
-                            function drawWaypointBadge(ctx, cx, cy, text, isPinned) {
-                                ctx.font = "bold 9px 'JetBrainsMono Nerd Font'"
-                                const tw = ctx.measureText(text).width
-                                const bw = tw + 12
-                                const bh = 16
-                                const bx = Math.max(4, Math.min(width - bw - 4, cx - bw / 2))
-                                const by = Math.max(4, Math.min(height - bh - 4, cy + 12))
-
-                                ctx.fillStyle = isPinned ? "#FF9500" : "#101318"
-                                traceRoundRect(ctx, bx, by, bw, bh, 5)
-                                ctx.fill()
-
-                                ctx.lineWidth = 1.2
-                                ctx.strokeStyle = isPinned ? "#ffffff" : "#80C241"
-                                ctx.stroke()
-
-                                ctx.fillStyle = isPinned ? "#101114" : "#80C241"
-                                ctx.textAlign = "center"
-                                ctx.textBaseline = "middle"
-                                ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5)
+                            Connections {
+                                target: ovWindow
+                                function onIsDarkChanged() { if (staticMetroCanvas.visible) staticMetroCanvas.requestPaint() }
+                                function onAccentChanged() { if (staticMetroCanvas.visible) staticMetroCanvas.requestPaint() }
                             }
 
                             onPaint: {
@@ -1442,7 +1459,7 @@ PanelWindow {
                                     if (ovWindow.activeLineFilter !== -1 && ovWindow.activeLineFilter !== prio) continue
                                     const wsWithLine = []
                                     for (let ws = 1; ws <= 9; ws++) {
-                                        const arr = ovWindow.clientsByWs[ws] || []
+                                        const arr = ovWindow.clientsByWs[ws] || ovWindow.emptyList
                                         for (let k = 0; k < arr.length; k++) {
                                             if (arr[k]._prio === prio) { wsWithLine.push(ws); break }
                                         }
@@ -1455,15 +1472,14 @@ PanelWindow {
                                     ctx.lineCap = "round"
                                     ctx.lineJoin = "round"
                                     for (let i = 0; i < wsWithLine.length - 1; i++) {
-                                        const a = stationCenter(wsWithLine[i])
-                                        const b = stationCenter(wsWithLine[i + 1])
-                                        drawOctilinear(ctx, a, b, offset)
+                                        const a = gridStage.stationCenter(wsWithLine[i])
+                                        const b = gridStage.stationCenter(wsWithLine[i + 1])
+                                        gridStage.drawOctilinear(ctx, a, b, offset)
                                         nodes.push({ pt: a, ox: offset, oy: offset, color: lm.color })
                                         nodes.push({ pt: b, ox: offset, oy: offset, color: lm.color })
                                     }
                                 }
 
-                                // Пересадочные узлы
                                 for (let n = 0; n < nodes.length; n++) {
                                     const nd = nodes[n]
                                     const nx = nd.pt.x + (Math.abs(nd.ox) > 0 ? nd.ox * 0.5 : 0)
@@ -1476,94 +1492,120 @@ PanelWindow {
                                     ctx.strokeStyle = nd.color
                                     ctx.stroke()
                                 }
+                            }
+                        }
 
-                                // Транзитная трасса при перетаскивании
-                                if (ovWindow.draggedAddress !== "") {
-                                    const route = ovWindow.transitWaypoints.slice()
-                                    if (ovWindow.hoveredWsId > 0 && (route.length === 0 || route[route.length - 1] !== ovWindow.hoveredWsId)) {
-                                        route.push(ovWindow.hoveredWsId)
+                        // СЛОЙ 2: Динамическая транзитная трасса (0% CPU в покое!)
+                        Canvas {
+                            id: activeTransitCanvas
+                            anchors.fill: parent
+                            visible: ovWindow.visible && ovWindow.draggedAddress !== ""
+                            renderStrategy: Canvas.Cooperative
+                            z: 0
+
+                            function traceRoundRect(ctx: var, x: real, y: real, w: real, h: real, rad: real): void {
+                                const rr = Math.min(rad, w / 2, h / 2)
+                                ctx.beginPath()
+                                ctx.moveTo(x + rr, y)
+                                ctx.arcTo(x + w, y, x + w, y + h, rr)
+                                ctx.arcTo(x + w, y + h, x, y + h, rr)
+                                ctx.arcTo(x, y + h, x, y, rr)
+                                ctx.arcTo(x, y, x + w, y, rr)
+                                ctx.closePath()
+                            }
+
+                            function drawWaypointBadge(ctx: var, cx: real, cy: real, text: string, isPinned: bool): void {
+                                ctx.font = "bold 9px 'JetBrainsMono Nerd Font'"
+                                const bw = ctx.measureText(text).width + 12
+                                const bh = 16
+                                const bx = Math.max(4, Math.min(width - bw - 4, cx - bw / 2))
+                                const by = Math.max(4, Math.min(height - bh - 4, cy + 12))
+                                ctx.fillStyle = isPinned ? "#FF9500" : "#101318"
+                                traceRoundRect(ctx, bx, by, bw, bh, 5)
+                                ctx.fill()
+                                ctx.lineWidth = 1.2
+                                ctx.strokeStyle = isPinned ? "#ffffff" : "#80C241"
+                                ctx.stroke()
+                                ctx.fillStyle = isPinned ? "#101114" : "#80C241"
+                                ctx.textAlign = "center"
+                                ctx.textBaseline = "middle"
+                                ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5)
+                            }
+
+                            onPaint: {
+                                if (!visible || width < 40 || height < 40) return
+                                const ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+
+                                const route = ovWindow.transitWaypoints.slice()
+                                if (ovWindow.hoveredWsId > 0 && (route.length === 0 || route[route.length - 1] !== ovWindow.hoveredWsId)) {
+                                    route.push(ovWindow.hoveredWsId)
+                                }
+                                if (route.length < 2) return
+
+                                const pts = []
+                                for (let rIdx = 0; rIdx < route.length; rIdx++) pts.push(gridStage.stationCenter(route[rIdx]))
+
+                                ctx.strokeStyle = Qt.alpha("#80C241", 0.25)
+                                ctx.lineWidth = 9
+                                ctx.lineCap = "round"
+                                ctx.lineJoin = "round"
+                                for (let s = 0; s < pts.length - 1; s++) gridStage.drawOctilinear(ctx, pts[s], pts[s + 1], 0)
+
+                                ctx.strokeStyle = Qt.alpha("#80C241", 0.95)
+                                ctx.lineWidth = 3.6
+                                for (let s2 = 0; s2 < pts.length - 1; s2++) gridStage.drawOctilinear(ctx, pts[s2], pts[s2 + 1], 0)
+
+                                const pulseR = 7 + 3 * Math.sin(ovWindow.expressPulse * Math.PI * 2)
+                                for (let w = 0; w < pts.length; w++) {
+                                    const wsNum = route[w]
+                                    const p = pts[w]
+                                    const pinned = ovWindow.isWaypointPinned(wsNum)
+                                    const isMid = (w > 0 && w < pts.length - 1) || pinned
+                                    if (isMid) {
+                                        ctx.beginPath()
+                                        ctx.arc(p.x, p.y, pulseR, 0, Math.PI * 2)
+                                        ctx.fillStyle = Qt.alpha(pinned ? "#FF9500" : "#80C241", 0.28)
+                                        ctx.fill()
                                     }
+                                    ctx.beginPath()
+                                    ctx.arc(p.x, p.y, isMid ? 6 : 5, 0, Math.PI * 2)
+                                    ctx.fillStyle = "#ffffff"
+                                    ctx.fill()
+                                    ctx.lineWidth = 2.5
+                                    ctx.strokeStyle = pinned ? "#FF9500" : "#80C241"
+                                    ctx.stroke()
+                                    if (isMid) drawWaypointBadge(ctx, p.x, p.y, (pinned ? "PIN // " : "") + "VIA JY-0" + wsNum, pinned)
+                                }
 
-                                    if (route.length >= 2) {
-                                        const pts = []
-                                        for (let rIdx = 0; rIdx < route.length; rIdx++) {
-                                            pts.push(stationCenter(route[rIdx]))
-                                        }
-
-                                        ctx.strokeStyle = Qt.alpha("#80C241", 0.25)
-                                        ctx.lineWidth = 9
-                                        ctx.lineCap = "round"
-                                        ctx.lineJoin = "round"
-                                        for (let s = 0; s < pts.length - 1; s++) {
-                                            drawOctilinear(ctx, pts[s], pts[s + 1], 0)
-                                        }
-
-                                        ctx.strokeStyle = Qt.alpha("#80C241", 0.95)
-                                        ctx.lineWidth = 3.6
-                                        for (let s2 = 0; s2 < pts.length - 1; s2++) {
-                                            drawOctilinear(ctx, pts[s2], pts[s2 + 1], 0)
-                                        }
-
-                                        const pulseR = 7 + 3 * Math.sin(ovWindow.expressPulse * Math.PI * 2)
-                                        for (let w = 0; w < pts.length; w++) {
-                                            const wsNum = route[w]
-                                            const p = pts[w]
-                                            const pinned = ovWindow.isWaypointPinned(wsNum)
-                                            const isMid = (w > 0 && w < pts.length - 1) || pinned
-
-                                            if (isMid) {
-                                                ctx.beginPath()
-                                                ctx.arc(p.x, p.y, pulseR, 0, Math.PI * 2)
-                                                ctx.fillStyle = Qt.alpha(pinned ? "#FF9500" : "#80C241", 0.28)
-                                                ctx.fill()
-                                            }
-
+                                let totalLen = 0
+                                const segLens = []
+                                for (let g = 0; g < pts.length - 1; g++) {
+                                    const d0 = Math.hypot(pts[g + 1].x - pts[g].x, pts[g + 1].y - pts[g].y)
+                                    segLens.push(d0)
+                                    totalLen += d0
+                                }
+                                if (totalLen > 1) {
+                                    let targetDist = ovWindow.expressPulse * totalLen
+                                    for (let g2 = 0; g2 < segLens.length; g2++) {
+                                        if (targetDist <= segLens[g2] || g2 === segLens.length - 1) {
+                                            const localT = segLens[g2] > 0 ? Math.max(0, Math.min(1, targetDist / segLens[g2])) : 0
+                                            const px = pts[g2].x + (pts[g2 + 1].x - pts[g2].x) * localT
+                                            const py = pts[g2].y + (pts[g2 + 1].y - pts[g2].y) * localT
                                             ctx.beginPath()
-                                            ctx.arc(p.x, p.y, isMid ? 6 : 5, 0, Math.PI * 2)
+                                            ctx.arc(px, py, 10.5, 0, Math.PI * 2)
+                                            ctx.fillStyle = Qt.alpha("#80C241", 0.30)
+                                            ctx.fill()
+                                            ctx.beginPath()
+                                            ctx.arc(px, py, 6.0, 0, Math.PI * 2)
                                             ctx.fillStyle = "#ffffff"
                                             ctx.fill()
-                                            ctx.lineWidth = 2.5
-                                            ctx.strokeStyle = pinned ? "#FF9500" : "#80C241"
+                                            ctx.lineWidth = 2.8
+                                            ctx.strokeStyle = "#80C241"
                                             ctx.stroke()
-
-                                            if (isMid) {
-                                                drawWaypointBadge(ctx, p.x, p.y, (pinned ? "PIN // " : "") + "VIA JY-0" + wsNum, pinned)
-                                            }
+                                            break
                                         }
-
-                                        // Световой импульс вдоль маршрута
-                                        let totalLen = 0
-                                        const segLens = []
-                                        for (let g = 0; g < pts.length - 1; g++) {
-                                            const d = Math.hypot(pts[g + 1].x - pts[g].x, pts[g + 1].y - pts[g].y)
-                                            segLens.push(d)
-                                            totalLen += d
-                                        }
-                                        if (totalLen > 1) {
-                                            let targetDist = ovWindow.expressPulse * totalLen
-                                            for (let g2 = 0; g2 < segLens.length; g2++) {
-                                                if (targetDist <= segLens[g2] || g2 === segLens.length - 1) {
-                                                    const localT = segLens[g2] > 0 ? Math.max(0, Math.min(1, targetDist / segLens[g2])) : 0
-                                                    const px = pts[g2].x + (pts[g2 + 1].x - pts[g2].x) * localT
-                                                    const py = pts[g2].y + (pts[g2 + 1].y - pts[g2].y) * localT
-
-                                                    ctx.beginPath()
-                                                    ctx.arc(px, py, 10.5, 0, Math.PI * 2)
-                                                    ctx.fillStyle = Qt.alpha("#80C241", 0.30)
-                                                    ctx.fill()
-
-                                                    ctx.beginPath()
-                                                    ctx.arc(px, py, 6.0, 0, Math.PI * 2)
-                                                    ctx.fillStyle = "#ffffff"
-                                                    ctx.fill()
-                                                    ctx.lineWidth = 2.8
-                                                    ctx.strokeStyle = "#80C241"
-                                                    ctx.stroke()
-                                                    break
-                                                }
-                                                targetDist -= segLens[g2]
-                                            }
-                                        }
+                                        targetDist -= segLens[g2]
                                     }
                                 }
                             }
@@ -1585,10 +1627,10 @@ PanelWindow {
                                     readonly property int wsId: index + 1
                                     readonly property bool isActiveWs: wsId === ovWindow.activeWsId
                                     readonly property bool isDropTarget: ovWindow.hoveredWsId === wsId && ovWindow.draggedAddress !== ""
-                                    readonly property bool isTransitVia: ovWindow.draggedAddress !== "" && !isDropTarget && ovWindow.transitWaypoints.indexOf(wsId) !== -1 && wsId !== ovWindow.dragSourceWsId
+                                    readonly property bool isTransitVia: ovWindow.draggedAddress !== "" && !isDropTarget && Boolean(ovWindow.transitViaSet[wsId]) && wsId !== ovWindow.dragSourceWsId
                                     readonly property string bgWallSource: ovWindow.wallForWorkspace(wsId)
-                                    readonly property var wsClients: ovWindow.clientsByWs[wsId] || []
-                                    readonly property bool dimmedBySearch: (ovWindow.searchQuery.trim() !== "" || ovWindow.activeLineFilter !== -1) && wsClients.length === 0
+                                    readonly property var wsClients: ovWindow.clientsByWs[wsId] || ovWindow.emptyList
+                                    readonly property bool dimmedBySearch: ovWindow.hasSearchOrFilter && wsClients.length === 0
                                     readonly property real radialDist: Math.hypot((index % 3) - 1, Math.floor(index / 3) - 1)
                                     readonly property int dominantPrio: {
                                         if (wsClients.length === 0) return 0
@@ -1603,25 +1645,24 @@ PanelWindow {
 
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    radius: ovWindow.r(22)
-                                    color: ovWindow.glass(ovWindow.cSurface, 0.58)
+                                    radius: ovWindow.rad22
+                                    color: ovWindow.cCardBg
                                     border.width: (isDropTarget || isActiveWs || isTransitVia) ? 2 : Math.max(1, ovWindow.cardBorderW)
-                                    border.color: isDropTarget ? ovWindow.cYamanote : (isTransitVia ? "#FF9500" : (isActiveWs ? ovWindow.accent : ovWindow.glass(ovWindow.cText, 0.12)))
+                                    border.color: isDropTarget ? ovWindow.cYamanote : (isTransitVia ? "#FF9500" : (isActiveWs ? ovWindow.accent : ovWindow.cText12))
                                     opacity: ovWindow.animShown ? (dimmedBySearch ? 0.30 : 1.0) : 0.0
                                     scale: (ovWindow.animShown || !ovWindow.fxHeavy) ? 1.0 : 0.88
                                     z: isDropTarget ? 12 : (isTransitVia ? 6 : 1)
 
-                                    Behavior on opacity { NumberAnimation { duration: ovWindow.fxHeavy ? 180 + Math.round(wsCard.radialDist * 65) : 0; easing.type: Easing.OutCubic } }
-                                    Behavior on scale { NumberAnimation { duration: ovWindow.fxHeavy ? 200 + Math.round(wsCard.radialDist * 70) : 0; easing.type: Easing.OutBack } }
+                                    Behavior on opacity { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 180 + Math.round(wsCard.radialDist * 65); easing.type: Easing.OutCubic } }
+                                    Behavior on scale { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 200 + Math.round(wsCard.radialDist * 70); easing.type: Easing.OutBack } }
 
-                                    // Внешнее свечение для активной станции и цели перетаскивания
                                     Rectangle {
                                         anchors.fill: parent
                                         anchors.margins: -3
                                         radius: wsCard.radius + 3
                                         color: "transparent"
                                         border.width: 2
-                                        border.color: wsCard.isDropTarget ? Qt.alpha(ovWindow.cYamanote, 0.55) : (wsCard.isTransitVia ? Qt.alpha("#FF9500", 0.45) : Qt.alpha(ovWindow.accent, 0.32))
+                                        border.color: wsCard.isDropTarget ? ovWindow.cYamanote55 : (wsCard.isTransitVia ? ovWindow.cOrange45 : ovWindow.cAccent32)
                                         visible: ovWindow.fxHeavy && (wsCard.isActiveWs || wsCard.isDropTarget || wsCard.isTransitVia)
                                         z: -1
                                     }
@@ -1653,19 +1694,13 @@ PanelWindow {
                                         anchors.fill: parent
                                         anchors.margins: 1
                                         radius: Math.max(0, wsCard.radius - 1)
-                                        color: ovWindow.isDark ? Qt.alpha(ovWindow.cBg, 0.36) : Qt.alpha(ovWindow.cBg, 0.24)
+                                        color: ovWindow.cCardOverlay
                                     }
 
-                                    // Нижняя цветовая рельса ветки метро
                                     Rectangle {
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.bottom: parent.bottom
-                                        anchors.leftMargin: 16
-                                        anchors.rightMargin: 16
-                                        anchors.bottomMargin: 2
-                                        height: 2.5
-                                        radius: 1.25
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                        anchors.leftMargin: 16; anchors.rightMargin: 16; anchors.bottomMargin: 2
+                                        height: 2.5; radius: 1.25
                                         color: wsCard.stationLine.color
                                         opacity: wsCard.wsClients.length > 0 ? 0.78 : 0.18
                                         z: 4
@@ -1675,6 +1710,7 @@ PanelWindow {
 
                                     MouseArea {
                                         anchors.fill: parent
+                                        hoverEnabled: false
                                         cursorShape: Qt.PointingHandCursor
                                         z: 0
                                         onClicked: ovWindow.switchWorkspace(wsCard.wsId)
@@ -1683,19 +1719,17 @@ PanelWindow {
                                     // ШАПКА СТАНЦИИ
                                     RowLayout {
                                         id: wsCardHeader
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                                         anchors.margins: 10
                                         height: 24
                                         spacing: 6
                                         z: 10
 
                                         Rectangle {
-                                            width: wsBadgeRow.implicitWidth + 14
-                                            height: 22
+                                            Layout.preferredWidth: wsBadgeRow.implicitWidth + 14
+                                            Layout.preferredHeight: 22
                                             radius: 11
-                                            color: wsCard.isActiveWs ? wsCard.stationLine.color : ovWindow.glass(ovWindow.cBg, 0.86)
+                                            color: wsCard.isActiveWs ? wsCard.stationLine.color : ovWindow.cBg86
                                             border.width: 1.5
                                             border.color: wsCard.stationLine.color
 
@@ -1711,9 +1745,8 @@ PanelWindow {
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: "JY-0" + wsCard.wsId
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: ovWindow.fs(10)
-                                                    font.bold: true
+                                                    textFormat: Text.PlainText
+                                                    font.family: ovWindow.fontMono; font.pixelSize: ovWindow.fs10; font.bold: true
                                                     color: wsCard.isActiveWs ? "#101114" : ovWindow.cText
                                                 }
                                             }
@@ -1721,8 +1754,8 @@ PanelWindow {
 
                                         Text {
                                             text: wsCard.stationLine.jp
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: ovWindow.fs(9)
+                                            textFormat: Text.PlainText
+                                            font.family: ovWindow.fontMono; font.pixelSize: ovWindow.fs9
                                             color: ovWindow.cTextDim
                                             elide: Text.ElideRight
                                             Layout.maximumWidth: 116
@@ -1730,202 +1763,183 @@ PanelWindow {
 
                                         Rectangle {
                                             visible: wsCard.isActiveWs
-                                            width: liveLbl.implicitWidth + 10
-                                            height: 16
+                                            Layout.preferredWidth: liveLbl.implicitWidth + 10
+                                            Layout.preferredHeight: 16
                                             radius: 8
-                                            color: Qt.alpha(ovWindow.cYamanote, 0.22)
+                                            color: ovWindow.cYamanote22
                                             border.width: 1
                                             border.color: ovWindow.cYamanote
                                             Text {
                                                 id: liveLbl
-                                                anchors.centerIn: parent
-                                                text: "LIVE"
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 8
-                                                font.bold: true
+                                                anchors.fill: parent
+                                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                                text: "LIVE"; textFormat: Text.PlainText
+                                                font.family: ovWindow.fontMono; font.pixelSize: 8; font.bold: true
                                                 color: ovWindow.cYamanote
                                             }
                                         }
 
                                         Item { Layout.fillWidth: true }
 
-                                        // Station Control Bar (при наведении на занятую станцию)
-                                        Row {
-                                            visible: wsCard.wsClients.length > 0 && wsCard.cardHovered && ovWindow.draggedAddress === ""
-                                            spacing: 4
-                                            Rectangle {
-                                                width: 21; height: 21; radius: 10.5
-                                                color: colMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cBg, 0.88)
-                                                border.width: 1
-                                                border.color: colMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cText, 0.16)
-                                                Text { anchors.centerIn: parent; text: "\uf063"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; color: colMa.containsMouse ? "#ffffff" : ovWindow.cText }
-                                                MouseArea {
-                                                    id: colMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        if (ovWindow.currentSelectedClient) ovWindow.moveWindowToWorkspace(ovWindow.currentSelectedClient.address, wsCard.wsId)
+                                        // Ленивый Station Control Bar (0 лишних узлов на неактивных станциях!)
+                                        Loader {
+                                            active: wsCard.wsClients.length > 0 && wsCard.cardHovered && ovWindow.draggedAddress === ""
+                                            visible: active
+                                            sourceComponent: Component {
+                                                Row {
+                                                    spacing: 4
+                                                    Rectangle {
+                                                        width: 21; height: 21; radius: 10.5
+                                                        color: colMa.containsMouse ? ovWindow.accent : ovWindow.cBg88
+                                                        border.width: 1
+                                                        border.color: colMa.containsMouse ? ovWindow.accent : ovWindow.cText16
+                                                        Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "\uf063"; textFormat: Text.PlainText; font.family: ovWindow.fontMono; font.pixelSize: 9; color: colMa.containsMouse ? "#ffffff" : ovWindow.cText }
+                                                        MouseArea {
+                                                            id: colMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: { if (ovWindow.currentSelectedClient) ovWindow.moveWindowToWorkspace(ovWindow.currentSelectedClient.address, wsCard.wsId) }
+                                                        }
                                                     }
-                                                }
-                                            }
-                                            Rectangle {
-                                                visible: !wsCard.isActiveWs
-                                                width: 21; height: 21; radius: 10.5
-                                                color: swpMa.containsMouse ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.88)
-                                                border.width: 1
-                                                border.color: swpMa.containsMouse ? "#FF9500" : ovWindow.glass(ovWindow.cText, 0.16)
-                                                Text { anchors.centerIn: parent; text: "\uf0ec"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; color: swpMa.containsMouse ? "#101114" : ovWindow.cText }
-                                                MouseArea {
-                                                    id: swpMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                    onClicked: ovWindow.swapWorkspaces(ovWindow.activeWsId, wsCard.wsId)
-                                                }
-                                            }
-                                            Rectangle {
-                                                width: 21; height: 21; radius: 10.5
-                                                color: clrWsMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cBg, 0.88)
-                                                border.width: 1
-                                                border.color: clrWsMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cText, 0.16)
-                                                Text { anchors.centerIn: parent; text: "\uf1f8"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; color: clrWsMa.containsMouse ? "#ffffff" : ovWindow.cDanger }
-                                                MouseArea {
-                                                    id: clrWsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                    onClicked: ovWindow.clearWorkspace(wsCard.wsId)
+                                                    Rectangle {
+                                                        visible: !wsCard.isActiveWs
+                                                        width: 21; height: 21; radius: 10.5
+                                                        color: swpMa.containsMouse ? "#FF9500" : ovWindow.cBg88
+                                                        border.width: 1
+                                                        border.color: swpMa.containsMouse ? "#FF9500" : ovWindow.cText16
+                                                        Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "\uf0ec"; textFormat: Text.PlainText; font.family: ovWindow.fontMono; font.pixelSize: 9; color: swpMa.containsMouse ? "#101114" : ovWindow.cText }
+                                                        MouseArea {
+                                                            id: swpMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: ovWindow.swapWorkspaces(ovWindow.activeWsId, wsCard.wsId)
+                                                        }
+                                                    }
+                                                    Rectangle {
+                                                        width: 21; height: 21; radius: 10.5
+                                                        color: clrWsMa.containsMouse ? ovWindow.cDanger : ovWindow.cBg88
+                                                        border.width: 1
+                                                        border.color: clrWsMa.containsMouse ? ovWindow.cDanger : ovWindow.cText16
+                                                        Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "\uf1f8"; textFormat: Text.PlainText; font.family: ovWindow.fontMono; font.pixelSize: 9; color: clrWsMa.containsMouse ? "#ffffff" : ovWindow.cDanger }
+                                                        MouseArea {
+                                                            id: clrWsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: ovWindow.clearWorkspace(wsCard.wsId)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
 
                                         Rectangle {
                                             visible: wsCard.wsClients.length > 0 && (!wsCard.cardHovered || ovWindow.draggedAddress !== "")
-                                            width: wsCntTxt.implicitWidth + 12
-                                            height: 18
+                                            Layout.preferredWidth: wsCntTxt.implicitWidth + 12
+                                            Layout.preferredHeight: 18
                                             radius: 9
-                                            color: ovWindow.glass(ovWindow.cBg, 0.74)
-
+                                            color: ovWindow.cBg74
                                             Text {
                                                 id: wsCntTxt
-                                                anchors.centerIn: parent
-                                                text: wsCard.wsClients.length
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 9
-                                                font.bold: true
+                                                anchors.fill: parent
+                                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                                text: String(wsCard.wsClients.length)
+                                                textFormat: Text.PlainText
+                                                font.family: ovWindow.fontMono; font.pixelSize: 9; font.bold: true
                                                 color: ovWindow.cTextDim
                                             }
                                         }
                                     }
 
-                                    // Бейдж промежуточной транзитной точки VIA JY-0X
+                                    // Бейдж VIA JY-0X
                                     Rectangle {
-                                        anchors.right: parent.right
-                                        anchors.bottom: parent.bottom
-                                        anchors.margins: 10
+                                        anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 10
                                         z: 28
-                                        width: viaBadgeTxt.implicitWidth + 14
-                                        height: 20
-                                        radius: 6
-                                        color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.92)
+                                        width: viaBadgeTxt.implicitWidth + 14; height: 20; radius: 6
+                                        color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#FF9500" : ovWindow.cBg92
                                         border.width: 1
                                         border.color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#ffffff" : ovWindow.cYamanote
                                         visible: wsCard.isTransitVia
                                         Text {
                                             id: viaBadgeTxt
-                                            anchors.centerIn: parent
+                                            anchors.fill: parent
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                             text: "VIA JY-0" + wsCard.wsId
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 8
-                                            font.bold: true
+                                            textFormat: Text.PlainText
+                                            font.family: ovWindow.fontMono; font.pixelSize: 8; font.bold: true
                                             color: ovWindow.isWaypointPinned(wsCard.wsId) ? "#101114" : ovWindow.cYamanote
                                         }
                                     }
 
-                                    // Штамп пересадки TRANSFER // REROUTE
+                                    // Штамп TRANSFER // REROUTE
                                     Rectangle {
-                                        anchors.right: parent.right
-                                        anchors.bottom: parent.bottom
-                                        anchors.margins: 10
+                                        anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 10
                                         z: 30
-                                        width: trTxt.implicitWidth + 16
-                                        height: 22
-                                        radius: 6
+                                        width: trTxt.implicitWidth + 16; height: 22; radius: 6
                                         color: ovWindow.cYamanote
                                         visible: wsCard.isDropTarget && ovWindow.hoveredTargetAddr === ""
                                         scale: visible ? 1.0 : 0.7
-                                        Behavior on scale { NumberAnimation { duration: ovWindow.dur(200); easing.type: Easing.OutBack } }
+                                        Behavior on scale { enabled: ovWindow.fxHeavy; NumberAnimation { duration: ovWindow.dur(200); easing.type: Easing.OutBack } }
                                         Text {
                                             id: trTxt
-                                            anchors.centerIn: parent
+                                            anchors.fill: parent
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                             text: "TRANSFER // REROUTE"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
-                                            font.bold: true
+                                            textFormat: Text.PlainText
+                                            font.family: ovWindow.fontMono; font.pixelSize: 9; font.bold: true
                                             color: "#101114"
                                         }
                                     }
 
                                     Item {
                                         id: stageCanvas
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: wsCardHeader.bottom
-                                        anchors.bottom: parent.bottom
-                                        anchors.margins: 10
-                                        anchors.topMargin: 6
+                                        anchors.left: parent.left; anchors.right: parent.right
+                                        anchors.top: wsCardHeader.bottom; anchors.bottom: parent.bottom
+                                        anchors.margins: 10; anchors.topMargin: 6
                                         z: 5
 
-                                        // Контур посадки при перетаскивании
                                         Rectangle {
                                             anchors.centerIn: parent
-                                            width: parent.width * 0.76
-                                            height: parent.height * 0.74
+                                            width: parent.width * 0.76; height: parent.height * 0.74
                                             radius: 10
-                                            color: Qt.alpha(ovWindow.cYamanote, 0.09)
-                                            border.width: 1.5
-                                            border.color: ovWindow.cYamanote
+                                            color: ovWindow.cYamanote09
+                                            border.width: 1.5; border.color: ovWindow.cYamanote
                                             visible: wsCard.isDropTarget && ovWindow.hoveredTargetAddr === ""
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: "TRACK READY"
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 9
-                                                font.bold: true
+                                                textFormat: Text.PlainText
+                                                font.family: ovWindow.fontMono; font.pixelSize: 9; font.bold: true
                                                 color: ovWindow.cYamanote
                                             }
                                         }
 
-                                        // 3 кнопки быстрого запуска на пустых станциях
-                                        Row {
+                                        // Ленивые 3 кнопки быстрого запуска на пустых станциях
+                                        Loader {
                                             anchors.centerIn: parent
-                                            spacing: 6
-                                            visible: wsCard.wsClients.length === 0 && !wsCard.isDropTarget
-
-                                            Repeater {
-                                                model: [
-                                                    { label: "\uf120 Term",    bins: ovWindow.termBins,    col: "#6CBB5A" },
-                                                    { label: "\uf0ac Zen",     bins: ovWindow.browserBins, col: "#FF9500" },
-                                                    { label: "\uf07b Dolphin", bins: ovWindow.filesBins,   col: "#C1A470" }
-                                                ]
-                                                delegate: Rectangle {
-                                                    required property var modelData
-                                                    width: spLbl.implicitWidth + 14
-                                                    height: 26
-                                                    radius: 9
-                                                    color: spMa.containsMouse ? Qt.alpha(modelData.col, 0.28) : ovWindow.glass(ovWindow.cBg, 0.72)
-                                                    border.width: 1
-                                                    border.color: spMa.containsMouse ? modelData.col : ovWindow.glass(ovWindow.cText, 0.14)
-                                                    scale: spMa.pressed ? 0.94 : 1.0
-                                                    Behavior on scale { NumberAnimation { duration: ovWindow.dur(120) } }
-
-                                                    Text {
-                                                        id: spLbl
-                                                        anchors.centerIn: parent
-                                                        text: modelData.label
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 9
-                                                        font.bold: true
-                                                        color: spMa.containsMouse ? ovWindow.cText : ovWindow.cTextDim
-                                                    }
-                                                    MouseArea {
-                                                        id: spMa
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: ovWindow.dispatchAppOnWorkspace(wsCard.wsId, modelData.bins)
+                                            active: wsCard.wsClients.length === 0 && !wsCard.isDropTarget
+                                            visible: active
+                                            sourceComponent: Component {
+                                                Row {
+                                                    spacing: 6
+                                                    Repeater {
+                                                        model: ovWindow.quickLaunchDefs
+                                                        delegate: Rectangle {
+                                                            id: spBtn
+                                                            required property var modelData
+                                                            width: spLbl.implicitWidth + 14; height: 26; radius: 9
+                                                            color: spMa.containsMouse ? Qt.alpha(spBtn.modelData.col, 0.28) : ovWindow.cBg72
+                                                            border.width: 1
+                                                            border.color: spMa.containsMouse ? spBtn.modelData.col : ovWindow.cText14
+                                                            scale: spMa.pressed ? 0.94 : 1.0
+                                                            Behavior on scale { enabled: ovWindow.fxHeavy; NumberAnimation { duration: ovWindow.dur(120) } }
+                                                            Text {
+                                                                id: spLbl
+                                                                anchors.fill: parent
+                                                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                                                text: spBtn.modelData.stationLabel
+                                                                textFormat: Text.PlainText
+                                                                font.family: ovWindow.fontMono; font.pixelSize: 9; font.bold: true
+                                                                color: spMa.containsMouse ? ovWindow.cText : ovWindow.cTextDim
+                                                            }
+                                                            MouseArea {
+                                                                id: spMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                                onClicked: ovWindow.dispatchAppOnWorkspace(wsCard.wsId, spBtn.modelData.bins)
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1938,31 +1952,39 @@ PanelWindow {
                                                 id: winTile
                                                 required property var modelData
                                                 required property int index
-                                                readonly property var mon: ovWindow.monitorsMap[modelData.monitor] || { x: 0, y: 0, w: 1920, h: 1080 }
-                                                readonly property real relX: Math.max(0, Math.min(0.85, ((modelData.at ? modelData.at[0] : 0) - mon.x) / mon.w))
-                                                readonly property real relY: Math.max(0, Math.min(0.85, ((modelData.at ? modelData.at[1] : 0) - mon.y) / mon.h))
-                                                readonly property real relW: Math.max(0.18, Math.min(1.0 - relX, (modelData.size ? modelData.size[0] : 600) / mon.w))
-                                                readonly property real relH: Math.max(0.22, Math.min(1.0 - relY, (modelData.size ? modelData.size[1] : 400) / mon.h))
+                                                readonly property var mon: ovWindow.monitorsMap[modelData.monitor] || ({ x: 0, y: 0, w: 1920, h: 1080 })
+                                                readonly property real monW: Math.max(1, mon.w || 1920)
+                                                readonly property real monH: Math.max(1, mon.h || 1080)
+                                                readonly property real relX: Math.max(0, Math.min(0.85, ((modelData.at ? modelData.at[0] : 0) - (mon.x || 0)) / monW))
+                                                readonly property real relY: Math.max(0, Math.min(0.85, ((modelData.at ? modelData.at[1] : 0) - (mon.y || 0)) / monH))
+                                                readonly property real relW: Math.max(0.18, Math.min(1.0 - relX, (modelData.size ? modelData.size[0] : 600) / monW))
+                                                readonly property real relH: Math.max(0.22, Math.min(1.0 - relY, (modelData.size ? modelData.size[1] : 400) / monH))
                                                 readonly property bool isBeingDragged: ovWindow.draggedAddress !== "" && ovWindow.draggedAddrClean === modelData._addrClean
                                                 readonly property bool fanActive: ovWindow.fxHeavy && wsCard.cardHovered && wsCard.wsClients.length > 1 && ovWindow.draggedAddress === ""
                                                 readonly property real fanOffset: index - (wsCard.wsClients.length - 1) / 2.0
-                                                readonly property int homeX: Math.round(relX * stageCanvas.width) + 2 + (fanActive ? Math.round(fanOffset * 10) : 0)
-                                                readonly property int homeY: Math.round(relY * stageCanvas.height) + 2 + (fanActive ? Math.round(Math.abs(fanOffset) * 5) : 0)
                                                 readonly property var waylandToplevel: ovWindow.waylandByAddr[modelData._addrClean] || null
                                                 readonly property color itemAccent: modelData._accent !== "" ? modelData._accent : ovWindow.accent
-                                                readonly property bool isGlobalSelected: ovWindow.filteredClients.length > 0
-                                                                                       && ovWindow.filteredClients[ovWindow.selectedWindowIdx]
-                                                                                       && ovWindow.filteredClients[ovWindow.selectedWindowIdx]._addrClean === modelData._addrClean
+                                                readonly property bool isGlobalSelected: ovWindow.currentSelectedAddr !== "" && ovWindow.currentSelectedAddr === modelData._addrClean
                                                 readonly property bool isWindowDropTarget: ovWindow.draggedAddress !== ""
                                                                                          && ovWindow.hoveredTargetAddr === modelData._addrClean
                                                                                          && ovWindow.draggedAddrClean !== modelData._addrClean
-                                                readonly property bool isTileHovered: tileHover.hovered || fltMa.containsMouse || pinMa.containsMouse || tileCloseMa.containsMouse
+                                                property bool _btnHovered: false
+                                                readonly property bool isTileHovered: tileHover.hovered || _btnHovered || tileCloseMa.containsMouse
 
-                                                Component.onCompleted: ovWindow.registerWinTile(modelData._addrClean, winTile)
-                                                Component.onDestruction: ovWindow.unregisterWinTile(modelData._addrClean, winTile)
+                                                property string _regAddr: ""
+                                                function syncRegistration(): void {
+                                                    const nextAddr = modelData ? String(modelData._addrClean || "") : ""
+                                                    if (_regAddr !== "" && _regAddr !== nextAddr) ovWindow.unregisterWinTile(_regAddr, winTile)
+                                                    if (nextAddr !== "") ovWindow.registerWinTile(nextAddr, winTile)
+                                                    _regAddr = nextAddr
+                                                }
+                                                Component.onCompleted: syncRegistration()
+                                                onModelDataChanged: syncRegistration()
+                                                Component.onDestruction: if (_regAddr !== "") ovWindow.unregisterWinTile(_regAddr, winTile)
 
-                                                x: homeX
-                                                y: homeY
+                                                // Статические x/y + GPU Translate для fan-разлёта (0 релейаута на ховере!)
+                                                x: Math.round(relX * stageCanvas.width) + 2
+                                                y: Math.round(relY * stageCanvas.height) + 2
                                                 width: Math.max(48, Math.round(relW * stageCanvas.width) - 4)
                                                 height: Math.max(36, Math.round(relH * stageCanvas.height) - 4)
                                                 z: isWindowDropTarget ? 35 : ((isGlobalSelected || isTileHovered) ? 10 : 2)
@@ -1970,36 +1992,45 @@ PanelWindow {
                                                 rotation: (!isBeingDragged && fanActive) ? fanOffset * 2.2 : 0
                                                 scale: (isTileHovered && !isBeingDragged && ovWindow.hoverFx) ? 1.02 : 1.0
 
-                                                Behavior on x { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-                                                Behavior on y { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                                                transform: Translate {
+                                                    x: winTile.fanActive ? Math.round(winTile.fanOffset * 10) : 0
+                                                    y: winTile.fanActive ? Math.round(Math.abs(winTile.fanOffset) * 5) : 0
+                                                    Behavior on x { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                                                    Behavior on y { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                                                }
+
                                                 Behavior on rotation { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                                                Behavior on scale { NumberAnimation { duration: ovWindow.dur(140); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
-                                                Behavior on opacity { NumberAnimation { duration: 120 } }
+                                                Behavior on scale { enabled: ovWindow.hoverFx; NumberAnimation { duration: ovWindow.dur(140); easing.type: ovWindow.easeEmph; easing.overshoot: ovWindow.overshoot } }
+                                                Behavior on opacity { enabled: ovWindow.fxHeavy; NumberAnimation { duration: 120 } }
 
                                                 HoverHandler { id: tileHover }
 
-                                                // Неоновая подсветка цели при наведении окна на окно
-                                                Rectangle {
+                                                // Ленивая неоновая подсветка цели
+                                                Loader {
                                                     anchors.fill: parent
                                                     anchors.margins: -3
-                                                    radius: ovWindow.r(14)
-                                                    color: Qt.alpha("#00F5D4", 0.16)
-                                                    border.width: 2.5
-                                                    border.color: "#00F5D4"
-                                                    visible: winTile.isWindowDropTarget
                                                     z: 20
+                                                    active: winTile.isWindowDropTarget
+                                                    sourceComponent: Component {
+                                                        Rectangle {
+                                                            radius: ovWindow.rad14
+                                                            color: ovWindow.cCyan16
+                                                            border.width: 2.5
+                                                            border.color: "#00F5D4"
+                                                        }
+                                                    }
                                                 }
 
                                                 Rectangle {
                                                     id: tileFrame
                                                     anchors.fill: parent
-                                                    radius: ovWindow.r(12)
+                                                    radius: ovWindow.rad12
                                                     clip: true
                                                     color: winTile.isWindowDropTarget
-                                                        ? ovWindow.glass("#00F5D4", 0.24)
-                                                        : (winTile.isGlobalSelected ? ovWindow.glass(winTile.itemAccent, 0.22) : ovWindow.glass(ovWindow.cBg, 0.90))
+                                                        ? ovWindow.cCyan24
+                                                        : (winTile.isGlobalSelected ? ovWindow.glass(winTile.itemAccent, 0.22) : ovWindow.cBg90)
                                                     border.width: winTile.isWindowDropTarget ? 2.2 : ((winTile.isGlobalSelected || winTile.isTileHovered) ? 1.8 : 1)
-                                                    border.color: winTile.isWindowDropTarget ? "#00F5D4" : ((winTile.isGlobalSelected || winTile.isTileHovered) ? winTile.itemAccent : ovWindow.glass(ovWindow.cText, 0.16))
+                                                    border.color: winTile.isWindowDropTarget ? "#00F5D4" : ((winTile.isGlobalSelected || winTile.isTileHovered) ? winTile.itemAccent : ovWindow.cText16)
 
                                                     ScreencopyView {
                                                         id: liveWindowCapture
@@ -2009,7 +2040,7 @@ PanelWindow {
                                                         captureSource: (ovWindow.visible && !ovWindow.perfMode) ? winTile.waylandToplevel : null
                                                         live: ovWindow.visible && SystemState.overviewOpen && !ovWindow.perfMode && (wsCard.isActiveWs || winTile.isTileHovered)
                                                         paintCursor: false
-                                                        constraintSize: Qt.size(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)))
+                                                        constraintSize: Qt.size(Math.max(1, Math.round(winTile.width - 2)), Math.max(1, Math.round(winTile.height - 22)))
                                                         visible: hasContent
                                                     }
 
@@ -2023,9 +2054,9 @@ PanelWindow {
                                                         Text {
                                                             Layout.fillWidth: true
                                                             Layout.fillHeight: true
-                                                            text: modelData.title || modelData.class || ""
-                                                            font.family: ovWindow.fontUi
-                                                            font.pixelSize: ovWindow.fs(9)
+                                                            text: winTile.modelData.title || winTile.modelData.class || ""
+                                                            textFormat: Text.PlainText
+                                                            font.family: ovWindow.fontUi; font.pixelSize: ovWindow.fs9
                                                             color: ovWindow.cTextDim
                                                             wrapMode: Text.Wrap
                                                             elide: Text.ElideRight
@@ -2034,13 +2065,11 @@ PanelWindow {
                                                     }
 
                                                     Rectangle {
-                                                        anchors.left: parent.left
-                                                        anchors.right: parent.right
-                                                        anchors.top: parent.top
+                                                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                                                         anchors.margins: 1
                                                         height: 20
                                                         radius: Math.max(0, tileFrame.radius - 2)
-                                                        color: ovWindow.glass(ovWindow.cSurface, 0.95)
+                                                        color: ovWindow.cSurf95
 
                                                         RowLayout {
                                                             anchors.fill: parent
@@ -2049,13 +2078,15 @@ PanelWindow {
                                                             spacing: 4
 
                                                             Rectangle {
-                                                                width: 13; height: 13
+                                                                Layout.preferredWidth: 13; Layout.preferredHeight: 13
                                                                 radius: ovWindow.iconKind === "plain" ? 0 : ovWindow.iconRadius(13)
                                                                 color: ovWindow.iconKind === "plain" ? "transparent" : winTile.itemAccent
                                                                 Text {
-                                                                    anchors.centerIn: parent
-                                                                    text: modelData._glyph
-                                                                    font.family: "JetBrainsMono Nerd Font"
+                                                                    anchors.fill: parent
+                                                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                                                    text: winTile.modelData._glyph
+                                                                    textFormat: Text.PlainText
+                                                                    font.family: ovWindow.fontMono
                                                                     font.pixelSize: ovWindow.iconKind === "plain" ? 10 : 7
                                                                     color: ovWindow.iconKind === "plain" ? winTile.itemAccent : "#101114"
                                                                 }
@@ -2063,68 +2094,61 @@ PanelWindow {
 
                                                             Text {
                                                                 Layout.fillWidth: true
-                                                                text: modelData.title || modelData.class || "app"
-                                                                font.family: ovWindow.fontUi
-                                                                font.pixelSize: ovWindow.fs(9)
-                                                                font.bold: true
+                                                                text: winTile.modelData.title || winTile.modelData.class || "app"
+                                                                textFormat: Text.PlainText
+                                                                font.family: ovWindow.fontUi; font.pixelSize: ovWindow.fs9; font.bold: true
                                                                 color: ovWindow.cText
                                                                 elide: Text.ElideRight
                                                             }
                                                         }
                                                     }
 
-                                                    // Плашка DROP TO EXPAND / SPLIT
-                                                    Rectangle {
+                                                    // Ленивая плашка DROP TO EXPAND / SPLIT
+                                                    Loader {
                                                         anchors.centerIn: parent
-                                                        width: Math.min(parent.width - 8, expBadgeTxt.implicitWidth + 14)
-                                                        height: 22
-                                                        radius: 6
-                                                        color: "#0b0f14"
-                                                        border.width: 1.5
-                                                        border.color: "#00F5D4"
-                                                        visible: winTile.isWindowDropTarget
                                                         z: 25
-
-                                                        Text {
-                                                            id: expBadgeTxt
-                                                            anchors.centerIn: parent
-                                                            width: parent.width - 8
-                                                            horizontalAlignment: Text.AlignHCenter
-                                                            text: ovWindow.ctrlPressedDuringDrag ? "DROP TO TILE // SPLIT VIEW" : "DROP TO EXPAND // FULL VIEW"
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 8
-                                                            font.bold: true
-                                                            color: "#00F5D4"
-                                                            elide: Text.ElideRight
+                                                        active: winTile.isWindowDropTarget
+                                                        sourceComponent: Component {
+                                                            Rectangle {
+                                                                width: Math.min(tileFrame.width - 8, expBadgeTxt.implicitWidth + 14)
+                                                                height: 22; radius: 6
+                                                                color: "#0b0f14"
+                                                                border.width: 1.5; border.color: "#00F5D4"
+                                                                Text {
+                                                                    id: expBadgeTxt
+                                                                    anchors.fill: parent; anchors.leftMargin: 4; anchors.rightMargin: 4
+                                                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                                                    text: ovWindow.ctrlPressedDuringDrag ? "DROP TO TILE // SPLIT VIEW" : "DROP TO EXPAND // FULL VIEW"
+                                                                    textFormat: Text.PlainText
+                                                                    font.family: ovWindow.fontMono; font.pixelSize: 8; font.bold: true
+                                                                    color: "#00F5D4"
+                                                                    elide: Text.ElideRight
+                                                                }
+                                                            }
                                                         }
                                                     }
 
-                                                    // Spec HUD Overlay
+                                                    // Spec HUD Overlay (чистый opacity без Behavior on height и без clip)
                                                     Rectangle {
-                                                        anchors.left: parent.left
-                                                        anchors.right: parent.right
-                                                        anchors.bottom: parent.bottom
-                                                        height: (winTile.isTileHovered && !winTile.isWindowDropTarget && !winTile.isBeingDragged && winTile.height >= 54) ? 16 : 0
-                                                        clip: true
-                                                        color: Qt.alpha("#0b0c10", 0.84)
-                                                        Behavior on height { NumberAnimation { duration: ovWindow.dur(120) } }
+                                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                                        height: 16
+                                                        opacity: (winTile.isTileHovered && !winTile.isWindowDropTarget && !winTile.isBeingDragged && winTile.height >= 54) ? 1.0 : 0.0
+                                                        visible: opacity > 0.01
+                                                        color: ovWindow.cHudBg
+                                                        Behavior on opacity { enabled: ovWindow.fxHeavy; NumberAnimation { duration: ovWindow.dur(120) } }
 
                                                         Text {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            anchors.left: parent.left
-                                                            anchors.leftMargin: 5
-                                                            anchors.right: parent.right
-                                                            anchors.rightMargin: 5
-                                                            text: (modelData.size ? (modelData.size[0] + "×" + modelData.size[1]) : "") + " · " + (modelData.pid || "") + (modelData.floating ? " [FLOAT]" : "") + (modelData.xwayland ? " [X11]" : "")
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 8
+                                                            anchors.fill: parent; anchors.leftMargin: 5; anchors.rightMargin: 5
+                                                            verticalAlignment: Text.AlignVCenter
+                                                            text: (winTile.modelData.size ? (winTile.modelData.size[0] + "×" + winTile.modelData.size[1]) : "") + " · " + (winTile.modelData.pid || "") + (winTile.modelData.floating ? " [FLOAT]" : "") + (winTile.modelData.xwayland ? " [X11]" : "")
+                                                            textFormat: Text.PlainText
+                                                            font.family: ovWindow.fontMono; font.pixelSize: 8
                                                             color: "#e2e8f0"
                                                             elide: Text.ElideRight
                                                         }
                                                     }
                                                 }
 
-                                                // Единый стабильный обработчик клика и перетаскивания плитки
                                                 MouseArea {
                                                     id: winDragMa
                                                     anchors.fill: parent
@@ -2139,21 +2163,13 @@ PanelWindow {
                                                     property bool draggingTile: false
 
                                                     onEntered: {
-                                                        const idx = ovWindow.indexByAddr[modelData._addrClean]
+                                                        const idx = ovWindow.indexByAddr[winTile.modelData._addrClean]
                                                         if (idx !== undefined) ovWindow.selectedWindowIdx = idx
                                                     }
                                                     onPressed: (mouse) => {
-                                                        if (mouse.button === Qt.MiddleButton) {
-                                                            ovWindow.closeWindow(modelData.address)
-                                                            return
-                                                        }
-                                                        if (mouse.button === Qt.RightButton) {
-                                                            if (ovWindow.draggedAddress !== "") ovWindow.pinCurrentWaypoint()
-                                                            return
-                                                        }
-                                                        pressX = mouse.x
-                                                        pressY = mouse.y
-                                                        draggingTile = false
+                                                        if (mouse.button === Qt.MiddleButton) { ovWindow.closeWindow(winTile.modelData.address); return }
+                                                        if (mouse.button === Qt.RightButton) { if (ovWindow.draggedAddress !== "") ovWindow.pinCurrentWaypoint(); return }
+                                                        pressX = mouse.x; pressY = mouse.y; draggingTile = false
                                                         containerBox.forceActiveFocus()
                                                     }
                                                     onPositionChanged: (mouse) => {
@@ -2162,7 +2178,7 @@ PanelWindow {
                                                         if (!draggingTile) {
                                                             if (Math.hypot(mouse.x - pressX, mouse.y - pressY) > 6) {
                                                                 draggingTile = true
-                                                                ovWindow.beginDrag(modelData, wsCard.wsId, "grid", cPt.x, cPt.y)
+                                                                ovWindow.beginDrag(winTile.modelData, wsCard.wsId, "grid", cPt.x, cPt.y)
                                                             }
                                                         } else {
                                                             ovWindow.updateDrag(cPt.x, cPt.y, mouse.modifiers)
@@ -2170,53 +2186,61 @@ PanelWindow {
                                                     }
                                                     onReleased: (mouse) => {
                                                         if (mouse.button === Qt.RightButton) return
-                                                        if (draggingTile) {
-                                                            draggingTile = false
-                                                            ovWindow.finishDrag(mouse.modifiers)
-                                                        } else if (mouse.button === Qt.LeftButton) {
-                                                            ovWindow.focusClient(modelData)
-                                                        }
+                                                        if (draggingTile) { draggingTile = false; ovWindow.finishDrag(mouse.modifiers) }
+                                                        else if (mouse.button === Qt.LeftButton) ovWindow.focusClient(winTile.modelData)
                                                     }
                                                     onCanceled: {
-                                                        if (draggingTile) {
-                                                            draggingTile = false
-                                                            ovWindow.resetDragState()
-                                                        }
+                                                        if (draggingTile) { draggingTile = false; ovWindow.resetDragState() }
                                                     }
                                                 }
 
-                                                // Быстрые кнопки Float / Pin / Close (не мигают благодаря tileHover)
+                                                // Быстрые кнопки: Float/Pin лениво в Loader + постоянный Close
                                                 Row {
-                                                    anchors.top: parent.top
-                                                    anchors.right: parent.right
-                                                    anchors.margins: 2.5
+                                                    anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 2.5
                                                     spacing: 2
                                                     z: 25
                                                     visible: !winTile.isBeingDragged
 
-                                                    Rectangle {
-                                                        visible: winTile.isTileHovered && winTile.width >= 94
-                                                        width: 16; height: 16; radius: 4
-                                                        color: fltMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cBg, 0.82)
-                                                        Text { anchors.centerIn: parent; text: "F"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true; color: fltMa.containsMouse ? "#ffffff" : (modelData.floating ? ovWindow.cYamanote : ovWindow.cTextDim) }
-                                                        MouseArea { id: fltMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ovWindow.applyWindowModifier(modelData.address, "togglefloating") }
+                                                    Loader {
+                                                        active: winTile.isTileHovered && winTile.width >= 94
+                                                        visible: active
+                                                        sourceComponent: Component {
+                                                            Row {
+                                                                spacing: 2
+                                                                Rectangle {
+                                                                    width: 16; height: 16; radius: 4
+                                                                    color: fltMa.containsMouse ? ovWindow.accent : ovWindow.cBg82
+                                                                    Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "F"; textFormat: Text.PlainText; font.family: ovWindow.fontMono; font.pixelSize: 8; font.bold: true; color: fltMa.containsMouse ? "#ffffff" : (winTile.modelData.floating ? ovWindow.cYamanote : ovWindow.cTextDim) }
+                                                                    MouseArea {
+                                                                        id: fltMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                                        onContainsMouseChanged: winTile._btnHovered = containsMouse
+                                                                        onClicked: ovWindow.applyWindowModifier(winTile.modelData.address, "togglefloating")
+                                                                    }
+                                                                }
+                                                                Rectangle {
+                                                                    visible: winTile.width >= 112
+                                                                    width: 16; height: 16; radius: 4
+                                                                    color: pinMa.containsMouse ? "#FF9500" : ovWindow.cBg82
+                                                                    Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "P"; textFormat: Text.PlainText; font.family: ovWindow.fontMono; font.pixelSize: 8; font.bold: true; color: pinMa.containsMouse ? "#101114" : (winTile.modelData.pinned ? "#FF9500" : ovWindow.cTextDim) }
+                                                                    MouseArea {
+                                                                        id: pinMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                                        onContainsMouseChanged: winTile._btnHovered = containsMouse
+                                                                        onClicked: ovWindow.applyWindowModifier(winTile.modelData.address, "pin")
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
                                                     }
-                                                    Rectangle {
-                                                        visible: winTile.isTileHovered && winTile.width >= 112
-                                                        width: 16; height: 16; radius: 4
-                                                        color: pinMa.containsMouse ? "#FF9500" : ovWindow.glass(ovWindow.cBg, 0.82)
-                                                        Text { anchors.centerIn: parent; text: "P"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true; color: pinMa.containsMouse ? "#101114" : (modelData.pinned ? "#FF9500" : ovWindow.cTextDim) }
-                                                        MouseArea { id: pinMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ovWindow.applyWindowModifier(modelData.address, "pin") }
-                                                    }
+
                                                     Rectangle {
                                                         id: tileCloseBtn
-                                                        width: 16; height: 16; radius: ovWindow.r(8)
-                                                        color: tileCloseMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cBg, 0.82)
+                                                        width: 16; height: 16; radius: ovWindow.rad8
+                                                        color: tileCloseMa.containsMouse ? ovWindow.cDanger : ovWindow.cBg82
                                                         Text {
-                                                            anchors.centerIn: parent
-                                                            text: "\uf00d"
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 8
+                                                            anchors.fill: parent
+                                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                                            text: "\uf00d"; textFormat: Text.PlainText
+                                                            font.family: ovWindow.fontMono; font.pixelSize: 8
                                                             color: tileCloseMa.containsMouse ? "#ffffff" : ovWindow.cTextDim
                                                         }
                                                         MouseArea {
@@ -2227,9 +2251,9 @@ PanelWindow {
                                                             cursorShape: Qt.PointingHandCursor
                                                             onClicked: (mouse) => {
                                                                 if (mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ShiftModifier)) {
-                                                                    ovWindow.forceKillWindow(modelData.pid, modelData.address)
+                                                                    ovWindow.forceKillWindow(winTile.modelData.pid, winTile.modelData.address)
                                                                 } else {
-                                                                    ovWindow.closeWindow(modelData.address)
+                                                                    ovWindow.closeWindow(winTile.modelData.address)
                                                                 }
                                                             }
                                                         }
@@ -2243,120 +2267,119 @@ PanelWindow {
                         }
                     }
 
-                    // =====================================================
-                    // ПРАВАЯ ПАНЕЛЬ: ТАБЛО ОТПРАВЛЕНИЯ СИБУЯ + ФИЛЬТР ВЕТОК
-                    // =====================================================
                     OverviewDepartureBoard_UI { host: ovWindow; containerBoxRef: containerBox; containerRef: container }
                 }
             }
 
-            // =========================================================
-            // ЕДИНАЯ ПЛАВАЮЩАЯ КАРТОЧКА ПЕРЕТАСКИВАНИЯ (GRID + SIDEBAR)
-            // с физикой Soft-Body Wobble + Jelly Edge Frame + ScreencopyView
-            // =========================================================
-            OverviewDragGhost_UX { host: ovWindow }
-
-            // =========================================================
-            // РЕЖИМ «QUICK PEEK» ПО ПРОБЕЛУ (Space Live Zoom 68%)
-            // =========================================================
-            Rectangle {
+            // Ленивый DragGhost (0 узлов, 0 ScreencopyView и 0 SpringAnimation пока не тащим окно!)
+            Loader {
                 anchors.fill: parent
-                color: Qt.alpha("#000000", 0.45)
-                visible: quickPeekOverlay.visible
-                opacity: quickPeekOverlay.opacity
-                z: 195
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: ovWindow.quickPeekActive = false
+                z: 500
+                active: ovWindow.visible && ovWindow.draggedAddress !== "" && ovWindow.draggedClientData !== null
+                sourceComponent: Component {
+                    OverviewDragGhost_UX { host: ovWindow }
                 }
             }
 
-            Rectangle {
-                id: quickPeekOverlay
-                anchors.centerIn: parent
-                width: parent.width * 0.68
-                height: parent.height * 0.68
-                radius: ovWindow.r(20)
-                color: Qt.alpha(ovWindow.cBg, 0.96)
-                border.width: 2
-                border.color: ovWindow.currentSelectedClient ? ovWindow.currentSelectedClient._accent : ovWindow.cYamanote
-                visible: opacity > 0.01
-                opacity: ovWindow.quickPeekActive && ovWindow.currentSelectedClient ? 1.0 : 0.0
-                scale: ovWindow.quickPeekActive ? 1.0 : 0.88
+            // Ленивый Quick Peek (0 ScreencopyView пока не нажат Space!)
+            Loader {
+                anchors.fill: parent
                 z: 200
+                active: ovWindow.visible && ovWindow.quickPeekActive && ovWindow.currentSelectedClient !== null
+                sourceComponent: Component {
+                    Item {
+                        anchors.fill: parent
 
-                Behavior on opacity { NumberAnimation { duration: ovWindow.dur(140) } }
-                Behavior on scale { NumberAnimation { duration: ovWindow.dur(200); easing.type: Easing.OutBack } }
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Text {
-                            Layout.fillWidth: true
-                            text: ovWindow.currentSelectedClient
-                                ? ("QUICK PEEK // " + (ovWindow.currentSelectedClient.title || ovWindow.currentSelectedClient.class) + "  [WS 0" + ovWindow.currentSelectedClient._wsId + "]")
-                                : ""
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 11
-                            font.bold: true
-                            color: ovWindow.cYamanote
-                            elide: Text.ElideRight
-                        }
-                        Text {
-                            text: ovWindow.currentSelectedClient && ovWindow.currentSelectedClient.size
-                                ? (ovWindow.currentSelectedClient.size[0] + "×" + ovWindow.currentSelectedClient.size[1] + " · PID " + ovWindow.currentSelectedClient.pid)
-                                : ""
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 10
-                            color: ovWindow.cTextDim
-                        }
-
-                        // Быстрые кнопки внутри Quick Peek
                         Rectangle {
-                            height: 22; width: 54; radius: 6
-                            color: qpFocusMa.containsMouse ? ovWindow.cYamanote : ovWindow.glass(ovWindow.cSurface, 0.9)
-                            Text { anchors.centerIn: parent; text: "FOCUS"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true; color: qpFocusMa.containsMouse ? "#101114" : ovWindow.cText }
-                            MouseArea { id: qpFocusMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ovWindow.focusClient(ovWindow.currentSelectedClient) }
-                        }
-                        Rectangle {
-                            height: 22; width: 54; radius: 6
-                            color: qpFltMa.containsMouse ? ovWindow.accent : ovWindow.glass(ovWindow.cSurface, 0.9)
-                            Text { anchors.centerIn: parent; text: "FLOAT"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true; color: qpFltMa.containsMouse ? "#ffffff" : ovWindow.cText }
-                            MouseArea { id: qpFltMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (ovWindow.currentSelectedClient) ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "togglefloating") }
-                        }
-                        Rectangle {
-                            height: 22; width: 54; radius: 6
-                            color: qpClsMa.containsMouse ? ovWindow.cDanger : ovWindow.glass(ovWindow.cSurface, 0.9)
-                            Text { anchors.centerIn: parent; text: "CLOSE"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true; color: qpClsMa.containsMouse ? "#ffffff" : ovWindow.cDanger }
+                            anchors.fill: parent
+                            color: Qt.alpha("#000000", 0.45)
                             MouseArea {
-                                id: qpClsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (ovWindow.currentSelectedClient) ovWindow.closeWindow(ovWindow.currentSelectedClient.address)
-                                    ovWindow.quickPeekActive = false
-                                }
+                                anchors.fill: parent
+                                hoverEnabled: false
+                                onClicked: ovWindow.quickPeekActive = false
                             }
                         }
-                    }
 
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: ovWindow.r(12)
-                        color: "#090a0d"
-                        clip: true
+                        Rectangle {
+                            id: quickPeekOverlay
+                            anchors.centerIn: parent
+                            width: Math.round(parent.width * 0.68)
+                            height: Math.round(parent.height * 0.68)
+                            radius: ovWindow.rad20
+                            color: ovWindow.cBg96
+                            border.width: 2
+                            border.color: ovWindow.currentSelectedClient ? ovWindow.currentSelectedClient._accent : ovWindow.cYamanote
 
-                        ScreencopyView {
-                            anchors.fill: parent
-                            captureSource: (ovWindow.visible && ovWindow.quickPeekActive && ovWindow.currentSelectedClient)
-                                ? (ovWindow.waylandByAddr[ovWindow.currentSelectedClient._addrClean] || null)
-                                : null
-                            live: ovWindow.visible && ovWindow.quickPeekActive
-                            paintCursor: false
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 8
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: ovWindow.currentSelectedClient
+                                            ? ("QUICK PEEK // " + (ovWindow.currentSelectedClient.title || ovWindow.currentSelectedClient.class) + "  [WS 0" + ovWindow.currentSelectedClient._wsId + "]")
+                                            : ""
+                                        textFormat: Text.PlainText
+                                        font.family: ovWindow.fontMono; font.pixelSize: 11; font.bold: true
+                                        color: ovWindow.cYamanote
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        text: ovWindow.currentSelectedClient && ovWindow.currentSelectedClient.size
+                                            ? (ovWindow.currentSelectedClient.size[0] + "×" + ovWindow.currentSelectedClient.size[1] + " · PID " + ovWindow.currentSelectedClient.pid)
+                                            : ""
+                                        textFormat: Text.PlainText
+                                        font.family: ovWindow.fontMono; font.pixelSize: 10
+                                        color: ovWindow.cTextDim
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredHeight: 22; Layout.preferredWidth: 54; radius: 6
+                                        color: qpFocusMa.containsMouse ? ovWindow.cYamanote : ovWindow.cSurf90
+                                        Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "FOCUS"; textFormat: Text.PlainText; font.family: ovWindow.fontMono; font.pixelSize: 9; font.bold: true; color: qpFocusMa.containsMouse ? "#101114" : ovWindow.cText }
+                                        MouseArea { id: qpFocusMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ovWindow.focusClient(ovWindow.currentSelectedClient) }
+                                    }
+                                    Rectangle {
+                                        Layout.preferredHeight: 22; Layout.preferredWidth: 54; radius: 6
+                                        color: qpFltMa.containsMouse ? ovWindow.accent : ovWindow.cSurf90
+                                        Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "FLOAT"; textFormat: Text.PlainText; font.family: ovWindow.fontMono; font.pixelSize: 9; font.bold: true; color: qpFltMa.containsMouse ? "#ffffff" : ovWindow.cText }
+                                        MouseArea { id: qpFltMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (ovWindow.currentSelectedClient) ovWindow.applyWindowModifier(ovWindow.currentSelectedClient.address, "togglefloating") }
+                                    }
+                                    Rectangle {
+                                        Layout.preferredHeight: 22; Layout.preferredWidth: 54; radius: 6
+                                        color: qpClsMa.containsMouse ? ovWindow.cDanger : ovWindow.cSurf90
+                                        Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "CLOSE"; textFormat: Text.PlainText; font.family: ovWindow.fontMono; font.pixelSize: 9; font.bold: true; color: qpClsMa.containsMouse ? "#ffffff" : ovWindow.cDanger }
+                                        MouseArea {
+                                            id: qpClsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                if (ovWindow.currentSelectedClient) ovWindow.closeWindow(ovWindow.currentSelectedClient.address)
+                                                ovWindow.quickPeekActive = false
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: ovWindow.rad12
+                                    color: "#090a0d"
+                                    clip: true
+
+                                    ScreencopyView {
+                                        anchors.fill: parent
+                                        captureSource: (ovWindow.visible && ovWindow.quickPeekActive && ovWindow.currentSelectedClient)
+                                            ? (ovWindow.waylandByAddr[ovWindow.currentSelectedClient._addrClean] || null)
+                                            : null
+                                        live: ovWindow.visible && ovWindow.quickPeekActive
+                                        paintCursor: false
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -14,7 +14,7 @@ PanelWindow {
     // IPC: quickshell ipc call devicebridge toggle | open | close
     property bool overlayVisible: false
     readonly property string helperPath: decodeURIComponent(
-        Qt.resolvedUrl("../../scripts/device_bridge_helper.py").toString().replace(/^file:\/\//, "")
+        Qt.resolvedUrl("../../scripts/device_bridge_helper").toString().replace(/^file:\/\//, "")
     )
 
     readonly property bool isDark: Theme.uiIsDark
@@ -31,8 +31,32 @@ PanelWindow {
     readonly property color cWarning: Theme.uiWarning
     readonly property string fDisplay: Theme.uiFontDisplay
     readonly property string fMono: Theme.uiFontMono
-    function r(n) { return Theme.uiRad(n); }
-    function fs(n) { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
+
+    // Cached alpha colors (0 per-delegate Qt.alpha allocations)
+    readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.48 : 0.24)
+    readonly property color cPanelBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.86, Theme.uiAlpha))
+    readonly property color cSuccessTint: Qt.alpha(cSuccess, 0.14)
+    readonly property color cWarningTint: Qt.alpha(cWarning, 0.10)
+    readonly property color cWarningBorder: Qt.alpha(cWarning, 0.45)
+
+    // Cached radii & font sizes
+    readonly property int rad6: r(6)
+    readonly property int rad8: r(8)
+    readonly property int rad9: r(9)
+    readonly property int rad10: r(10)
+    readonly property int rad12: r(12)
+    readonly property int rad22: r(22)
+    readonly property int fs16: fs(16)
+
+    readonly property var backendMeta: [
+        { key: "kdeconnect", name: "KDE Connect" },
+        { key: "localsend",  name: "LocalSend" },
+        { key: "scrcpy",     name: "scrcpy" },
+        { key: "adb",        name: "ADB" }
+    ]
+
+    function r(n: real): int { return Theme.uiRad(n); }
+    function fs(n: real): int { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
 
     property var backends: ({ kdeconnect: false, localsend: false, scrcpy: false, adb: false })
     property var kdeDevices: []
@@ -40,6 +64,14 @@ PanelWindow {
     property var peripherals: []
     property string statusText: ""
     property string errorText: ""
+    property bool refreshing: statusProc.running
+    property double lastRefreshMs: 0
+    property string _lastKdeJson: ""
+    property string _lastAdbJson: ""
+    property string _lastPeriphJson: ""
+
+    readonly property bool hasMissingBackend: !backends.kdeconnect || !backends.scrcpy || !backends.adb || !backends.localsend
+    readonly property string firstAdbSerial: (adbDevices.length > 0 && adbDevices[0]) ? String(adbDevices[0].serial || "") : ""
 
     visible: overlayVisible
     color: "transparent"
@@ -50,67 +82,120 @@ PanelWindow {
     WlrLayershell.keyboardFocus: overlayVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
-    function open() {
+    Timer {
+        id: statusClearTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.statusText = ""
+    }
+
+    function setTransientStatus(msg: string): void {
+        statusText = msg;
+        if (msg !== "") statusClearTimer.restart();
+        else statusClearTimer.stop();
+    }
+
+    function open(): void {
+        if (overlayVisible) return;
         overlayVisible = true;
         errorText = "";
-        refresh();
-        if (Theme.uiIsManga) mangaChrome.triggerImpact();
+        const now = Date.now();
+        if (now - lastRefreshMs > 2000 || _lastKdeJson === "") {
+            refresh();
+        }
+        if (Theme.uiIsManga && mangaLoader.item) {
+            const m = mangaLoader.item;
+            if (typeof m["triggerImpact"] === "function") m["triggerImpact"]();
+        }
+        Qt.callLater(() => {
+            if (root.overlayVisible) keyCatcher.forceActiveFocus();
+        });
     }
 
-    function close() {
+    function close(): void {
         overlayVisible = false;
+        statusProc.running = false;
+        statusClearTimer.stop();
     }
 
-    function toggle() {
+    function toggle(): void {
         if (overlayVisible) close();
         else open();
     }
 
-    function refresh() {
-        if (!statusProc.running) statusProc.running = true;
+    function refresh(): void {
+        if (statusProc.running) return;
+        lastRefreshMs = Date.now();
+        statusProc.running = true;
     }
 
-    function runAction(args, stdinObj) {
+    function runAction(args: var, stdinObj: var, onSuccess: var): void {
+        const hasStdin = stdinObj !== null && stdinObj !== undefined;
         const p = procFactory.createObject(root, {
-            command: ["python3", root.helperPath].concat(args),
-            stdinEnabled: stdinObj !== null && stdinObj !== undefined
+            command: [root.helperPath].concat(args),
+            stdinEnabled: hasStdin
         });
-        p.done.connect(out => {
+        if (!p) return;
+        p.done.connect((out) => {
             try {
                 const res = JSON.parse((out || "").trim() || "{}");
-                if (res.ok) { root.statusText = res.message || "Done"; root.errorText = ""; }
-                else root.errorText = res.error || "Action failed";
-            } catch (e) {}
+                if (res.ok) {
+                    root.setTransientStatus(res.message || "Done");
+                    root.errorText = "";
+                    if (typeof onSuccess === "function") onSuccess();
+                } else {
+                    root.errorText = res.error || "Action failed";
+                }
+            } catch (e) {
+                root.errorText = "Failed to parse helper response";
+            }
             p.destroy();
         });
-        if (stdinObj !== null && stdinObj !== undefined) {
+        if (hasStdin) {
             p.started.connect(() => { p.write(JSON.stringify(stdinObj) + "\n"); });
         }
         p.running = true;
     }
 
-    function copyText(txt) {
-        const p = procFactory.createObject(root, {
-            command: ["python3", "-c", "import sys,subprocess; subprocess.run(['wl-copy'], input=sys.stdin.readline().rstrip('\\n').encode(), check=False)"],
-            stdinEnabled: true
-        });
-        p.done.connect(() => { root.statusText = "Copied install command"; p.destroy(); });
-        p.started.connect(() => { p.write(txt + "\n"); });
-        p.running = true;
+    function copyText(txt: string): void {
+        if (!txt || txt === "") return;
+        Quickshell.execDetached(["wl-copy", "--", txt]);
+        setTransientStatus("Copied install command");
     }
 
     Process {
         id: statusProc
-        command: ["python3", root.helperPath, "status"]
+        command: [root.helperPath, "status"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    const d = JSON.parse((text || "").trim() || "{}");
+                    const d = JSON.parse((this.text || "").trim() || "{}");
                     if (d.backends) root.backends = d.backends;
-                    root.kdeDevices = Array.isArray(d.kdeDevices) ? d.kdeDevices : [];
-                    root.adbDevices = Array.isArray(d.adbDevices) ? d.adbDevices : [];
-                    root.peripherals = Array.isArray(d.peripherals) ? d.peripherals : [];
-                } catch (e) {}
+
+                    const nextKde = Array.isArray(d.kdeDevices) ? d.kdeDevices : [];
+                    const kdeJson = JSON.stringify(nextKde);
+                    if (kdeJson !== root._lastKdeJson) {
+                        root._lastKdeJson = kdeJson;
+                        root.kdeDevices = nextKde;
+                    }
+
+                    const nextAdb = Array.isArray(d.adbDevices) ? d.adbDevices : [];
+                    const adbJson = JSON.stringify(nextAdb);
+                    if (adbJson !== root._lastAdbJson) {
+                        root._lastAdbJson = adbJson;
+                        root.adbDevices = nextAdb;
+                    }
+
+                    const nextPer = Array.isArray(d.peripherals) ? d.peripherals : [];
+                    const perJson = JSON.stringify(nextPer);
+                    if (perJson !== root._lastPeriphJson) {
+                        root._lastPeriphJson = perJson;
+                        root.peripherals = nextPer;
+                    }
+                    root.errorText = "";
+                } catch (e) {
+                    root.errorText = "Failed to query device status";
+                }
             }
         }
     }
@@ -119,165 +204,344 @@ PanelWindow {
         id: procFactory
         Process {
             id: p
-            property string buf: ""
             signal done(string output)
-            stdout: SplitParser { splitMarker: ""; onRead: chunk => { p.buf += chunk; } }
-            onExited: p.done(p.buf)
+            stdout: StdioCollector {
+                onStreamFinished: p.done(this.text)
+            }
         }
     }
 
+    Component.onDestruction: {
+        statusProc.running = false;
+        statusClearTimer.stop();
+    }
+
     Item {
+        id: keyCatcher
         anchors.fill: parent
         focus: root.overlayVisible
         Keys.onEscapePressed: root.close()
-
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.alpha("#000000", root.isDark ? 0.48 : 0.24)
-            MouseArea { anchors.fill: parent; onClicked: root.close() }
+        Keys.onPressed: (ev) => {
+            if (ev.key === Qt.Key_R && !(ev.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
+                root.refresh();
+                ev.accepted = true;
+            }
         }
 
         Rectangle {
-            width: Math.min(640, parent.width - 36)
-            height: Math.min(680, parent.height - 44)
+            anchors.fill: parent
+            color: root.cBackdrop
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: false
+                onClicked: root.close()
+            }
+        }
+
+        Rectangle {
+            id: mainCard
+            width: Math.round(Math.max(360, Math.min(640, parent.width - 36)))
+            height: Math.round(Math.max(380, Math.min(680, parent.height - 44)))
             anchors.centerIn: parent
-            radius: root.r(22)
-            color: Qt.alpha(root.cBg, Theme.uiSolid ? 1.0 : Math.max(0.86, Theme.uiAlpha))
-            border.width: 1; border.color: root.cBorder
-            clip: true
+            radius: root.rad22
+            color: root.cPanelBg
+            border.width: 1
+            border.color: root.cBorder
 
-            MouseArea { anchors.fill: parent }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: false
+            }
 
-            MangaEditChrome_UI {
-                id: mangaChrome
-                visible: root.overlayVisible && Theme.uiIsManga
-                fxEnabled: root.overlayVisible && Theme.uiFxEnabled
-                accent: root.cAccent
-                radius: parent.radius
-                isDark: root.isDark
-                perfMode: Theme.uiPerfMode
-                tagText: "DEVX // DEVICE BRIDGE"
+            Loader {
+                id: mangaLoader
+                anchors.fill: parent
+                active: root.overlayVisible && Theme.uiIsManga
+                asynchronous: true
+                sourceComponent: Component {
+                    MangaEditChrome_UI {
+                        visible: root.overlayVisible && Theme.uiIsManga
+                        fxEnabled: root.overlayVisible && Theme.uiFxEnabled && !Theme.uiPerfMode
+                        accent: root.cAccent
+                        radius: mainCard.radius
+                        isDark: root.isDark
+                        perfMode: Theme.uiPerfMode
+                        tagText: "DEVX // DEVICE BRIDGE"
+                    }
+                }
             }
 
             ColumnLayout {
-                anchors.fill: parent; anchors.margins: 16; spacing: 12; z: 2
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 12
+                z: 2
 
                 // Header
                 RowLayout {
-                    Layout.fillWidth: true; spacing: 10
-                    WindowControls_UI { onCloseRequested: root.close(); onMinimizeRequested: root.close(); onMaximizeToggled: {} }
+                    Layout.fillWidth: true
+                    spacing: 10
+                    WindowControls_UI {
+                        onCloseRequested: root.close()
+                        onMinimizeRequested: root.close()
+                    }
                     Column {
                         spacing: 1
-                        Text { text: "Device Bridge"; font.family: root.fDisplay; font.pixelSize: root.fs(16); font.bold: true; color: root.cText }
-                        Text { text: "KDE CONNECT · LOCALSEND · SCRCPY · ADB"; font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim }
+                        Text {
+                            text: "Device Bridge"
+                            textFormat: Text.PlainText
+                            font.family: root.fDisplay
+                            font.pixelSize: root.fs16
+                            font.bold: true
+                            color: root.cText
+                        }
+                        Text {
+                            text: "KDE CONNECT · LOCALSEND · SCRCPY · ADB"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 10
+                            color: root.cTextDim
+                        }
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
-                        height: 28; width: 32; radius: root.r(8); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                        Text { anchors.centerIn: parent; text: "󰑐"; font.family: root.fMono; font.pixelSize: 12; color: root.cText }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.refresh() }
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 32
+                        radius: root.rad8
+                        color: root.cElevated
+                        border.width: 1
+                        border.color: root.cBorder
+                        opacity: root.refreshing ? 0.45 : 1.0
+                        Text {
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "󰑐"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 12
+                            color: root.cText
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: false
+                            enabled: !root.refreshing
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.refresh()
+                        }
                     }
                 }
 
-                // Backends availability strip
+                // Backends availability strip (static model — 0 delegate churn on refresh)
                 RowLayout {
-                    Layout.fillWidth: true; spacing: 6
+                    Layout.fillWidth: true
+                    spacing: 6
                     Repeater {
-                        model: [
-                            { name: "KDE Connect", ok: root.backends.kdeconnect },
-                            { name: "LocalSend",   ok: root.backends.localsend },
-                            { name: "scrcpy",      ok: root.backends.scrcpy },
-                            { name: "ADB",         ok: root.backends.adb }
-                        ]
+                        model: root.backendMeta
                         delegate: Rectangle {
+                            id: bTile
                             required property var modelData
-                            Layout.fillWidth: true; Layout.preferredHeight: 34; radius: root.r(8)
-                            color: modelData.ok ? Qt.alpha(root.cSuccess, 0.14) : root.cCard
-                            border.width: 1; border.color: modelData.ok ? root.cSuccess : root.cBorder
+                            readonly property bool isOk: Boolean(root.backends && root.backends[modelData.key])
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            radius: root.rad8
+                            color: isOk ? root.cSuccessTint : root.cCard
+                            border.width: 1
+                            border.color: isOk ? root.cSuccess : root.cBorder
                             Column {
-                                anchors.centerIn: parent; spacing: 1
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.name; font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.cText }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.ok ? "READY" : "MISSING"; font.family: root.fMono; font.pixelSize: 8; color: modelData.ok ? root.cSuccess : root.cWarning }
+                                anchors.centerIn: parent
+                                spacing: 1
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: bTile.modelData.name
+                                    textFormat: Text.PlainText
+                                    font.family: root.fMono
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                    color: root.cText
+                                }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: bTile.isOk ? "READY" : "MISSING"
+                                    textFormat: Text.PlainText
+                                    font.family: root.fMono
+                                    font.pixelSize: 8
+                                    color: bTile.isOk ? root.cSuccess : root.cWarning
+                                }
                             }
                         }
                     }
                 }
 
-                // Install hint if any backend missing
-                Rectangle {
-                    visible: !root.backends.kdeconnect || !root.backends.scrcpy || !root.backends.adb || !root.backends.localsend
-                    Layout.fillWidth: true; implicitHeight: instCol.implicitHeight + 14; radius: root.r(10)
-                    color: Qt.alpha(root.cWarning, 0.10); border.width: 1; border.color: Qt.alpha(root.cWarning, 0.45)
-                    RowLayout {
-                        anchors.fill: parent; anchors.margins: 7; spacing: 8
-                        Column {
-                            id: instCol; Layout.fillWidth: true; spacing: 2
-                            Text { text: "Install missing Arch backends:"; font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.cWarning }
-                            Text {
-                                text: "sudo pacman -S kdeconnect scrcpy android-tools   |   yay -S localsend-bin"
-                                font.family: root.fMono; font.pixelSize: 9; color: root.cText
-                            }
-                        }
+                // Install hint if any backend missing (lazy Loader)
+                Loader {
+                    active: root.hasMissingBackend
+                    visible: active
+                    Layout.fillWidth: true
+                    sourceComponent: Component {
                         Rectangle {
-                            height: 24; width: 48; radius: root.r(6); color: root.cCard; border.width: 1; border.color: root.cBorder
-                            Text { anchors.centerIn: parent; text: "COPY"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.copyText("sudo pacman -S kdeconnect scrcpy android-tools") }
+                            implicitHeight: Math.round(instCol.implicitHeight + 14)
+                            radius: root.rad10
+                            color: root.cWarningTint
+                            border.width: 1
+                            border.color: root.cWarningBorder
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 7
+                                spacing: 8
+                                Column {
+                                    id: instCol
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
+                                        width: parent.width
+                                        text: "Install missing Arch backends:"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: root.cWarning
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        elide: Text.ElideRight
+                                        text: "sudo pacman -S kdeconnect scrcpy android-tools   |   yay -S localsend-bin"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 9
+                                        color: root.cText
+                                    }
+                                }
+                                Rectangle {
+                                    Layout.preferredHeight: 24
+                                    Layout.preferredWidth: 48
+                                    radius: root.rad6
+                                    color: root.cCard
+                                    border.width: 1
+                                    border.color: root.cBorder
+                                    Text {
+                                        anchors.fill: parent
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: "COPY"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 9
+                                        color: root.cText
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: false
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.copyText("sudo pacman -S kdeconnect scrcpy android-tools")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
                 // Quick launch row (scrcpy / LocalSend)
                 RowLayout {
-                    Layout.fillWidth: true; spacing: 8
+                    Layout.fillWidth: true
+                    spacing: 8
                     Rectangle {
-                        Layout.fillWidth: true; Layout.preferredHeight: 36; radius: root.r(10)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 36
+                        radius: root.rad10
                         color: root.backends.scrcpy ? root.cAccent : root.cCard
-                        border.width: 1; border.color: root.backends.scrcpy ? root.cAccent : root.cBorder
+                        border.width: 1
+                        border.color: root.backends.scrcpy ? root.cAccent : root.cBorder
                         Text {
-                            anchors.centerIn: parent; text: "MIRROR PHONE (SCRCPY)"
-                            font.family: root.fMono; font.pixelSize: 10; font.bold: true
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: root.adbDevices.length > 0
+                                  ? ("MIRROR PHONE (SCRCPY · " + root.adbDevices.length + ")")
+                                  : "MIRROR PHONE (SCRCPY)"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 10
+                            font.bold: true
                             color: root.backends.scrcpy ? root.cOnAccent : root.cTextDim
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runAction(["launch-scrcpy", root.adbDevices.length > 0 ? root.adbDevices[0].serial : ""], null)
+                            anchors.fill: parent
+                            hoverEnabled: false
+                            enabled: Boolean(root.backends.scrcpy)
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.runAction(["launch-scrcpy", root.firstAdbSerial], null, null)
                         }
                     }
                     Rectangle {
-                        Layout.fillWidth: true; Layout.preferredHeight: 36; radius: root.r(10)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 36
+                        radius: root.rad10
                         color: root.backends.localsend ? root.cElevated : root.cCard
-                        border.width: 1; border.color: root.cBorder
+                        border.width: 1
+                        border.color: root.cBorder
                         Text {
-                            anchors.centerIn: parent; text: "OPEN LOCALSEND"
-                            font.family: root.fMono; font.pixelSize: 10; font.bold: true
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "OPEN LOCALSEND"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 10
+                            font.bold: true
                             color: root.backends.localsend ? root.cText : root.cTextDim
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runAction(["launch-localsend"], null)
+                            anchors.fill: parent
+                            hoverEnabled: false
+                            enabled: Boolean(root.backends.localsend)
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.runAction(["launch-localsend"], null, null)
                         }
                     }
                 }
 
                 // Devices & Share inputs
                 Flickable {
-                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    pixelAligned: true
+                    interactive: contentHeight > height
                     contentHeight: dvCol.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
 
                     ColumnLayout {
-                        id: dvCol; width: parent.width; spacing: 8
+                        id: dvCol
+                        width: parent.width
+                        spacing: 8
 
-                        Text { text: "PAIRED PHONES (" + root.kdeDevices.length + ")"; font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cAccent }
+                        Text {
+                            text: "PAIRED PHONES (" + root.kdeDevices.length + ")"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: root.cAccent
+                        }
 
                         Rectangle {
                             visible: root.kdeDevices.length === 0
-                            Layout.fillWidth: true; Layout.preferredHeight: 46; radius: root.r(10)
-                            color: root.cCard; border.width: 1; border.color: root.cBorder
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 46
+                            radius: root.rad10
+                            color: root.cCard
+                            border.width: 1
+                            border.color: root.cBorder
                             Text {
-                                anchors.centerIn: parent
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
                                 text: root.backends.kdeconnect ? "No reachable KDE Connect devices" : "KDE Connect not installed"
-                                font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim
+                                textFormat: Text.PlainText
+                                font.family: root.fMono
+                                font.pixelSize: 10
+                                color: root.cTextDim
                             }
                         }
 
@@ -286,76 +550,297 @@ PanelWindow {
                             delegate: Rectangle {
                                 id: phCard
                                 required property var modelData
-                                Layout.fillWidth: true; implicitHeight: phCol.implicitHeight + 18; radius: root.r(12)
-                                color: root.cCard; border.width: 1; border.color: root.cAccent
-                                ColumnLayout {
-                                    id: phCol; anchors.fill: parent; anchors.margins: 9; spacing: 6
+                                readonly property string devId: String(modelData.id || "")
+                                readonly property int bat: modelData.battery !== undefined ? modelData.battery : -1
+
+                                Layout.fillWidth: true
+                                implicitHeight: Math.round(phCol.implicitHeight + 18)
+                                radius: root.rad12
+                                color: root.cCard
+                                border.width: 1
+                                border.color: root.cAccent
+
+                                Column {
+                                    id: phCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 9
+                                    spacing: 6
+
                                     RowLayout {
-                                        Layout.fillWidth: true; spacing: 8
-                                        Text { text: "󰄜"; font.family: root.fMono; font.pixelSize: 16; color: root.cAccent }
-                                        Text { Layout.fillWidth: true; text: phCard.modelData.name; font.family: root.fDisplay; font.pixelSize: 13; font.bold: true; color: root.cText }
+                                        width: parent.width
+                                        spacing: 8
                                         Text {
-                                            visible: phCard.modelData.battery >= 0
-                                            text: phCard.modelData.battery + "%" + (phCard.modelData.charging ? " ⚡" : "")
-                                            font.family: root.fMono; font.pixelSize: 11; font.bold: true; color: root.cSuccess
+                                            text: "󰄜"
+                                            textFormat: Text.PlainText
+                                            font.family: root.fMono
+                                            font.pixelSize: 16
+                                            color: root.cAccent
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: phCard.modelData.name
+                                            textFormat: Text.PlainText
+                                            font.family: root.fDisplay
+                                            font.pixelSize: 13
+                                            font.bold: true
+                                            color: root.cText
+                                        }
+                                        Text {
+                                            visible: phCard.bat >= 0
+                                            text: phCard.bat + "%" + (phCard.modelData.charging ? " ⚡" : "")
+                                            textFormat: Text.PlainText
+                                            font.family: root.fMono
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: root.cSuccess
                                         }
                                         Rectangle {
-                                            height: 24; width: 58; radius: root.r(6); color: root.cAccent
-                                            Text { anchors.centerIn: parent; text: "RING"; font.family: root.fMono; font.pixelSize: 9; font.bold: true; color: root.cOnAccent }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runAction(["ring", phCard.modelData.id], null) }
+                                            Layout.preferredHeight: 24
+                                            Layout.preferredWidth: 58
+                                            radius: root.rad6
+                                            color: root.cAccent
+                                            Text {
+                                                anchors.fill: parent
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                                text: "RING"
+                                                textFormat: Text.PlainText
+                                                font.family: root.fMono
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                                color: root.cOnAccent
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                hoverEnabled: false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    root.setTransientStatus("Ringing " + phCard.modelData.name + "…");
+                                                    root.runAction(["ring", phCard.devId], null, null);
+                                                }
+                                            }
                                         }
                                         Rectangle {
-                                            height: 24; width: 78; radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                                            Text { anchors.centerIn: parent; text: "CLIPBOARD"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runAction(["send-clipboard", phCard.modelData.id], null) }
+                                            Layout.preferredHeight: 24
+                                            Layout.preferredWidth: 78
+                                            radius: root.rad6
+                                            color: root.cElevated
+                                            border.width: 1
+                                            border.color: root.cBorder
+                                            Text {
+                                                anchors.fill: parent
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                                text: "CLIPBOARD"
+                                                textFormat: Text.PlainText
+                                                font.family: root.fMono
+                                                font.pixelSize: 9
+                                                color: root.cText
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                hoverEnabled: false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    root.setTransientStatus("Sending clipboard…");
+                                                    root.runAction(["send-clipboard", phCard.devId], null, null);
+                                                }
+                                            }
                                         }
                                     }
+
                                     RowLayout {
-                                        Layout.fillWidth: true; spacing: 6
+                                        width: parent.width
+                                        spacing: 6
                                         TextField {
                                             id: shareTxt
-                                            Layout.fillWidth: true; implicitHeight: 26
+                                            Layout.fillWidth: true
+                                            implicitHeight: 26
+                                            selectByMouse: true
+                                            clip: true
                                             placeholderText: "Link or text to share…"
-                                            font.family: root.fMono; font.pixelSize: 10; color: root.cText; placeholderTextColor: root.cTextDim
-                                            background: Rectangle { radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder }
+                                            font.family: root.fMono
+                                            font.pixelSize: 10
+                                            color: root.cText
+                                            placeholderTextColor: root.cTextDim
+                                            background: Rectangle {
+                                                radius: root.rad6
+                                                color: root.cElevated
+                                                border.width: 1
+                                                border.color: root.cBorder
+                                            }
+                                            Keys.onEscapePressed: {
+                                                focus = false;
+                                                keyCatcher.forceActiveFocus();
+                                            }
+                                            onAccepted: {
+                                                if (text.trim() === "") return;
+                                                root.runAction(["share-text-stdin", phCard.devId], { text: text }, () => { shareTxt.text = ""; });
+                                            }
                                         }
                                         Rectangle {
-                                            height: 26; width: 62; radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                                            Text { anchors.centerIn: parent; text: "SHARE"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runAction(["share-text-stdin", phCard.modelData.id], { text: shareTxt.text }) }
+                                            Layout.preferredHeight: 26
+                                            Layout.preferredWidth: 62
+                                            radius: root.rad6
+                                            color: root.cElevated
+                                            border.width: 1
+                                            border.color: root.cBorder
+                                            Text {
+                                                anchors.fill: parent
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                                text: "SHARE"
+                                                textFormat: Text.PlainText
+                                                font.family: root.fMono
+                                                font.pixelSize: 9
+                                                color: root.cText
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                hoverEnabled: false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (shareTxt.text.trim() === "") return;
+                                                    root.runAction(["share-text-stdin", phCard.devId], { text: shareTxt.text }, () => { shareTxt.text = ""; });
+                                                }
+                                            }
                                         }
                                     }
+
                                     RowLayout {
-                                        Layout.fillWidth: true; spacing: 6
+                                        width: parent.width
+                                        spacing: 6
                                         TextField {
                                             id: shareFile
-                                            Layout.fillWidth: true; implicitHeight: 26
+                                            Layout.fillWidth: true
+                                            implicitHeight: 26
+                                            selectByMouse: true
+                                            clip: true
                                             placeholderText: "/path/to/file to send…"
-                                            font.family: root.fMono; font.pixelSize: 10; color: root.cText; placeholderTextColor: root.cTextDim
-                                            background: Rectangle { radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder }
+                                            font.family: root.fMono
+                                            font.pixelSize: 10
+                                            color: root.cText
+                                            placeholderTextColor: root.cTextDim
+                                            background: Rectangle {
+                                                radius: root.rad6
+                                                color: root.cElevated
+                                                border.width: 1
+                                                border.color: root.cBorder
+                                            }
+                                            Keys.onEscapePressed: {
+                                                focus = false;
+                                                keyCatcher.forceActiveFocus();
+                                            }
+                                            onAccepted: {
+                                                if (text.trim() === "") return;
+                                                root.runAction(["share-file", phCard.devId, text.trim()], null, () => { shareFile.text = ""; });
+                                            }
                                         }
                                         Rectangle {
-                                            height: 26; width: 62; radius: root.r(6); color: root.cElevated; border.width: 1; border.color: root.cBorder
-                                            Text { anchors.centerIn: parent; text: "SEND"; font.family: root.fMono; font.pixelSize: 9; color: root.cText }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.runAction(["share-file", phCard.modelData.id, shareFile.text], null) }
+                                            Layout.preferredHeight: 26
+                                            Layout.preferredWidth: 62
+                                            radius: root.rad6
+                                            color: root.cElevated
+                                            border.width: 1
+                                            border.color: root.cBorder
+                                            Text {
+                                                anchors.fill: parent
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                                text: "SEND"
+                                                textFormat: Text.PlainText
+                                                font.family: root.fMono
+                                                font.pixelSize: 9
+                                                color: root.cText
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                hoverEnabled: false
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (shareFile.text.trim() === "") return;
+                                                    root.runAction(["share-file", phCard.devId, shareFile.text.trim()], null, () => { shareFile.text = ""; });
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        Text { Layout.topMargin: 6; text: "LINKED PERIPHERALS (" + root.peripherals.length + ")"; font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cAccent }
+                        Text {
+                            Layout.topMargin: 6
+                            text: "LINKED PERIPHERALS (" + root.peripherals.length + ")"
+                            textFormat: Text.PlainText
+                            font.family: root.fMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: root.cAccent
+                        }
+
+                        Rectangle {
+                            visible: root.peripherals.length === 0
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 38
+                            radius: root.rad9
+                            color: root.cCard
+                            border.width: 1
+                            border.color: root.cBorder
+                            Text {
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: "No linked peripherals detected"
+                                textFormat: Text.PlainText
+                                font.family: root.fMono
+                                font.pixelSize: 10
+                                color: root.cTextDim
+                            }
+                        }
+
                         Repeater {
                             model: root.peripherals
                             delegate: Rectangle {
+                                id: perRow
                                 required property var modelData
-                                Layout.fillWidth: true; Layout.preferredHeight: 38; radius: root.r(9)
-                                color: root.cCard; border.width: 1; border.color: root.cBorder
+                                readonly property int pct: modelData.percent !== undefined ? modelData.percent : -1
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 38
+                                radius: root.rad9
+                                color: root.cCard
+                                border.width: 1
+                                border.color: root.cBorder
                                 RowLayout {
-                                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
-                                    Text { text: modelData.kind === "bluetooth" ? "󰋋" : "󰍽"; font.family: root.fMono; font.pixelSize: 13; color: root.cAccent }
-                                    Text { Layout.fillWidth: true; text: modelData.name; font.family: root.fDisplay; font.pixelSize: 11; color: root.cText }
-                                    Text { text: modelData.percent >= 0 ? (modelData.percent + "%") : "Connected"; font.family: root.fMono; font.pixelSize: 10; font.bold: true; color: root.cSuccess }
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    Text {
+                                        text: perRow.modelData.kind === "bluetooth" ? "󰋋" : "󰍽"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 13
+                                        color: root.cAccent
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: perRow.modelData.name
+                                        textFormat: Text.PlainText
+                                        font.family: root.fDisplay
+                                        font.pixelSize: 11
+                                        color: root.cText
+                                    }
+                                    Text {
+                                        text: perRow.pct >= 0 ? (perRow.pct + "%") : "Connected"
+                                        textFormat: Text.PlainText
+                                        font.family: root.fMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: root.cSuccess
+                                    }
                                 }
                             }
                         }
@@ -364,9 +849,12 @@ PanelWindow {
 
                 Text {
                     visible: root.errorText !== "" || root.statusText !== ""
-                    Layout.fillWidth: true; elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                     text: root.errorText !== "" ? root.errorText : root.statusText
-                    font.family: root.fMono; font.pixelSize: 10
+                    textFormat: Text.PlainText
+                    font.family: root.fMono
+                    font.pixelSize: 10
                     color: root.errorText !== "" ? root.cDanger : root.cTextDim
                 }
             }

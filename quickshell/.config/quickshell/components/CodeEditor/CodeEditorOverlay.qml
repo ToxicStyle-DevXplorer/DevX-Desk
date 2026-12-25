@@ -29,7 +29,7 @@ PanelWindow {
     }
 
     color: "transparent"
-    visible: EditorService.visible || frameOpacity > 0.01
+    visible: EditorService.visible || _morphAnimating || frameOpacity > 0.01
 
     // Precision Wayland mask: clicks outside editorFrame pass straight through to desktop
     mask: Region {
@@ -52,6 +52,14 @@ PanelWindow {
     property bool archiveSyncPromptOpen: false
     property var archiveSyncTab: null
     property bool dropActive: false
+
+    // --- Cached Service / Perf State ---
+    readonly property var actTab: EditorService.activeTab
+    readonly property bool fastPerf: Theme.uiPerfMode
+    readonly property bool showArchiveBanner: Boolean(archiveSyncPromptOpen && archiveSyncTab && archiveSyncTab.archiveContext)
+    readonly property bool showExternalBanner: actTab !== null && Boolean(actTab.externalChanged)
+    readonly property bool showGuardCard: actTab !== null && actTab.blockedReason !== ""
+    readonly property bool showEmptyState: actTab === null
 
     // --- Visual Style Preset Tokens (synchronized with Theme) ---
     readonly property string preset: EditorService.stylePreset
@@ -105,6 +113,32 @@ PanelWindow {
     readonly property int rOuter: preset === "hud" ? 4 : (preset === "oled" ? 10 : Theme.uiRadOuter)
     readonly property int rSmall: preset === "hud" ? 3 : Math.max(4, Theme.uiRad(7))
 
+    // --- Cached Alpha Colors (shared across all 5 editor files; 0 per-delegate Qt.alpha) ---
+    readonly property color cShadow: isDark ? Qt.rgba(0, 0, 0, 0.56) : Qt.alpha(Theme.uiText, 0.14)
+    readonly property color cSelection: Qt.alpha(cAccent, isDark ? 0.34 : 0.28)
+    readonly property color cWarnBg: Qt.alpha(Theme.uiWarning, isDark ? 0.18 : 0.14)
+    readonly property color cWarnBgStrong: Qt.alpha(Theme.uiWarning, isDark ? 0.20 : 0.15)
+    readonly property color cWarnBorder: Qt.alpha(Theme.uiWarning, 0.62)
+    readonly property color cWarnBorder55: Qt.alpha(Theme.uiWarning, 0.55)
+    readonly property color cDangerBg: Qt.alpha(Theme.uiDanger, isDark ? 0.20 : 0.14)
+    readonly property color cAccentBg14: Qt.alpha(cAccent, 0.14)
+    readonly property color cAccentBg16: Qt.alpha(cAccent, 0.16)
+    readonly property color cAccentBg18: Qt.alpha(cAccent, 0.18)
+    readonly property color cAccentBg20: Qt.alpha(cAccent, 0.20)
+    readonly property color cAccentBg22: Qt.alpha(cAccent, 0.22)
+    readonly property color cAccentBannerBg: Qt.alpha(cAccent, isDark ? 0.18 : 0.13)
+    readonly property color cAccentBorder50: Qt.alpha(cAccent, 0.50)
+    readonly property color cAccentBorder55: Qt.alpha(cAccent, 0.55)
+    readonly property color cAccentBorder62: Qt.alpha(cAccent, 0.62)
+    readonly property color cAccentBorder65: Qt.alpha(cAccent, 0.65)
+    readonly property color cTextHover04: Qt.alpha(cText, 0.04)
+    readonly property color cTextHover05: Qt.alpha(cText, 0.05)
+    readonly property color cTextHover06: Qt.alpha(cText, 0.06)
+    readonly property color cTextHover07: Qt.alpha(cText, 0.07)
+    readonly property color cTextHover10: Qt.alpha(cText, 0.10)
+    readonly property color cTextHover14: Qt.alpha(cText, 0.14)
+    readonly property color cPickerBg: isDark ? Qt.alpha("#0C0D12", 0.98) : Qt.alpha(Theme.uiBg, 0.98)
+
     // --- Target Geometry Calculation (clamped safely away from Bar & Dock) ---
     readonly property real sw: Math.max(640, editorWin.width > 0 ? editorWin.width : (screen ? screen.width : 1920))
     readonly property real sh: Math.max(480, editorWin.height > 0 ? editorWin.height : (screen ? screen.height : 1200))
@@ -113,9 +147,9 @@ PanelWindow {
     readonly property real safeTop: 22
     readonly property real safeBottom: 82
 
-    function computeTargetRect() {
-        let availW = Math.max(520, sw - safeLeft - safeRight);
-        let availH = Math.max(380, sh - safeTop - safeBottom);
+    function computeTargetRect(): var {
+        const availW = Math.max(520, sw - safeLeft - safeRight);
+        const availH = Math.max(380, sh - safeTop - safeBottom);
         let w = 0;
         let h = 0;
         let cx = safeLeft + availW * 0.5;
@@ -128,8 +162,7 @@ PanelWindow {
             w = Math.round(Math.max(640, Math.min(availW, sw * 0.55)));
             h = Math.round(Math.max(440, Math.min(availH, sh * 0.60)));
         } else {
-            // expanded (or expanded morph from FileManager)
-            let sr = EditorService.sourceRect;
+            const sr = EditorService.sourceRect;
             if (EditorService.openedFromFileManager && sr && sr.width > 100 && sr.height > 100) {
                 w = Math.round(Math.max(860, Math.min(sw * 0.88, sr.width * 1.28, availW)));
                 h = Math.round(Math.max(600, Math.min(sh * 0.84, sr.height * 1.22, availH)));
@@ -141,8 +174,8 @@ PanelWindow {
             }
         }
 
-        let x = Math.round(Math.max(safeLeft, Math.min(sw - safeRight - w, cx - w * 0.5)));
-        let y = Math.round(Math.max(safeTop, Math.min(sh - safeBottom - h, cy - h * 0.5)));
+        const x = Math.round(Math.max(safeLeft, Math.min(sw - safeRight - w, cx - w * 0.5)));
+        const y = Math.round(Math.max(safeTop, Math.min(sh - safeBottom - h, cy - h * 0.5)));
         return { x: x, y: y, width: w, height: h };
     }
 
@@ -158,25 +191,24 @@ PanelWindow {
     property real morphScaleY: 1.0
     property bool _morphAnimating: false
 
-    function startMorphOpen() {
-        let tgt = computeTargetRect();
-        let sr = EditorService.sourceRect;
-        let fromFm = EditorService.openedFromFileManager && sr && sr.width > 100 && sr.height > 100;
+    function startMorphOpen(): void {
+        const tgt = computeTargetRect();
+        const sr = EditorService.sourceRect;
+        const fromFm = EditorService.openedFromFileManager && sr && sr.width > 100 && sr.height > 100;
 
         morphCloseAnim.stop();
         morphOpenAnim.stop();
 
-        // Set final geometry ONCE so TextEdit/ColumnLayout lays out only once
-        frameX = tgt.x;
-        frameY = tgt.y;
-        frameW = tgt.width;
-        frameH = tgt.height;
+        frameX = Math.round(tgt.x);
+        frameY = Math.round(tgt.y);
+        frameW = Math.round(tgt.width);
+        frameH = Math.round(tgt.height);
 
         if (fromFm) {
-            let srCx = sr.x + sr.width * 0.5;
-            let srCy = sr.y + sr.height * 0.5;
-            let tgtCx = tgt.x + tgt.width * 0.5;
-            let tgtCy = tgt.y + tgt.height * 0.5;
+            const srCx = sr.x + sr.width * 0.5;
+            const srCy = sr.y + sr.height * 0.5;
+            const tgtCx = tgt.x + tgt.width * 0.5;
+            const tgtCy = tgt.y + tgt.height * 0.5;
             morphOffsetX = srCx - tgtCx;
             morphOffsetY = srCy - tgtCy;
             morphScaleX = Math.max(0.45, Math.min(1.4, sr.width / Math.max(1, tgt.width)));
@@ -194,21 +226,21 @@ PanelWindow {
         morphOpenAnim.restart();
     }
 
-    function startMorphResize() {
+    function startMorphResize(): void {
         if (!EditorService.visible) return;
-        let oldCx = frameX + frameW * 0.5;
-        let oldCy = frameY + frameH * 0.5;
-        let oldW = Math.max(1, frameW);
-        let oldH = Math.max(1, frameH);
-        let tgt = computeTargetRect();
+        const oldCx = frameX + frameW * 0.5;
+        const oldCy = frameY + frameH * 0.5;
+        const oldW = Math.max(1, frameW);
+        const oldH = Math.max(1, frameH);
+        const tgt = computeTargetRect();
 
         morphCloseAnim.stop();
         morphOpenAnim.stop();
 
-        frameX = tgt.x;
-        frameY = tgt.y;
-        frameW = tgt.width;
-        frameH = tgt.height;
+        frameX = Math.round(tgt.x);
+        frameY = Math.round(tgt.y);
+        frameW = Math.round(tgt.width);
+        frameH = Math.round(tgt.height);
 
         morphOffsetX = oldCx - (tgt.x + tgt.width * 0.5);
         morphOffsetY = oldCy - (tgt.y + tgt.height * 0.5);
@@ -218,17 +250,17 @@ PanelWindow {
         morphOpenAnim.restart();
     }
 
-    function startMorphClose() {
-        let sr = EditorService.sourceRect;
-        let toFm = EditorService.openedFromFileManager && sr && sr.width > 100 && sr.height > 100;
+    function startMorphClose(): void {
+        const sr = EditorService.sourceRect;
+        const toFm = EditorService.openedFromFileManager && sr && sr.width > 100 && sr.height > 100;
         morphOpenAnim.stop();
         morphCloseAnim.stop();
 
         if (toFm) {
-            let srCx = sr.x + sr.width * 0.5;
-            let srCy = sr.y + sr.height * 0.5;
-            let curCx = frameX + frameW * 0.5;
-            let curCy = frameY + frameH * 0.5;
+            const srCx = sr.x + sr.width * 0.5;
+            const srCy = sr.y + sr.height * 0.5;
+            const curCx = frameX + frameW * 0.5;
+            const curCy = frameY + frameH * 0.5;
             closeOffXAnim.to = srCx - curCx;
             closeOffYAnim.to = srCy - curCy;
             closeScaleXAnim.to = Math.max(0.45, Math.min(1.4, sr.width / Math.max(1, frameW)));
@@ -245,31 +277,31 @@ PanelWindow {
 
     ParallelAnimation {
         id: morphOpenAnim
-        NumberAnimation { target: editorWin; property: "morphOffsetX"; to: 0.0; duration: Theme.uiPerfMode ? 85 : 220; easing.type: Easing.OutExpo }
-        NumberAnimation { target: editorWin; property: "morphOffsetY"; to: 0.0; duration: Theme.uiPerfMode ? 85 : 220; easing.type: Easing.OutExpo }
-        NumberAnimation { target: editorWin; property: "morphScaleX"; to: 1.0; duration: Theme.uiPerfMode ? 85 : 220; easing.type: Easing.OutExpo }
-        NumberAnimation { target: editorWin; property: "morphScaleY"; to: 1.0; duration: Theme.uiPerfMode ? 85 : 220; easing.type: Easing.OutExpo }
-        NumberAnimation { target: editorWin; property: "frameOpacity"; to: 1.0; duration: Theme.uiPerfMode ? 70 : 165; easing.type: Easing.OutCubic }
+        NumberAnimation { target: editorWin; property: "morphOffsetX"; to: 0.0; duration: editorWin.fastPerf ? 85 : 220; easing.type: Easing.OutExpo }
+        NumberAnimation { target: editorWin; property: "morphOffsetY"; to: 0.0; duration: editorWin.fastPerf ? 85 : 220; easing.type: Easing.OutExpo }
+        NumberAnimation { target: editorWin; property: "morphScaleX"; to: 1.0; duration: editorWin.fastPerf ? 85 : 220; easing.type: Easing.OutExpo }
+        NumberAnimation { target: editorWin; property: "morphScaleY"; to: 1.0; duration: editorWin.fastPerf ? 85 : 220; easing.type: Easing.OutExpo }
+        NumberAnimation { target: editorWin; property: "frameOpacity"; to: 1.0; duration: editorWin.fastPerf ? 70 : 165; easing.type: Easing.OutCubic }
         onFinished: {
             editorWin._morphAnimating = false;
-            editorCanvas.focusEdit();
+            if (EditorService.visible) editorCanvas.focusEdit();
         }
     }
 
     ParallelAnimation {
         id: morphCloseAnim
-        NumberAnimation { id: closeOffXAnim; target: editorWin; property: "morphOffsetX"; duration: Theme.uiPerfMode ? 75 : 185; easing.type: Easing.OutCubic }
-        NumberAnimation { id: closeOffYAnim; target: editorWin; property: "morphOffsetY"; duration: Theme.uiPerfMode ? 75 : 185; easing.type: Easing.OutCubic }
-        NumberAnimation { id: closeScaleXAnim; target: editorWin; property: "morphScaleX"; duration: Theme.uiPerfMode ? 75 : 185; easing.type: Easing.OutCubic }
-        NumberAnimation { id: closeScaleYAnim; target: editorWin; property: "morphScaleY"; duration: Theme.uiPerfMode ? 75 : 185; easing.type: Easing.OutCubic }
-        NumberAnimation { target: editorWin; property: "frameOpacity"; to: 0.0; duration: Theme.uiPerfMode ? 65 : 160; easing.type: Easing.OutQuad }
+        NumberAnimation { id: closeOffXAnim; target: editorWin; property: "morphOffsetX"; duration: editorWin.fastPerf ? 75 : 185; easing.type: Easing.OutCubic }
+        NumberAnimation { id: closeOffYAnim; target: editorWin; property: "morphOffsetY"; duration: editorWin.fastPerf ? 75 : 185; easing.type: Easing.OutCubic }
+        NumberAnimation { id: closeScaleXAnim; target: editorWin; property: "morphScaleX"; duration: editorWin.fastPerf ? 75 : 185; easing.type: Easing.OutCubic }
+        NumberAnimation { id: closeScaleYAnim; target: editorWin; property: "morphScaleY"; duration: editorWin.fastPerf ? 75 : 185; easing.type: Easing.OutCubic }
+        NumberAnimation { target: editorWin; property: "frameOpacity"; to: 0.0; duration: editorWin.fastPerf ? 65 : 160; easing.type: Easing.OutQuad }
         onFinished: {
             editorWin._morphAnimating = false;
             editorWin.morphOffsetX = 0;
             editorWin.morphOffsetY = 0;
             editorWin.morphScaleX = 1.0;
             editorWin.morphScaleY = 1.0;
-            let returnToStudio = !EditorService.openedFromFileManager && StudioRouter.navStack.length > 0;
+            const returnToStudio = !EditorService.openedFromFileManager && StudioRouter.navStack.length > 0;
             EditorService.completeMorphClose();
             if (returnToStudio) {
                 StudioRouter.completeMorphClose();
@@ -277,66 +309,115 @@ PanelWindow {
         }
     }
 
-    // --- Helper Actions & Priority Esc Chain ---
-    function openSearchBar() {
-        gotoOpen = false;
-        searchOpen = true;
-        Qt.callLater(() => searchField.forceActiveFocus());
+    Timer {
+        id: searchDebounceTimer
+        interval: 90
+        repeat: false
+        onTriggered: {
+            editorWin.searchMatchTotal = editorCanvas.countMatches(editorWin.searchQuery);
+            editorWin.searchMatchCur = 0;
+        }
     }
 
-    function openGotoBar() {
+    signal searchFocusRequested(bool selectExisting)
+    signal gotoFocusRequested(string initialLine)
+
+    // --- Helper Actions & Priority Esc Chain ---
+    function flushCanvasContent(): void {
+        editorCanvas.flushPendingContent();
+    }
+
+    function openSearchBar(): void {
+        flushCanvasContent();
+        gotoOpen = false;
+        const sel = editorCanvas.selectedShortText();
+        if (sel !== "") {
+            searchQuery = sel;
+        }
+        searchOpen = true;
+        Qt.callLater(() => editorWin.searchFocusRequested(sel !== ""));
+    }
+
+    function openGotoBar(): void {
         searchOpen = false;
         gotoOpen = true;
-        gotoField.text = String(editorCanvas.cursorLine);
-        Qt.callLater(() => {
-            gotoField.forceActiveFocus();
-            gotoField.selectAll();
-        });
+        Qt.callLater(() => editorWin.gotoFocusRequested(String(editorCanvas.cursorLine)));
     }
 
-    function saveTabAt(idx) {
-        if (idx < 0 || idx >= EditorService.tabs.length) return;
-        if (typeof EditorService.saveTab === "function") {
-            EditorService.saveTab(idx);
-            return;
+    // Unified global shortcut handler (Latin + Cyrillic layout) used by both editorKeyScope and codeEdit
+    function handleGlobalShortcut(ev: var): bool {
+        const ctrl = Boolean(ev.modifiers & Qt.ControlModifier);
+        const shift = Boolean(ev.modifiers & Qt.ShiftModifier);
+        const k = ev.key;
+        if (k === Qt.Key_Escape) {
+            handleEscape();
+            return true;
         }
+        if ((ctrl && shift && k === Qt.Key_M) || k === Qt.Key_F11) {
+            if (k === Qt.Key_F11) EditorService.toggleMaxMode();
+            else EditorService.cycleSizeMode();
+            return true;
+        }
+        if (ctrl && (k === Qt.Key_S || k === 0x044b || k === 0x042b)) {
+            saveAllDirtyTabs();
+            return true;
+        }
+        if (ctrl && (k === Qt.Key_F || k === 0x0430 || k === 0x0410)) {
+            openSearchBar();
+            return true;
+        }
+        if (ctrl && (k === Qt.Key_G || k === 0x043f || k === 0x041f)) {
+            openGotoBar();
+            return true;
+        }
+        if (ctrl && (k === Qt.Key_W || k === 0x0446 || k === 0x0426) && EditorService.activeTab) {
+            requestCloseTab(EditorService.activeTabIndex);
+            return true;
+        }
+        if (ctrl && k === Qt.Key_Tab) {
+            flushCanvasContent();
+            if (shift) EditorService.prevTab();
+            else EditorService.nextTab();
+            return true;
+        }
+        if (ctrl && k === Qt.Key_Backtab) {
+            flushCanvasContent();
+            EditorService.prevTab();
+            return true;
+        }
+        return false;
+    }
+
+    function saveTabAt(idx: int): void {
+        flushCanvasContent();
+        if (idx < 0 || idx >= EditorService.tabs.length) return;
         if (idx === EditorService.activeTabIndex) {
             EditorService.saveActiveTab();
             return;
         }
-        let prev = EditorService.activeTabIndex;
-        if (typeof EditorService.switchTab === "function") EditorService.switchTab(idx);
-        else if (typeof EditorService.selectTab === "function") EditorService.selectTab(idx);
-        else EditorService.activeTabIndex = idx;
-
+        const prev = EditorService.activeTabIndex;
+        EditorService.switchTab(idx);
         EditorService.saveActiveTab();
-
-        if (typeof EditorService.switchTab === "function") EditorService.switchTab(prev);
-        else if (typeof EditorService.selectTab === "function") EditorService.selectTab(prev);
-        else EditorService.activeTabIndex = prev;
+        EditorService.switchTab(prev);
     }
 
-    function saveAllDirtyTabs() {
-        if (typeof EditorService.saveAllTabs === "function") {
-            EditorService.saveAllTabs();
-        } else {
-            let prev = EditorService.activeTabIndex;
-            for (let i = 0; i < EditorService.tabs.length; i++) {
-                let t = EditorService.tabs[i];
-                if (t && t.isDirty) saveTabAt(i);
-            }
-            if (prev >= 0 && prev < EditorService.tabs.length && EditorService.activeTabIndex !== prev) {
-                if (typeof EditorService.switchTab === "function") EditorService.switchTab(prev);
-                else if (typeof EditorService.selectTab === "function") EditorService.selectTab(prev);
-                else EditorService.activeTabIndex = prev;
-            }
+    function saveAllDirtyTabs(): void {
+        flushCanvasContent();
+        const prev = EditorService.activeTabIndex;
+        for (let i = 0; i < EditorService.tabs.length; i++) {
+            const t = EditorService.tabs[i];
+            if (t && t.isDirty) saveTabAt(i);
+        }
+        if (prev >= 0 && prev < EditorService.tabs.length && EditorService.activeTabIndex !== prev) {
+            EditorService.switchTab(prev);
         }
         dirtyPromptOpen = false;
     }
 
-    function requestCloseTab(idx) {
+    function requestCloseTab(idx: int): void {
+        flushCanvasContent();
         if (idx < 0 || idx >= EditorService.tabs.length) return;
-        let t = EditorService.tabs[idx];
+        const t = EditorService.tabs[idx];
         if (t && t.isDirty) {
             dirtyPromptTabIdx = idx;
             dirtyPromptOpen = true;
@@ -345,7 +426,8 @@ PanelWindow {
         EditorService.closeTabForce(idx);
     }
 
-    function requestCloseEditor() {
+    function requestCloseEditor(): void {
+        flushCanvasContent();
         if (EditorService.hasAnyDirtyTabs()) {
             dirtyPromptTabIdx = -2;
             dirtyPromptOpen = true;
@@ -363,7 +445,7 @@ PanelWindow {
         }
     }
 
-    function handleEscape() {
+    function handleEscape(): void {
         if (archiveSyncPromptOpen) { archiveSyncPromptOpen = false; editorCanvas.focusEdit(); return; }
         if (dirtyPromptOpen) { dirtyPromptOpen = false; editorCanvas.focusEdit(); return; }
         if (pkexecPromptOpen) { pkexecPromptOpen = false; editorCanvas.focusEdit(); return; }
@@ -399,15 +481,21 @@ PanelWindow {
         }
     }
 
+    Component.onDestruction: {
+        morphOpenAnim.stop();
+        morphCloseAnim.stop();
+        searchDebounceTimer.stop();
+    }
+
     // =========================================================================
     // MORPHING EDITOR WINDOW FRAME
     // =========================================================================
     Item {
         id: editorFrame
-        x: editorWin.frameX
-        y: editorWin.frameY
-        width: editorWin.frameW
-        height: editorWin.frameH
+        x: Math.round(editorWin.frameX)
+        y: Math.round(editorWin.frameY)
+        width: Math.round(editorWin.frameW)
+        height: Math.round(editorWin.frameH)
         opacity: editorWin.frameOpacity
         layer.enabled: editorWin._morphAnimating
         layer.smooth: true
@@ -432,7 +520,7 @@ PanelWindow {
             width: parent.width
             height: parent.height
             radius: editorWin.rOuter
-            color: editorWin.isDark ? Qt.rgba(0, 0, 0, 0.56) : Qt.alpha(Theme.uiText, 0.14)
+            color: editorWin.cShadow
         }
 
         Rectangle {
@@ -444,19 +532,24 @@ PanelWindow {
             border.color: editorWin.dropActive ? editorWin.cAccent : editorWin.cBorder
             clip: true
 
-            // Optional MangaEditChrome accents for DevX Default & Tactical HUD
-            MangaEditChrome_UI {
-                visible: editorWin.preset === "devx" || editorWin.preset === "hud"
-                accent: editorWin.cAccent
-                radius: editorWin.rOuter
-                isDark: editorWin.isDark
-                perfMode: Theme.uiPerfMode || editorWin._morphAnimating
-                fxEnabled: !Theme.uiPerfMode && !editorWin._morphAnimating
-                showHalftone: editorWin.preset === "devx"
-                showBrackets: editorWin.preset === "hud"
-                showBeams: editorWin.preset === "hud" || editorWin.preset === "devx"
-                showAmbient: editorWin.preset === "devx"
-                tagText: editorWin.preset === "hud" ? "HUD // CODE" : ""
+            // Optional MangaEditChrome accents — loaded ONLY for DevX Default & Tactical HUD
+            Loader {
+                anchors.fill: parent
+                active: EditorService.visible && (editorWin.preset === "devx" || editorWin.preset === "hud")
+                sourceComponent: Component {
+                    MangaEditChrome_UI {
+                        accent: editorWin.cAccent
+                        radius: editorWin.rOuter
+                        isDark: editorWin.isDark
+                        perfMode: editorWin.fastPerf || editorWin._morphAnimating
+                        fxEnabled: !editorWin.fastPerf && !editorWin._morphAnimating
+                        showHalftone: editorWin.preset === "devx"
+                        showBrackets: editorWin.preset === "hud"
+                        showBeams: editorWin.preset === "hud" || editorWin.preset === "devx"
+                        showAmbient: editorWin.preset === "devx"
+                        tagText: editorWin.preset === "hud" ? "HUD // CODE" : ""
+                    }
+                }
             }
 
             // Keyboard container (handles hotkeys even when no tab is open)
@@ -466,30 +559,7 @@ PanelWindow {
                 focus: true
 
                 Keys.onPressed: (ev) => {
-                    const ctrl = Boolean(ev.modifiers & Qt.ControlModifier);
-                    const shift = Boolean(ev.modifiers & Qt.ShiftModifier);
-                    if (ev.key === Qt.Key_Escape) {
-                        editorWin.handleEscape();
-                        ev.accepted = true;
-                    } else if ((ctrl && shift && ev.key === Qt.Key_M) || ev.key === Qt.Key_F11) {
-                        if (ev.key === Qt.Key_F11) EditorService.toggleMaxMode();
-                        else EditorService.cycleSizeMode();
-                        ev.accepted = true;
-                    } else if (ctrl && (ev.key === Qt.Key_S || ev.key === 0x044b || ev.key === 0x042b)) {
-                        editorWin.saveAllDirtyTabs();
-                        ev.accepted = true;
-                    } else if (ctrl && (ev.key === Qt.Key_F || ev.key === 0x0430 || ev.key === 0x0410)) {
-                        editorWin.openSearchBar();
-                        ev.accepted = true;
-                    } else if (ctrl && (ev.key === Qt.Key_G || ev.key === 0x043f || ev.key === 0x041f)) {
-                        editorWin.openGotoBar();
-                        ev.accepted = true;
-                    } else if (ctrl && (ev.key === Qt.Key_W || ev.key === 0x0446 || ev.key === 0x0426) && EditorService.activeTab) {
-                        editorWin.requestCloseTab(EditorService.activeTabIndex);
-                        ev.accepted = true;
-                    } else if (ctrl && ev.key === Qt.Key_Tab) {
-                        if (shift) EditorService.prevTab();
-                        else EditorService.nextTab();
+                    if (editorWin.handleGlobalShortcut(ev)) {
                         ev.accepted = true;
                     }
                 }
@@ -503,330 +573,402 @@ PanelWindow {
                         editor: editorWin
                     }
 
-                    // 1b. Inline Banner: Update Inside Archive or Save Copy Beside Archive
-                    Rectangle {
-                        visible: Boolean(editorWin.archiveSyncPromptOpen && editorWin.archiveSyncTab && editorWin.archiveSyncTab.archiveContext)
+                    // 1b. Inline Banner: Update Inside Archive or Save Copy Beside Archive (lazy)
+                    Loader {
+                        active: editorWin.showArchiveBanner
+                        visible: active
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        color: Qt.alpha(editorWin.cAccent, editorWin.isDark ? 0.18 : 0.13)
+                        Layout.preferredHeight: active ? 38 : 0
+                        sourceComponent: Component {
+                            Rectangle {
+                                color: editorWin.cAccentBannerBg
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 8
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Text {
-                                Layout.fillWidth: true
-                                readonly property var ctx: (editorWin.archiveSyncTab && editorWin.archiveSyncTab.archiveContext) ? editorWin.archiveSyncTab.archiveContext : null
-                                text: ctx
-                                      ? (ctx.updatable
-                                         ? ("Файл из архива («" + ctx.innerPath + "»): обновить внутри архива?")
-                                         : ("Архив только для чтения («" + ctx.innerPath + "»): сохранить копию рядом?"))
-                                      : ""
-                                color: editorWin.cText
-                                font.family: Theme.uiFontDisplay
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
-                            BannerBtn {
-                                visible: Boolean(editorWin.archiveSyncPromptOpen && editorWin.archiveSyncTab && editorWin.archiveSyncTab.archiveContext && editorWin.archiveSyncTab.archiveContext.updatable)
-                                label: "Обновить внутри архива"
-                                accentColor: editorWin.cAccent
-                                onTriggered: {
-                                    EditorService.updateArchiveFromTab(editorWin.archiveSyncTab);
-                                    editorWin.archiveSyncPromptOpen = false;
-                                }
-                            }
-                            BannerBtn {
-                                label: "Сохранить копию рядом"
-                                accentColor: Theme.uiSuccess
-                                onTriggered: {
-                                    EditorService.saveArchiveCopyFromTab(editorWin.archiveSyncTab);
-                                    editorWin.archiveSyncPromptOpen = false;
-                                }
-                            }
-                            BannerBtn {
-                                label: "Закрыть"
-                                onTriggered: editorWin.archiveSyncPromptOpen = false
-                            }
-                        }
-                    }
-
-                    // 2. Inline Banner: External File Modified on Disk
-                    Rectangle {
-                        visible: EditorService.activeTab !== null && !!EditorService.activeTab.externalChanged
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        color: Qt.alpha(Theme.uiWarning, editorWin.isDark ? 0.18 : 0.14)
-                        border.width: 0
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Файл изменён на диске (есть несохранённые правки):"
-                                color: editorWin.cText
-                                font.family: Theme.uiFontDisplay
-                                font.pixelSize: 11
-                                font.weight: Font.Medium
-                                elide: Text.ElideRight
-                            }
-                            BannerBtn {
-                                label: "Перезагрузить"
-                                accentColor: Theme.uiWarning
-                                onTriggered: EditorService.reloadActiveFromDisk()
-                            }
-                            BannerBtn {
-                                label: "Оставить"
-                                onTriggered: EditorService.keepLocalChanges()
-                            }
-                        }
-                    }
-
-                    // 3. Inline Banner: Read-Only pkexec tee Save Confirmation
-                    Rectangle {
-                        visible: editorWin.pkexecPromptOpen
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        color: Qt.alpha(Theme.uiWarning, editorWin.isDark ? 0.20 : 0.15)
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Только для чтения (" + EditorService.shortenPath(editorWin.pkexecPromptPath) + ") — сохранить через pkexec tee?"
-                                color: editorWin.cText
-                                font.family: Theme.uiFontDisplay
-                                font.pixelSize: 11
-                                font.weight: Font.Medium
-                                elide: Text.ElideRight
-                            }
-                            BannerBtn {
-                                label: "Сохранить (pkexec)"
-                                accentColor: editorWin.cAccent
-                                onTriggered: {
-                                    editorWin.pkexecPromptOpen = false;
-                                    EditorService.saveActiveWithPkexec();
-                                }
-                            }
-                            BannerBtn {
-                                label: "Отмена"
-                                onTriggered: editorWin.pkexecPromptOpen = false
-                            }
-                        }
-                    }
-
-                    // 4. Inline Banner: Dirty Close / Return to FileManager Prompt
-                    Rectangle {
-                        visible: editorWin.dirtyPromptOpen
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        color: Qt.alpha(Theme.uiDanger, editorWin.isDark ? 0.20 : 0.14)
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Есть несохранённые изменения. Сохранить перед закрытием?"
-                                color: editorWin.cText
-                                font.family: Theme.uiFontDisplay
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
-                            BannerBtn {
-                                label: "Сохранить"
-                                accentColor: Theme.uiSuccess
-                                onTriggered: {
-                                    let idx = editorWin.dirtyPromptTabIdx;
-                                    editorWin.dirtyPromptOpen = false;
-                                    if (idx === -2) {
-                                        editorWin.saveAllDirtyTabs();
-                                        if (EditorService.openedFromFileManager) EditorService.returnToFileManager();
-                                        else editorWin.startMorphClose();
-                                    } else if (idx >= 0) {
-                                        editorWin.saveTabAt(idx);
-                                        EditorService.closeTabForce(idx);
+                                    Text {
+                                        Layout.fillWidth: true
+                                        readonly property var ctx: (editorWin.archiveSyncTab && editorWin.archiveSyncTab.archiveContext) ? editorWin.archiveSyncTab.archiveContext : null
+                                        text: ctx
+                                              ? (ctx.updatable
+                                                 ? ("Файл из архива («" + ctx.innerPath + "»): обновить внутри архива?")
+                                                 : ("Архив только для чтения («" + ctx.innerPath + "»): сохранить копию рядом?"))
+                                              : ""
+                                        textFormat: Text.PlainText
+                                        color: editorWin.cText
+                                        font.family: Theme.uiFontDisplay
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+                                    BannerBtn {
+                                        visible: Boolean(editorWin.archiveSyncTab && editorWin.archiveSyncTab.archiveContext && editorWin.archiveSyncTab.archiveContext.updatable)
+                                        label: "Обновить внутри архива"
+                                        accentColor: editorWin.cAccent
+                                        onTriggered: {
+                                            EditorService.updateArchiveFromTab(editorWin.archiveSyncTab);
+                                            editorWin.archiveSyncPromptOpen = false;
+                                        }
+                                    }
+                                    BannerBtn {
+                                        label: "Сохранить копию рядом"
+                                        accentColor: Theme.uiSuccess
+                                        onTriggered: {
+                                            EditorService.saveArchiveCopyFromTab(editorWin.archiveSyncTab);
+                                            editorWin.archiveSyncPromptOpen = false;
+                                        }
+                                    }
+                                    BannerBtn {
+                                        label: "Закрыть"
+                                        onTriggered: editorWin.archiveSyncPromptOpen = false
                                     }
                                 }
                             }
-                            BannerBtn {
-                                label: "Выйти без сохранения"
-                                accentColor: Theme.uiDanger
-                                onTriggered: {
-                                    let idx = editorWin.dirtyPromptTabIdx;
-                                    editorWin.dirtyPromptOpen = false;
-                                    if (idx === -2) {
-                                        if (EditorService.openedFromFileManager) EditorService.returnToFileManager();
-                                        else editorWin.startMorphClose();
-                                    } else if (idx >= 0) {
-                                        EditorService.closeTabForce(idx);
-                                    }
-                                }
-                            }
-                            BannerBtn {
-                                label: "Отмена"
-                                onTriggered: editorWin.dirtyPromptOpen = false
-                            }
                         }
                     }
 
-                    // 5. Inline Ctrl+F Search Bar
-                    Rectangle {
-                        visible: editorWin.searchOpen
+                    // 2. Inline Banner: External File Modified on Disk (lazy)
+                    Loader {
+                        active: editorWin.showExternalBanner
+                        visible: active
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        color: editorWin.cBarBg
+                        Layout.preferredHeight: active ? 36 : 0
+                        sourceComponent: Component {
+                            Rectangle {
+                                color: editorWin.cWarnBg
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 8
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Text {
-                                text: "\uf002"
-                                color: editorWin.cAccent
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 11
-                            }
-                            TextInput {
-                                id: searchField
-                                Layout.fillWidth: true
-                                color: editorWin.cText
-                                selectionColor: Qt.alpha(editorWin.cAccent, 0.35)
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 12
-                                clip: true
-                                onTextChanged: {
-                                    editorWin.searchQuery = text;
-                                    editorWin.searchMatchTotal = editorCanvas.countMatches(text);
-                                    editorWin.searchMatchCur = 0;
-                                }
-                                Keys.onPressed: (ev) => {
-                                    if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
-                                        let back = Boolean(ev.modifiers & Qt.ShiftModifier);
-                                        let r = editorCanvas.findMatch(text, !back);
-                                        editorWin.searchMatchTotal = r.total;
-                                        editorWin.searchMatchCur = r.current;
-                                        ev.accepted = true;
-                                    } else if (ev.key === Qt.Key_Escape) {
-                                        editorWin.searchOpen = false;
-                                        editorCanvas.focusEdit();
-                                        ev.accepted = true;
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Файл изменён на диске (есть несохранённые правки):"
+                                        textFormat: Text.PlainText
+                                        color: editorWin.cText
+                                        font.family: Theme.uiFontDisplay
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
                                     }
-                                }
-                                Text {
-                                    visible: searchField.text === ""
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "Найти в файле (Enter — далее, Shift+Enter — назад)..."
-                                    color: editorWin.cTextDim
-                                    opacity: 0.7
-                                    font.family: Theme.uiFontMono
-                                    font.pixelSize: 11
-                                }
-                            }
-                            Text {
-                                text: editorWin.searchMatchTotal > 0 ? (editorWin.searchMatchCur + " / " + editorWin.searchMatchTotal) : (searchField.text !== "" ? "0" : "")
-                                color: editorWin.searchMatchTotal > 0 ? editorWin.cAccent : Theme.uiDanger
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                            }
-                            BannerBtn {
-                                label: "↑"
-                                onTriggered: {
-                                    let r = editorCanvas.findMatch(searchField.text, false);
-                                    editorWin.searchMatchTotal = r.total;
-                                    editorWin.searchMatchCur = r.current;
-                                }
-                            }
-                            BannerBtn {
-                                label: "↓"
-                                onTriggered: {
-                                    let r = editorCanvas.findMatch(searchField.text, true);
-                                    editorWin.searchMatchTotal = r.total;
-                                    editorWin.searchMatchCur = r.current;
-                                }
-                            }
-                            BannerBtn {
-                                label: "×"
-                                onTriggered: {
-                                    editorWin.searchOpen = false;
-                                    editorCanvas.focusEdit();
+                                    BannerBtn {
+                                        label: "Перезагрузить"
+                                        accentColor: Theme.uiWarning
+                                        onTriggered: EditorService.reloadActiveFromDisk()
+                                    }
+                                    BannerBtn {
+                                        label: "Оставить"
+                                        onTriggered: EditorService.keepLocalChanges()
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // 6. Inline Ctrl+G Go-To-Line Bar
-                    Rectangle {
-                        visible: editorWin.gotoOpen
+                    // 3. Inline Banner: Read-Only pkexec tee Save Confirmation (lazy)
+                    Loader {
+                        active: editorWin.pkexecPromptOpen
+                        visible: active
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        color: editorWin.cBarBg
+                        Layout.preferredHeight: active ? 36 : 0
+                        sourceComponent: Component {
+                            Rectangle {
+                                color: editorWin.cWarnBgStrong
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 8
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Text {
-                                text: "Строка (1.." + editorCanvas.totalLines + "):"
-                                color: editorWin.cAccent
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
-                            TextInput {
-                                id: gotoField
-                                Layout.preferredWidth: 110
-                                color: editorWin.cText
-                                selectionColor: Qt.alpha(editorWin.cAccent, 0.35)
-                                font.family: Theme.uiFontMono
-                                font.pixelSize: 12
-                                validator: IntValidator { bottom: 1; top: 9999999 }
-                                Keys.onPressed: (ev) => {
-                                    if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
-                                        editorWin.gotoOpen = false;
-                                        editorCanvas.gotoLine(parseInt(text) || 1);
-                                        ev.accepted = true;
-                                    } else if (ev.key === Qt.Key_Escape) {
-                                        editorWin.gotoOpen = false;
-                                        editorCanvas.focusEdit();
-                                        ev.accepted = true;
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Только для чтения (" + EditorService.shortenPath(editorWin.pkexecPromptPath) + ") — сохранить через pkexec tee?"
+                                        textFormat: Text.PlainText
+                                        color: editorWin.cText
+                                        font.family: Theme.uiFontDisplay
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+                                    BannerBtn {
+                                        label: "Сохранить (pkexec)"
+                                        accentColor: editorWin.cAccent
+                                        onTriggered: {
+                                            editorWin.pkexecPromptOpen = false;
+                                            EditorService.saveActiveWithPkexec();
+                                        }
+                                    }
+                                    BannerBtn {
+                                        label: "Отмена"
+                                        onTriggered: editorWin.pkexecPromptOpen = false
                                     }
                                 }
                             }
-                            BannerBtn {
-                                label: "Перейти"
-                                accentColor: editorWin.cAccent
-                                onTriggered: {
-                                    editorWin.gotoOpen = false;
-                                    editorCanvas.gotoLine(parseInt(gotoField.text) || 1);
+                        }
+                    }
+
+                    // 4. Inline Banner: Dirty Close / Return to FileManager Prompt (lazy)
+                    Loader {
+                        active: editorWin.dirtyPromptOpen
+                        visible: active
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: active ? 38 : 0
+                        sourceComponent: Component {
+                            Rectangle {
+                                color: editorWin.cDangerBg
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Есть несохранённые изменения. Сохранить перед закрытием?"
+                                        textFormat: Text.PlainText
+                                        color: editorWin.cText
+                                        font.family: Theme.uiFontDisplay
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+                                    BannerBtn {
+                                        label: "Сохранить"
+                                        accentColor: Theme.uiSuccess
+                                        onTriggered: {
+                                            const idx = editorWin.dirtyPromptTabIdx;
+                                            editorWin.dirtyPromptOpen = false;
+                                            if (idx === -2) {
+                                                editorWin.saveAllDirtyTabs();
+                                                if (EditorService.openedFromFileManager) EditorService.returnToFileManager();
+                                                else editorWin.startMorphClose();
+                                            } else if (idx >= 0) {
+                                                editorWin.saveTabAt(idx);
+                                                EditorService.closeTabForce(idx);
+                                            }
+                                        }
+                                    }
+                                    BannerBtn {
+                                        label: "Выйти без сохранения"
+                                        accentColor: Theme.uiDanger
+                                        onTriggered: {
+                                            const idx = editorWin.dirtyPromptTabIdx;
+                                            editorWin.dirtyPromptOpen = false;
+                                            if (idx === -2) {
+                                                if (EditorService.openedFromFileManager) EditorService.returnToFileManager();
+                                                else editorWin.startMorphClose();
+                                            } else if (idx >= 0) {
+                                                EditorService.closeTabForce(idx);
+                                            }
+                                        }
+                                    }
+                                    BannerBtn {
+                                        label: "Отмена"
+                                        onTriggered: editorWin.dirtyPromptOpen = false
+                                    }
                                 }
                             }
-                            Item { Layout.fillWidth: true }
-                            BannerBtn {
-                                label: "×"
-                                onTriggered: {
-                                    editorWin.gotoOpen = false;
-                                    editorCanvas.focusEdit();
+                        }
+                    }
+
+                    // 5. Inline Ctrl+F Search Bar (lazy)
+                    Loader {
+                        id: searchBarLoader
+                        active: editorWin.searchOpen
+                        visible: active
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: active ? 36 : 0
+                        sourceComponent: Component {
+                            Rectangle {
+                                id: searchBarRect
+                                color: editorWin.cBarBg
+
+                                function focusInput(selectExisting: bool): void {
+                                    if (searchField.text !== editorWin.searchQuery) {
+                                        searchField.text = editorWin.searchQuery;
+                                    }
+                                    searchField.forceActiveFocus();
+                                    if (selectExisting) searchField.selectAll();
+                                }
+
+                                Component.onCompleted: Qt.callLater(() => searchBarRect.focusInput(editorWin.searchQuery !== ""))
+
+                                Connections {
+                                    target: editorWin
+                                    function onSearchFocusRequested(selectExisting) {
+                                        searchBarRect.focusInput(selectExisting);
+                                    }
+                                }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 8
+
+                                    Text {
+                                        text: "\uf002"
+                                        textFormat: Text.PlainText
+                                        color: editorWin.cAccent
+                                        font.family: Theme.uiFontMono
+                                        font.pixelSize: 11
+                                    }
+                                    TextInput {
+                                        id: searchField
+                                        Layout.fillWidth: true
+                                        text: editorWin.searchQuery
+                                        color: editorWin.cText
+                                        selectionColor: editorWin.cSelection
+                                        font.family: Theme.uiFontMono
+                                        font.pixelSize: 12
+                                        clip: true
+                                        onTextEdited: {
+                                            editorWin.searchQuery = text;
+                                            searchDebounceTimer.restart();
+                                        }
+                                        Keys.onPressed: (ev) => {
+                                            if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_F3) {
+                                                searchDebounceTimer.stop();
+                                                const back = Boolean(ev.modifiers & Qt.ShiftModifier);
+                                                const r = editorCanvas.findMatch(text, !back);
+                                                editorWin.searchMatchTotal = r.total;
+                                                editorWin.searchMatchCur = r.current;
+                                                ev.accepted = true;
+                                            } else if (ev.key === Qt.Key_Escape) {
+                                                editorWin.searchOpen = false;
+                                                editorCanvas.focusEdit();
+                                                ev.accepted = true;
+                                            }
+                                        }
+                                        Text {
+                                            visible: searchField.text === ""
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Найти в файле (Enter — далее, Shift+Enter — назад)..."
+                                            textFormat: Text.PlainText
+                                            color: editorWin.cTextDim
+                                            opacity: 0.7
+                                            font.family: Theme.uiFontMono
+                                            font.pixelSize: 11
+                                        }
+                                    }
+                                    Text {
+                                        text: editorWin.searchMatchTotal > 0 ? (editorWin.searchMatchCur + " / " + editorWin.searchMatchTotal) : (searchField.text !== "" ? "0" : "")
+                                        textFormat: Text.PlainText
+                                        color: editorWin.searchMatchTotal > 0 ? editorWin.cAccent : Theme.uiDanger
+                                        font.family: Theme.uiFontMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                    BannerBtn {
+                                        label: "↑"
+                                        onTriggered: {
+                                            searchDebounceTimer.stop();
+                                            const r = editorCanvas.findMatch(searchField.text, false);
+                                            editorWin.searchMatchTotal = r.total;
+                                            editorWin.searchMatchCur = r.current;
+                                        }
+                                    }
+                                    BannerBtn {
+                                        label: "↓"
+                                        onTriggered: {
+                                            searchDebounceTimer.stop();
+                                            const r = editorCanvas.findMatch(searchField.text, true);
+                                            editorWin.searchMatchTotal = r.total;
+                                            editorWin.searchMatchCur = r.current;
+                                        }
+                                    }
+                                    BannerBtn {
+                                        label: "×"
+                                        onTriggered: {
+                                            editorWin.searchOpen = false;
+                                            editorCanvas.focusEdit();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 6. Inline Ctrl+G Go-To-Line Bar (lazy)
+                    Loader {
+                        id: gotoBarLoader
+                        active: editorWin.gotoOpen
+                        visible: active
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: active ? 36 : 0
+                        sourceComponent: Component {
+                            Rectangle {
+                                id: gotoBarRect
+                                color: editorWin.cBarBg
+
+                                function focusInput(initialLine: string): void {
+                                    gotoField.text = initialLine;
+                                    gotoField.forceActiveFocus();
+                                    gotoField.selectAll();
+                                }
+
+                                Component.onCompleted: Qt.callLater(() => gotoBarRect.focusInput(String(editorCanvas.cursorLine)))
+
+                                Connections {
+                                    target: editorWin
+                                    function onGotoFocusRequested(initialLine) {
+                                        gotoBarRect.focusInput(initialLine);
+                                    }
+                                }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 8
+
+                                    Text {
+                                        text: "Строка (1.." + editorCanvas.totalLines + "):"
+                                        textFormat: Text.PlainText
+                                        color: editorWin.cAccent
+                                        font.family: Theme.uiFontMono
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                    }
+                                    TextInput {
+                                        id: gotoField
+                                        Layout.preferredWidth: 110
+                                        color: editorWin.cText
+                                        selectionColor: editorWin.cSelection
+                                        font.family: Theme.uiFontMono
+                                        font.pixelSize: 12
+                                        validator: IntValidator { bottom: 1; top: 9999999 }
+                                        Keys.onPressed: (ev) => {
+                                            if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
+                                                editorWin.gotoOpen = false;
+                                                editorCanvas.gotoLine(parseInt(text) || 1);
+                                                ev.accepted = true;
+                                            } else if (ev.key === Qt.Key_Escape) {
+                                                editorWin.gotoOpen = false;
+                                                editorCanvas.focusEdit();
+                                                ev.accepted = true;
+                                            }
+                                        }
+                                    }
+                                    BannerBtn {
+                                        label: "Перейти"
+                                        accentColor: editorWin.cAccent
+                                        onTriggered: {
+                                            editorWin.gotoOpen = false;
+                                            editorCanvas.gotoLine(parseInt(gotoField.text) || 1);
+                                        }
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    BannerBtn {
+                                        label: "×"
+                                        onTriggered: {
+                                            editorWin.gotoOpen = false;
+                                            editorCanvas.focusEdit();
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -842,179 +984,197 @@ PanelWindow {
                             id: editorCanvas
                             anchors.fill: parent
                             editor: editorWin
-                            visible: EditorService.activeTab !== null && EditorService.activeTab.blockedReason === ""
+                            visible: editorWin.actTab !== null && editorWin.actTab.blockedReason === ""
                         }
 
-                        // Guard Card: Binary / Media / >1.5 MB File
-                        Item {
-                            visible: EditorService.activeTab !== null && EditorService.activeTab.blockedReason !== ""
+                        // Guard Card: Binary / Media / >1.5 MB File (lazy)
+                        Loader {
                             anchors.fill: parent
+                            active: editorWin.showGuardCard
+                            visible: active
+                            sourceComponent: Component {
+                                Item {
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: Math.round(Math.min(parent.width - 48, 460))
+                                        height: Math.round(guardCol.implicitHeight + 36)
+                                        radius: editorWin.rOuter
+                                        color: editorWin.cBarBg
+                                        border.width: 1
+                                        border.color: editorWin.cWarnBorder55
 
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: Math.min(parent.width - 48, 460)
-                                height: guardCol.implicitHeight + 36
-                                radius: editorWin.rOuter
-                                color: editorWin.cBarBg
-                                border.width: 1
-                                border.color: Qt.alpha(Theme.uiWarning, 0.55)
+                                        ColumnLayout {
+                                            id: guardCol
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.margins: 18
+                                            spacing: 10
 
-                                ColumnLayout {
-                                    id: guardCol
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.margins: 18
-                                    spacing: 10
-
-                                    Text {
-                                        text: "\uf071  Файл не открыт в микро-редакторе"
-                                        color: Theme.uiWarning
-                                        font.family: Theme.uiFontDisplay
-                                        font.pixelSize: 14
-                                        font.bold: true
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: EditorService.activeTab ? (EditorService.activeTab.name + " · " + EditorService.activeTab.blockedReason) : ""
-                                        color: editorWin.cText
-                                        font.family: Theme.uiFontMono
-                                        font.pixelSize: 11
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        BannerBtn {
-                                            label: "Открыть в VS Code"
-                                            accentColor: editorWin.cAccent
-                                            onTriggered: if (EditorService.activeTab) EditorService.openInVsCode(EditorService.activeTab.path)
-                                        }
-                                        BannerBtn {
-                                            label: "Открыть системно"
-                                            onTriggered: if (EditorService.activeTab) EditorService.openSystemDefault(EditorService.activeTab.path)
+                                            Text {
+                                                text: "\uf071  Файл не открыт в микро-редакторе"
+                                                textFormat: Text.PlainText
+                                                color: Theme.uiWarning
+                                                font.family: Theme.uiFontDisplay
+                                                font.pixelSize: 14
+                                                font.bold: true
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: editorWin.actTab ? (editorWin.actTab.name + " · " + editorWin.actTab.blockedReason) : ""
+                                                textFormat: Text.PlainText
+                                                color: editorWin.cText
+                                                font.family: Theme.uiFontMono
+                                                font.pixelSize: 11
+                                                wrapMode: Text.WordWrap
+                                            }
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+                                                BannerBtn {
+                                                    label: "Открыть в VS Code"
+                                                    accentColor: editorWin.cAccent
+                                                    onTriggered: if (editorWin.actTab) EditorService.openInVsCode(editorWin.actTab.path)
+                                                }
+                                                BannerBtn {
+                                                    label: "Открыть системно"
+                                                    onTriggered: if (editorWin.actTab) EditorService.openSystemDefault(editorWin.actTab.path)
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Empty State / Recent Files Start Screen
-                        Item {
-                            visible: EditorService.activeTab === null
+                        // Empty State / Recent Files Start Screen (lazy)
+                        Loader {
                             anchors.fill: parent
-
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                width: Math.min(parent.width - 56, 520)
-                                spacing: 14
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-                                    Text {
-                                        text: "DEVX // CODE MICRO-EDITOR"
-                                        color: editorWin.cAccent
-                                        font.family: Theme.uiFontMono
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        font.letterSpacing: 1.4
-                                    }
-                                    Text {
-                                        text: "Перетащите файл сюда, выберите из недавних или создайте временный буфер"
-                                        color: editorWin.cTextDim
-                                        font.family: Theme.uiFontDisplay
-                                        font.pixelSize: 12
-                                        wrapMode: Text.WordWrap
-                                        Layout.fillWidth: true
-                                    }
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-                                    BannerBtn {
-                                        label: "+ Новый временный файл"
-                                        accentColor: editorWin.cAccent
-                                        onTriggered: EditorService.openScratchTab("", "")
-                                    }
-                                    BannerBtn {
-                                        label: "Открыть из буфера"
-                                        onTriggered: EditorService.openFromClipboard()
-                                    }
-                                    BannerBtn {
-                                        label: "Стиль и шрифт"
-                                        onTriggered: editorWin.stylePickerOpen = true
-                                    }
-                                }
-
-                                // Recent Files List
-                                Rectangle {
-                                    visible: EditorService.recentFiles.length > 0
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: Math.min(240, recentCol.implicitHeight + 16)
-                                    radius: editorWin.rSmall
-                                    color: editorWin.cBarBg
-                                    border.width: 1
-                                    border.color: editorWin.cBorder
-                                    clip: true
+                            active: editorWin.showEmptyState
+                            visible: active
+                            sourceComponent: Component {
+                                Item {
+                                    id: emptyStateItem
+                                    readonly property var topRecent: EditorService.recentFiles.slice(0, 6)
 
                                     ColumnLayout {
-                                        id: recentCol
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
-                                        anchors.margins: 8
-                                        spacing: 3
+                                        anchors.centerIn: parent
+                                        width: Math.round(Math.min(parent.width - 56, 520))
+                                        spacing: 14
 
-                                        Text {
-                                            text: "НЕДАВНИЕ ФАЙЛЫ"
-                                            color: editorWin.cTextDim
-                                            font.family: Theme.uiFontMono
-                                            font.pixelSize: 9
-                                            font.bold: true
-                                            Layout.leftMargin: 4
-                                            Layout.bottomMargin: 2
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 4
+                                            Text {
+                                                text: "DEVX // CODE MICRO-EDITOR"
+                                                textFormat: Text.PlainText
+                                                color: editorWin.cAccent
+                                                font.family: Theme.uiFontMono
+                                                font.pixelSize: 11
+                                                font.bold: true
+                                                font.letterSpacing: 1.4
+                                            }
+                                            Text {
+                                                text: "Перетащите файл сюда, выберите из недавних или создайте временный буфер"
+                                                textFormat: Text.PlainText
+                                                color: editorWin.cTextDim
+                                                font.family: Theme.uiFontDisplay
+                                                font.pixelSize: 12
+                                                wrapMode: Text.WordWrap
+                                                Layout.fillWidth: true
+                                            }
                                         }
 
-                                        Repeater {
-                                            model: EditorService.recentFiles.slice(0, 6)
-                                            delegate: Rectangle {
-                                                id: recRow
-                                                required property var modelData
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 32
-                                                radius: editorWin.rSmall
-                                                color: recM.containsMouse ? Qt.alpha(editorWin.cAccent, 0.16) : "transparent"
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            BannerBtn {
+                                                label: "+ Новый временный файл"
+                                                accentColor: editorWin.cAccent
+                                                onTriggered: EditorService.openScratchTab("", "")
+                                            }
+                                            BannerBtn {
+                                                label: "Открыть из буфера"
+                                                onTriggered: EditorService.openFromClipboard()
+                                            }
+                                            BannerBtn {
+                                                label: "Стиль и шрифт"
+                                                onTriggered: editorWin.stylePickerOpen = true
+                                            }
+                                        }
 
-                                                RowLayout {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 8
-                                                    anchors.rightMargin: 8
-                                                    spacing: 8
-                                                    Text {
-                                                        text: recRow.modelData.name
-                                                        color: recM.containsMouse ? editorWin.cAccent : editorWin.cText
-                                                        font.family: Theme.uiFontDisplay
-                                                        font.pixelSize: 12
-                                                        font.weight: Font.Medium
-                                                    }
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        horizontalAlignment: Text.AlignRight
-                                                        text: EditorService.shortenPath(recRow.modelData.path)
-                                                        color: editorWin.cTextDim
-                                                        font.family: Theme.uiFontMono
-                                                        font.pixelSize: 10
-                                                        elide: Text.ElideMiddle
-                                                    }
+                                        // Recent Files List
+                                        Rectangle {
+                                            visible: emptyStateItem.topRecent.length > 0
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Math.round(Math.min(240, recentCol.implicitHeight + 16))
+                                            radius: editorWin.rSmall
+                                            color: editorWin.cBarBg
+                                            border.width: 1
+                                            border.color: editorWin.cBorder
+                                            clip: true
+
+                                            ColumnLayout {
+                                                id: recentCol
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.top: parent.top
+                                                anchors.margins: 8
+                                                spacing: 3
+
+                                                Text {
+                                                    text: "НЕДАВНИЕ ФАЙЛЫ"
+                                                    textFormat: Text.PlainText
+                                                    color: editorWin.cTextDim
+                                                    font.family: Theme.uiFontMono
+                                                    font.pixelSize: 9
+                                                    font.bold: true
+                                                    Layout.leftMargin: 4
+                                                    Layout.bottomMargin: 2
                                                 }
-                                                MouseArea {
-                                                    id: recM
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: EditorService.openFile(recRow.modelData.path, 0)
+
+                                                Repeater {
+                                                    model: emptyStateItem.topRecent
+                                                    delegate: Rectangle {
+                                                        id: recRow
+                                                        required property var modelData
+                                                        Layout.fillWidth: true
+                                                        Layout.preferredHeight: 32
+                                                        radius: editorWin.rSmall
+                                                        color: recM.containsMouse ? editorWin.cAccentBg16 : "transparent"
+
+                                                        RowLayout {
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 8
+                                                            anchors.rightMargin: 8
+                                                            spacing: 8
+                                                            Text {
+                                                                text: recRow.modelData.name
+                                                                textFormat: Text.PlainText
+                                                                color: recM.containsMouse ? editorWin.cAccent : editorWin.cText
+                                                                font.family: Theme.uiFontDisplay
+                                                                font.pixelSize: 12
+                                                                font.weight: Font.Medium
+                                                            }
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                horizontalAlignment: Text.AlignRight
+                                                                text: EditorService.shortenPath(recRow.modelData.path)
+                                                                textFormat: Text.PlainText
+                                                                color: editorWin.cTextDim
+                                                                font.family: Theme.uiFontMono
+                                                                font.pixelSize: 10
+                                                                elide: Text.ElideMiddle
+                                                            }
+                                                        }
+                                                        MouseArea {
+                                                            id: recM
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: EditorService.openFile(recRow.modelData.path, 0)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -1051,9 +1211,10 @@ PanelWindow {
                 }
             }
 
-            // Drag & Drop Area (supports file:// with spaces & Cyrillic via decodeURIComponent)
+            // Drag & Drop Area (active only when editor is visible)
             DropArea {
                 anchors.fill: parent
+                enabled: EditorService.visible
                 onEntered: (drag) => {
                     if (drag.hasUrls) editorWin.dropActive = true;
                 }
@@ -1061,29 +1222,37 @@ PanelWindow {
                 onDropped: (drop) => {
                     editorWin.dropActive = false;
                     if (!drop.hasUrls) return;
+                    editorWin.flushCanvasContent();
                     for (let i = 0; i < drop.urls.length; i++) {
-                        let raw = String(drop.urls[i] || "");
+                        const raw = String(drop.urls[i] || "");
                         if (raw) EditorService.openFile(raw, 0);
                     }
                 }
             }
 
-            // Visual Drop Overlay
-            Rectangle {
-                visible: editorWin.dropActive
+            // Visual Drop Overlay (lazy)
+            Loader {
                 anchors.fill: parent
-                color: Qt.alpha(editorWin.cAccent, 0.14)
-                border.width: 2
-                border.color: editorWin.cAccent
-                radius: editorWin.rOuter
                 z: 90
-                Text {
-                    anchors.centerIn: parent
-                    text: "Отпустите файл для открытия"
-                    color: editorWin.cAccent
-                    font.family: Theme.uiFontDisplay
-                    font.pixelSize: 16
-                    font.bold: true
+                active: editorWin.dropActive
+                sourceComponent: Component {
+                    Rectangle {
+                        color: editorWin.cAccentBg14
+                        border.width: 2
+                        border.color: editorWin.cAccent
+                        radius: editorWin.rOuter
+                        Text {
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "Отпустите файл для открытия"
+                            textFormat: Text.PlainText
+                            color: editorWin.cAccent
+                            font.family: Theme.uiFontDisplay
+                            font.pixelSize: 16
+                            font.bold: true
+                        }
+                    }
                 }
             }
         }
@@ -1093,22 +1262,25 @@ PanelWindow {
         id: bBtn
         property string label: ""
         property color accentColor: "transparent"
-        readonly property bool hasAccent: accentColor !== Qt.rgba(0, 0, 0, 0)
+        readonly property bool hasAccent: accentColor.a > 0.01
         signal triggered()
 
         height: 24
-        width: bTxt.implicitWidth + 16
+        width: Math.round(bTxt.implicitWidth + 16)
         radius: editorWin.rSmall
         color: bM.containsMouse
-               ? (hasAccent ? Qt.alpha(accentColor, 0.30) : Qt.alpha(editorWin.cText, 0.14))
-               : (hasAccent ? Qt.alpha(accentColor, 0.18) : Qt.alpha(editorWin.cText, 0.07))
+               ? (hasAccent ? Qt.alpha(accentColor, 0.30) : editorWin.cTextHover14)
+               : (hasAccent ? Qt.alpha(accentColor, 0.18) : editorWin.cTextHover07)
         border.width: 1
         border.color: hasAccent ? Qt.alpha(accentColor, 0.72) : editorWin.cBorder
 
         Text {
             id: bTxt
-            anchors.centerIn: parent
+            anchors.fill: parent
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
             text: bBtn.label
+            textFormat: Text.PlainText
             color: bBtn.hasAccent ? bBtn.accentColor : editorWin.cText
             font.family: Theme.uiFontDisplay
             font.pixelSize: 11

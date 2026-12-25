@@ -1,9 +1,9 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import "../../theme"
 import "../../services"
 
 Rectangle {
@@ -14,9 +14,16 @@ Rectangle {
     readonly property int slotStep: 18
     readonly property int activeIndex: Math.max(0, Math.min(barWindow.maxVisibleWs - 1, barWindow.activeWsId - 1))
     readonly property bool containsPointer: islandHoverHandler.hovered || wsTrackHover.hovered || popupHovered
+    readonly property color inkColor: "#08080a"
+    readonly property color activeInk: impactActive ? inkColor : ui.uiAccent
+    readonly property color activeText: impactActive ? inkColor : ui.uiText
+    readonly property real pillRadius: Math.min(8, Math.max(3, barWindow.islandRadius - 5))
+    readonly property var winModeIcons: ({ "pin": "\uf08d", "full": "\uf065", "float": "\uf2d2" })
 
     property int hoveredWsId: -1
     property bool popupHovered: false
+    property double _lastWheelMs: 0
+    property double _lastCycleWheelMs: 0
 
     // --- Состояния Katana Slash FX ---
     property real shakeX: 0
@@ -28,33 +35,49 @@ Rectangle {
     property real scanProgress: -1.0
     property string clipMiniStatus: ""
 
-    function triggerKatanaSlash(atY, withImpact) {
-        if (!ui.uiKatanaFx) return;
+    Component.onDestruction: {
+        closePopupTimer.stop();
+        clipStatusTimer.stop();
+    }
+
+    Connections {
+        target: topIsland.barWindow
+        function onShownChanged() {
+            if (!topIsland.barWindow.shown) {
+                topIsland.popupHovered = false;
+                topIsland.hoveredWsId = -1;
+                closePopupTimer.stop();
+            }
+        }
+    }
+
+    function triggerKatanaSlash(atY: real, withImpact: bool): void {
+        if (!ui.uiKatanaFx || !barWindow.shown) return;
         slashY = atY;
         katanaSlashAnim.restart();
         chromaPulseAnim.restart();
         if (withImpact) impactAnim.restart();
     }
 
-    function triggerChromaBurst() {
-        if (!ui.uiKatanaFx) return;
+    function triggerChromaBurst(): void {
+        if (!ui.uiKatanaFx || !barWindow.shown) return;
         chromaPulseAnim.restart();
     }
 
-    function triggerMicroShake() {
-        if (!ui.uiKatanaFx) return;
+    function triggerMicroShake(): void {
+        if (!ui.uiKatanaFx || !barWindow.shown) return;
         microShakeAnim.restart();
     }
 
-    function triggerSheathGlint() {
-        if (!ui.uiKatanaFx) return;
+    function triggerSheathGlint(): void {
+        if (!ui.uiKatanaFx || !barWindow.shown) return;
         sheathGlintAnim.restart();
     }
 
-    function triggerClipScan(label, heavyImpact) {
+    function triggerClipScan(label: string, heavyImpact: bool): void {
         clipMiniStatus = label || "COPY";
         clipStatusTimer.restart();
-        if (!ui.uiKatanaFx) return;
+        if (!ui.uiKatanaFx || !barWindow.shown) return;
         clipScanAnim.restart();
         chromaPulseAnim.restart();
         if (heavyImpact) {
@@ -104,7 +127,7 @@ Rectangle {
         property: "slashProgress"
         from: 0.0
         to: 1.0
-        duration: Math.max(80, Math.round(140 * Math.max(0.5, ui.uiDurMul)))
+        duration: Math.max(80, Math.round(140 * Math.max(0.5, topIsland.ui.uiDurMul)))
         easing.type: Easing.OutExpo
         onStopped: topIsland.slashProgress = -1.0
     }
@@ -115,7 +138,7 @@ Rectangle {
         property: "sheathProgress"
         from: 0.0
         to: 1.0
-        duration: ui.uiDur(240)
+        duration: topIsland.ui.uiDur(240)
         easing.type: Easing.OutCubic
         onStopped: topIsland.sheathProgress = -1.0
     }
@@ -126,7 +149,7 @@ Rectangle {
         property: "scanProgress"
         from: 0.0
         to: 1.0
-        duration: ui.uiDur(260)
+        duration: topIsland.ui.uiDur(260)
         easing.type: Easing.OutQuad
         onStopped: topIsland.scanProgress = -1.0
     }
@@ -137,59 +160,37 @@ Rectangle {
         onTriggered: topIsland.clipMiniStatus = ""
     }
 
-    // --- Hyprland dispatchers ---
-    function luaStr(val) {
+    // --- Compact Hyprland Lua dispatchers ---
+    function luaStr(val: var): string {
         return "'" + String(val).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'";
     }
 
-    function hyprWorkspace(wsArg) {
-        const arg = luaStr(wsArg);
-        Hyprland.dispatch(
-            "function() " +
-            "local d = hl.dsp; local w = d.workspace; " +
-            "if type(w) == 'function' or (getmetatable(w) and getmetatable(w).__call) then hl.dispatch(w(" + arg + ")) " +
-            "elseif type(w) == 'table' then local fn = w.focus or w['goto'] or w.switch or w.open or w.set; if fn then hl.dispatch(fn(" + arg + ")) end " +
-            "elseif d.workspace_focus then hl.dispatch(d.workspace_focus(" + arg + ")) end " +
-            "end"
-        );
+    function normalizeAddr(raw: string): string {
+        return raw.startsWith("0x") ? raw : ("0x" + raw);
     }
 
-    function hyprFocusWindow(addr, fallbackWs) {
-        const arg = luaStr(addr);
-        const ws = (fallbackWs && fallbackWs > 0) ? luaStr(fallbackWs) : "";
-        Hyprland.dispatch(
-            "function() " +
-            "local d = hl.dsp; local win = d.window; " +
-            "if type(win) == 'table' and win.focus then hl.dispatch(win.focus(" + arg + ")) " +
-            "elseif d.focuswindow then hl.dispatch(d.focuswindow(" + arg + ")) " +
-            (ws !== "" ? "elseif type(d.workspace) == 'function' or (getmetatable(d.workspace) and getmetatable(d.workspace).__call) then hl.dispatch(d.workspace(" + ws + ")) " : "") +
-            "end end"
-        );
+    function hyprWorkspace(wsArg: var): void {
+        const a = luaStr(wsArg);
+        Hyprland.dispatch("function() local d=hl.dsp; local w=d.workspace; if type(w)=='function' or (getmetatable(w) and getmetatable(w).__call) then hl.dispatch(w(" + a + ")) elseif type(w)=='table' then local f=w.focus or w['goto'] or w.switch or w.open or w.set; if f then hl.dispatch(f(" + a + ")) end elseif d.workspace_focus then hl.dispatch(d.workspace_focus(" + a + ")) end end");
     }
 
-    function hyprCloseWindow(addr) {
-        const arg = luaStr(addr);
-        Hyprland.dispatch(
-            "function() " +
-            "local d = hl.dsp; local win = d.window; " +
-            "if type(win) == 'table' and win.close then hl.dispatch(win.close(" + arg + ")) " +
-            "elseif d.closewindow then hl.dispatch(d.closewindow(" + arg + ")) end " +
-            "end"
-        );
+    function hyprFocusWindow(addr: string, fallbackWs: int): void {
+        const a = luaStr(addr);
+        const fb = fallbackWs > 0 ? (" elseif d.workspace then hl.dispatch(d.workspace(" + luaStr(fallbackWs) + "))") : "";
+        Hyprland.dispatch("function() local d=hl.dsp; local win=d.window; if type(win)=='table' and win.focus then hl.dispatch(win.focus(" + a + ")) elseif d.focuswindow then hl.dispatch(d.focuswindow(" + a + "))" + fb + " end end");
     }
 
-    function hyprCycleWindow(dir) {
-        const arg = (dir && dir !== "") ? luaStr(dir) : "";
-        Hyprland.dispatch(
-            "function() " +
-            "local d = hl.dsp; local win = d.window; " +
-            "if type(win) == 'table' and win.cyclenext then hl.dispatch(win.cyclenext(" + arg + ")) " +
-            "elseif d.cyclenext then hl.dispatch(d.cyclenext(" + arg + ")) end " +
-            "end"
-        );
+    function hyprCloseWindow(addr: string): void {
+        const a = luaStr(addr);
+        Hyprland.dispatch("function() local d=hl.dsp; local win=d.window; if type(win)=='table' and win.close then hl.dispatch(win.close(" + a + ")) elseif d.closewindow then hl.dispatch(d.closewindow(" + a + ")) end end");
     }
 
-    function handleClipboardModifiers(mouse) {
+    function hyprCycleWindow(dir: string): void {
+        const a = dir !== "" ? luaStr(dir) : "";
+        Hyprland.dispatch("function() local d=hl.dsp; local win=d.window; if type(win)=='table' and win.cyclenext then hl.dispatch(win.cyclenext(" + a + ")) elseif d.cyclenext then hl.dispatch(d.cyclenext(" + a + ")) end end");
+    }
+
+    function handleClipboardModifiers(mouse: var): bool {
         if (mouse.modifiers & Qt.ControlModifier) {
             if (mouse.button === Qt.LeftButton) {
                 barWindow.copyActiveWindowMeta();
@@ -217,119 +218,7 @@ Rectangle {
         }
     }
 
-    property var _appIconCache: ({})
-
-    readonly property var appIconRules: [
-        { re: /(vscodium|codium)/, prio: 10, glyph: "\uf121" },
-        { re: /(\bcode\b|code-oss|visual-studio-code|cursor)/, prio: 10, glyph: "\uf121" },
-        { re: /(\bzed\b|dev\.zed\.zed)/, prio: 10, glyph: "\uf121" },
-        { re: /(neovim|nvim|neovide)/, prio: 10, glyph: "\ue62b" },
-        { re: /(\bvim\b|gvim)/, prio: 10, glyph: "\ue62b" },
-        { re: /(emacs)/, prio: 10, glyph: "\ue632" },
-        { re: /(sublime_text|sublime)/, prio: 10, glyph: "\uf121" },
-        { re: /(pycharm)/, prio: 10, glyph: "\ue73c" },
-        { re: /(goland)/, prio: 10, glyph: "\ue627" },
-        { re: /(rustrover)/, prio: 10, glyph: "\ue7a8" },
-        { re: /(webstorm)/, prio: 10, glyph: "\ue74e" },
-        { re: /(clion)/, prio: 10, glyph: "\ue61d" },
-        { re: /(android-studio)/, prio: 10, glyph: "\uf17b" },
-        { re: /(jetbrains|intellij|idea|datagrip|rider|phpstorm|rubymine)/, prio: 10, glyph: "\uf121" },
-        { re: /(qtcreator)/, prio: 10, glyph: "\uf121" },
-        { re: /(kate|kwrite|lapce|helix|geany|mousepad|gedit|gnome-text-editor|leafpad|featherpad)/, prio: 10, glyph: "\uf15c" },
-        { re: /(postman|insomnia|bruno|hoppscotch)/, prio: 10, glyph: "\uf1d8" },
-        { re: /(dbeaver|beekeeper|pgadmin)/, prio: 10, glyph: "\uf1c0" },
-        { re: /(gitkraken|sublime_merge|gitahead|gitg|meld|kompare)/, prio: 10, glyph: "\uf1d3" },
-
-        { re: /(firefox|librewolf|floorp|waterfox)/, prio: 9, glyph: "\uf269" },
-        { re: /(\bzen\b|zen-browser|zen_browser)/, prio: 9, glyph: "\uf0ac" },
-        { re: /(google-chrome|chromium|thorium|ungoogled-chromium)/, prio: 9, glyph: "\uf268" },
-        { re: /(brave|vivaldi|opera|microsoft-edge|\bedge\b|tor-browser|torbrowser|qutebrowser|epiphany|falkon|midori|nyxt)/, prio: 9, glyph: "\uf0ac" },
-
-        { re: /(telegram|ayugram|kotatogram|64gram)/, prio: 8, glyph: "\uf2c6" },
-        { re: /(discord|vesktop|armcord|webcord|dorion)/, prio: 8, glyph: "\uf1ff" },
-        { re: /(whatsapp|wasistlos|zapzap)/, prio: 8, glyph: "\uf232" },
-        { re: /(slack)/, prio: 8, glyph: "\uf198" },
-        { re: /(signal|element|nheko|fractal|cinny|skype|viber|\bteams\b|teams-for-linux|\bzoom\b|mattermost|rocketchat|zulip|hexchat|weechat)/, prio: 8, glyph: "\uf086" },
-        { re: /(thunderbird|betterbird|geary|evolution|mailspring|kmail|claws-mail)/, prio: 8, glyph: "\uf0e0" },
-
-        { re: /(spotify)/, prio: 7, glyph: "\uf1bc" },
-        { re: /(youtube-music|freetube|pear-desktop)/, prio: 7, glyph: "\uf16a" },
-        { re: /(vlc|mpv|celluloid|haruna|smplayer|totem|dragon|clapper|stremio|kodi|plex)/, prio: 7, glyph: "\uf008" },
-        { re: /(cider|amberol|rhythmbox|elisa|lollypop|strawberry|clementine|audacious|deadbeef|feishin|tauon|audacity|tenacity|ardour|lmms|reaper|bitwig|calf|carla)/, prio: 7, glyph: "\uf001" },
-
-        { re: /(steam)/, prio: 6, glyph: "\uf1b6" },
-        { re: /(prismlauncher|minecraft|modrinth|atlauncher|multimc|lutris|heroic|gamescope|osu|bottles|wine|protontricks|retroarch|duckstation|pcsx2|rpcs3|dolphin-emu|yuzu|ryujinx|ppsspp|citra)/, prio: 6, glyph: "\uf11b" },
-
-        { re: /(blender|freecad|openscad|prusaslicer|orcaslicer|cura)/, prio: 5, glyph: "\uf1b2" },
-        { re: /(gimp|inkscape|krita|figma|darktable|rawtherapee|digikam|aseprite|libresprite|pinta|mypaint)/, prio: 5, glyph: "\uf1fc" },
-        { re: /(\bobs\b|obsproject|kdenlive|resolve|shotcut|openshot|pitivi|handbrake)/, prio: 5, glyph: "\uf03d" },
-        { re: /(loupe|gwenview|\beog\b|swayimg|\bfeh\b|\bimv\b|nomacs|ristretto|viewnior)/, prio: 5, glyph: "\uf03e" },
-
-        { re: /(obsidian|logseq|notion|joplin|anytype|appflowy|trilium|standard-notes|xournalpp|rnote|anki)/, prio: 4, glyph: "\uf249" },
-        { re: /(zathura|okular|evince|papers|sioyek|mupdf|qpdfview|calibre|foliate|koreader)/, prio: 4, glyph: "\uf02d" },
-        { re: /(libreoffice|soffice|swriter|scalc|simpress|onlyoffice|desktopeditors|wps)/, prio: 4, glyph: "\uf15c" },
-
-        { re: /(thunar|dolphin|nautilus|nemo|pcmanfm|caja|spacefm|doublecmd|krusader|yazi|ranger|\blf\b|\bmc\b|vifm|nnn)/, prio: 3, glyph: "\uf07b" },
-        { re: /(file-roller|\bark\b|engrampa|xarchiver|peazip)/, prio: 3, glyph: "\uf1c6" },
-
-        { re: /(keepassxc|1password|gnome-keyring|seahorse|bitwarden)/, prio: 2, glyph: "\uf023" },
-        { re: /(qbittorrent|transmission|deluge|fragments|motrix|aria2|nicotine)/, prio: 2, glyph: "\uf019" },
-        { re: /(docker|podman)/, prio: 2, glyph: "\uf308" },
-        { re: /(virt-manager|virtualbox|vmware|qemu|gnome-boxes)/, prio: 2, glyph: "\uf108" },
-        { re: /(btop|htop|missioncenter|gnome-system-monitor|ksysguard|plasma-systemmonitor|resources)/, prio: 2, glyph: "\uf080" },
-        { re: /(pavucontrol|easyeffects|helvum|qpwgraph|jamesdsp)/, prio: 2, glyph: "\uf028" },
-        { re: /(blueman|overskride)/, prio: 2, glyph: "\uf293" },
-        { re: /(nm-connection|nm-applet|iwgtk|wireguard|protonvpn|mullvad|openvpn|wireshark)/, prio: 2, glyph: "\uf1eb" },
-        { re: /(gparted|gnome-disks|partitionmanager|baobab|qdirstat|filelight|pamac|bauh|octopi|nwg-look|qt5ct|qt6ct|lxappearance|kvantummanager|timeshift|bleachbit|stacer|grub-customizer)/, prio: 2, glyph: "\uf013" },
-
-        { re: /(ghostty|kitty|alacritty|wezterm|foot|konsole|gnome-terminal|ptyxis|tilix|terminator|xterm|urxvt|\bst\b|st-256color|rio|warp)/, prio: 1, glyph: "\uf120" }
-    ]
-
-    function matchAppRule(text) {
-        if (!text) return null;
-        for (let i = 0; i < appIconRules.length; i++) {
-            if (appIconRules[i].re.test(text)) {
-                return { prio: appIconRules[i].prio, glyph: appIconRules[i].glyph };
-            }
-        }
-        return null;
-    }
-
-    function clientInfoForWindow(w) {
-        if (!w) return { prio: 0, glyph: "" };
-        const ipc = w.lastIpcObject || {};
-        const cls = ((ipc["class"] || ipc.initialClass || w.appId || "") + "").toLowerCase().trim();
-        const title = ((w.title || ipc.title || "") + "").toLowerCase().trim();
-        const cacheKey = cls !== "" ? ("c:" + cls) : ("t:" + title);
-
-        if (_appIconCache[cacheKey]) return _appIconCache[cacheKey];
-
-        let res = matchAppRule(cls);
-        if (!res && title !== "") res = matchAppRule(title);
-        if (!res) res = { prio: 0, glyph: "" };
-
-        _appIconCache[cacheKey] = res;
-        return res;
-    }
-
-    function wsBestGlyph(wsId) {
-        if (!Hyprland.toplevels || !Hyprland.toplevels.values) return "";
-        const wins = Hyprland.toplevels.values;
-        let bestPrio = 0;
-        let bestGlyph = "";
-        for (let i = 0; i < wins.length; i++) {
-            const w = wins[i];
-            if (!w || !w.workspace || w.workspace.id !== wsId) continue;
-            const info = clientInfoForWindow(w);
-            if (info.prio > bestPrio) {
-                bestPrio = info.prio;
-                bestGlyph = info.glyph;
-            }
-        }
-        return bestGlyph;
-    }
-
-    function focusClient(item) {
+    function focusClient(item: var): void {
         if (!item) return;
         const rawAddr = item.address || "";
         const waylandWin = item.wayland || null;
@@ -340,8 +229,7 @@ Rectangle {
 
         Qt.callLater(() => {
             if (rawAddr !== "") {
-                const addr = rawAddr.startsWith("0x") ? rawAddr : ("0x" + rawAddr);
-                topIsland.hyprFocusWindow("address:" + addr, targetWs);
+                topIsland.hyprFocusWindow("address:" + topIsland.normalizeAddr(rawAddr), targetWs);
             } else if (targetWs > 0) {
                 topIsland.hyprWorkspace(targetWs);
             }
@@ -351,30 +239,33 @@ Rectangle {
         });
     }
 
-    function closeClient(item) {
+    function closeClient(item: var): void {
         if (!item || !item.address) return;
-        const addr = item.address.startsWith("0x") ? item.address : ("0x" + item.address);
-        topIsland.hyprCloseWindow("address:" + addr);
+        topIsland.hyprCloseWindow("address:" + normalizeAddr(item.address));
     }
 
-    readonly property var hoveredWindows: {
-        const targetWs = topIsland.hoveredWsId;
-        let result = [];
-        if (targetWs <= 0 || !Hyprland.toplevels || !Hyprland.toplevels.values) return result;
+    // Computed ONLY when popup is actually open (hoveredWsId > 0)
+    property var hoveredWindows: []
 
+    function rebuildHoveredWindows(): void {
+        const targetWs = hoveredWsId;
+        if (targetWs <= 0 || !Hyprland.toplevels || !Hyprland.toplevels.values) {
+            if (hoveredWindows.length > 0) hoveredWindows = [];
+            return;
+        }
         const wins = Hyprland.toplevels.values;
         const focusedAddr = (Hyprland.focusedToplevel && Hyprland.focusedToplevel.address)
                             ? Hyprland.focusedToplevel.address
                             : "";
-
+        const result = [];
         for (let i = 0; i < wins.length; i++) {
             const w = wins[i];
             if (!w || !w.workspace || w.workspace.id !== targetWs) continue;
-            const ipc = w.lastIpcObject || {};
-            const appClass = ipc["class"] || ipc.initialClass || w.appId || "window";
-            const title = w.title || ipc.title || appClass;
-            const addr = w.address || ipc.address || "";
-            const info = topIsland.clientInfoForWindow(w);
+            const ipc = w.lastIpcObject;
+            const appClass = ipc ? (ipc["class"] || ipc.initialClass || w.appId || "window") : (w.appId || "window");
+            const title = w.title || (ipc ? ipc.title : "") || appClass;
+            const addr = w.address || (ipc ? ipc.address : "") || "";
+            const info = ui.clientInfoForWindow(w);
 
             result.push({
                 "wayland": w.wayland || null,
@@ -383,14 +274,22 @@ Rectangle {
                 "title": title,
                 "glyph": info.glyph !== "" ? info.glyph : "\uf2d0",
                 "isFocused": (focusedAddr !== "" && addr === focusedAddr),
-                "isFloating": Boolean(ipc.floating),
+                "isFloating": Boolean(ipc && ipc.floating),
                 "isFullscreen": Boolean(w.fullscreen && w.fullscreen !== 0)
             });
         }
-        return result;
+        hoveredWindows = result;
     }
 
-    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarDown_UI ===
+    onHoveredWsIdChanged: rebuildHoveredWindows()
+
+    Connections {
+        target: topIsland.barWindow
+        enabled: topIsland.hoveredWsId > 0
+        function onWsSnapshotChanged() { topIsland.rebuildHoveredWindows(); }
+    }
+
+    // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarDown_UI (x сохранен для Wayland Region mask) ===
     x: barWindow.shown ? barWindow.islandMargin : barWindow.islandHiddenX
     y: 10
     width: barWindow.islandWidth
@@ -400,57 +299,55 @@ Rectangle {
 
     transform: Translate { x: topIsland.shakeX }
 
-    // 1. Матовый чернильный ободок (Ink-Matte Dual-Rim) + инверсия Impact Frame
+    // 1. Матовый чернильный ободок + инверсия Impact Frame
     gradient: Gradient {
-        GradientStop { position: 0.0; color: topIsland.impactActive ? "#08080a" : ui.uiAccent }
-        GradientStop { position: 1.0; color: topIsland.impactActive ? "#08080a" : ui.uiBorderActive }
+        GradientStop { position: 0.0; color: topIsland.activeInk }
+        GradientStop { position: 1.0; color: topIsland.impactActive ? topIsland.inkColor : topIsland.ui.uiBorderActive }
     }
 
-    // 5. Хроматическая аберрация клинка (Единый TikTok-Edit RGB Split: #05d9e8 / #ff2a6d)
+    // 5. Хроматическая аберрация клинка (GPU Translate)
     Rectangle {
         visible: topIsland.chromaOffset > 0.05
-        x: -topIsland.chromaOffset
-        y: 0
         width: parent.width
         height: parent.height
         radius: parent.radius
         color: "transparent"
         border.width: 1.5
-        border.color: Qt.alpha("#05d9e8", 0.88)
+        border.color: topIsland.ui.cChromaCyan
         antialiasing: true
         z: 1
+        transform: Translate { x: -topIsland.chromaOffset }
     }
 
     Rectangle {
         visible: topIsland.chromaOffset > 0.05
-        x: topIsland.chromaOffset
-        y: 0
         width: parent.width
         height: parent.height
         radius: parent.radius
         color: "transparent"
         border.width: 1.5
-        border.color: Qt.alpha("#ff2a6d", 0.88)
+        border.color: topIsland.ui.cChromaPink
         antialiasing: true
         z: 1
+        transform: Translate { x: topIsland.chromaOffset }
     }
 
-    // Внутренний чернильный корпус капсулы + тонкий контрастный контур
+    // Внутренний чернильный корпус капсулы
     Rectangle {
         id: innerShell
         anchors.fill: parent
         anchors.margins: 1.25
         radius: Math.max(2, parent.radius - 1.25)
-        color: topIsland.impactActive ? "#f5f5f7" : Qt.alpha(ui.uiBg, ui.uiPanelAlpha)
+        color: topIsland.impactActive ? "#f5f5f7" : topIsland.ui.cInnerBg
         border.width: 0.75
-        border.color: topIsland.impactActive ? "#08080a" : Qt.alpha(ui.uiText, ui.isDark ? 0.10 : 0.14)
+        border.color: topIsland.impactActive ? topIsland.inkColor : topIsland.ui.cInnerBorder
         clip: true
         antialiasing: true
         z: 1
 
         // Единый TikTok-Edit RGB луч сверху и снизу капсулы
         Rectangle {
-            visible: !ui.perfMode
+            visible: !topIsland.ui.perfMode && topIsland.barWindow.shown
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
@@ -460,12 +357,12 @@ Rectangle {
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: "#ff2a6d" }
-                GradientStop { position: 0.5; color: ui.uiAccent }
+                GradientStop { position: 0.5; color: topIsland.ui.uiAccent }
                 GradientStop { position: 1.0; color: "#05d9e8" }
             }
         }
         Rectangle {
-            visible: !ui.perfMode
+            visible: !topIsland.ui.perfMode && topIsland.barWindow.shown
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
@@ -480,23 +377,23 @@ Rectangle {
             }
         }
 
-        // 3. Halftone Screentone на подложке трека воркспейсов (кэшированный Canvas)
+        // 3. Halftone Screentone (фиксированная высота 178 — рисуется 1 раз, без ресайз-перерисовок)
         Canvas {
             id: halftoneCanvas
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            height: wsTrack.height + 16
-            opacity: (topIsland.containsPointer || liquidPill.isMoving) ? (ui.isManga ? 0.24 : 0.14) : 0.0
-            visible: opacity > 0.01 && !ui.perfMode
+            height: 178
+            opacity: (topIsland.containsPointer || liquidPill.isMoving) ? (topIsland.ui.isManga ? 0.24 : 0.14) : 0.0
+            visible: opacity > 0.01 && !topIsland.ui.perfMode
 
-            property color dotColor: ui.uiAccent
-            onDotColorChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onWidthChanged: requestPaint()
+            property color dotColor: topIsland.ui.uiAccent
+            onDotColorChanged: if (visible) requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
 
             Behavior on opacity {
-                NumberAnimation { duration: ui.uiDur(160); easing.type: Easing.OutQuad }
+                enabled: !topIsland.ui.perfMode
+                NumberAnimation { duration: topIsland.ui.uiDur(160); easing.type: Easing.OutQuad }
             }
 
             onPaint: {
@@ -518,22 +415,23 @@ Rectangle {
             }
         }
 
-        // 4. Световой след рассечения (Katana Slash Line 45°)
+        // 4. Световой след рассечения (Katana Slash Line 45°, GPU Translate)
         Item {
             visible: topIsland.slashProgress >= 0.0
-            x: -24 + topIsland.slashProgress * (parent.width + 48)
+            x: 0
             y: topIsland.slashY - 12
             width: 34
             height: 24
             rotation: -45
             z: 18
+            transform: Translate { x: -24 + topIsland.slashProgress * (innerShell.width + 48) }
 
             Rectangle {
                 anchors.centerIn: parent
                 width: parent.width
                 height: 6
                 radius: 3
-                color: Qt.alpha(ui.uiAccent, 0.72)
+                color: topIsland.ui.cSlashGlow
             }
             Rectangle {
                 anchors.centerIn: parent
@@ -544,29 +442,31 @@ Rectangle {
             }
         }
 
-        // 9. Диагональный блик при выезде из ножен (Sheath Slide Auto-Hide)
+        // 9. Диагональный блик при выезде из ножен (GPU Translate)
         Rectangle {
             visible: topIsland.sheathProgress >= 0.0
             x: -10
-            y: -26 + topIsland.sheathProgress * (parent.height + 52)
+            y: 0
             width: parent.width + 20
             height: 10
             rotation: -45
-            color: Qt.alpha("#ffffff", 0.42)
+            color: topIsland.ui.cSheathWhite
             z: 17
+            transform: Translate { y: -26 + topIsland.sheathProgress * (innerShell.height + 52) }
         }
 
-        // 10. Световой скан при работе с буфером обмена (Clipboard Blade Scan)
+        // 10. Световой скан при работе с буфером обмена (GPU Translate)
         Rectangle {
             visible: topIsland.scanProgress >= 0.0
             anchors.left: parent.left
             anchors.right: parent.right
-            y: -12 + topIsland.scanProgress * (parent.height + 24)
+            y: 0
             height: 14
             z: 19
+            transform: Translate { y: -12 + topIsland.scanProgress * (innerShell.height + 24) }
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.5; color: Qt.alpha(ui.uiAccent, 0.75) }
+                GradientStop { position: 0.5; color: topIsland.ui.cScanAccent }
                 GradientStop { position: 0.55; color: "#ffffff" }
                 GradientStop { position: 1.0; color: "transparent" }
             }
@@ -579,15 +479,20 @@ Rectangle {
 
     scale: topIslandMouse.pressed ? 0.94 : 1.0
     Behavior on scale {
-        NumberAnimation { duration: ui.uiDur(110); easing.type: Easing.OutQuad }
+        enabled: !topIsland.ui.perfMode
+        NumberAnimation { duration: topIsland.ui.uiDur(110); easing.type: Easing.OutQuad }
     }
     Behavior on x {
-        NumberAnimation { duration: ui.uiDur(200); easing.type: ui.uiEaseStd }
+        enabled: !topIsland.ui.perfMode
+        NumberAnimation { duration: topIsland.ui.uiDur(200); easing.type: topIsland.ui.uiEaseStd }
     }
 
     WheelHandler {
         target: topIsland
-        onWheel: (event) => {
+        onWheel: function(event) {
+            const now = Date.now();
+            if (now - topIsland._lastWheelMs < 60) return;
+            topIsland._lastWheelMs = now;
             if (event.angleDelta.y > 0) {
                 topIsland.hyprWorkspace("e-1");
             } else if (event.angleDelta.y < 0) {
@@ -600,17 +505,18 @@ Rectangle {
     MouseArea {
         id: topIslandMouse
         anchors.fill: parent
+        hoverEnabled: false
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         z: 2
 
-        onDoubleClicked: (mouse) => {
+        onDoubleClicked: function(mouse) {
             if (mouse.button === Qt.LeftButton && mouse.modifiers === Qt.NoModifier) {
                 topIsland.triggerChromaBurst();
-                barWindow.toggleEmptyWorkspace();
+                topIsland.barWindow.toggleEmptyWorkspace();
             }
         }
 
-        onClicked: (mouse) => {
+        onClicked: function(mouse) {
             if (topIsland.handleClipboardModifiers(mouse)) return;
             topIsland.triggerChromaBurst();
             if (mouse.button === Qt.MiddleButton) {
@@ -628,7 +534,7 @@ Rectangle {
         anchors.topMargin: 8
         anchors.horizontalCenter: parent.horizontalCenter
         width: 20
-        height: barWindow.maxVisibleWs * topIsland.slotStep
+        height: topIsland.barWindow.maxVisibleWs * topIsland.slotStep
         z: 10
 
         HoverHandler {
@@ -639,35 +545,51 @@ Rectangle {
             }
         }
 
-        // 4. Magnetic Hover Ghost (120мс, OutCubic)
+        // 4. Magnetic Hover Ghost (hidden when transparent)
         Rectangle {
             id: hoverGhostPill
             anchors.horizontalCenter: parent.horizontalCenter
             width: 16
             height: 16
-            radius: Math.min(8, Math.max(3, barWindow.islandRadius - 5))
-            color: ui.uiAccent
-            opacity: (topIsland.hoveredWsId > 0 && topIsland.hoveredWsId !== barWindow.activeWsId) ? 0.24 : 0.0
+            radius: topIsland.pillRadius
+            color: topIsland.ui.uiAccent
+            opacity: (topIsland.hoveredWsId > 0 && topIsland.hoveredWsId !== topIsland.barWindow.activeWsId) ? 0.24 : 0.0
+            visible: opacity > 0.01
             y: Math.max(0, topIsland.hoveredWsId - 1) * topIsland.slotStep + 1
 
             Behavior on y {
-                NumberAnimation { duration: ui.uiDur(120); easing.type: Easing.OutCubic }
+                enabled: !topIsland.ui.perfMode
+                NumberAnimation { duration: topIsland.ui.uiDur(120); easing.type: Easing.OutCubic }
             }
             Behavior on opacity {
-                NumberAnimation { duration: ui.uiDur(110) }
+                enabled: !topIsland.ui.perfMode
+                NumberAnimation { duration: topIsland.ui.uiDur(110) }
             }
         }
 
-        // Активная пилюля: Iaijutsu Slash + Split-Shift Reassembly + Liquid Blade Stretch
+        // Активная пилюля: zero permanent clip:true at rest; split halves active ONLY during 160ms slash
         Item {
             id: liquidPill
             anchors.horizontalCenter: parent.horizontalCenter
             readonly property int targetY: topIsland.activeIndex * topIsland.slotStep + 1
             readonly property bool isMoving: stretchTimer.running || splitShiftAnim.running
-            y: targetY
+            readonly property bool isSplit: splitOffset > 0.01
+            y: 0
             property int prevTargetY: targetY
             property int moveDist: 0
             property real splitOffset: 0.0
+
+            transform: Translate {
+                y: liquidPill.targetY
+                Behavior on y {
+                    enabled: !topIsland.ui.perfMode
+                    NumberAnimation {
+                        duration: topIsland.ui.uiDur(195)
+                        easing.type: topIsland.ui.uiEaseEmph
+                        easing.overshoot: Math.max(1.15, topIsland.ui.uiOvershoot)
+                    }
+                }
+            }
 
             onTargetYChanged: {
                 const dist = Math.abs(targetY - prevTargetY);
@@ -677,7 +599,7 @@ Rectangle {
                 if (dist > 0) {
                     stretchTimer.restart();
                     topIsland.triggerKatanaSlash(midY, dist >= topIsland.slotStep);
-                    if (ui.uiKatanaFx) splitShiftAnim.restart();
+                    if (topIsland.ui.uiKatanaFx && topIsland.barWindow.shown) splitShiftAnim.restart();
                 }
             }
 
@@ -686,34 +608,34 @@ Rectangle {
                 interval: 185
             }
 
-            // 2. Split-Shift Reassembly (-3px / +3px -> 0 за 160мс OutBack)
             SequentialAnimation {
                 id: splitShiftAnim
                 NumberAnimation { target: liquidPill; property: "splitOffset"; to: 3.0; duration: 35; easing.type: Easing.OutQuad }
-                NumberAnimation { target: liquidPill; property: "splitOffset"; to: 0.0; duration: ui.uiDur(160); easing.type: Easing.OutBack; easing.overshoot: Math.max(1.2, ui.uiOvershoot) }
-            }
-
-            Behavior on y {
-                NumberAnimation {
-                    id: pillYAnim
-                    duration: ui.uiDur(195)
-                    easing.type: ui.uiEaseEmph
-                    easing.overshoot: Math.max(1.15, ui.uiOvershoot)
-                }
+                NumberAnimation { target: liquidPill; property: "splitOffset"; to: 0.0; duration: topIsland.ui.uiDur(160); easing.type: Easing.OutBack; easing.overshoot: Math.max(1.2, topIsland.ui.uiOvershoot) }
             }
 
             width: 16
-            // 3. Liquid Blade Stretch (16px -> до 28px пропорционально дистанции)
             height: (stretchTimer.running && moveDist > 0)
                     ? Math.min(28, 16 + moveDist * 0.48)
                     : 16
 
             Behavior on height {
-                NumberAnimation { duration: ui.uiDur(150); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                enabled: !topIsland.ui.perfMode
+                NumberAnimation { duration: topIsland.ui.uiDur(150); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
             }
 
-            // Верхняя половина пилюли (сдвиг -splitOffset)
+            // Resting solid pill (NO clip: true -> optimal GPU batching)
+            Rectangle {
+                anchors.fill: parent
+                visible: !liquidPill.isSplit
+                radius: topIsland.pillRadius
+                color: topIsland.activeInk
+                antialiasing: true
+            }
+
+            // Split halves (active ONLY during 160ms split animation)
             Item {
+                visible: liquidPill.isSplit
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -724,14 +646,14 @@ Rectangle {
                 Rectangle {
                     width: liquidPill.width
                     height: liquidPill.height
-                    radius: Math.min(width / 2, Math.max(3, barWindow.islandRadius - 5))
-                    color: topIsland.impactActive ? "#08080a" : ui.uiAccent
+                    radius: topIsland.pillRadius
+                    color: topIsland.activeInk
                     antialiasing: true
                 }
             }
 
-            // Нижняя половина пилюли (сдвиг +splitOffset)
             Item {
+                visible: liquidPill.isSplit
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -743,75 +665,79 @@ Rectangle {
                     y: -(liquidPill.height - parent.height)
                     width: liquidPill.width
                     height: liquidPill.height
-                    radius: Math.min(width / 2, Math.max(3, barWindow.islandRadius - 5))
-                    color: topIsland.impactActive ? "#08080a" : ui.uiAccent
+                    radius: topIsland.pillRadius
+                    color: topIsland.activeInk
                     antialiasing: true
                 }
             }
 
             Text {
-                anchors.centerIn: parent
-                text: String(barWindow.activeWsId)
-                font.family: ui.uiFontMono
-                font.pixelSize: ui.uiFs(8)
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: String(topIsland.barWindow.activeWsId)
+                textFormat: Text.PlainText
+                font.family: topIsland.ui.uiFontMono
+                font.pixelSize: topIsland.ui.fs8
                 font.bold: true
-                color: topIsland.impactActive ? "#f5f5f7" : ui.uiOnAccent
+                color: topIsland.impactActive ? "#f5f5f7" : topIsland.ui.uiOnAccent
             }
         }
 
         Repeater {
-            model: barWindow.maxVisibleWs
+            model: topIsland.barWindow.maxVisibleWs
 
             delegate: Item {
+                id: wsSlot
                 required property int index
                 readonly property int wsId: index + 1
-                readonly property bool isCurrent: barWindow.activeWsId === wsId
-                readonly property int winCount: barWindow.wsWindowCount(wsId)
+                readonly property bool isCurrent: topIsland.barWindow.activeWsId === wsId
+                readonly property int winCount: topIsland.barWindow.wsSnapshot.counts[wsId]
                 readonly property bool occupied: winCount > 0
                 readonly property bool isUrgent: SystemState.urgentWsId === wsId
-                readonly property string appGlyph: topIsland.wsBestGlyph(wsId)
+                readonly property string appGlyph: topIsland.barWindow.wsSnapshot.bestGlyphs[wsId]
 
                 y: index * topIsland.slotStep
                 width: 20
                 height: topIsland.slotStep
 
-                Text {
-                    id: appGlyphIndicator
-                    anchors.centerIn: parent
-                    visible: !isCurrent && appGlyph !== ""
-                    text: appGlyph
-                    font.family: ui.uiFontMono
-                    font.pixelSize: ui.uiFs(10)
-                    color: topIsland.impactActive ? "#08080a" : (isUrgent ? ui.uiAccent : ui.uiText)
-                    opacity: isUrgent ? 1.0 : 0.92
+                // Single shared urgent blink animation
+                property real urgentAlpha: 1.0
+                SequentialAnimation on urgentAlpha {
+                    running: wsSlot.isUrgent && !wsSlot.isCurrent && topIsland.barWindow.shown && !topIsland.ui.perfMode
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.2; duration: 280 }
+                    NumberAnimation { to: 1.0; duration: 280 }
+                    onStopped: wsSlot.urgentAlpha = 1.0
+                }
 
-                    SequentialAnimation on opacity {
-                        running: isUrgent && !isCurrent && appGlyph !== "" && !ui.perfMode
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.2; duration: 280 }
-                        NumberAnimation { to: 1.0; duration: 280 }
-                    }
+                Text {
+                    anchors.centerIn: parent
+                    visible: !wsSlot.isCurrent && wsSlot.appGlyph !== ""
+                    text: wsSlot.appGlyph
+                    textFormat: Text.PlainText
+                    font.family: topIsland.ui.uiFontMono
+                    font.pixelSize: topIsland.ui.fs10
+                    color: topIsland.impactActive ? topIsland.inkColor : (wsSlot.isUrgent ? topIsland.ui.uiAccent : topIsland.ui.uiText)
+                    opacity: wsSlot.isUrgent ? wsSlot.urgentAlpha : 0.92
                 }
 
                 Rectangle {
-                    id: dotIndicator
                     anchors.centerIn: parent
-                    visible: appGlyph === ""
-                    width: (winCount > 1) ? 3.5 : (occupied ? 4.5 : 3)
-                    height: (winCount > 1) ? Math.min(9, 4 + (winCount - 1) * 1.5) : (occupied ? 4.5 : 3)
+                    visible: wsSlot.appGlyph === ""
+                    width: (wsSlot.winCount > 1) ? 3.5 : (wsSlot.occupied ? 4.5 : 3)
+                    height: (wsSlot.winCount > 1) ? Math.min(9, 4 + (wsSlot.winCount - 1) * 1.5) : (wsSlot.occupied ? 4.5 : 3)
                     radius: 1.75
-                    color: topIsland.impactActive ? "#08080a" : (isUrgent ? ui.uiAccent : (occupied ? ui.uiText : ui.uiTextDim))
-                    opacity: isCurrent ? 0.0 : (isUrgent ? 1.0 : (occupied ? 0.85 : 0.45))
-                    antialiasing: true
+                    color: topIsland.impactActive ? topIsland.inkColor : (wsSlot.isUrgent ? topIsland.ui.uiAccent : (wsSlot.occupied ? topIsland.ui.uiText : topIsland.ui.uiTextDim))
+                    opacity: wsSlot.isCurrent ? 0.0 : (wsSlot.isUrgent ? wsSlot.urgentAlpha : (wsSlot.occupied ? 0.85 : 0.45))
 
-                    Behavior on opacity { NumberAnimation { duration: ui.uiDur(140); easing.type: Easing.OutCubic } }
-                    Behavior on height { NumberAnimation { duration: ui.uiDur(140); easing.type: Easing.OutQuad } }
-
-                    SequentialAnimation on opacity {
-                        running: isUrgent && !isCurrent && appGlyph === "" && !ui.perfMode
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.2; duration: 280 }
-                        NumberAnimation { to: 1.0; duration: 280 }
+                    Behavior on opacity {
+                        enabled: !topIsland.ui.perfMode
+                        NumberAnimation { duration: topIsland.ui.uiDur(140); easing.type: Easing.OutCubic }
+                    }
+                    Behavior on height {
+                        enabled: !topIsland.ui.perfMode
+                        NumberAnimation { duration: topIsland.ui.uiDur(140); easing.type: Easing.OutQuad }
                     }
                 }
 
@@ -824,16 +750,16 @@ Rectangle {
 
                     onEntered: {
                         closePopupTimer.stop();
-                        topIsland.hoveredWsId = wsId;
+                        topIsland.hoveredWsId = wsSlot.wsId;
                     }
                     onExited: {
                         closePopupTimer.restart();
                     }
-                    onClicked: (mouse) => {
+                    onClicked: function(mouse) {
                         if (topIsland.handleClipboardModifiers(mouse)) return;
                         if (mouse.button === Qt.LeftButton) {
                             topIsland.hoveredWsId = -1;
-                            topIsland.hyprWorkspace(wsId);
+                            topIsland.hyprWorkspace(wsSlot.wsId);
                         } else if (mouse.button === Qt.MiddleButton) {
                             topIsland.triggerChromaBurst();
                             SystemState.runDevxWall();
@@ -857,19 +783,20 @@ Rectangle {
         height: 6
         rotation: 45
         radius: 1.2
-        color: topIsland.impactActive ? "#08080a" : (SystemState.hasSpecialWorkspace ? ui.uiAccent : ui.uiSurface)
+        color: topIsland.impactActive ? topIsland.inkColor : (SystemState.hasSpecialWorkspace ? topIsland.ui.uiAccent : topIsland.ui.uiSurface)
         opacity: SystemState.hasSpecialWorkspace ? 1.0 : 0.48
         antialiasing: true
         z: 10
 
-        Behavior on color { ColorAnimation { duration: ui.uiDur(160) } }
-        Behavior on opacity { NumberAnimation { duration: ui.uiDur(160) } }
+        Behavior on color { enabled: !topIsland.ui.perfMode; ColorAnimation { duration: topIsland.ui.uiDur(160) } }
+        Behavior on opacity { enabled: !topIsland.ui.perfMode; NumberAnimation { duration: topIsland.ui.uiDur(160) } }
 
         MouseArea {
             anchors.fill: parent
             anchors.margins: -4
+            hoverEnabled: false
             cursorShape: Qt.PointingHandCursor
-            onClicked: (mouse) => {
+            onClicked: function(mouse) {
                 if (topIsland.handleClipboardModifiers(mouse)) return;
                 topIsland.triggerChromaBurst();
                 SystemState.toggleSpecialWorkspace();
@@ -897,7 +824,7 @@ Rectangle {
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.5; color: topIsland.impactActive ? "#08080a" : ui.uiAccent }
+                GradientStop { position: 0.5; color: topIsland.activeInk }
                 GradientStop { position: 1.0; color: "transparent" }
             }
         }
@@ -914,32 +841,28 @@ Rectangle {
         z: 10
 
         scale: winModeMouse.pressed ? 0.90 : 1.0
-        Behavior on scale { NumberAnimation { duration: ui.uiDur(90) } }
+        Behavior on scale { enabled: !topIsland.ui.perfMode; NumberAnimation { duration: topIsland.ui.uiDur(90) } }
 
         Text {
             anchors.centerIn: parent
-            text: {
-                if (SystemState.submap !== "") return "\uf11c";
-                switch (SystemState.activeWindowMode) {
-                    case "pin": return "\uf08d";
-                    case "full": return "\uf065";
-                    case "float": return "\uf2d2";
-                    default: return "\uf009";
-                }
-            }
-            font.family: ui.uiFontMono
-            font.pixelSize: ui.uiFs(9)
+            text: SystemState.submap !== ""
+                  ? "\uf11c"
+                  : (topIsland.winModeIcons[SystemState.activeWindowMode] || "\uf009")
+            textFormat: Text.PlainText
+            font.family: topIsland.ui.uiFontMono
+            font.pixelSize: topIsland.ui.fs9
             color: topIsland.impactActive
-                   ? "#08080a"
-                   : ((SystemState.submap !== "" || SystemState.activeWindowMode !== "tile") ? ui.uiAccent : ui.uiTextDim)
+                   ? topIsland.inkColor
+                   : ((SystemState.submap !== "" || SystemState.activeWindowMode !== "tile") ? topIsland.ui.uiAccent : topIsland.ui.uiTextDim)
             opacity: (SystemState.submap !== "" || SystemState.activeWindowMode !== "tile") ? 1.0 : 0.72
         }
 
         MouseArea {
             id: winModeMouse
             anchors.fill: parent
+            hoverEnabled: false
             cursorShape: Qt.PointingHandCursor
-            onClicked: (mouse) => {
+            onClicked: function(mouse) {
                 if (topIsland.handleClipboardModifiers(mouse)) return;
                 topIsland.triggerChromaBurst();
                 SystemState.toggleFloating();
@@ -958,23 +881,29 @@ Rectangle {
         z: 10
 
         scale: winCycleMouse.pressed ? 0.92 : 1.0
-        Behavior on scale { NumberAnimation { duration: ui.uiDur(90); easing.type: Easing.OutQuad } }
+        Behavior on scale { enabled: !topIsland.ui.perfMode; NumberAnimation { duration: topIsland.ui.uiDur(90); easing.type: Easing.OutQuad } }
 
         Text {
-            anchors.centerIn: parent
+            anchors.fill: parent
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
             text: topIsland.clipMiniStatus !== "" ? topIsland.clipMiniStatus : "\uf0ec"
-            font.family: ui.uiFontMono
-            font.pixelSize: topIsland.clipMiniStatus !== "" ? ui.uiFs(6) : ui.uiFs(9)
+            textFormat: Text.PlainText
+            font.family: topIsland.ui.uiFontMono
+            font.pixelSize: topIsland.clipMiniStatus !== "" ? topIsland.ui.fs6 : topIsland.ui.fs9
             font.bold: topIsland.clipMiniStatus !== ""
             color: topIsland.impactActive
-                   ? "#08080a"
-                   : (topIsland.clipMiniStatus !== "" ? ui.uiAccent : ui.uiText)
+                   ? topIsland.inkColor
+                   : (topIsland.clipMiniStatus !== "" ? topIsland.ui.uiAccent : topIsland.ui.uiText)
             opacity: topIsland.clipMiniStatus !== "" ? 1.0 : 0.80
         }
 
         WheelHandler {
             target: winCycleBtn
-            onWheel: (event) => {
+            onWheel: function(event) {
+                const now = Date.now();
+                if (now - topIsland._lastCycleWheelMs < 60) return;
+                topIsland._lastCycleWheelMs = now;
                 if (event.angleDelta.y > 0) topIsland.hyprCycleWindow("prev");
                 else topIsland.hyprCycleWindow("");
             }
@@ -983,9 +912,10 @@ Rectangle {
         MouseArea {
             id: winCycleMouse
             anchors.fill: parent
+            hoverEnabled: false
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-            onClicked: (mouse) => {
+            onClicked: function(mouse) {
                 if (topIsland.handleClipboardModifiers(mouse)) return;
                 topIsland.triggerChromaBurst();
                 if (mouse.button === Qt.RightButton) topIsland.hyprCycleWindow("prev");
@@ -995,340 +925,338 @@ Rectangle {
     }
 
     // =========================================================================
-    // 10. МАНГА-ПАНЕЛЬ ЖИВОГО ПРЕВЬЮ ОКОН (SCREENCOPYVIEW + COPY LIST)
+    // 10. МАНГА-ПАНЕЛЬ ЖИВОГО ПРЕВЬЮ ОКОН (LAZY-LOADED ONLY WHEN VISIBLE)
     // =========================================================================
     PopupWindow {
         id: wsPreviewPopup
         anchor.window: topIsland.barWindow
-        // Бесшовный мост с перекрытием 1px к правому краю topIsland
         anchor.rect.x: topIsland.barWindow.islandMargin + topIsland.barWindow.islandWidth - 1
         anchor.rect.y: Math.max(8, 18 + (Math.max(1, topIsland.hoveredWsId) - 1) * topIsland.slotStep - 6)
 
-        implicitWidth: popupCard.implicitWidth + 4
-        implicitHeight: popupCard.implicitHeight + 4
+        implicitWidth: popupLoader.active ? (popupLoader.implicitWidth + 4) : 222
+        implicitHeight: popupLoader.active ? (popupLoader.implicitHeight + 4) : 56
         visible: topIsland.hoveredWsId > 0 && topIsland.barWindow.shown
         color: "transparent"
 
-        // Жёсткая манга-подложка (+2, +2)
-        Rectangle {
-            visible: ui.isManga
-            x: 2
-            y: 2
-            width: popupCard.width
-            height: popupCard.height
-            radius: popupCard.radius
-            color: Qt.alpha(ui.uiAccent, 0.25)
-        }
+        Loader {
+            id: popupLoader
+            active: wsPreviewPopup.visible
+            sourceComponent: Component {
+                Item {
+                    id: popupWrap
+                    readonly property int winCount: topIsland.hoveredWindows.length
+                    readonly property int cols: Math.max(1, Math.min(2, winCount))
+                    readonly property bool isActiveWs: topIsland.hoveredWsId === topIsland.barWindow.activeWsId
+                    implicitWidth: winCount > 0 ? (cols * 172 + (cols - 1) * 6 + 18) : 218
+                    implicitHeight: popupCol.implicitHeight + 18
+                    width: implicitWidth
+                    height: implicitHeight
 
-        Rectangle {
-            id: popupCard
-            readonly property int cols: Math.max(1, Math.min(2, topIsland.hoveredWindows.length))
-            implicitWidth: topIsland.hoveredWindows.length > 0
-                           ? (cols * 172 + (cols - 1) * 6 + 18)
-                           : 218
-            implicitHeight: popupCol.implicitHeight + 18
-            radius: ui.isManga ? ui.uiRad(12) : ui.uiRad(16)
-            color: Qt.alpha(ui.uiBg, Math.min(1.0, ui.uiPanelAlpha + 0.03))
-            border.width: ui.isManga ? 1.5 : 1
-            border.color: (topIsland.hoveredWsId === topIsland.barWindow.activeWsId)
-                          ? ui.uiAccent
-                          : ui.uiBorderActive
-            clip: true
-            antialiasing: true
-
-            // Угловой манга-скринтон в попапе
-            Canvas {
-                anchors.top: parent.top
-                anchors.right: parent.right
-                width: 84
-                height: 44
-                visible: ui.isManga && !ui.perfMode
-                property color dotCol: ui.uiAccent
-                onDotColChanged: if (visible) requestPaint()
-                onVisibleChanged: if (visible) requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d");
-                    ctx.reset();
-                    if (!visible || width <= 0 || height <= 0) return;
-                    ctx.fillStyle = dotCol;
-                    const step = 6;
-                    const maxD = Math.sqrt(width * width + height * height);
-                    for (let py = 4; py < height; py += step) {
-                        const xOff = (Math.round(py / step) % 2 === 1) ? 3 : 0;
-                        for (let px = 0; px < width - 3; px += step) {
-                            const dx = width - (px + xOff);
-                            const k = Math.max(0, 1.0 - Math.sqrt(dx * dx + py * py) / maxD);
-                            if (k > 0.15) {
-                                ctx.globalAlpha = 0.14 * k;
-                                ctx.beginPath();
-                                ctx.arc(px + xOff, py, 1.0, 0, Math.PI * 2);
-                                ctx.fill();
-                            }
-                        }
-                    }
-                }
-            }
-
-            HoverHandler {
-                id: popupHoverHandler
-                onHoveredChanged: {
-                    topIsland.popupHovered = hovered;
-                    if (hovered) closePopupTimer.stop();
-                    else closePopupTimer.restart();
-                }
-            }
-
-            ColumnLayout {
-                id: popupCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 9
-                spacing: 7
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 5
-
-                    // Контрастный бейдж WS 0X
+                    // Жёсткая манга-подложка (+2, +2)
                     Rectangle {
-                        Layout.preferredHeight: 19
-                        Layout.preferredWidth: wsBadgeTxt.implicitWidth + 10
-                        radius: ui.isManga ? 4 : 6
-                        color: (topIsland.hoveredWsId === topIsland.barWindow.activeWsId)
-                               ? ui.uiAccent
-                               : ui.uiSurface
-                        border.width: ui.isManga ? 1 : 0
-                        border.color: ui.uiAccent
-
-                        Text {
-                            id: wsBadgeTxt
-                            anchors.centerIn: parent
-                            text: "WS 0" + Math.max(1, topIsland.hoveredWsId)
-                            font.family: ui.uiFontMono
-                            font.pixelSize: ui.uiFs(9)
-                            font.bold: true
-                            color: (topIsland.hoveredWsId === topIsland.barWindow.activeWsId)
-                                   ? ui.uiOnAccent
-                                   : ui.uiText
-                        }
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: topIsland.hoveredWindows.length > 0
-                              ? (topIsland.hoveredWindows.length + (topIsland.hoveredWindows.length === 1 ? " WIN" : " WINS"))
-                              : "EMPTY"
-                        font.family: ui.uiFontMono
-                        font.pixelSize: ui.uiFs(8)
-                        font.bold: true
-                        color: ui.uiTextDim
-                    }
-
-                    // 4.4 Кнопка COPY LIST в попапе BarUp_UI
-                    Rectangle {
-                        Layout.preferredHeight: 19
-                        Layout.preferredWidth: copyListTxt.implicitWidth + 10
-                        radius: ui.isManga ? 4 : 6
-                        color: copyListMouse.containsMouse ? Qt.alpha(ui.uiAccent, 0.2) : ui.uiCard
-                        border.width: 1
-                        border.color: copyListMouse.containsMouse ? ui.uiAccent : ui.uiBorderDefault
-
-                        Text {
-                            id: copyListTxt
-                            anchors.centerIn: parent
-                            text: "COPY LIST"
-                            font.family: ui.uiFontMono
-                            font.pixelSize: ui.uiFs(7)
-                            font.bold: true
-                            color: copyListMouse.containsMouse ? ui.uiAccent : ui.uiTextDim
-                        }
-
-                        MouseArea {
-                            id: copyListMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                topIsland.barWindow.copyWorkspaceList(topIsland.hoveredWsId, topIsland.hoveredWindows);
-                            }
-                        }
+                        visible: topIsland.ui.isManga
+                        x: 2
+                        y: 2
+                        width: popupCard.width
+                        height: popupCard.height
+                        radius: popupCard.radius
+                        color: topIsland.ui.cPopupMangaShadow
                     }
 
                     Rectangle {
-                        Layout.preferredHeight: 19
-                        Layout.preferredWidth: goWsTxt.implicitWidth + 10
-                        radius: ui.isManga ? 4 : 6
-                        color: goWsMouse.containsMouse ? ui.uiSurface : ui.uiCard
-                        border.width: 1
-                        border.color: goWsMouse.containsMouse ? ui.uiAccent : ui.uiBorderDefault
+                        id: popupCard
+                        anchors.fill: parent
+                        radius: topIsland.ui.isManga ? topIsland.ui.uiRad(12) : topIsland.ui.uiRad(16)
+                        color: topIsland.ui.cPopupBg
+                        border.width: topIsland.ui.isManga ? 1.5 : 1
+                        border.color: popupWrap.isActiveWs ? topIsland.ui.uiAccent : topIsland.ui.uiBorderActive
+                        clip: true
+                        antialiasing: true
 
-                        Text {
-                            id: goWsTxt
-                            anchors.centerIn: parent
-                            text: "OPEN ↗"
-                            font.family: ui.uiFontMono
-                            font.pixelSize: ui.uiFs(7)
-                            font.bold: true
-                            color: goWsMouse.containsMouse ? ui.uiAccent : ui.uiTextDim
-                        }
-
-                        MouseArea {
-                            id: goWsMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                const target = topIsland.hoveredWsId;
-                                topIsland.popupHovered = false;
-                                topIsland.hoveredWsId = -1;
-                                if (target > 0) {
-                                    Qt.callLater(() => topIsland.hyprWorkspace(target));
+                        // Угловой манга-скринтон (рисуется 1 раз при загрузке, без Math.sqrt в цикле)
+                        Canvas {
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            width: 84
+                            height: 44
+                            visible: topIsland.ui.isManga && !topIsland.ui.perfMode
+                            Component.onCompleted: if (visible) requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.reset();
+                                if (!visible || width <= 0 || height <= 0) return;
+                                ctx.fillStyle = topIsland.ui.uiAccent;
+                                const step = 6;
+                                const maxDSq = width * width + height * height;
+                                for (let py = 4; py < height; py += step) {
+                                    const xOff = (Math.round(py / step) % 2 === 1) ? 3 : 0;
+                                    const pySq = py * py;
+                                    for (let px = 0; px < width - 3; px += step) {
+                                        const dx = width - (px + xOff);
+                                        const k = Math.max(0, 1.0 - (dx * dx + pySq) / maxDSq);
+                                        if (k > 0.18) {
+                                            ctx.globalAlpha = 0.14 * k;
+                                            ctx.beginPath();
+                                            ctx.arc(px + xOff, py, 1.0, 0, Math.PI * 2);
+                                            ctx.fill();
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                }
 
-                // Диагональная манга-линия под шапкой попапа
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 1
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: ui.uiAccent }
-                        GradientStop { position: 0.7; color: ui.uiBorderDefault }
-                        GradientStop { position: 1.0; color: "transparent" }
-                    }
-                }
+                        HoverHandler {
+                            onHoveredChanged: {
+                                topIsland.popupHovered = hovered;
+                                if (hovered) closePopupTimer.stop();
+                                else closePopupTimer.restart();
+                            }
+                        }
 
-                Grid {
-                    Layout.fillWidth: true
-                    columns: 2
-                    spacing: 6
-                    visible: topIsland.hoveredWindows.length > 0
+                        ColumnLayout {
+                            id: popupCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 9 }
+                            spacing: 7
 
-                    Repeater {
-                        model: topIsland.hoveredWindows
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 5
 
-                        delegate: Rectangle {
-                            id: winThumbCard
-                            required property var modelData
+                                Rectangle {
+                                    Layout.preferredHeight: 19
+                                    Layout.preferredWidth: wsBadgeTxt.implicitWidth + 10
+                                    radius: topIsland.ui.isManga ? 4 : 6
+                                    color: popupWrap.isActiveWs ? topIsland.ui.uiAccent : topIsland.ui.uiSurface
+                                    border.width: topIsland.ui.isManga ? 1 : 0
+                                    border.color: topIsland.ui.uiAccent
 
-                            width: 172
-                            height: 118
-                            radius: ui.isManga ? 6 : 10
-                            color: ui.uiCard
-                            border.width: (modelData.isFocused || thumbMouse.containsMouse) ? 1.5 : 1
-                            border.color: thumbMouse.containsMouse
-                                          ? ui.uiAccent
-                                          : (modelData.isFocused ? ui.uiAccent : ui.uiBorderDefault)
-                            clip: true
-
-                            scale: thumbMouse.pressed ? 0.97 : 1.0
-                            Behavior on scale { NumberAnimation { duration: ui.uiDur(90) } }
-
-                            Item {
-                                id: previewBox
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                height: 92
-                                clip: true
+                                    Text {
+                                        id: wsBadgeTxt
+                                        anchors.fill: parent
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: "WS 0" + Math.max(1, topIsland.hoveredWsId)
+                                        textFormat: Text.PlainText
+                                        font.family: topIsland.ui.uiFontMono
+                                        font.pixelSize: topIsland.ui.fs9
+                                        font.bold: true
+                                        color: popupWrap.isActiveWs ? topIsland.ui.uiOnAccent : topIsland.ui.uiText
+                                    }
+                                }
 
                                 Text {
-                                    anchors.centerIn: parent
-                                    visible: !liveView.hasContent
-                                    text: modelData.glyph
-                                    font.family: ui.uiFontMono
-                                    font.pixelSize: 24
-                                    color: ui.uiTextDim
-                                    opacity: 0.65
-                                }
-
-                                ScreencopyView {
-                                    id: liveView
-                                    anchors.fill: parent
-                                    captureSource: modelData.wayland
-                                    live: wsPreviewPopup.visible
-                                    constraintSize: Qt.size(172, 92)
-                                    visible: hasContent
+                                    Layout.fillWidth: true
+                                    text: popupWrap.winCount > 0
+                                          ? (popupWrap.winCount + (popupWrap.winCount === 1 ? " WIN" : " WINS"))
+                                          : "EMPTY"
+                                    textFormat: Text.PlainText
+                                    font.family: topIsland.ui.uiFontMono
+                                    font.pixelSize: topIsland.ui.fs8
+                                    font.bold: true
+                                    color: topIsland.ui.uiTextDim
                                 }
 
                                 Rectangle {
-                                    visible: modelData.isFocused || modelData.isFloating || modelData.isFullscreen
-                                    anchors.left: parent.left
-                                    anchors.top: parent.top
-                                    anchors.margins: 5
-                                    height: 14
-                                    width: badgeTxt.implicitWidth + 8
-                                    radius: 3
-                                    color: modelData.isFocused ? ui.uiAccent : ui.uiBg
+                                    Layout.preferredHeight: 19
+                                    Layout.preferredWidth: copyListTxt.implicitWidth + 10
+                                    radius: topIsland.ui.isManga ? 4 : 6
+                                    color: copyListMouse.containsMouse ? topIsland.ui.cAccentHoverTint : topIsland.ui.uiCard
                                     border.width: 1
-                                    border.color: modelData.isFocused ? ui.uiAccent : ui.uiBorderDefault
-                                    z: 4
+                                    border.color: copyListMouse.containsMouse ? topIsland.ui.uiAccent : topIsland.ui.uiBorderDefault
 
                                     Text {
-                                        id: badgeTxt
-                                        anchors.centerIn: parent
-                                        text: modelData.isFullscreen
-                                              ? "FULL"
-                                              : (modelData.isFloating ? "FLOAT" : "FOCUS")
-                                        font.family: ui.uiFontMono
-                                        font.pixelSize: 7
+                                        id: copyListTxt
+                                        anchors.fill: parent
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: "COPY LIST"
+                                        textFormat: Text.PlainText
+                                        font.family: topIsland.ui.uiFontMono
+                                        font.pixelSize: topIsland.ui.fs7
                                         font.bold: true
-                                        color: modelData.isFocused ? ui.uiOnAccent : ui.uiText
+                                        color: copyListMouse.containsMouse ? topIsland.ui.uiAccent : topIsland.ui.uiTextDim
+                                    }
+
+                                    MouseArea {
+                                        id: copyListMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: topIsland.barWindow.copyWorkspaceList(topIsland.hoveredWsId, topIsland.hoveredWindows)
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.preferredHeight: 19
+                                    Layout.preferredWidth: goWsTxt.implicitWidth + 10
+                                    radius: topIsland.ui.isManga ? 4 : 6
+                                    color: goWsMouse.containsMouse ? topIsland.ui.uiSurface : topIsland.ui.uiCard
+                                    border.width: 1
+                                    border.color: goWsMouse.containsMouse ? topIsland.ui.uiAccent : topIsland.ui.uiBorderDefault
+
+                                    Text {
+                                        id: goWsTxt
+                                        anchors.fill: parent
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: "OPEN ↗"
+                                        textFormat: Text.PlainText
+                                        font.family: topIsland.ui.uiFontMono
+                                        font.pixelSize: topIsland.ui.fs7
+                                        font.bold: true
+                                        color: goWsMouse.containsMouse ? topIsland.ui.uiAccent : topIsland.ui.uiTextDim
+                                    }
+
+                                    MouseArea {
+                                        id: goWsMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            const target = topIsland.hoveredWsId;
+                                            topIsland.popupHovered = false;
+                                            topIsland.hoveredWsId = -1;
+                                            if (target > 0) Qt.callLater(() => topIsland.hyprWorkspace(target));
+                                        }
                                     }
                                 }
                             }
 
                             Rectangle {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                height: 26
-                                color: thumbMouse.containsMouse ? ui.uiSurface : ui.uiBg
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 7
-                                    anchors.rightMargin: 6
-                                    spacing: 5
-
-                                    Text {
-                                        text: modelData.glyph
-                                        font.family: ui.uiFontMono
-                                        font.pixelSize: 10
-                                        color: (modelData.isFocused || thumbMouse.containsMouse)
-                                               ? ui.uiAccent
-                                               : ui.uiTextDim
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: modelData.title
-                                        font.family: ui.uiFontDisplay
-                                        font.pixelSize: ui.uiFs(9)
-                                        font.bold: modelData.isFocused || thumbMouse.containsMouse
-                                        color: ui.uiText
-                                        elide: Text.ElideRight
-                                    }
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: topIsland.ui.uiAccent }
+                                    GradientStop { position: 0.7; color: topIsland.ui.uiBorderDefault }
+                                    GradientStop { position: 1.0; color: "transparent" }
                                 }
                             }
 
-                            MouseArea {
-                                id: thumbMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                                z: 6
+                            Grid {
+                                Layout.fillWidth: true
+                                columns: 2
+                                spacing: 6
+                                visible: popupWrap.winCount > 0
 
-                                onClicked: (mouse) => {
-                                    if (mouse.button === Qt.MiddleButton) {
-                                        topIsland.closeClient(modelData);
-                                    } else {
-                                        topIsland.focusClient(modelData);
+                                Repeater {
+                                    model: topIsland.hoveredWindows
+
+                                    delegate: Rectangle {
+                                        id: winThumbCard
+                                        required property var modelData
+                                        readonly property bool isHot: modelData.isFocused || thumbMouse.containsMouse
+
+                                        width: 172
+                                        height: 118
+                                        radius: topIsland.ui.isManga ? 6 : 10
+                                        color: topIsland.ui.uiCard
+                                        border.width: isHot ? 1.5 : 1
+                                        border.color: isHot ? topIsland.ui.uiAccent : topIsland.ui.uiBorderDefault
+
+                                        scale: thumbMouse.pressed ? 0.97 : 1.0
+                                        Behavior on scale { enabled: !topIsland.ui.perfMode; NumberAnimation { duration: topIsland.ui.uiDur(90) } }
+
+                                        Item {
+                                            id: previewBox
+                                            anchors { left: parent.left; right: parent.right; top: parent.top }
+                                            height: 92
+                                            clip: true
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                visible: !liveView.hasContent
+                                                text: winThumbCard.modelData.glyph
+                                                textFormat: Text.PlainText
+                                                font.family: topIsland.ui.uiFontMono
+                                                font.pixelSize: 24
+                                                color: topIsland.ui.uiTextDim
+                                                opacity: 0.65
+                                            }
+
+                                            ScreencopyView {
+                                                id: liveView
+                                                anchors.fill: parent
+                                                captureSource: winThumbCard.modelData.wayland
+                                                live: wsPreviewPopup.visible && !topIsland.ui.perfMode
+                                                constraintSize: Qt.size(172, 92)
+                                                visible: hasContent
+                                            }
+
+                                            Rectangle {
+                                                visible: winThumbCard.modelData.isFocused || winThumbCard.modelData.isFloating || winThumbCard.modelData.isFullscreen
+                                                anchors { left: parent.left; top: parent.top; margins: 5 }
+                                                height: 14
+                                                width: badgeTxt.implicitWidth + 8
+                                                radius: 3
+                                                color: winThumbCard.modelData.isFocused ? topIsland.ui.uiAccent : topIsland.ui.uiBg
+                                                border.width: 1
+                                                border.color: winThumbCard.modelData.isFocused ? topIsland.ui.uiAccent : topIsland.ui.uiBorderDefault
+                                                z: 4
+
+                                                Text {
+                                                    id: badgeTxt
+                                                    anchors.fill: parent
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    text: winThumbCard.modelData.isFullscreen
+                                                          ? "FULL"
+                                                          : (winThumbCard.modelData.isFloating ? "FLOAT" : "FOCUS")
+                                                    textFormat: Text.PlainText
+                                                    font.family: topIsland.ui.uiFontMono
+                                                    font.pixelSize: 7
+                                                    font.bold: true
+                                                    color: winThumbCard.modelData.isFocused ? topIsland.ui.uiOnAccent : topIsland.ui.uiText
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                            height: 26
+                                            color: thumbMouse.containsMouse ? topIsland.ui.uiSurface : topIsland.ui.uiBg
+
+                                            RowLayout {
+                                                anchors { fill: parent; leftMargin: 7; rightMargin: 6 }
+                                                spacing: 5
+
+                                                Text {
+                                                    text: winThumbCard.modelData.glyph
+                                                    textFormat: Text.PlainText
+                                                    font.family: topIsland.ui.uiFontMono
+                                                    font.pixelSize: 10
+                                                    color: winThumbCard.isHot ? topIsland.ui.uiAccent : topIsland.ui.uiTextDim
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: winThumbCard.modelData.title
+                                                    textFormat: Text.PlainText
+                                                    font.family: topIsland.ui.uiFontDisplay
+                                                    font.pixelSize: topIsland.ui.fs9
+                                                    font.bold: winThumbCard.isHot
+                                                    color: topIsland.ui.uiText
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: thumbMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                                            z: 6
+
+                                            onClicked: function(mouse) {
+                                                if (mouse.button === Qt.MiddleButton) {
+                                                    topIsland.closeClient(winThumbCard.modelData);
+                                                } else {
+                                                    topIsland.focusClient(winThumbCard.modelData);
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

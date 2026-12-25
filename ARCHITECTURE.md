@@ -1,6 +1,6 @@
 # DevX-Desk — Архитектура системы
 
-> **Дата среза:** `2026-12-24` | **Ветка / HEAD:** `main` / `988d72a` | **Покрытие:** 30/30 папок `components/`, 11/11 `services/`, 25/25 `quickshell/.config/quickshell/scripts/*.py`, 8/8 `scripts/`, `theme/`, `pam/`, `hypr/`, `install.sh`, `.gitignore`, `kitty/`.
+> **Дата среза:** `2026-12-25` | **Покрытие:** 31 папка `components/`, 11 `services/`, 15 нативных C++20 бинарников + оставшиеся `scripts/*.py`, `History/`, `theme/`, `pam/`, `hypr/`, `install.sh`, `.gitignore`, `kitty/`.
 > **Политика секретов:** реальные значения из `denpa-jellyfin.json`, `denpa-anime.json` и `github_user.txt` в документ не включены — указаны только схемы и имена ключей.
 
 ---
@@ -17,7 +17,7 @@
 | Композитор Wayland | `Hyprland 0.57.2` (конфигурация в Lua: `hypr/.config/hypr/hyprland.lua`) |
 | Оболочка QML | `Quickshell` (`noctalia-qs 0.0.12`, QtQuick 6) |
 | Темизация | `matugen 4.2.0` (10 шаблонов в `matugen/.config/matugen/config.toml`) |
-| Бэкенды | `Python 3.14.10` (stdlib + `pillow`, `mutagen`, `PyGObject`/`dbus`) |
+| Бэкенды | **C++20** (`-O3 -march=native -flto -s`, POSIX sockets/`termios`/sysfs, системный `nlohmann-json`) + `Python 3.14.10` (stdlib + `pillow`, `mutagen`, `PyGObject`/`dbus`) |
 
 ### Ключевые архитектурные инварианты
 
@@ -192,7 +192,7 @@ match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanag
 
 | Категория | Namespace / окна |
 |---|---|
-| **С блюром (18)** | `quickshell-launcher`, `quickshell-clipboard`, `devx-filemanager`, `devx-codeeditor`, `devx-studio`, `devx-studio-dock`, `devx-settings`, `devx-youtube`, `devx-blueteeth`, `devx-student-companion`, `devx-power-console`, `devx-network`, `devx-audiomixer`, `devx-screentools`, `devx-devports`, `devx-hardwarelab`, `devx-agentdrawer`, `devx-devicebridge` |
+| **С блюром (19)** | `quickshell-launcher`, `quickshell-clipboard`, `devx-filemanager`, `devx-codeeditor`, `devx-studio`, `devx-studio-dock`, `devx-settings`, `devx-youtube`, `devx-blueteeth`, `devx-student-companion`, `devx-power-console`, `devx-network`, `devx-audiomixer`, `devx-screentools`, `devx-devports`, `devx-hardwarelab`, `devx-agentdrawer`, `devx-devicebridge`, `devx-dropshelf` |
 | **Без блюра осознанно (6)** | `devx-screen-ruler` (линейка), `devx-screenshot` (фриз-скриншот), `devx-widget-<id>`, `devx-widget-edit`, `devx-add-reminder`, `devx-photo-picker` |
 | **Без блюра — пропуск (3)** | `devx-overview`, `devx-musicplayer`, `devx-shortcuts-dock` |
 | **Без явного `namespace` (6)** | `Bar.qml`, `MainIsland.qml`, `ControlCenter.qml`, `Dashboard.qml`, `WallpaperPicker.qml`, `LogoPicker.qml` |
@@ -279,7 +279,7 @@ auth    required                    pam_faillock.so     authsucc
 
 ---
 
-## 6. Полный реестр всех 30 компонентов (`components/*`)
+## 6. Полный реестр всех 31 компонента (`components/*`)
 
 | Компонент | Папка / главные файлы (кол-во, `qmldir`) | Загрузка | IPC target & функции | Хоткей / триггер | Внешние зависимости | Персистентность |
 |---|---|---|---|---|---|---|
@@ -292,6 +292,7 @@ auth    required                    pam_faillock.so     authsucc
 | **ControlCenter** | `components/ControlCenter/` (`ControlCenter.qml`, 8 `Cc*_UI/_UX.qml`, 9) | Eager | `cc`: `reloadStyle` | `SUPER+A` (`devx toggleCc`) | `Audio`/`Battery`/`Network`/`Notif`/`Stats` сервисы, `wl-paste` | читает `devx-ui.json` |
 | **DevPorts** | `components/DevPorts/` (`DevPortsOverlay.qml`, 2, `qmldir`) | `LazyLoader` (`550ms`) | `devports`: `toggle`, `open`, `close` | `SUPER+SHIFT+T` | `devports_helper.py`, `ss`, `docker`, `systemctl`, `journalctl`, `xdg-open` | — |
 | **DeviceBridge** | `components/DeviceBridge/` (`DeviceBridgeOverlay.qml`, 2, `qmldir`) | `LazyLoader` (`550ms`) | `devicebridge`: `toggle`, `open`, `close` | `SUPER+SHIFT+P` | `device_bridge_helper.py`, `kdeconnect-cli`, `localsend`, `scrcpy`, `adb`, `upower`, `bluetoothctl` | — |
+| **DropShelf** | `components/DropShelf/` (`DropShelfOverlay.qml`, 2, `qmldir`) | `LazyLoader` (`550ms`, гард `overlayVisible \|\| busy`) | `dropshelf`: `toggle`, `open`, `close`, `addClipboard`, `addPath` | `SUPER+ALT+I`, `SUPER+ALT+SHIFT+I` | `dropshelf_helper.py`, `wl-paste`, `wl-copy`, `xdg-open`, `zipfile` | `devx-dropshelf.json`, `~/.cache/devx-dropshelf/` |
 | **Fastfetch** | `components/Fastfetch/` (`LogoPicker.qml`, `LogoSplitStage_UX.qml`, `LogoTopBar_UI.qml`, 3) | Standalone (`ShellRoot`) | — | `SUPER+K` (`ffpick`) | `fflogo-apply`, `magick`/`ffmpeg`, `wl-copy`, `gio`/`trash` | `fastfetch/.mode`, `fastfetch/config.jsonc`, читает `colors.json`/`devx-ui.json` |
 | **FileManager** | `components/FileManager/` (`FileManager.qml`, 6 `*_UI/_UX.qml`, 7) | `LazyLoader` (`550ms`) | `filemanager`: `toggle` | `SUPER+E` | `file_manager.py`, `studio_peek.py`, `gio`, `wl-copy`, `wl-paste`, `yazi`, `thunar` | `filemanager_state.json` |
 | **HardwareLab** | `components/HardwareLab/` (`HardwareLabOverlay.qml`, 2, `qmldir`) | `LazyLoader` (`550ms`) | `hardwarelab`: `toggle`, `open`, `close` | `SUPER+SHIFT+H` | `hardware_helper.py`, `termios`, `upower`, `bluetoothctl`, `/dev/ttyUSB*` | `~/.cache/devx-kb-layer`, экспорт логов |
@@ -692,7 +693,7 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 
 ## 7. Сводная матрица хоткеев и раскладок
 
-### Все 22 `IpcHandler`-таргета Quickshell
+### Все 23 `IpcHandler`-таргета Quickshell
 
 | Группа | Файл:строка | Target | Функции |
 |---|---|---|---|
@@ -708,6 +709,7 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 | `shell.qml` | `quickshell/.config/quickshell/shell.qml:556` | `hardwarelab` | `toggle()`, `open()`, `close()` |
 | `shell.qml` | `quickshell/.config/quickshell/shell.qml:589` | `agentdrawer` | `toggle()`, `open()`, `close()` |
 | `shell.qml` | `quickshell/.config/quickshell/shell.qml:606` | `devicebridge` | `toggle()`, `open()`, `close()` |
+| `shell.qml` | `quickshell/.config/quickshell/shell.qml:640` | `dropshelf` | `toggle()`, `open()`, `close()`, `addClipboard()`, `addPath(path)` |
 | `services/` | `quickshell/.config/quickshell/services/EditorService.qml:81` | `editor` | `toggle()`, `open(path)`, `openAt(path, line)`, `cycleSize()`, `setMode(mode)`, `close()` |
 | `services/` | `quickshell/.config/quickshell/services/StudentService.qml:153` | `student` | `toggle()`, `open()`, `openTab(tabIdx)`, `close()`, `status()`, `reload()` |
 | `services/` | `quickshell/.config/quickshell/services/StudioRouter.qml:60` | `studio` | `open(path)`, `openWith(studioId, path)`, `toggle(studioId)`, `toggleDock()`, `cycleSize()`, `close()` |
@@ -731,6 +733,7 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 | Редактор / Студии | `SUPER+N` / `SUPER+SHIFT+N` / `SUPER+ALT+B` / `SUPER+SHIFT+B` | `editor toggle`/`cycleSize` / `studio toggleDock`/`cycleSize` |
 | Системные (IPC `devx`) | `SUPER+W` / `SUPER+A` / `SUPER+F` / `SUPER+M` / `SUPER+L` / `SUPER+O` / `CTRL+SHIFT+grave` | `toggleWall` / `toggleCc` / `toggleBar` / `togglePower` / `lock` / `toggleOverview` / `toggleDash` |
 | 7 новых утилит | `SUPER+X`, `SUPER+SHIFT+A`, `SUPER+SHIFT+C`, `SUPER+SHIFT+T`, `SUPER+SHIFT+H`, `SUPER+grave`, `SUPER+SHIFT+P` | `network`, `audiomixer`, `screentools`, `devports`, `hardwarelab`, `agentdrawer`, `devicebridge` |
+| DropShelf | `SUPER+ALT+I`, `SUPER+ALT+SHIFT+I` | `dropshelf toggle`, `dropshelf addClipboard` |
 | Standalone / скрипты | `SUPER+R` / `SUPER+V` / `SUPER+K` / `SUPER+SHIFT+S` / `Print` | `AppLauncher.qml` / `ClipboardHistory.qml` / `ffpick` / `devx-screenshot.sh` / `grim \| tee \| wl-copy` |
 | Dynamic Island | `SUPER+I`, `SUPER+ALT+{M,P,N,D,F,W}`, `SUPER+ALT+{bracketright,bracketleft,Return}` | `toggle`, `open <tab>`, `next`/`prev`/`action` |
 | Навигация / медиа | `SUPER+{left,right,up,down}`, `SUPER+{1..9,0}`, `SUPER+SHIFT+{1..9,0}`, `mouse_down/up`, `mouse:272/273`, `XF86*` | фокус, воркспейсы, drag/resize, громкость/яркость/плеер (`locked`, `repeating`) |
@@ -758,7 +761,7 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 | `scripts/.config/scripts/devx-screenshot.sh` | 108L / `0o755` | без флагов | Заморозка экрана `grim` в `/tmp/devx-shot-freeze.png`, 3× `python3`, `pkill -f`, запуск `screenshot.qml`. |
 | `scripts/.config/scripts/screenshot_action.py` | 283L / `0o755` | `<action> ...` | Кроп `grim`/`PIL`, `wl-copy`, `tesseract`, `swappy`, `notify-send` (удаляет временную иконку сразу после отправки). |
 
-### 8.2 Python-бэкенды Quickshell (`quickshell/.config/quickshell/scripts/`, 25 файлов, все `0o755` + 4 скрипта в `components/`)
+### 8.2 Python-бэкенды Quickshell (`quickshell/.config/quickshell/scripts/`, 26 файлов, все `0o755` + 4 скрипта в `components/`)
 
 | Скрипт | Строк | Вызывающие | CLI / режим | Ключевые контракты и риски |
 |---|---:|---|---|---|
@@ -770,6 +773,7 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 | `bridge.py` | 195 | **0 вызовов** | unittest | Dev-файл тестов `yt_helper` (требует `graphql`, не установлен). |
 | `device_bridge_helper.py` | 212 | `DeviceBridgeOverlay.qml` | `status`, `ring`, `send-clipboard`, `share-file`, `share-text-stdin`, `launch-localsend`, `launch-scrcpy` | `shell=False` ✓; `argv` экспозиция для `--share-text`/`--share`, нет `--`, 5-й дубль батарей. |
 | `devports_helper.py` | 197 | `DevPortsOverlay.qml` | `scan`, `logs`, `stop` | Безопасный `SIGTERM` без `SIGKILL` ✓; `sys_unit` stop без `pkexec`. |
+| `dropshelf_helper.py` | 326 | `DropShelfOverlay.qml` | `load`, `save-stdin`, `inspect-stdin`, `add-clipboard`, `copy-uris-stdin`, `copy-text-stdin`, `pack-zip-stdin`, `open-item-stdin` | `shell=False`, `stdin`, атомарные JSON/ZIP (`0o600`), уважает `x-kde-passwordManagerHint`, дедупликация и очистка сиротских `clip_*.png` ✓. |
 | `file_manager.py` | 179 | `FileManager.qml` | `--list`, `--preview`, `--trash`, `--hidden`, `--sort` | Нет лимита записей, `gio trash` без `timeout=`, `.resolve()` на симлинках и ранний `.trashinfo`. |
 | `hardware_helper.py` | 273 | `HardwareLabOverlay.qml` | `status`, `serial`, `save-log-stdin` | `termios`/`tcsetattr`/`os.close` в `finally` ✓; **HIGH:** busy-spin на EOF stdin; неатомарный `save-log-stdin`. |
 | `lyrics_reader.py` | 149 | `M3MusicPackWidget.qml` | `<url> <title> <artist>` | Неатомарный предсказуемый `/tmp/devx_lyrics_{md5}.txt`, двойной `rglob("~/Music")`. |
@@ -808,6 +812,7 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 | `denpa-anime.json` | tracked | `yt_helper.py`, `YouTubeOverlay` | словарь источников (без значений) | Нет в `.gitignore`. |
 | `denpa-jellyfin.json` | tracked | `yt_helper.py` | `url`: `str`, `apiKey`: `str` *(значения скрыты)* | **CRITICAL:** секреты tracked в git! |
 | `devx-power.json` | ignored | `PowerMenu` | `idleEnabled`, `respectInhibit`, `adaptiveIdle`, `keepAwake`, `trigger*Enabled`: `bool`, `*Sec`/`night*`/`confirmSec`/`wifiStopMinutes`/`torrentHoldSec`/`batteryThresholdPct`: `int`, `cmd*`: `str`, `watchedProcesses`: `list` | Сохраняется OTA `PRESERVE`. |
+| `devx-dropshelf.json` | ignored | `DropShelf` ← `dropshelf_helper.py` | `version`: `int`, `ui`: `{"expanded": bool}`, `items`: `list` (обратная совместимость с `list`) | Атомарная запись `0o600`, сохраняется OTA `PRESERVE`. |
 | `devx-ui.json` | tracked | `Theme` + 16 дублей ← `Settings.qml:1815` | 58 ключей (`stylePreset`, `lockStyle`, `colorMode`, `accentMode`, `animProfile`, `dock*`, legacy `idle*`/`sched*`, `hiddenWindowControlsClasses`) | Неатомарная запись через `>`. |
 | `filemanager_state.json` | ignored | `FileManager` | `currentPath`, `sortBy`: `str`, `showHidden`, `gridView`: `bool`, `activeTabIndex`: `int`, `tabs`: `list` | Runtime state. |
 | `github_user.txt` | tracked | `Settings`, `GitHubPackWidget` | однострочный handle *(значение скрыто)* | **MEDIUM:** указан в `.gitignore`, но `tracked`! |
@@ -831,9 +836,9 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 | `hyprland`, `hypridle`, `hyprsunset`, `hyprpicker`, `hyprpolkitagent`, `polkit-gnome`, `xdg-desktop-portal*`, `upower`, `xdg-user-dirs` | `pacman` | Сессия, `lock.qml`, `ScreenTools`, `PowerMenu`, `BatteryService`, `HardwareLab` |
 | `quickshell` / `quickshell-git` (установлен `noctalia-qs`), `qt6-5compat`, `qt6-declarative`, `qt6-imageformats`, `qt6-multimedia*`, `qt6-svg`, `qt6-wayland` | `pacman`/AUR | Вся оболочка, `YouTube` `MediaPlayer`, `MultiEffect`, Wayland layer-shell |
 | `pipewire`, `pipewire-pulse`, `pipewire-alsa`, `pipewire-audio`, `wireplumber`, `networkmanager`, `bluez`, `bluez-utils`, `power-profiles-daemon` | `pacman` | `AudioService`, `AudioMixer`, `Network`, `Blueteeth`, `BatteryService`, `ControlCenter` |
-| `python`, `python-pillow`, `python-mutagen`, `python-gobject`, `python-dbus`, `jq`, `socat`, `curl`, `git` | `pacman` | Все 25 `scripts/*.py`, `music_backend.py` (MPRIS2), `wall_analyzer.py`, `DevxFilter` |
+| `python`, `python-pillow`, `python-mutagen`, `python-gobject`, `python-dbus`, `jq`, `socat`, `curl`, `git` | `pacman` | Все 26 `scripts/*.py` (включая `DropShelf` / stdlib `zipfile`), `music_backend.py` (MPRIS2), `wall_analyzer.py`, `DevxFilter` |
 | `kitty`, `fastfetch`, `fuzzel`, `btop`, `cava`, `dolphin`, `yazi`, `mpv`, `yt-dlp`, `ffmpeg`, `playerctl`, `brightnessctl`, `libnotify`, `trash-cli` | `pacman` | Бинды, `Player`, `YouTube`, `LockScreen`, `island`, `FileManager`, `Fastfetch` |
-| `grim`, `slurp`, `wl-clipboard`, `cliphist`, `swappy`, `imagemagick`, `tesseract`, `tesseract-data-eng`, `tesseract-data-rus` | `pacman` | `Screenshot`, `ScreenTools`, `Clipboard`, `Fastfetch`, `wall_analyzer.py` |
+| `grim`, `slurp`, `wl-clipboard`, `cliphist`, `swappy`, `imagemagick`, `tesseract`, `tesseract-data-eng`, `tesseract-data-rus`, `xdg-utils` | `pacman` | `Screenshot`, `ScreenTools`, `Clipboard`, `DropShelf` (новых обязательных пакетов нет: `python`, `wl-clipboard`, `xdg-utils`, `zipfile`), `Fastfetch`, `wall_analyzer.py` |
 | `matugen`/`matugen-bin`, `awww`/`swww`, `mpvpaper`, `wf-recorder`, `gpu-screen-recorder`, `satty`, `bibata-cursor-theme-bin` | `pacman`/AUR | `devx-wall`, `Wallpaper`, `SystemState` запись экрана, курсор |
 | `ttf-jetbrains-mono-nerd`, `noto-fonts*`, `papirus-icon-theme`, `adw-gtk-theme` | `pacman` | Шрифты, CJK/Katakana, иконки, GTK3/4 |
 
@@ -1000,3 +1005,52 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 8. **Проверка в рантайме:** перезагрузи Quickshell, проверь `qs ipc show` (новый target зарегистрирован) и `qs log` (0 ошибок загрузки/`ReferenceError`), убедись, что при закрытом окне все `Timer`/`Process`/`Canvas`/`PwNodePeakMonitor` остановлены (`0%` CPU).
 9. **Git-гигиена:** проверь `git status` и `git diff` — нет ли `/home/noname`, секретов, `.bak` или мусорных runtime-JSON.
 10. **Обновление `ARCHITECTURE.md`:** допиши модуль в §3 (если задет блюр), §6 (таблица 30+ компонентов), §7 (IPC + бинды), §8 (скрипты/JSON) и §9 (зависимости).
+
+---
+
+## 13. Оптимизация 60–144 FPS, нативные C++20 бэкенды, `History/` и дорожная карта
+
+### 13.1 Цель и принципы архитектуры
+
+1. **Стабильные 60–144 FPS на Wayland/Hyprland** (целевое железо: AMD Ryzen 7 8840HS / Radeon 780M): `pragma ComponentBehavior: Bound`, GPU-анимации через `Translate`/`Scale`/`Opacity` вместо пересчёта геометрии/layout, кэширование цветов/радиусов/шрифтов, `reuseItems: true` + `pixelAligned: true` на списках, отсутствие тяжёлых `Canvas`-перерисовок на каждом кадре.
+2. **0% фонового CPU/VRAM при закрытых оверлеях:** ленивые `Loader`/`LazyLoader`, остановка всех `Timer`, `Process`, `Canvas`, `ScreencopyView` и `PwNodePeakMonitor` в простое, транзиентный `layer.enabled` строго на время коротких анимаций открытия/закрытия (никогда не оставлять на статических контейнерах с текстом).
+3. **Мгновенный отклик бэкендов (< 1–5 мс):** отказ от спавна Python/Bash на частые действия в пользу автономных C++20 бинарников (`-O3 -march=native -flto -std=c++20 -s`, `pipe2(O_CLOEXEC)`, `setpgid` + `poll()` таймауты, `flock()` + атомарный `rename()`, прямые UNIX-сокеты Hyprland, POSIX `termios` и чтение `/sys`).
+4. **Чистый `qs log`:** 0 ошибок загрузки QML, 0 binding loops, 0 `TypeError` на `Loader`/`Connections`, 0 ошибок отсутствующих бинарников (для standalone `quickshell -p` конфигов пути к хелперам строятся через `Quickshell.env("HOME")`, а не через `Qt.resolvedUrl("../../...")`, чтобы не попадать в `qrc:/qs-blackhole`).
+5. **Единая чёткая и контрастная типографика:** стандартный `Text.QtRendering` (Distance Field) во всех масштабируемых окнах (отказ от `Text.NativeRendering`, дающего мыло при `fitScale` и дробном масштабировании Wayland); принудительное затемнение светлых акцентов (`l > 0.48` → `Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0)`) в светлой теме (включая `stylePreset === "system"`) и порог контраста `onColor(c)` на уровне `0.56`.
+
+### 13.2 Уже оптимизированные модули (16 компонентов + 15 C++20 бинарников)
+
+| Модуль | Оптимизированные QML-файлы | Нативный C++20 бэкенд | Ключевые улучшения |
+|---|---|---|---|
+| **AgentDrawer** | `AgentDrawerOverlay.qml` | `scripts/agent_helper` | Параллельный `git-info` (`--no-optional-locks`, потоковая обрезка diff) и `sys_health`, нативное чтение конфига, 0% CPU при закрытии |
+| **AudioMixer** | `AudioMixerOverlay.qml` | `scripts/audio_cards_helper` | Однопроходный парсинг `pactl -f json`, прямой `execvp`, остановка PipeWire-мониторов при закрытии |
+| **Bar** | `Bar.qml`, `BarUp_UI.qml`, `BarDown_UI.qml` | `scripts/bar_clip_helper` | Замена 7 `sh`/`python3` конвейеров (probe с ранним стопом 256 Б, URL-encode, grim/slurp), однопроходный `wsSnapshot` без binding loops, GPU-лезвие OSD |
+| **Blueteeth** | `Blueteeth.qml` | `scripts/blueteeth_helper` | Параллельный опрос BlueZ + аудио-синков (`std::async`), режим `--audio-only`, кэш стилей |
+| **Clipboard** | `ClipboardHistory.qml`, `ClipboardTransportBar_UI`, `ClipboardMonitor_UI`, `ClipboardInspector_UI`, `ClipboardTimeline_UX`, `ClipboardDopesheet_UX` | `components/Clipboard/clip_daemon`, `components/Clipboard/ocr_helper` | Демон с `flock()`, ранним стопом 256 КБ, SHA-256 и атомарным `rename()`; C++ OCR с фолбэком на `ocr_helper.py` только для Python LaTeX ML-моделей |
+| **CodeEditor** | `CodeEditorOverlay.qml`, `EditorCanvas.qml`, `EditorTopBar.qml`, `EditorStatusBar.qml`, `EditorStylePicker.qml`, `SyntaxHighlighterBridge_UX.qml` | — (QML + `EditorService.qml`) | `TextEdit.PlainText`, дебаунс синхронизации буфера, виртуальный гуттер, устранение O(N) цикла на ввод и binding loop `activeTab` |
+| **ControlCenter** | `ControlCenter.qml` + 8 подкомпонентов (`Cc*`) | — (QML + `SystemState`) | Кэш времени/даты/цветов/радиусов, ленивые погода/часы/поповер, GPU-кольца телеметрии |
+| **DeviceBridge** | `DeviceBridgeOverlay.qml` | `scripts/device_bridge_helper` | Параллельный `status` (`kdeconnect` + `adb` + нативный `/sys/class/power_supply`), быстрый `which` |
+| **DevPorts** | `DevPortsOverlay.qml` | `scripts/devports_helper` | 4-поточный `scan` (`ss`, `docker`, `systemctl`, `systemctl --user`), нативный `kill(pid, SIGTERM)` |
+| **DropShelf** | `DropShelfOverlay.qml` | `scripts/dropshelf_helper` | `flock()` + атомарный JSON v2, нативный `std::filesystem` `load`/`inspect`, O(1) дедупликация, сохранено `WlrKeyboardFocus.None` |
+| **Fastfetch** | `LogoPicker.qml`, `LogoSplitStage_UX.qml`, `LogoTopBar_UI.qml` | `scripts/fflogo_helper` | Нативные `sysinfo` (`/etc/os-release`, `/proc/cpuinfo`, `uname`) и `scan` без `fork`, встроенный Base64/URI-encode |
+| **FileManager** | `FileManager.qml` + 6 подкомпонентов (`FileManager*`) | `scripts/file_manager` | Нативный листинг (`directory_iterator`), превью 32 КБ, батч-корзина, быстрая сортировка |
+| **HardwareLab** | `HardwareLabOverlay.qml` | `scripts/hardware_helper` | 0-spawn `status` (`/dev`, `getgroups`, `/sys/class/power_supply`) + нативный Serial Monitor на POSIX `termios` + `poll()` |
+| **Launcher** | `AppLauncher.qml` + 5 подкомпонентов (`Launcher*`) | `scripts/launcher_helper` | Однопроходный парсер `.desktop` + дисковый кэш с валидацией `mtime` (< 1 мс), прямые пути без `qrc:/qs-blackhole` |
+| **Network** | `NetworkOverlay.qml`, `NetworkQrCanvas_UI.qml` | `scripts/network_helper` | Параллельный `status`, нативное чтение `/sys/class/net` и `/sys/bus/usb`, безопасный ввод PSK строго через `stdin` |
+| **Overview** | `WorkspaceOverview.qml`, `OverviewTopBar_UI`, `OverviewDepartureBoard_UI`, `OverviewDragGhost_UX` | `scripts/overview_helper` | Прямой Hyprland UNIX-сокет (`query` ~1.35 мс vs ~12.6 мс, ускорение >9×), разделённый `staticMetroCanvas`/`activeTransitCanvas`, параллельный `ffmpeg` для превью |
+
+### 13.3 Архив устаревших файлов (`quickshell/.config/quickshell/History/`)
+
+Старые Python-скрипты, полностью заменённые нативными C++20 бинарниками и более не имеющие активных ссылок в QML/Hyprland, перенесены в `quickshell/.config/quickshell/History/` (сохраняются для справки контрактов):
+- `History/scripts/`: `agent_helper.py`, `audio_cards_helper.py`, `blueteeth_helper.py`, `device_bridge_helper.py`, `devports_helper.py`, `dropshelf_helper.py`, `file_manager.py`, `hardware_helper.py`, `network_helper.py`.
+- `History/components/Clipboard/`: `clip_daemon.py` (автозапуск в `hypr/.config/hypr/hyprland.lua` переведён на нативный `clip_daemon --watch`).
+- **Оставлен активным:** `components/Clipboard/ocr_helper.py` — используется бинарником `ocr_helper` как фолбэк для Python ML-библиотек LaTeX (`rapid_latex_ocr` / `pix2tex`).
+
+### 13.4 Дорожная карта (Next Steps / Roadmap)
+
+1. **Оставшиеся QML-компоненты на оптимизацию (60–144 FPS + при необходимости C++20):**
+   `Dashboard`, `island`, `LockScreen`, `Notifications`, `Player`, `Power`, `Screenshot`, `ScreenTools`, `Settings`, `Shared`, `Status`, `StudentCompanion`, `Studios`, `Telemetry`, `Wallpaper`, `Widgets`, `YouTube`.
+2. **Аудит и выборочная миграция оставшихся Python-скриптов в `scripts/`:**
+   `astro_fetch.py`, `music_backend.py`, `power_status.py`, `screentools_helper.py`, `settings_manager.py`, `student_companion.py`, `studio_archive.py`, `studio_data.py`, `studio_peek.py`, `studio_render.py`, `wall_analyzer.py`, `widgets_devices.py`, `yt_helper.py`, плюс удаление мёртвых `bridge.py` и `ui.py`.
+3. **Централизация Style Engine:** убрать дублирование `stylePresets` / `animProfiles` / чтения `devx-ui.json` из 8 отдельных компонентов (`Bar`, `ControlCenter`, `Clipboard`, `Launcher`, `Fastfetch`, `FileManager`, `Overview`, `Blueteeth`) в единый синглтон `Theme` / `StyleEngine`.
+4. **Обслуживание окружения:** пересборка `noctalia-qs` под текущую системную версию Qt `6.12.1` (устранит стартовое предупреждение о сборке против Qt `6.11.2`).
