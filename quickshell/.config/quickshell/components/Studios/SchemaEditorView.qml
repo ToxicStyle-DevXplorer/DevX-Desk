@@ -9,9 +9,7 @@
 // =========================================================================
 pragma ComponentBehavior: Bound
 import QtQuick
-pragma ComponentBehavior: Bound
 import QtQuick.Layouts
-pragma ComponentBehavior: Bound
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
@@ -57,6 +55,109 @@ Item {
     property real dragStartY: 0
     property real dragCurX: 0
     property real dragCurY: 0
+
+    // --- Pan & Zoom Canvas State ---
+    property real panX: 0
+    property real panY: 0
+    property real zoomLevel: 1.0
+    property bool spaceHeld: false
+
+    function fitSchemaCanvas() {
+        if (!tables || tables.length === 0 || canvasViewport.width <= 40 || canvasViewport.height <= 40) {
+            panX = 0; panY = 0; zoomLevel = 1.0;
+            return;
+        }
+        let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+        for (let i = 0; i < tables.length; i++) {
+            const t = tables[i];
+            const h = cardHeaderH + Math.max(1, (t.columns || []).length) * cardRowH + 8;
+            minX = Math.min(minX, t.x);
+            minY = Math.min(minY, t.y);
+            maxX = Math.max(maxX, t.x + cardWidth);
+            maxY = Math.max(maxY, t.y + h);
+        }
+        const pad = 44;
+        const bw = Math.max(120, maxX - minX + pad * 2);
+        const bh = Math.max(120, maxY - minY + pad * 2);
+        const z = Math.max(0.45, Math.min(1.25, Math.min(canvasViewport.width / bw, canvasViewport.height / bh)));
+        zoomLevel = z;
+        panX = Math.round((canvasViewport.width - (maxX - minX) * z) * 0.5 - minX * z);
+        panY = Math.round((canvasViewport.height - (maxY - minY) * z) * 0.5 - minY * z);
+    }
+
+    function autoLayoutTables() {
+        if (!tables || tables.length === 0) return;
+        let copy = JSON.parse(JSON.stringify(tables));
+        const n = copy.length;
+        const nameToIdx = {};
+        for (let i = 0; i < n; i++) nameToIdx[copy[i].name] = i;
+
+        // Compute FK layer depth: referenced parent tables -> left layers, child FK tables -> right layers
+        const depth = [];
+        for (let i = 0; i < n; i++) depth.push(0);
+        for (let iter = 0; iter < n; iter++) {
+            let changed = false;
+            for (let i = 0; i < n; i++) {
+                const fks = copy[i].foreignKeys || [];
+                for (let k = 0; k < fks.length; k++) {
+                    const pIdx = nameToIdx[fks[k].toTable];
+                    if (pIdx !== undefined && pIdx !== i) {
+                        const cand = Math.min(n - 1, depth[pIdx] + 1);
+                        if (cand > depth[i]) {
+                            depth[i] = cand;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            if (!changed) break;
+        }
+
+        // Group tables by layer; if all are layer 0 (no FKs), arrange in balanced grid
+        const layers = {};
+        let maxLayer = 0;
+        for (let i = 0; i < n; i++) {
+            const d = depth[i];
+            if (d > maxLayer) maxLayer = d;
+            if (!layers[d]) layers[d] = [];
+            layers[d].push(i);
+        }
+
+        const startX = 48;
+        const startY = 42;
+        const colGap = 76;
+        const rowGap = 32;
+
+        if (maxLayer === 0 && n > 3) {
+            const colsPerRow = Math.max(2, Math.ceil(Math.sqrt(n)));
+            const colY = [];
+            for (let c = 0; c < colsPerRow; c++) colY.push(startY);
+            for (let i = 0; i < n; i++) {
+                const c = i % colsPerRow;
+                const h = cardHeaderH + Math.max(1, (copy[i].columns || []).length) * cardRowH + 8;
+                copy[i].x = startX + c * (cardWidth + colGap);
+                copy[i].y = colY[c];
+                colY[c] += h + rowGap;
+            }
+        } else {
+            for (let l = 0; l <= maxLayer; l++) {
+                const group = layers[l] || [];
+                let curY = startY;
+                for (let j = 0; j < group.length; j++) {
+                    const idx = group[j];
+                    const h = cardHeaderH + Math.max(1, (copy[idx].columns || []).length) * cardRowH + 8;
+                    copy[idx].x = startX + l * (cardWidth + colGap);
+                    copy[idx].y = curY;
+                    curY += h + rowGap;
+                }
+            }
+        }
+
+        tables = copy;
+        fkCanvas.requestPaint();
+        fitSchemaCanvas();
+        showStatus("Авто-раскладка выполнена (" + n + " таблиц)", false);
+    }
 
     // --- Index & CHECK Builder Temp State ---
     property string newIdxName: ""
@@ -355,6 +456,18 @@ Item {
         function onSaveActiveStudioRequested() {
             if (StudioRouter.activeStudioId === "SchemaEditor") scRoot.applyMigrationOrCreate();
         }
+        function onStudioActionRequested(actionId) {
+            if (StudioRouter.activeStudioId !== "SchemaEditor") return;
+            if (actionId === "auto_layout") scRoot.autoLayoutTables();
+            else if (actionId === "fit") scRoot.fitSchemaCanvas();
+        }
+    }
+
+    Keys.onPressed: (ev) => {
+        if (ev.key === Qt.Key_Space && !ev.isAutoRepeat) scRoot.spaceHeld = true;
+    }
+    Keys.onReleased: (ev) => {
+        if (ev.key === Qt.Key_Space && !ev.isAutoRepeat) scRoot.spaceHeld = false;
     }
 
     Process {
@@ -506,6 +619,18 @@ Item {
                 Item { visible: scRoot.createDbMode; Layout.fillWidth: true }
 
                 StudioButton_UX {
+                    label: "Авто-раскладка"
+                    compact: true
+                    onTriggered: scRoot.autoLayoutTables()
+                }
+                StudioButton_UX {
+                    label: Math.round(scRoot.zoomLevel * 100) + "%"
+                    mono: true
+                    compact: true
+                    onTriggered: scRoot.fitSchemaCanvas()
+                }
+
+                StudioButton_UX {
                     visible: !scRoot.createDbMode && scRoot.activePath !== ""
                     label: "Данные (DataGrid)"
                     onTriggered: StudioRouter.switchPeerStudio("DataGrid")
@@ -527,24 +652,59 @@ Item {
             Layout.fillHeight: true
             spacing: 0
 
-            // --- VISUAL CANVAS WORKSPACE ---
-            Item {
+            // --- VISUAL CANVAS WORKSPACE (Pan + Zoom like LogicEditor) ---
+            Rectangle {
+                id: canvasViewport
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                color: Theme.uiBg
                 clip: true
 
-                Flickable {
-                    id: canvasFlick
+                MouseArea {
                     anchors.fill: parent
-                    contentWidth: 2200
-                    contentHeight: 1500
-                    boundsBehavior: Flickable.StopAtBounds
-                    clip: true
+                    acceptedButtons: Qt.MiddleButton | Qt.LeftButton
+                    cursorShape: panning ? Qt.ClosedHandCursor : (scRoot.spaceHeld ? Qt.OpenHandCursor : Qt.ArrowCursor)
+                    property real lastX: 0
+                    property real lastY: 0
+                    property bool panning: false
+                    onPressed: (mouse) => {
+                        scRoot.forceActiveFocus();
+                        if (mouse.button === Qt.MiddleButton || scRoot.spaceHeld) {
+                            panning = true;
+                            lastX = mouse.x;
+                            lastY = mouse.y;
+                        }
+                    }
+                    onPositionChanged: (mouse) => {
+                        if (!panning) return;
+                        scRoot.panX += (mouse.x - lastX);
+                        scRoot.panY += (mouse.y - lastY);
+                        lastX = mouse.x;
+                        lastY = mouse.y;
+                    }
+                    onReleased: panning = false
+                    onWheel: (wheel) => {
+                        const fac = wheel.angleDelta.y > 0 ? 1.12 : 0.89;
+                        const oldZ = scRoot.zoomLevel;
+                        const newZ = Math.max(0.4, Math.min(2.0, oldZ * fac));
+                        // Zoom around cursor position
+                        const wx = (wheel.x - scRoot.panX) / oldZ;
+                        const wy = (wheel.y - scRoot.panY) / oldZ;
+                        scRoot.zoomLevel = newZ;
+                        scRoot.panX = wheel.x - wx * newZ;
+                        scRoot.panY = wheel.y - wy * newZ;
+                        wheel.accepted = true;
+                    }
+                }
 
-                    Item {
-                        id: world
-                        width: 2200
-                        height: 1500
+                Item {
+                    id: world
+                    x: scRoot.panX
+                    y: scRoot.panY
+                    width: 2600
+                    height: 1800
+                    scale: scRoot.zoomLevel
+                    transformOrigin: Item.TopLeft
 
                         // Static architectural dot grid (GPU cached, repainted only on theme change)
                         Canvas {
@@ -880,7 +1040,6 @@ Item {
                         }
                     }
                 }
-            }
 
             // --- RIGHT INSPECTOR PANEL (Columns | Indexes & CHECK | Live SQL Migration) ---
             Rectangle {

@@ -10,10 +10,7 @@
 // =========================================================================
 pragma ComponentBehavior: Bound
 import QtQuick
-pragma ComponentBehavior: Bound
 import QtQuick.Layouts
-pragma ComponentBehavior: Bound
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import "../../theme"
@@ -63,6 +60,75 @@ Item {
     property string statusMsg: ""
     property bool statusIsErr: false
 
+    // --- Undo / Redo & Glyph Picker State ---
+    property var undoStack: []
+    property var redoStack: []
+    property bool glyphPickerOpen: false
+
+    readonly property var quickGlyphs: [
+        { g: "\uf2db", name: "CPU" },      { g: "\uf538", name: "RAM" },
+        { g: "\uf240", name: "Battery" },  { g: "\uf017", name: "Clock" },
+        { g: "\uf073", name: "Calendar" }, { g: "\uf185", name: "Sun" },
+        { g: "\uf0c2", name: "Cloud" },    { g: "\uf0e9", name: "Rain" },
+        { g: "\uf1eb", name: "Wi-Fi" },    { g: "\uf293", name: "BT" },
+        { g: "\uf028", name: "Audio" },    { g: "\uf001", name: "Music" },
+        { g: "\uf120", name: "Term" },     { g: "\uf121", name: "Code" },
+        { g: "\uf07b", name: "Folder" },   { g: "\uf126", name: "Git" },
+        { g: "\uf004", name: "Heart" },    { g: "\uf005", name: "Star" },
+        { g: "\uf0e7", name: "Bolt" },     { g: "\uf06d", name: "Fire" },
+        { g: "\uf023", name: "Lock" },     { g: "\uf0f3", name: "Bell" },
+        { g: "\uf135", name: "Rocket" },   { g: "\uf013", name: "Gear" }
+    ]
+
+    readonly property var starterPresets: [
+        {
+            id: "minimal_clock",
+            label: "Часы",
+            spec: {
+                name: "Minimal Clock",
+                width: 240, height: 112, grid: 8, radius: 18, opacity: 0.94, borderWidth: 1,
+                bgToken: "uiCard", borderToken: "uiBorder",
+                elements: [
+                    { id: "mc_1", type: "clock", x: 16, y: 16, w: 208, h: 48, format: "HH:mm", colorToken: "uiText", fontSize: 36, weight: "bold", align: "center", opacity: 1.0 },
+                    { id: "mc_2", type: "clock", x: 16, y: 68, w: 208, h: 24, format: "ddd, dd MMM", colorToken: "uiAccent", fontSize: 12, weight: "medium", align: "center", opacity: 0.95 }
+                ]
+            }
+        },
+        {
+            id: "sys_monitor",
+            label: "Монитор",
+            spec: {
+                name: "System Monitor",
+                width: 304, height: 152, grid: 8, radius: 18, opacity: 0.94, borderWidth: 1,
+                bgToken: "uiCard", borderToken: "uiBorder",
+                elements: [
+                    { id: "sm_1", type: "icon",  x: 16,  y: 16, w: 24, h: 24, glyph: "\uf2db", colorToken: "uiAccent", fontSize: 15, opacity: 1.0 },
+                    { id: "sm_2", type: "text",  x: 48,  y: 16, w: 160, h: 24, text: "SYSTEM TELEMETRY", colorToken: "uiText", fontSize: 11, weight: "bold", align: "left", opacity: 1.0, cmdArgs: [], pollMs: 5000, jsonField: "" },
+                    { id: "sm_3", type: "ring",  x: 16,  y: 48, w: 72, h: 72, metric: "cpu", value: 0.34, colorToken: "uiAccent", opacity: 1.0 },
+                    { id: "sm_4", type: "ring",  x: 112, y: 48, w: 72, h: 72, metric: "ram", value: 0.58, colorToken: "uiSuccess", opacity: 1.0 },
+                    { id: "sm_5", type: "ring",  x: 208, y: 48, w: 72, h: 72, metric: "battery", value: 0.82, colorToken: "uiWarning", opacity: 1.0 },
+                    { id: "sm_6", type: "bar",   x: 16,  y: 128, w: 272, h: 8, metric: "battery", value: 0.82, colorToken: "uiAccent", opacity: 1.0 }
+                ]
+            }
+        },
+        {
+            id: "weather_status",
+            label: "Статус",
+            spec: {
+                name: "Weather & Status",
+                width: 272, height: 128, grid: 8, radius: 18, opacity: 0.94, borderWidth: 1,
+                bgToken: "uiCard", borderToken: "uiBorder",
+                elements: [
+                    { id: "ws_1", type: "icon",  x: 16, y: 16, w: 40, h: 40, glyph: "\uf185", colorToken: "uiWarning", fontSize: 26, opacity: 1.0 },
+                    { id: "ws_2", type: "text",  x: 64, y: 16, w: 112, h: 28, text: "22°C · Clear", colorToken: "uiText", fontSize: 15, weight: "bold", align: "left", opacity: 1.0, cmdArgs: [], pollMs: 5000, jsonField: "" },
+                    { id: "ws_3", type: "clock", x: 184, y: 16, w: 72, h: 24, format: "HH:mm", colorToken: "uiAccent", fontSize: 14, weight: "bold", align: "right", opacity: 1.0 },
+                    { id: "ws_4", type: "text",  x: 64, y: 44, w: 192, h: 20, text: "DEVX WORKSTATION · ONLINE", colorToken: "uiTextDim", fontSize: 10, weight: "medium", align: "left", opacity: 0.9, cmdArgs: [], pollMs: 5000, jsonField: "" },
+                    { id: "ws_5", type: "bar",   x: 16, y: 88, w: 240, h: 10, metric: "volume", value: 0.65, colorToken: "uiAccent", opacity: 1.0 }
+                ]
+            }
+        }
+    ]
+
     readonly property var colorTokens: ["uiText", "uiTextDim", "uiAccent", "uiOnAccent", "uiBg", "uiCard", "uiElevated", "uiBorder", "uiSuccess", "uiWarning", "uiDanger", "transparent"]
     readonly property var fontChoices: {
         let base = [Theme.uiFontDisplay, Theme.uiFontMono];
@@ -86,11 +152,107 @@ Item {
         onTriggered: { weRoot.statusMsg = ""; weRoot.statusIsErr = false; }
     }
 
+    function _pushUndo() {
+        let u = undoStack.slice();
+        u.push(JSON.stringify(widgetSpec));
+        if (u.length > 40) u.shift();
+        undoStack = u;
+        redoStack = [];
+    }
+
+    function undoAction() {
+        if (undoStack.length === 0) return;
+        let u = undoStack.slice();
+        let prev = u.pop();
+        undoStack = u;
+        let r = redoStack.slice();
+        r.push(JSON.stringify(widgetSpec));
+        redoStack = r;
+        try {
+            let d = JSON.parse(prev);
+            widgetSpec = d;
+            if (selectedElIdx >= (d.elements ? d.elements.length : 0)) {
+                selectedElIdx = (d.elements ? d.elements.length : 0) - 1;
+            }
+            StudioRouter.activeDirty = true;
+        } catch (e) {}
+    }
+
+    function redoAction() {
+        if (redoStack.length === 0) return;
+        let r = redoStack.slice();
+        let next = r.pop();
+        redoStack = r;
+        let u = undoStack.slice();
+        u.push(JSON.stringify(widgetSpec));
+        undoStack = u;
+        try {
+            let d = JSON.parse(next);
+            widgetSpec = d;
+            if (selectedElIdx >= (d.elements ? d.elements.length : 0)) {
+                selectedElIdx = (d.elements ? d.elements.length : 0) - 1;
+            }
+            StudioRouter.activeDirty = true;
+        } catch (e) {}
+    }
+
     function mutateSpec(fn) {
+        _pushUndo();
         let copy = JSON.parse(JSON.stringify(widgetSpec));
         fn(copy);
         widgetSpec = copy;
         StudioRouter.activeDirty = true;
+    }
+
+    function loadPreset(presetObj) {
+        if (!presetObj || !presetObj.spec) return;
+        _pushUndo();
+        widgetSpec = JSON.parse(JSON.stringify(presetObj.spec));
+        selectedElIdx = (widgetSpec.elements && widgetSpec.elements.length > 0) ? 0 : -1;
+        glyphPickerOpen = false;
+        StudioRouter.activeDirty = true;
+        showStatus("Загружен пресет: " + presetObj.label, false);
+    }
+
+    function duplicateSelectedElement() {
+        if (selectedElIdx < 0 || !widgetSpec || !Array.isArray(widgetSpec.elements) || selectedElIdx >= widgetSpec.elements.length) return;
+        let idx = selectedElIdx;
+        mutateSpec((sp) => {
+            let clone = JSON.parse(JSON.stringify(sp.elements[idx]));
+            clone.id = "el_" + (Date.now() % 100000) + "_" + sp.elements.length;
+            clone.x = Math.min(Math.max(0, (sp.width || 288) - (clone.w || 32)), (Number(clone.x) || 0) + snapStep);
+            clone.y = Math.min(Math.max(0, (sp.height || 152) - (clone.h || 24)), (Number(clone.y) || 0) + snapStep);
+            sp.elements.splice(idx + 1, 0, clone);
+        });
+        selectedElIdx = idx + 1;
+        showStatus("Элемент дублирован", false);
+    }
+
+    function moveLayer(idx, delta) {
+        if (!widgetSpec || !Array.isArray(widgetSpec.elements)) return;
+        let target = idx + delta;
+        if (idx < 0 || target < 0 || idx >= widgetSpec.elements.length || target >= widgetSpec.elements.length) return;
+        mutateSpec((sp) => {
+            let tmp = sp.elements[idx];
+            sp.elements[idx] = sp.elements[target];
+            sp.elements[target] = tmp;
+        });
+        selectedElIdx = target;
+    }
+
+    function alignSelected(mode) {
+        if (!selectedEl) return;
+        const cw = Math.max(80, Math.round(Number(widgetSpec.width) || 288));
+        const ch = Math.max(60, Math.round(Number(widgetSpec.height) || 152));
+        const ew = Math.max(16, Math.round(Number(selectedEl.w) || 100));
+        const eh = Math.max(8, Math.round(Number(selectedEl.h) || 32));
+        const pad = snapStep;
+        if (mode === "left") updateSel("x", pad);
+        else if (mode === "centerX") updateSel("x", Math.max(0, Math.round((cw - ew) * 0.5)));
+        else if (mode === "right") updateSel("x", Math.max(0, cw - ew - pad));
+        else if (mode === "top") updateSel("y", pad);
+        else if (mode === "centerY") updateSel("y", Math.max(0, Math.round((ch - eh) * 0.5)));
+        else if (mode === "bottom") updateSel("y", Math.max(0, ch - eh - pad));
     }
 
     function snapVal(v) {
@@ -202,6 +364,9 @@ Item {
     function initFromRouter() {
         validationError = "";
         runPreviewCommands = false;
+        undoStack = [];
+        redoStack = [];
+        glyphPickerOpen = false;
         if (activePath && activePath.toLowerCase().endsWith(".widget.json")) {
             lastSavedJsonPath = activePath;
         }
@@ -305,6 +470,15 @@ Item {
         function onSaveActiveStudioRequested() {
             if (StudioRouter.activeStudioId === "WidgetEditor") weRoot.saveWidgetJson();
         }
+        function onUndoActiveStudioRequested() {
+            if (StudioRouter.activeStudioId === "WidgetEditor") weRoot.undoAction();
+        }
+        function onRedoActiveStudioRequested() {
+            if (StudioRouter.activeStudioId === "WidgetEditor") weRoot.redoAction();
+        }
+        function onDuplicateActiveStudioRequested() {
+            if (StudioRouter.activeStudioId === "WidgetEditor") weRoot.duplicateSelectedElement();
+        }
     }
 
     // =========================================================================
@@ -351,6 +525,34 @@ Item {
                     mono: true
                     compact: true
                     onTriggered: weRoot.runPreviewCommands = !weRoot.runPreviewCommands
+                }
+
+                Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.uiBorder }
+
+                // 3 Starter Presets
+                Repeater {
+                    model: weRoot.starterPresets
+                    delegate: StudioButton_UX {
+                        required property var modelData
+                        compact: true
+                        label: modelData.label
+                        onTriggered: weRoot.loadPreset(modelData)
+                    }
+                }
+
+                Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.uiBorder }
+
+                StudioButton_UX {
+                    label: "↶"
+                    mono: true; compact: true
+                    enabled: weRoot.undoStack.length > 0
+                    onTriggered: weRoot.undoAction()
+                }
+                StudioButton_UX {
+                    label: "↷"
+                    mono: true; compact: true
+                    enabled: weRoot.redoStack.length > 0
+                    onTriggered: weRoot.redoAction()
                 }
 
                 Item { Layout.fillWidth: true }
@@ -402,7 +604,26 @@ Item {
                         StudioButton_UX { Layout.fillWidth: true; compact: true; label: "Container";  onTriggered: weRoot.addElement("container") }
                     }
 
-                    Text { text: "СЛОИ (" + (weRoot.widgetSpec.elements ? weRoot.widgetSpec.elements.length : 0) + ")"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Text { Layout.fillWidth: true; text: "СЛОИ (" + (weRoot.widgetSpec.elements ? weRoot.widgetSpec.elements.length : 0) + ")"; textFormat: Text.PlainText; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true }
+                        StudioButton_UX {
+                            compact: true; mono: true; hPad: 5; label: "↑"
+                            enabled: weRoot.selectedElIdx > 0
+                            onTriggered: weRoot.moveLayer(weRoot.selectedElIdx, -1)
+                        }
+                        StudioButton_UX {
+                            compact: true; mono: true; hPad: 5; label: "↓"
+                            enabled: weRoot.selectedElIdx >= 0 && weRoot.widgetSpec.elements && weRoot.selectedElIdx < weRoot.widgetSpec.elements.length - 1
+                            onTriggered: weRoot.moveLayer(weRoot.selectedElIdx, 1)
+                        }
+                        StudioButton_UX {
+                            compact: true; mono: true; hPad: 5; label: "⧉"
+                            enabled: weRoot.selectedEl !== null
+                            onTriggered: weRoot.duplicateSelectedElement()
+                        }
+                    }
 
                     ListView {
                         Layout.fillWidth: true
@@ -689,11 +910,14 @@ Item {
                         RowLayout {
                             visible: weRoot.selectedEl !== null
                             Layout.fillWidth: true
+                            spacing: 4
                             Text {
                                 text: "ЭЛЕМЕНТ: " + (weRoot.selectedEl ? weRoot.selectedEl.type.toUpperCase() : "")
+                                textFormat: Text.PlainText
                                 color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
                             }
                             Item { Layout.fillWidth: true }
+                            StudioButton_UX { label: "Дубл."; compact: true; onTriggered: weRoot.duplicateSelectedElement() }
                             StudioButton_UX { label: "Удалить"; danger: true; compact: true; onTriggered: weRoot.removeSelectedElement() }
                         }
 
@@ -701,6 +925,28 @@ Item {
                             visible: weRoot.selectedEl !== null
                             Layout.fillWidth: true
                             spacing: 6
+
+                            // Quick Alignment Buttons (Left / CenterX / Right | Top / CenterY / Bottom)
+                            RowLayout {
+                                Layout.fillWidth: true; spacing: 3
+                                Repeater {
+                                    model: [
+                                        { mode: "left",    label: "⟸" },
+                                        { mode: "centerX", label: "⇔" },
+                                        { mode: "right",   label: "⟹" },
+                                        { mode: "top",     label: "⟰" },
+                                        { mode: "centerY", label: "⇕" },
+                                        { mode: "bottom",  label: "⟱" }
+                                    ]
+                                    delegate: StudioButton_UX {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        compact: true; mono: true; hPad: 4
+                                        label: modelData.label
+                                        onTriggered: weRoot.alignSelected(modelData.mode)
+                                    }
+                                }
+                            }
 
                             RowLayout {
                                 Layout.fillWidth: true; spacing: 4
@@ -852,6 +1098,63 @@ Item {
                                                 } else {
                                                     let out = elFieldRow.modelData.trim ? text.trim() : text;
                                                     weRoot.updateSel(elFieldRow.modelData.field, out, targetIdx);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    StudioButton_UX {
+                                        visible: elFieldRow.modelData.field === "glyph"
+                                        compact: true; mono: true; hPad: 6
+                                        active: weRoot.glyphPickerOpen
+                                        label: "\uf00a"
+                                        onTriggered: weRoot.glyphPickerOpen = !weRoot.glyphPickerOpen
+                                    }
+                                }
+                            }
+
+                            // Lazy Quick NerdFont Icon Picker (24 common glyphs)
+                            Loader {
+                                active: weRoot.glyphPickerOpen && weRoot.selectedEl !== null && weRoot.selectedEl.type === "icon"
+                                visible: active
+                                Layout.fillWidth: true
+                                sourceComponent: Rectangle {
+                                    implicitHeight: gpGrid.implicitHeight + 12
+                                    radius: Theme.uiRad(8)
+                                    color: Qt.alpha(Theme.uiBg, 0.92)
+                                    border.width: 1; border.color: Theme.uiAccent
+
+                                    GridLayout {
+                                        id: gpGrid
+                                        anchors.fill: parent
+                                        anchors.margins: 6
+                                        columns: 6
+                                        columnSpacing: 4; rowSpacing: 4
+                                        Repeater {
+                                            model: weRoot.quickGlyphs
+                                            delegate: Rectangle {
+                                                id: gpCell
+                                                required property var modelData
+                                                readonly property bool isCur: weRoot.selectedEl && weRoot.selectedEl.glyph === modelData.g
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 30
+                                                radius: Theme.uiRad(5)
+                                                color: isCur ? Qt.alpha(Theme.uiAccent, 0.28) : (gpM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.14) : Qt.alpha(Theme.uiCard, 0.7))
+                                                border.width: 1; border.color: isCur ? Theme.uiAccent : Theme.uiBorder
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: gpCell.modelData.g
+                                                    textFormat: Text.PlainText
+                                                    color: gpCell.isCur ? Theme.uiAccent : Theme.uiText
+                                                    font.family: Theme.uiFontMono
+                                                    font.pixelSize: 13
+                                                }
+                                                MouseArea {
+                                                    id: gpM
+                                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        weRoot.updateSel("glyph", gpCell.modelData.g);
+                                                        weRoot.glyphPickerOpen = false;
+                                                    }
                                                 }
                                             }
                                         }

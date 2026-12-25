@@ -60,6 +60,8 @@ Item {
     property var redoStack: []
     property int editingRowIdx: -1
     property int editingColIdx: -1
+    property int selectedRowIdx: -1
+    property int selectedColIdx: -1
 
     // --- Long Text / Cell Popover State ---
     property bool cellPopoverOpen: false
@@ -69,6 +71,10 @@ Item {
     property string popValue: ""
     property bool popIsNull: false
     property bool popReadOnly: false
+    property string popJsonStatus: ""
+    property bool popJsonIsErr: false
+
+    readonly property bool hasActiveFilters: globalSearch.trim() !== "" || filterColVal.trim() !== "" || sortCol !== ""
 
     // --- Status Message ---
     property string statusMsg: ""
@@ -143,7 +149,64 @@ Item {
         redoStack = [];
         editingRowIdx = -1;
         editingColIdx = -1;
+        selectedRowIdx = -1;
+        selectedColIdx = -1;
         cellPopoverOpen = false;
+    }
+
+    function resetFiltersAndSort() {
+        globalSearch = "";
+        filterColVal = "";
+        sortCol = "";
+        sortDir = "asc";
+        searchIn.text = "";
+        colFiltIn.text = "";
+        filterDebounce.stop();
+        loadPage(0);
+        showStatus("Фильтры и сортировка сброшены", false);
+    }
+
+    function _cellDisplayString(rowIdx, colIdx) {
+        if (rowIdx < 0 || rowIdx >= rows.length || colIdx < 0 || colIdx >= columns.length) return "";
+        const rObj = rows[rowIdx];
+        const cObj = columns[colIdx];
+        const cell = rObj.cells[colIdx];
+        const pend = pendingEditFor(rObj, cObj.name);
+        if (pend) return pend.isNull ? "NULL" : String(pend.value || "");
+        if (!cell) return "";
+        return cell.isNull ? "NULL" : String(cell.v || "");
+    }
+
+    function copySelectionToClipboard(forceWholeRow) {
+        if (selectedRowIdx < 0 || selectedRowIdx >= rows.length) return;
+        let out = "";
+        let label = "";
+        if (!forceWholeRow && selectedColIdx >= 0 && selectedColIdx < columns.length) {
+            out = _cellDisplayString(selectedRowIdx, selectedColIdx);
+            label = "Ячейка скопирована";
+        } else {
+            const vals = [];
+            for (let c = 0; c < columns.length; c++) {
+                vals.push(_cellDisplayString(selectedRowIdx, c).replace(/\t/g, " ").replace(/\r?\n/g, " "));
+            }
+            out = vals.join("\t");
+            label = "Строка #" + (pageOffset + selectedRowIdx + 1) + " скопирована (TSV)";
+        }
+        Quickshell.execDetached(["wl-copy", "--", out]);
+        showStatus(label, false);
+    }
+
+    function formatPopoverJson() {
+        if (popIsNull) return;
+        try {
+            const parsed = JSON.parse(popValue);
+            popValue = JSON.stringify(parsed, null, 2);
+            popJsonStatus = "✓ Valid JSON";
+            popJsonIsErr = false;
+        } catch (e) {
+            popJsonStatus = "✗ Invalid JSON: " + String(e.message || e);
+            popJsonIsErr = true;
+        }
     }
 
     function syncColWidths(cols) {
@@ -375,6 +438,8 @@ Item {
         popIsNull = pend ? !!pend.isNull : !!cell.isNull;
         popValue = pend ? (pend.isNull ? "" : String(pend.value || "")) : (cell.isNull ? "" : String(cell.v || ""));
         popReadOnly = sqlMode || isView || !!cell.isBlob;
+        popJsonStatus = "";
+        popJsonIsErr = false;
         cellPopoverOpen = true;
     }
 
@@ -383,6 +448,15 @@ Item {
         interval: 220
         repeat: false
         onTriggered: dgRoot.loadPage(0)
+    }
+
+    Keys.onPressed: (ev) => {
+        if ((ev.modifiers & Qt.ControlModifier) && ev.key === Qt.Key_C && dgRoot.editingRowIdx === -1 && !dgRoot.cellPopoverOpen) {
+            if (dgRoot.selectedRowIdx >= 0) {
+                dgRoot.copySelectionToClipboard(Boolean(ev.modifiers & Qt.ShiftModifier));
+                ev.accepted = true;
+            }
+        }
     }
 
     Connections {
@@ -395,6 +469,10 @@ Item {
         }
         function onRedoActiveStudioRequested() {
             if (StudioRouter.activeStudioId === "DataGrid") dgRoot.redoPending();
+        }
+        function onStudioActionRequested(actionId) {
+            if (StudioRouter.activeStudioId !== "DataGrid") return;
+            if (actionId === "reset_filters") dgRoot.resetFiltersAndSort();
         }
     }
 
@@ -994,6 +1072,20 @@ Item {
 
                     StudioButton_UX {
                         implicitHeight: 26; fontSize: 10
+                        visible: dgRoot.hasActiveFilters
+                        label: "Reset filters"
+                        onTriggered: dgRoot.resetFiltersAndSort()
+                    }
+
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
+                        visible: dgRoot.selectedRowIdx >= 0 && dgRoot.rows.length > 0
+                        label: "Копир. строку"
+                        onTriggered: dgRoot.copySelectionToClipboard(true)
+                    }
+
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
                         visible: !dgRoot.sqlMode && !dgRoot.isView && dgRoot.columns.length > 0
                         label: "+ Строка"
                         onTriggered: dgRoot.stageInsertBlankRow()
@@ -1279,13 +1371,16 @@ Item {
                                         readonly property string dispVal: pendEdit ? (pendEdit.isNull ? "NULL" : String(pendEdit.value || "")) : String(modelData.v || "")
                                         readonly property bool isLong: !dispNull && !dispBlob && (dispVal.length > 44 || dispVal.indexOf("\n") !== -1)
                                         readonly property bool isEditing: dgRoot.editingRowIdx === rowDel.index && dgRoot.editingColIdx === index
+                                        readonly property bool isSelected: dgRoot.selectedRowIdx === rowDel.index && (dgRoot.selectedColIdx === index || dgRoot.selectedColIdx === -1)
 
                                         width: (index < dgRoot.colWidths.length) ? dgRoot.colWidths[index] : 150
                                         height: rowDel.height
                                         color: isEditing
                                                ? Qt.alpha(Theme.uiAccent, 0.16)
-                                               : (pendEdit ? Qt.alpha(Theme.uiWarning, Theme.uiIsDark ? 0.18 : 0.14) : "transparent")
-                                        border.width: isEditing ? 1 : 0
+                                               : (pendEdit
+                                                  ? Qt.alpha(Theme.uiWarning, Theme.uiIsDark ? 0.18 : 0.14)
+                                                  : (isSelected ? Qt.alpha(Theme.uiAccent, 0.12) : "transparent"))
+                                        border.width: (isEditing || (dgRoot.selectedRowIdx === rowDel.index && dgRoot.selectedColIdx === index)) ? 1 : 0
                                         border.color: Theme.uiAccent
 
                                         // Pending corner dot
@@ -1373,6 +1468,9 @@ Item {
                                             anchors.fill: parent
                                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                                             onClicked: (mouse) => {
+                                                dgRoot.forceActiveFocus();
+                                                dgRoot.selectedRowIdx = rowDel.index;
+                                                dgRoot.selectedColIdx = cellBox.index;
                                                 if (mouse.button === Qt.RightButton || cellBox.isLong) {
                                                     dgRoot.openCellPopover(rowDel.index, cellBox.index);
                                                 }
@@ -1504,6 +1602,13 @@ Item {
                                 Item { Layout.fillWidth: true }
                                 StudioButton_UX {
                                     implicitHeight: 26; fontSize: 10
+                                    visible: !dgRoot.popIsNull
+                                    label: "Format JSON"
+                                    mono: true
+                                    onTriggered: dgRoot.formatPopoverJson()
+                                }
+                                StudioButton_UX {
+                                    implicitHeight: 26; fontSize: 10
                                     visible: !dgRoot.popReadOnly
                                     label: dgRoot.popIsNull ? "NULL ✓" : "Set NULL"
                                     primary: dgRoot.popIsNull
@@ -1548,6 +1653,11 @@ Item {
                                         Connections {
                                             target: dgRoot
                                             function onPopIsNullChanged() { popTextEdit.syncText(); }
+                                            function onPopValueChanged() {
+                                                if (!popTextEdit._syncing && !dgRoot.popIsNull && popTextEdit.text !== dgRoot.popValue) {
+                                                    popTextEdit.syncText();
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1556,7 +1666,17 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
-                                Item { Layout.fillWidth: true }
+                                Text {
+                                    visible: dgRoot.popJsonStatus !== ""
+                                    Layout.fillWidth: true
+                                    text: dgRoot.popJsonStatus
+                                    textFormat: Text.PlainText
+                                    color: dgRoot.popJsonIsErr ? Theme.uiDanger : Theme.uiSuccess
+                                    font.family: Theme.uiFontMono
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                }
+                                Item { visible: dgRoot.popJsonStatus === ""; Layout.fillWidth: true }
                                 StudioButton_UX {
                                     implicitHeight: 26; fontSize: 10
                                     label: "Отмена"

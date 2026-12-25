@@ -797,6 +797,202 @@ static json cmd_update_entry(const std::string& archive_path, const std::string&
     return {{"ok", false}, {"error", "Этот формат архива доступен только для чтения — сохраните копию рядом"}};
 }
 
+static json cmd_add_entries(const std::string& archive_path, const json& opts) {
+    std::string ap = abs_path(archive_path);
+    std::error_code ec;
+    if (ap.empty() || !fs::is_regular_file(ap, ec)) {
+        return {{"ok", false}, {"error", "Архив не найден"}};
+    }
+    std::string low = to_lower_ascii(fs::path(ap).filename().string());
+    if (!ends_with(low, ".zip") && !ends_with(low, ".7z")) {
+        return {{"ok", false}, {"error", "Добавление файлов поддерживается только для .zip и .7z"}};
+    }
+    if (ends_with(low, ".zip") && is_zip_encrypted(ap)) {
+        return {{"ok", false}, {"error", "Добавление в зашифрованный ZIP не поддерживается"}};
+    }
+    std::string bin7z = find_in_path("7z");
+    if (bin7z.empty()) {
+        return {{"ok", false}, {"error", "Для добавления файлов нужен пакет 7zip (7z)"}};
+    }
+
+    json files_j = opts.contains("files") && opts["files"].is_array() ? opts["files"] : json::array();
+    std::string target_dir = rstrip_slash(normalize_member_name(opts.value("dir", std::string(""))));
+    std::string password = opts.value("password", std::string(""));
+
+    std::vector<std::string> valid_files;
+    for (const auto& f : files_j) {
+        if (!f.is_string()) continue;
+        std::string src = abs_path(f.get<std::string>());
+        if (src.empty() || src == ap || !fs::exists(src, ec)) continue;
+        valid_files.push_back(src);
+    }
+    if (valid_files.empty()) {
+        wipe_string(password);
+        return {{"ok", false}, {"error", "Не выбраны существующие файлы для добавления"}};
+    }
+
+    std::string stage_dir;
+    std::string run_cwd;
+    std::vector<std::string> items_to_add;
+    auto clean_stage = [&]() {
+        if (!stage_dir.empty()) fs::remove_all(stage_dir, ec);
+    };
+
+    if (!target_dir.empty()) {
+        std::string tmpl = "/tmp/devx_archadd_XXXXXX";
+        std::vector<char> tbuf(tmpl.begin(), tmpl.end());
+        tbuf.push_back('\0');
+        char* sc = mkdtemp(tbuf.data());
+        if (!sc) {
+            wipe_string(password);
+            return {{"ok", false}, {"error", "mkdtemp failed"}};
+        }
+        stage_dir = sc;
+        std::string stage_real = real_path_str(stage_dir);
+        if (!is_safe_relpath(stage_real, target_dir)) {
+            clean_stage();
+            wipe_string(password);
+            return {{"ok", false}, {"error", "Небезопасный целевой путь внутри архива"}};
+        }
+        fs::path dest_sub = fs::path(stage_real) / target_dir;
+        fs::create_directories(dest_sub, ec);
+        if (ec) {
+            clean_stage();
+            wipe_string(password);
+            return {{"ok", false}, {"error", ec.message()}};
+        }
+        for (const auto& src : valid_files) {
+            fs::path sp(src);
+            fs::path dst = dest_sub / sp.filename();
+            fs::copy(sp, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+            if (ec) {
+                clean_stage();
+                wipe_string(password);
+                return {{"ok", false}, {"error", "Ошибка копирования: " + ec.message()}};
+            }
+            items_to_add.push_back(target_dir + "/" + sp.filename().string());
+        }
+        run_cwd = stage_real;
+    } else {
+        items_to_add = valid_files;
+    }
+
+    std::vector<std::string> cmd = {bin7z, "a", "-y"};
+    std::string stdin_s;
+    if (!password.empty() && ends_with(low, ".7z")) {
+        cmd.push_back("-p");
+        stdin_s = password + "\n" + password + "\n" + password + "\n";
+    } else {
+        cmd.push_back("-p-");
+    }
+    cmd.push_back("--");
+    cmd.push_back(ap);
+    for (const auto& it : items_to_add) cmd.push_back(it);
+
+    CmdRes r = run_cmd(cmd, stdin_s, 120000, run_cwd);
+    wipe_string(stdin_s);
+    wipe_string(password);
+    clean_stage();
+
+    if (r.timed_out) return {{"ok", false}, {"error", "Таймаут добавления в архив"}};
+    if (r.code != 0) {
+        std::string et = trim(r.err.empty() ? r.out : r.err);
+        if (is_password_error_text(et)) return {{"ok", false}, {"needsPassword", true}, {"error", "Неверный пароль архива"}};
+        return {{"ok", false}, {"error", "Ошибка 7z: " + et.substr(0, 220)}};
+    }
+    return {
+        {"ok", true},
+        {"added", static_cast<int>(valid_files.size())},
+        {"message", "Добавлено " + std::to_string(valid_files.size()) + " объектов в " + fs::path(ap).filename().string()}
+    };
+}
+
+static bool is_image_ext(const std::string& low_name) {
+    for (const char* ext : {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".ico", ".avif"}) {
+        if (ends_with(low_name, ext)) return true;
+    }
+    return false;
+}
+
+static json cmd_preview(const std::string& archive_path, const std::string& inner_path, const std::string& password) {
+    json ext = cmd_extract_temp(archive_path, inner_path, password);
+    if (!ext.value("ok", false)) return ext;
+
+    std::string temp_path = ext.value("tempPath", std::string(""));
+    std::string norm_inner = ext.value("innerPath", inner_path);
+    std::string bname = fs::path(norm_inner).filename().string();
+    std::string low = to_lower_ascii(bname);
+    std::error_code ec;
+    int64_t fsz = fs::is_regular_file(temp_path, ec) ? static_cast<int64_t>(fs::file_size(temp_path, ec)) : 0;
+
+    if (is_image_ext(low)) {
+        return {
+            {"ok", true},
+            {"kind", "image"},
+            {"name", bname},
+            {"innerPath", norm_inner},
+            {"path", temp_path},
+            {"size", fsz}
+        };
+    }
+
+    constexpr size_t MAX_PREVIEW_BYTES = 131072; // 128 KiB
+    std::ifstream ifs(temp_path, std::ios::binary);
+    if (!ifs) {
+        return {{"ok", false}, {"error", "Не удалось прочитать извлечённый файл"}};
+    }
+    std::string buf;
+    buf.resize(static_cast<size_t>(std::min<int64_t>(fsz, static_cast<int64_t>(MAX_PREVIEW_BYTES))));
+    if (!buf.empty()) {
+        ifs.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+        buf.resize(static_cast<size_t>(ifs.gcount()));
+    }
+
+    size_t probe_len = std::min<size_t>(buf.size(), 8192);
+    bool is_binary = false;
+    for (size_t i = 0; i < probe_len; ++i) {
+        if (buf[i] == '\0') { is_binary = true; break; }
+    }
+    if (is_binary) {
+        return {
+            {"ok", true},
+            {"kind", "binary"},
+            {"name", bname},
+            {"innerPath", norm_inner},
+            {"path", temp_path},
+            {"size", fsz}
+        };
+    }
+
+    // Sanitize invalid UTF-8 bytes so nlohmann::json never throws
+    std::string clean;
+    clean.reserve(buf.size());
+    for (size_t i = 0; i < buf.size(); ) {
+        unsigned char c = static_cast<unsigned char>(buf[i]);
+        if (c < 0x80) { clean.push_back(static_cast<char>(c)); ++i; }
+        else if ((c & 0xE0) == 0xC0 && i + 1 < buf.size() && (static_cast<unsigned char>(buf[i + 1]) & 0xC0) == 0x80) {
+            clean.append(buf, i, 2); i += 2;
+        } else if ((c & 0xF0) == 0xE0 && i + 2 < buf.size() && (static_cast<unsigned char>(buf[i + 1]) & 0xC0) == 0x80 && (static_cast<unsigned char>(buf[i + 2]) & 0xC0) == 0x80) {
+            clean.append(buf, i, 3); i += 3;
+        } else if ((c & 0xF8) == 0xF0 && i + 3 < buf.size() && (static_cast<unsigned char>(buf[i + 1]) & 0xC0) == 0x80 && (static_cast<unsigned char>(buf[i + 2]) & 0xC0) == 0x80 && (static_cast<unsigned char>(buf[i + 3]) & 0xC0) == 0x80) {
+            clean.append(buf, i, 4); i += 4;
+        } else {
+            clean.append("\xEF\xBF\xBD"); ++i;
+        }
+    }
+
+    return {
+        {"ok", true},
+        {"kind", "text"},
+        {"name", bname},
+        {"innerPath", norm_inner},
+        {"path", temp_path},
+        {"size", fsz},
+        {"truncated", fsz > static_cast<int64_t>(MAX_PREVIEW_BYTES)},
+        {"text", clean}
+    };
+}
+
 static json cmd_save_copy(const std::string& local_file, const std::string& archive_path, const std::string& inner_path) {
     std::string lf = abs_path(local_file);
     std::error_code ec;
@@ -970,6 +1166,16 @@ int main(int argc, char** argv) {
             json opts = read_stdin_json();
             std::string pwd = opts.value("password", std::string(""));
             json r = cmd_update_entry(argv[2], inner, lf, pwd);
+            wipe_string(pwd);
+            std::cout << r.dump() << '\n';
+        } else if (cmd == "--add-entries-stdin") {
+            json opts = read_stdin_json();
+            std::cout << cmd_add_entries(argv[2], opts).dump() << '\n';
+        } else if (cmd == "--preview-stdin") {
+            std::string inner = (argc > 3) ? argv[3] : "";
+            json opts = read_stdin_json();
+            std::string pwd = opts.value("password", std::string(""));
+            json r = cmd_preview(argv[2], inner, pwd);
             wipe_string(pwd);
             std::cout << r.dump() << '\n';
         } else if (cmd == "--pack-stdin") {

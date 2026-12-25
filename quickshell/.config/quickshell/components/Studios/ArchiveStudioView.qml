@@ -48,6 +48,19 @@ Item {
     property bool loading: false
     property bool customDestOpen: false
     property string customDestPath: Quickshell.env("HOME") + "/Downloads"
+    property bool addEntryOpen: false
+    property int selectedRowIdx: -1
+    property bool browseDropActive: false
+
+    // --- Quick Look Modal State ---
+    property bool quickLookOpen: false
+    property string quickLookKind: ""      // "text" | "image" | "binary"
+    property string quickLookName: ""
+    property string quickLookInnerPath: ""
+    property string quickLookTempPath: ""
+    property string quickLookText: ""
+    property int quickLookSize: 0
+    property bool quickLookTruncated: false
 
     // --- Pack / Create Archive State ---
     property var packFiles: []
@@ -167,6 +180,9 @@ Item {
         currentDir = "";
         searchQuery = "";
         needsPassword = false;
+        selectedRowIdx = -1;
+        addEntryOpen = false;
+        quickLookOpen = false;
         let payload = StudioRouter.activePayload || {};
         if (payload.mode === "pack" && Array.isArray(payload.files) && payload.files.length > 0) {
             viewMode = "pack";
@@ -258,6 +274,68 @@ Item {
         tempExtProc.command = [archiveHelper, "--extract-temp-stdin", activePath, entry.path];
         tempExtProc.running = false;
         tempExtProc.running = true;
+    }
+
+    function addEntriesToArchive(filePaths) {
+        if (!activePath || !archiveUpdatable) {
+            showStatus("Добавление поддерживается только для открытых .zip / .7z (RW)", true);
+            return;
+        }
+        const cleaned = [];
+        for (let i = 0; i < (filePaths || []).length; i++) {
+            const p = StudioRouter.normalizePath(filePaths[i]);
+            if (p && p !== activePath) cleaned.push(p);
+        }
+        if (cleaned.length === 0) return;
+        loading = true;
+        addEntryProc.pendingStdin = JSON.stringify({
+            files: cleaned,
+            dir: currentDir,
+            password: sessionPassword
+        });
+        addEntryProc.command = [archiveHelper, "--add-entries-stdin", activePath];
+        addEntryProc.running = false;
+        addEntryProc.running = true;
+    }
+
+    function openQuickLook(entry) {
+        if (!entry || entry.isDir || !activePath) return;
+        loading = true;
+        previewProc.pendingStdin = JSON.stringify({ password: sessionPassword });
+        previewProc.command = [archiveHelper, "--preview-stdin", activePath, entry.path];
+        previewProc.running = false;
+        previewProc.running = true;
+    }
+
+    Connections {
+        target: StudioRouter
+        function onDropFilesIntoArchiveRequested(filePaths) {
+            if (StudioRouter.activeStudioId !== "ArchiveStudio") return;
+            if (arRoot.viewMode === "browse" && arRoot.archiveUpdatable) {
+                arRoot.addEntriesToArchive(filePaths);
+            } else {
+                arRoot.viewMode = "pack";
+                for (let i = 0; i < (filePaths || []).length; i++) arRoot.addPackFile(filePaths[i]);
+            }
+        }
+    }
+
+    Keys.onPressed: (ev) => {
+        if (ev.key === Qt.Key_Escape && arRoot.quickLookOpen) {
+            arRoot.quickLookOpen = false;
+            ev.accepted = true;
+        } else if (ev.key === Qt.Key_Space && arRoot.viewMode === "browse") {
+            if (arRoot.quickLookOpen) {
+                arRoot.quickLookOpen = false;
+                ev.accepted = true;
+            } else if (arRoot.selectedRowIdx >= 0 && arRoot.selectedRowIdx < arRoot.visibleItems.length) {
+                const it = arRoot.visibleItems[arRoot.selectedRowIdx];
+                if (it && !it.isDir) {
+                    arRoot.openQuickLook(it);
+                    ev.accepted = true;
+                }
+            }
+        }
     }
 
     function startPackArchive() {
@@ -399,6 +477,71 @@ Item {
     }
 
     Process {
+        id: addEntryProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            if (pendingStdin !== "") {
+                write(pendingStdin + "\n");
+                pendingStdin = "";
+            }
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                arRoot.loading = false;
+                try {
+                    const res = JSON.parse((text || "").trim() || "{}");
+                    if (!res.ok) {
+                        if (res.needsPassword) arRoot.needsPassword = true;
+                        arRoot.showStatus(res.error || "Ошибка добавления в архив", true);
+                        return;
+                    }
+                    arRoot.addEntryOpen = false;
+                    arRoot.showStatus(res.message || "Файлы добавлены в архив", false);
+                    arRoot.loadArchiveList();
+                } catch (e) {
+                    arRoot.showStatus("Ошибка обработки ответа добавления", true);
+                }
+            }
+        }
+    }
+
+    Process {
+        id: previewProc
+        property string pendingStdin: ""
+        stdinEnabled: true
+        onStarted: {
+            if (pendingStdin !== "") {
+                write(pendingStdin + "\n");
+                pendingStdin = "";
+            }
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                arRoot.loading = false;
+                try {
+                    const res = JSON.parse((text || "").trim() || "{}");
+                    if (!res.ok) {
+                        if (res.needsPassword) arRoot.needsPassword = true;
+                        arRoot.showStatus(res.error || "Не удалось открыть предпросмотр", true);
+                        return;
+                    }
+                    arRoot.quickLookKind = res.kind || "binary";
+                    arRoot.quickLookName = res.name || "";
+                    arRoot.quickLookInnerPath = res.innerPath || "";
+                    arRoot.quickLookTempPath = res.path || "";
+                    arRoot.quickLookText = res.text || "";
+                    arRoot.quickLookSize = res.size || 0;
+                    arRoot.quickLookTruncated = !!res.truncated;
+                    arRoot.quickLookOpen = true;
+                } catch (e) {
+                    arRoot.showStatus("Ошибка разбора предпросмотра", true);
+                }
+            }
+        }
+    }
+
+    Process {
         id: packProc
         property string pendingStdin: ""
         stdinEnabled: true
@@ -491,6 +634,14 @@ Item {
                 }
 
                 Item { Layout.fillWidth: true }
+
+                StudioButton_UX {
+                    implicitHeight: 26; fontSize: 10
+                    visible: arRoot.viewMode === "browse" && arRoot.archiveUpdatable
+                    active: arRoot.addEntryOpen
+                    label: "+ Добавить файлы"
+                    onTriggered: arRoot.addEntryOpen = !arRoot.addEntryOpen
+                }
 
                 StudioButton_UX {
                     implicitHeight: 26; fontSize: 10
@@ -652,112 +803,236 @@ Item {
                     }
                 }
 
-                // Tree Entries ListView
-                ListView {
+                // Lazy Inline Add-Files-To-Open-Archive Bar (.zip / .7z)
+                Loader {
+                    active: arRoot.addEntryOpen && arRoot.archiveUpdatable
+                    visible: active
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    reuseItems: true
-                    pixelAligned: true
-                    model: arRoot.visibleItems
-                    cacheBuffer: 240
-                    boundsBehavior: Flickable.StopAtBounds
-
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                    delegate: Rectangle {
-                        id: entRow
-                        required property var modelData
-                        required property int index
-                        readonly property bool checked: arRoot.isChecked(modelData.path)
-                        readonly property int itemRatio: (modelData.size > 0 && modelData.packedSize > 0)
-                                                         ? Math.max(0, Math.min(99, Math.round((1 - modelData.packedSize / modelData.size) * 100)))
-                                                         : 0
-
-                        width: ListView.view.width
-                        height: 32
-                        color: checked
-                               ? Qt.alpha(Theme.uiAccent, 0.14)
-                               : (entM.containsMouse ? Qt.alpha(Theme.uiText, 0.05) : (index % 2 === 0 ? "transparent" : Qt.alpha(Theme.uiText, 0.02)))
-
-                        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Qt.alpha(Theme.uiBorder, 0.45) }
-
+                    Layout.preferredHeight: active ? 38 : 0
+                    sourceComponent: Rectangle {
+                        color: Qt.alpha(Theme.uiAccent, 0.12)
+                        Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.uiAccent }
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 12; anchors.rightMargin: 12
-                            spacing: 10
-
+                            spacing: 6
+                            Text {
+                                text: "Добавить в " + (arRoot.currentDir !== "" ? (arRoot.currentDir + "/") : "корень") + ":"
+                                textFormat: Text.PlainText
+                                color: Theme.uiAccent
+                                font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
+                            }
                             Rectangle {
-                                Layout.preferredWidth: 16; Layout.preferredHeight: 16
-                                radius: 4
-                                color: entRow.checked ? Theme.uiAccent : "transparent"
-                                border.width: 1.5
-                                border.color: entRow.checked ? Theme.uiAccent : Theme.uiBorder
+                                Layout.fillWidth: true; Layout.preferredHeight: 24
+                                radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.9)
+                                border.width: 1; border.color: Theme.uiAccent
+                                TextInput {
+                                    id: addToZipIn
+                                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                    selectByMouse: true; clip: true
+                                    Component.onCompleted: forceActiveFocus()
+                                    onAccepted: {
+                                        if (text.trim() !== "") {
+                                            arRoot.addEntriesToArchive([text.trim()]);
+                                            text = "";
+                                        }
+                                    }
+                                    Text {
+                                        visible: addToZipIn.text === ""
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "Путь к файлу/папке (или перетащите файлы прямо в список)…"
+                                        textFormat: Text.PlainText
+                                        color: Theme.uiTextDim; opacity: 0.6; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                    }
+                                }
+                            }
+                            StudioButton_UX {
+                                implicitHeight: 24; fontSize: 10; primary: true; label: "Добавить"
+                                onTriggered: {
+                                    if (addToZipIn.text.trim() !== "") {
+                                        arRoot.addEntriesToArchive([addToZipIn.text.trim()]);
+                                        addToZipIn.text = "";
+                                    }
+                                }
+                            }
+                            StudioButton_UX { implicitHeight: 24; hPad: 8; fontSize: 10; label: "×"; onTriggered: arRoot.addEntryOpen = false }
+                        }
+                    }
+                }
+
+                // Tree Entries ListView (with DropArea for .zip/.7z + Quick Look button)
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    ListView {
+                        anchors.fill: parent
+                        clip: true
+                        reuseItems: true
+                        pixelAligned: true
+                        model: arRoot.visibleItems
+                        cacheBuffer: 240
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                        delegate: Rectangle {
+                            id: entRow
+                            required property var modelData
+                            required property int index
+                            readonly property bool checked: arRoot.isChecked(modelData.path)
+                            readonly property bool isSelRow: index === arRoot.selectedRowIdx
+                            readonly property int itemRatio: (modelData.size > 0 && modelData.packedSize > 0)
+                                                             ? Math.max(0, Math.min(99, Math.round((1 - modelData.packedSize / modelData.size) * 100)))
+                                                             : 0
+
+                            width: ListView.view ? ListView.view.width : 600
+                            height: 32
+                            color: checked
+                                   ? Qt.alpha(Theme.uiAccent, 0.16)
+                                   : (isSelRow
+                                      ? Qt.alpha(Theme.uiAccent, 0.11)
+                                      : (entM.containsMouse ? Qt.alpha(Theme.uiText, 0.05) : (index % 2 === 0 ? "transparent" : Qt.alpha(Theme.uiText, 0.02))))
+
+                            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Qt.alpha(Theme.uiBorder, 0.45) }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12; anchors.rightMargin: 12
+                                spacing: 10
+
+                                Rectangle {
+                                    Layout.preferredWidth: 16; Layout.preferredHeight: 16
+                                    radius: 4
+                                    color: entRow.checked ? Theme.uiAccent : "transparent"
+                                    border.width: 1.5
+                                    border.color: entRow.checked ? Theme.uiAccent : Theme.uiBorder
+                                    Text {
+                                        visible: entRow.checked
+                                        anchors.centerIn: parent
+                                        text: "✓"
+                                        textFormat: Text.PlainText
+                                        color: Theme.uiOnAccent
+                                        font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: arRoot.toggleCheck(entRow.modelData.path)
+                                    }
+                                }
+
                                 Text {
-                                    visible: entRow.checked
-                                    anchors.centerIn: parent
-                                    text: "✓"
+                                    text: entRow.modelData.isDir ? "\uf07b" : (entRow.modelData.encrypted ? "\uf023" : "\uf15c")
                                     textFormat: Text.PlainText
-                                    color: Theme.uiOnAccent
-                                    font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true
+                                    color: entRow.modelData.isDir ? Theme.uiAccent : (entRow.modelData.encrypted ? Theme.uiWarning : Theme.uiTextDim)
+                                    font.family: Theme.uiFontMono; font.pixelSize: 12
                                 }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.margins: -4
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: arRoot.toggleCheck(entRow.modelData.path)
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: arRoot.searchQuery.trim() !== "" ? entRow.modelData.path : entRow.modelData.name
+                                    textFormat: Text.PlainText
+                                    color: Theme.uiText
+                                    font.family: Theme.uiFontMono; font.pixelSize: 11
+                                    font.bold: entRow.modelData.isDir
+                                    elide: Text.ElideRight
+                                }
+
+                                // Quick Look Eye Button
+                                Rectangle {
+                                    visible: !entRow.modelData.isDir
+                                    Layout.preferredWidth: 24; Layout.preferredHeight: 22
+                                    radius: Theme.uiRad(5)
+                                    color: qlEyeM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.22) : "transparent"
+                                    z: 5
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "\uf06e"
+                                        textFormat: Text.PlainText
+                                        color: qlEyeM.containsMouse ? Theme.uiAccent : Theme.uiTextDim
+                                        font.family: Theme.uiFontMono; font.pixelSize: 11
+                                    }
+                                    MouseArea {
+                                        id: qlEyeM
+                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            arRoot.selectedRowIdx = entRow.index;
+                                            arRoot.openQuickLook(entRow.modelData);
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    visible: entRow.itemRatio > 0
+                                    text: "−" + entRow.itemRatio + "%"
+                                    textFormat: Text.PlainText
+                                    color: Theme.uiSuccess
+                                    font.family: Theme.uiFontMono; font.pixelSize: 10
+                                }
+
+                                Text {
+                                    Layout.preferredWidth: 74
+                                    horizontalAlignment: Text.AlignRight
+                                    text: entRow.modelData.size > 0 ? arRoot.fmtSize(entRow.modelData.size) : (entRow.modelData.isDir ? "DIR" : "0 B")
+                                    textFormat: Text.PlainText
+                                    color: Theme.uiTextDim
+                                    font.family: Theme.uiFontMono; font.pixelSize: 10
                                 }
                             }
 
-                            Text {
-                                text: entRow.modelData.isDir ? "\uf07b" : (entRow.modelData.encrypted ? "\uf023" : "\uf15c")
-                                textFormat: Text.PlainText
-                                color: entRow.modelData.isDir ? Theme.uiAccent : (entRow.modelData.encrypted ? Theme.uiWarning : Theme.uiTextDim)
-                                font.family: Theme.uiFontMono; font.pixelSize: 12
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: arRoot.searchQuery.trim() !== "" ? entRow.modelData.path : entRow.modelData.name
-                                textFormat: Text.PlainText
-                                color: Theme.uiText
-                                font.family: Theme.uiFontMono; font.pixelSize: 11
-                                font.bold: entRow.modelData.isDir
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                visible: entRow.itemRatio > 0
-                                text: "−" + entRow.itemRatio + "%"
-                                textFormat: Text.PlainText
-                                color: Theme.uiSuccess
-                                font.family: Theme.uiFontMono; font.pixelSize: 10
-                            }
-
-                            Text {
-                                Layout.preferredWidth: 74
-                                horizontalAlignment: Text.AlignRight
-                                text: entRow.modelData.size > 0 ? arRoot.fmtSize(entRow.modelData.size) : (entRow.modelData.isDir ? "DIR" : "0 B")
-                                textFormat: Text.PlainText
-                                color: Theme.uiTextDim
-                                font.family: Theme.uiFontMono; font.pixelSize: 10
+                            MouseArea {
+                                id: entM
+                                anchors.fill: parent
+                                anchors.leftMargin: 34
+                                anchors.rightMargin: entRow.modelData.isDir ? 0 : 124
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    arRoot.forceActiveFocus();
+                                    arRoot.selectedRowIdx = entRow.index;
+                                }
+                                onDoubleClicked: {
+                                    if (entRow.modelData.isDir) {
+                                        arRoot.currentDir = entRow.modelData.path;
+                                        arRoot.searchQuery = "";
+                                        arRoot.selectedRowIdx = -1;
+                                    } else {
+                                        arRoot.openEntryInCodeEditor(entRow.modelData);
+                                    }
+                                }
                             }
                         }
+                    }
 
-                        MouseArea {
-                            id: entM
-                            anchors.fill: parent
-                            anchors.leftMargin: 34
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onDoubleClicked: {
-                                if (entRow.modelData.isDir) {
-                                    arRoot.currentDir = entRow.modelData.path;
-                                    arRoot.searchQuery = "";
-                                } else {
-                                    arRoot.openEntryInCodeEditor(entRow.modelData);
-                                }
-                            }
+                    DropArea {
+                        anchors.fill: parent
+                        enabled: arRoot.archiveUpdatable
+                        onEntered: (drag) => { if (drag.hasUrls) { arRoot.browseDropActive = true; drag.accept(); } }
+                        onExited: arRoot.browseDropActive = false
+                        onDropped: (drop) => {
+                            arRoot.browseDropActive = false;
+                            if (!drop.hasUrls) return;
+                            const arr = [];
+                            for (let i = 0; i < drop.urls.length; i++) arr.push(String(drop.urls[i]));
+                            arRoot.addEntriesToArchive(arr);
+                        }
+                    }
+
+                    Rectangle {
+                        visible: arRoot.browseDropActive
+                        anchors.fill: parent
+                        color: Qt.alpha(Theme.uiAccent, 0.14)
+                        border.width: 2; border.color: Theme.uiAccent
+                        Text {
+                            anchors.centerIn: parent
+                            text: "+ Отпустите файлы, чтобы добавить в " + StudioRouter.baseName(arRoot.activePath)
+                            textFormat: Text.PlainText
+                            color: Theme.uiAccent
+                            font.family: Theme.uiFontDisplay; font.pixelSize: 13; font.bold: true
                         }
                     }
                 }
@@ -819,8 +1094,8 @@ Item {
                             text: arRoot.statusMsg !== ""
                                   ? arRoot.statusMsg
                                   : (arRoot.checkedPaths.length > 0
-                                     ? ("Выбрано элементов: " + arRoot.checkedPaths.length + " · Двойной клик по тексту → CodeEditor")
-                                     : "Двойной клик по файлу → CodeEditor («ВНУТРИ АРХИВА»)")
+                                     ? ("Выбрано: " + arRoot.checkedPaths.length + " · Space / \uf06e — Quick Look · Двойной клик → CodeEditor")
+                                     : "Space / \uf06e — быстрый просмотр · Двойной клик → CodeEditor")
                             textFormat: Text.PlainText
                             color: arRoot.statusMsg !== "" ? (arRoot.statusIsErr ? Theme.uiDanger : Theme.uiSuccess) : Theme.uiTextDim
                             font.family: Theme.uiFontDisplay; font.pixelSize: 10
@@ -1064,6 +1339,152 @@ Item {
                             primary: true
                             enabled: !arRoot.packing && arRoot.packFiles.length > 0
                             onTriggered: arRoot.startPackArchive()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // LAZY QUICK LOOK MODAL (Space / Eye button: Text, Image, or Binary Info)
+    // =========================================================================
+    Loader {
+        id: quickLookLoader
+        active: arRoot.quickLookOpen
+        visible: active
+        anchors.fill: parent
+        z: 60
+        sourceComponent: Rectangle {
+            color: Qt.alpha(Theme.uiBg, 0.72)
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: arRoot.quickLookOpen = false
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 720)
+                height: Math.min(parent.height - 48, 520)
+                radius: Theme.uiRad(12)
+                color: Theme.uiCard
+                border.width: 1.5
+                border.color: Theme.uiAccent
+                clip: true
+
+                MouseArea { anchors.fill: parent }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Text {
+                            text: arRoot.quickLookKind === "image" ? "\uf03e" : (arRoot.quickLookKind === "text" ? "\uf15c" : "\uf1c9")
+                            textFormat: Text.PlainText
+                            color: Theme.uiAccent
+                            font.family: Theme.uiFontMono; font.pixelSize: 13
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: arRoot.quickLookName + " · " + arRoot.fmtSize(arRoot.quickLookSize) + (arRoot.quickLookTruncated ? " (первые 128 КБ)" : "")
+                            textFormat: Text.PlainText
+                            color: Theme.uiText
+                            font.family: Theme.uiFontMono; font.pixelSize: 11; font.bold: true
+                            elide: Text.ElideMiddle
+                        }
+                        StudioButton_UX {
+                            visible: arRoot.quickLookKind === "text"
+                            compact: true; label: "Копировать"
+                            onTriggered: {
+                                Quickshell.execDetached(["wl-copy", "--", arRoot.quickLookText]);
+                                arRoot.showStatus("Текст скопирован из Quick Look", false);
+                            }
+                        }
+                        StudioButton_UX {
+                            visible: arRoot.quickLookKind === "text"
+                            compact: true; primary: true; label: "В CodeEditor"
+                            onTriggered: {
+                                const inner = arRoot.quickLookInnerPath;
+                                arRoot.quickLookOpen = false;
+                                arRoot.openEntryInCodeEditor({ path: inner, isDir: false });
+                            }
+                        }
+                        StudioButton_UX {
+                            compact: true; hPad: 8; label: "×"
+                            onTriggered: arRoot.quickLookOpen = false
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: Theme.uiRad(8)
+                        color: Qt.alpha(Theme.uiBg, 0.88)
+                        border.width: 1; border.color: Theme.uiBorder
+                        clip: true
+
+                        // Image Preview
+                        Image {
+                            visible: arRoot.quickLookKind === "image"
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            source: arRoot.quickLookKind === "image" && arRoot.quickLookTempPath !== "" ? ("file://" + arRoot.quickLookTempPath) : ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            cache: false
+                            smooth: true
+                        }
+
+                        // Text Preview
+                        Flickable {
+                            visible: arRoot.quickLookKind === "text"
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            contentWidth: Math.max(width, qlTextEdit.paintedWidth + 16)
+                            contentHeight: Math.max(height, qlTextEdit.paintedHeight + 16)
+                            boundsBehavior: Flickable.StopAtBounds
+                            clip: true
+                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                            TextEdit {
+                                id: qlTextEdit
+                                width: Math.max(parent.width, paintedWidth + 12)
+                                height: Math.max(parent.height, paintedHeight + 12)
+                                readOnly: true
+                                selectByMouse: true
+                                textFormat: TextEdit.PlainText
+                                text: arRoot.quickLookText
+                                color: Theme.uiText
+                                selectionColor: Qt.alpha(Theme.uiAccent, 0.35)
+                                font.family: Theme.uiFontMono
+                                font.pixelSize: 11
+                            }
+                        }
+
+                        // Binary Info Fallback
+                        Column {
+                            visible: arRoot.quickLookKind === "binary"
+                            anchors.centerIn: parent
+                            spacing: 8
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "\uf1c9 Бинарный файл"
+                                textFormat: Text.PlainText
+                                color: Theme.uiAccent
+                                font.family: Theme.uiFontDisplay; font.pixelSize: 14; font.bold: true
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: arRoot.quickLookInnerPath + " (" + arRoot.fmtSize(arRoot.quickLookSize) + ")"
+                                textFormat: Text.PlainText
+                                color: Theme.uiTextDim
+                                font.family: Theme.uiFontMono; font.pixelSize: 11
+                            }
                         }
                     }
                 }

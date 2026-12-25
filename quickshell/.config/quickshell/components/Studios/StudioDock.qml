@@ -231,6 +231,24 @@ PanelWindow {
                                 radius: 3
                                 color: Theme.uiWarning
                             }
+
+                            // Open tabs badge dot for this studio
+                            Rectangle {
+                                visible: {
+                                    let c = 0;
+                                    for (let i = 0; i < StudioRouter.openTabs.length; i++) {
+                                        if (StudioRouter.openTabs[i].studioId === stIconSlot.modelData.id) c++;
+                                    }
+                                    return c > 0;
+                                }
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.margins: 3
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: Theme.uiAccent
+                            }
                         }
 
                         MouseArea {

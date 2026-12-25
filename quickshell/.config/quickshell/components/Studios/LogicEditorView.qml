@@ -9,10 +9,7 @@
 // =========================================================================
 pragma ComponentBehavior: Bound
 import QtQuick
-pragma ComponentBehavior: Bound
 import QtQuick.Layouts
-pragma ComponentBehavior: Bound
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import "../../theme"
@@ -32,15 +29,270 @@ Item {
     property var wires: []
     property var simResult: ({ nodeOutputs: {}, nodeInputs: {}, wireValues: {}, conflicts: [], oscillating: false, iterations: 0 })
     property string selectedNodeId: ""
+    property var selectedNodeIds: []
+    property string editingNodeId: ""
+    property string hoveredWireId: ""
     property int gateInputCount: 2 // 2 | 3 | 4
 
-    // --- Clock & Undo/Redo State ---
+    // --- Clock, Timing Diagram & Undo/Redo State ---
     property bool clockPlaying: false
     property real clockFreqHz: 1.0
     property var undoStack: []
     property var redoStack: []
     property bool truthTableOpen: true
+    property string rightDrawerTab: "table" // "table" | "timing"
     property var truthTableData: ({ ok: false, rows: [] })
+    property var timingHistory: [] // [{ signals: { nodeId: 0|1|'X'|'ERR' } }], max 32 samples
+    property int timingVersion: 0
+
+    // --- Box Multi-Select State ---
+    property bool boxSelecting: false
+    property real boxStartX: 0
+    property real boxStartY: 0
+    property real boxCurX: 0
+    property real boxCurY: 0
+
+    readonly property bool isSequentialCircuit: {
+        for (let i = 0; i < nodes.length; i++) {
+            const t = nodes[i].type;
+            if (t === "CLOCK" || t === "DFF" || t === "SRFF" || t === "JKFF" || t === "TFF") return true;
+        }
+        return !!(truthTableData && truthTableData.isSequential);
+    }
+
+    function isNodeSelected(nid) {
+        return selectedNodeIds.indexOf(nid) !== -1;
+    }
+
+    function setSingleSelection(nid) {
+        selectedNodeId = nid || "";
+        selectedNodeIds = nid ? [nid] : [];
+    }
+
+    function clearSelection() {
+        selectedNodeId = "";
+        selectedNodeIds = [];
+        editingNodeId = "";
+    }
+
+    function getTrackedTimingNodes() {
+        const list = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const n = nodes[i];
+            if (n.type === "CLOCK" || n.type === "INPUT" || n.type === "OUTPUT" ||
+                n.type === "DFF" || n.type === "SRFF" || n.type === "JKFF" || n.type === "TFF") {
+                list.push(n);
+            }
+            if (list.length >= 8) break;
+        }
+        return list;
+    }
+
+    function recordTimingSample() {
+        const tracked = getTrackedTimingNodes();
+        if (tracked.length === 0) return;
+        const sigs = {};
+        const insMap = (simResult && simResult.nodeInputs) ? simResult.nodeInputs : {};
+        const outsMap = (simResult && simResult.nodeOutputs) ? simResult.nodeOutputs : {};
+        for (let i = 0; i < tracked.length; i++) {
+            const n = tracked[i];
+            if (n.type === "INPUT" || n.type === "CLOCK") {
+                sigs[n.id] = n.value ? 1 : 0;
+            } else if (n.type === "OUTPUT") {
+                const ni = insMap[n.id] || {};
+                sigs[n.id] = ni["IN"] !== undefined ? ni["IN"] : "X";
+            } else {
+                const no = outsMap[n.id] || {};
+                sigs[n.id] = no["Q"] !== undefined ? no["Q"] : (no["Y"] !== undefined ? no["Y"] : 0);
+            }
+        }
+        let next = timingHistory.slice();
+        next.push({ signals: sigs });
+        if (next.length > 32) next.shift();
+        timingHistory = next;
+        timingVersion++;
+    }
+
+    function clearTimingHistory() {
+        timingHistory = [];
+        timingVersion++;
+    }
+
+    function fitViewToNodes() {
+        if (!nodes || nodes.length === 0 || canvasViewport.width <= 40 || canvasViewport.height <= 40) {
+            panX = 0; panY = 0; zoomLevel = 1.0;
+            return;
+        }
+        let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+        for (let i = 0; i < nodes.length; i++) {
+            const n = nodes[i];
+            const m = LogicEngine.nodeMeta(n.type, n.inputCount);
+            minX = Math.min(minX, n.x);
+            minY = Math.min(minY, n.y);
+            maxX = Math.max(maxX, n.x + m.w);
+            maxY = Math.max(maxY, n.y + m.h);
+        }
+        const pad = 48;
+        const bw = Math.max(80, maxX - minX + pad * 2);
+        const bh = Math.max(80, maxY - minY + pad * 2);
+        const z = Math.max(0.45, Math.min(1.6, Math.min(canvasViewport.width / bw, canvasViewport.height / bh)));
+        zoomLevel = z;
+        panX = Math.round((canvasViewport.width - (maxX - minX) * z) * 0.5 - minX * z);
+        panY = Math.round((canvasViewport.height - (maxY - minY) * z) * 0.5 - minY * z);
+    }
+
+    function renameNode(nid, newLabel) {
+        const clean = String(newLabel || "").trim();
+        editingNodeId = "";
+        if (!nid || !clean) return;
+        let changed = false;
+        const next = nodes.map(n => {
+            if (n.id === nid && n.label !== clean) {
+                changed = true;
+                return Object.assign({}, n, { label: clean });
+            }
+            return n;
+        });
+        if (!changed) return;
+        pushUndoSnapshot();
+        nodes = next;
+        StudioRouter.activeDirty = true;
+        refreshTruthTable();
+        timingVersion++;
+    }
+
+    function deleteSelectedNodes() {
+        const ids = selectedNodeIds.length > 0 ? selectedNodeIds.slice() : (selectedNodeId ? [selectedNodeId] : []);
+        if (ids.length === 0) return;
+        pushUndoSnapshot();
+        const set = {};
+        for (let i = 0; i < ids.length; i++) set[ids[i]] = true;
+        nodes = nodes.filter(n => !set[n.id]);
+        wires = wires.filter(w => !set[w.fromNode] && !set[w.toNode]);
+        clearSelection();
+        StudioRouter.activeDirty = true;
+        runSimulation(true);
+        refreshTruthTable();
+    }
+
+    function duplicateSelectedNodes() {
+        const ids = selectedNodeIds.length > 0 ? selectedNodeIds.slice() : (selectedNodeId ? [selectedNodeId] : []);
+        if (ids.length === 0) return;
+        pushUndoSnapshot();
+        const idMap = {};
+        const nextNodes = nodes.slice();
+        const newIds = [];
+        const ts = Date.now() % 100000;
+        for (let i = 0; i < nodes.length; i++) {
+            const n = nodes[i];
+            if (ids.indexOf(n.id) === -1) continue;
+            const nid = n.type.toLowerCase() + "_" + ts + "_" + nextNodes.length;
+            idMap[n.id] = nid;
+            newIds.push(nid);
+            const clone = Object.assign({}, n, {
+                id: nid,
+                x: Math.max(12, n.x + 24),
+                y: Math.max(12, n.y + 24)
+            });
+            nextNodes.push(clone);
+        }
+        const nextWires = wires.slice();
+        for (let i = 0; i < wires.length; i++) {
+            const w = wires[i];
+            if (idMap[w.fromNode] && idMap[w.toNode]) {
+                nextWires.push({
+                    id: "w_" + ts + "_" + nextWires.length,
+                    fromNode: idMap[w.fromNode],
+                    fromPin: w.fromPin,
+                    toNode: idMap[w.toNode],
+                    toPin: w.toPin
+                });
+            }
+        }
+        nodes = nextNodes;
+        wires = nextWires;
+        selectedNodeIds = newIds;
+        selectedNodeId = newIds.length > 0 ? newIds[0] : "";
+        StudioRouter.activeDirty = true;
+        runSimulation(true);
+        refreshTruthTable();
+        showStatus("Дублировано узлов: " + newIds.length, false);
+    }
+
+    function deleteWireById(wid) {
+        if (!wid) return;
+        if (!wires.some(w => w.id === wid)) return;
+        pushUndoSnapshot();
+        wires = wires.filter(w => w.id !== wid);
+        if (hoveredWireId === wid) hoveredWireId = "";
+        StudioRouter.activeDirty = true;
+        runSimulation(true);
+        refreshTruthTable();
+        showStatus("Провод удалён", false);
+    }
+
+    function _distToSegment(px, py, x1, y1, x2, y2) {
+        const dx = x2 - x1, dy = y2 - y1;
+        const l2 = dx * dx + dy * dy;
+        if (l2 <= 1e-6) return Math.hypot(px - x1, py - y1);
+        const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function findWireAt(worldX, worldY) {
+        if (!wires || wires.length === 0) return "";
+        const nMap = {};
+        for (let i = 0; i < nodes.length; i++) nMap[nodes[i].id] = nodes[i];
+        const thresh = Math.max(7, 10 / Math.max(0.45, zoomLevel));
+        let bestId = "";
+        let bestDist = thresh;
+        for (let wi = 0; wi < wires.length; wi++) {
+            const w = wires[wi];
+            const fn = nMap[w.fromNode], tn = nMap[w.toNode];
+            if (!fn || !tn) continue;
+            const fm = LogicEngine.nodeMeta(fn.type, fn.inputCount);
+            const tm = LogicEngine.nodeMeta(tn.type, tn.inputCount);
+            const fi = fm.outputs.indexOf(w.fromPin);
+            const ti = tm.inputs.indexOf(w.toPin);
+            if (fi < 0 || ti < 0) continue;
+            const p1 = LogicEngine.pinPosition(fn, true, fi);
+            const p2 = LogicEngine.pinPosition(tn, false, ti);
+            const dx = Math.max(36, Math.abs(p2.x - p1.x) * 0.45);
+            const c1x = p1.x + dx, c1y = p1.y;
+            const c2x = p2.x - dx, c2y = p2.y;
+            let prevX = p1.x, prevY = p1.y;
+            for (let s = 1; s <= 14; s++) {
+                const t = s / 14;
+                const mt = 1 - t;
+                const bx = mt*mt*mt*p1.x + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*p2.x;
+                const by = mt*mt*mt*p1.y + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*p2.y;
+                const d = _distToSegment(worldX, worldY, prevX, prevY, bx, by);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestId = w.id;
+                }
+                prevX = bx; prevY = by;
+            }
+        }
+        return bestId;
+    }
+
+    function updateBoxSelection() {
+        const rx1 = Math.min(boxStartX, boxCurX);
+        const ry1 = Math.min(boxStartY, boxCurY);
+        const rx2 = Math.max(boxStartX, boxCurX);
+        const ry2 = Math.max(boxStartY, boxCurY);
+        const ids = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const n = nodes[i];
+            const m = LogicEngine.nodeMeta(n.type, n.inputCount);
+            if (n.x + m.w >= rx1 && n.x <= rx2 && n.y + m.h >= ry1 && n.y <= ry2) {
+                ids.push(n.id);
+            }
+        }
+        selectedNodeIds = ids;
+        selectedNodeId = ids.length > 0 ? ids[0] : "";
+    }
 
     // --- Pan / Zoom / Wire Drag State ---
     property real panX: 0
@@ -158,11 +410,15 @@ Item {
         circuitName = c.name || presetObj.name;
         nodes = c.nodes || [];
         wires = c.wires || [];
-        selectedNodeId = "";
+        clearSelection();
+        clearTimingHistory();
         panX = 0; panY = 0; zoomLevel = 1.0;
         StudioRouter.activeDirty = true;
         runSimulation(true);
+        recordTimingSample();
         refreshTruthTable();
+        if (isSequentialCircuit) rightDrawerTab = "timing";
+        else rightDrawerTab = "table";
         showStatus("Загружен пресет: " + presetObj.name, false);
     }
 
@@ -189,7 +445,7 @@ Item {
             freqHz: clockFreqHz
         });
         nodes = copy;
-        selectedNodeId = id;
+        setSingleSelection(id);
         StudioRouter.activeDirty = true;
         runSimulation(true);
         refreshTruthTable();
@@ -200,7 +456,8 @@ Item {
         pushUndoSnapshot();
         nodes = nodes.filter(n => n.id !== nid);
         wires = wires.filter(w => w.fromNode !== nid && w.toNode !== nid);
-        if (selectedNodeId === nid) selectedNodeId = "";
+        selectedNodeIds = selectedNodeIds.filter(x => x !== nid);
+        if (selectedNodeId === nid) selectedNodeId = selectedNodeIds.length > 0 ? selectedNodeIds[0] : "";
         StudioRouter.activeDirty = true;
         runSimulation(true);
         refreshTruthTable();
@@ -229,16 +486,19 @@ Item {
         nodes = next;
         StudioRouter.activeDirty = true;
         runSimulation(true);
+        recordTimingSample();
     }
 
     function stepClock() {
         let hasClk = nodes.some(n => n.type === "CLOCK");
         if (!hasClk) {
             runSimulation(true);
+            recordTimingSample();
             return;
         }
         nodes = nodes.map(n => n.type === "CLOCK" ? Object.assign({}, n, { value: n.value ? 0 : 1 }) : n);
         runSimulation(true);
+        recordTimingSample();
     }
 
     function applyTruthTableRow(rowObj) {
@@ -248,6 +508,7 @@ Item {
         for (let i = 0; i < ids.length; i++) valMap[ids[i]] = rowObj.inputs[i] ? 1 : 0;
         nodes = nodes.map(n => (valMap[n.id] !== undefined) ? Object.assign({}, n, { value: valMap[n.id] }) : n);
         runSimulation(true);
+        recordTimingSample();
     }
 
     function isTruthRowActive(rowObj) {
@@ -474,12 +735,18 @@ Item {
         function onSaveActiveStudioRequested() { if (StudioRouter.activeStudioId === "LogicEditor") lgRoot.saveCircuitFile(); }
         function onUndoActiveStudioRequested() { if (StudioRouter.activeStudioId === "LogicEditor") lgRoot.undoAction(); }
         function onRedoActiveStudioRequested() { if (StudioRouter.activeStudioId === "LogicEditor") lgRoot.redoAction(); }
+        function onDuplicateActiveStudioRequested() { if (StudioRouter.activeStudioId === "LogicEditor") lgRoot.duplicateSelectedNodes(); }
+        function onStudioActionRequested(actionId) {
+            if (StudioRouter.activeStudioId !== "LogicEditor") return;
+            if (actionId === "fit") lgRoot.fitViewToNodes();
+        }
     }
 
     Keys.onPressed: (ev) => {
+        if (lgRoot.editingNodeId !== "") return;
         if (ev.key === Qt.Key_Space && !ev.isAutoRepeat) { lgRoot.spaceHeld = true; }
-        else if ((ev.key === Qt.Key_Delete || ev.key === Qt.Key_Backspace) && lgRoot.selectedNodeId !== "") {
-            lgRoot.deleteNodeById(lgRoot.selectedNodeId);
+        else if ((ev.key === Qt.Key_Delete || ev.key === Qt.Key_Backspace) && (lgRoot.selectedNodeIds.length > 0 || lgRoot.selectedNodeId !== "")) {
+            lgRoot.deleteSelectedNodes();
             ev.accepted = true;
         }
     }
@@ -539,8 +806,15 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
+                StudioButton_UX { label: "Fit"; mono: true; compact: true; onTriggered: lgRoot.fitViewToNodes() }
                 StudioButton_UX {
-                    label: "Таблица"
+                    visible: lgRoot.selectedNodeIds.length > 0
+                    label: "Дубл. (" + lgRoot.selectedNodeIds.length + ")"
+                    compact: true
+                    onTriggered: lgRoot.duplicateSelectedNodes()
+                }
+                StudioButton_UX {
+                    label: lgRoot.rightDrawerTab === "timing" ? "Осцилл." : "Таблица"
                     primary: lgRoot.truthTableOpen
                     compact: true
                     onTriggered: {
@@ -639,29 +913,72 @@ Item {
                 color: Theme.uiBg
                 clip: true
 
-                // Middle-mouse / Space+drag panning + wheel zoom
+                // Panning (Middle/Space+drag) + Box Multi-Select (LMB drag) + Click-to-Delete Wire + Wheel Zoom
                 MouseArea {
                     anchors.fill: parent
-                    acceptedButtons: Qt.MiddleButton | Qt.LeftButton
+                    hoverEnabled: true
+                    acceptedButtons: Qt.MiddleButton | Qt.LeftButton | Qt.RightButton
+                    cursorShape: panning ? Qt.ClosedHandCursor : (lgRoot.hoveredWireId !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor)
                     property real lastX: 0
                     property real lastY: 0
                     property bool panning: false
                     onPressed: (mouse) => {
                         lgRoot.forceActiveFocus();
+                        lgRoot.editingNodeId = "";
+                        const wx = (mouse.x - lgRoot.panX) / lgRoot.zoomLevel;
+                        const wy = (mouse.y - lgRoot.panY) / lgRoot.zoomLevel;
                         if (mouse.button === Qt.MiddleButton || lgRoot.spaceHeld) {
                             panning = true;
                             lastX = mouse.x; lastY = mouse.y;
-                        } else {
-                            lgRoot.selectedNodeId = "";
+                            return;
+                        }
+                        const hitW = lgRoot.findWireAt(wx, wy);
+                        if (hitW !== "") {
+                            lgRoot.deleteWireById(hitW);
+                            return;
+                        }
+                        if (mouse.button === Qt.LeftButton) {
+                            lgRoot.clearSelection();
+                            lgRoot.boxSelecting = true;
+                            lgRoot.boxStartX = wx;
+                            lgRoot.boxStartY = wy;
+                            lgRoot.boxCurX = wx;
+                            lgRoot.boxCurY = wy;
                         }
                     }
                     onPositionChanged: (mouse) => {
-                        if (!panning) return;
-                        lgRoot.panX += (mouse.x - lastX);
-                        lgRoot.panY += (mouse.y - lastY);
-                        lastX = mouse.x; lastY = mouse.y;
+                        if (panning) {
+                            lgRoot.panX += (mouse.x - lastX);
+                            lgRoot.panY += (mouse.y - lastY);
+                            lastX = mouse.x; lastY = mouse.y;
+                            return;
+                        }
+                        const wx = (mouse.x - lgRoot.panX) / lgRoot.zoomLevel;
+                        const wy = (mouse.y - lgRoot.panY) / lgRoot.zoomLevel;
+                        if (lgRoot.boxSelecting) {
+                            lgRoot.boxCurX = wx;
+                            lgRoot.boxCurY = wy;
+                            lgRoot.updateBoxSelection();
+                            return;
+                        }
+                        const hitW = lgRoot.findWireAt(wx, wy);
+                        if (hitW !== lgRoot.hoveredWireId) {
+                            lgRoot.hoveredWireId = hitW;
+                            wireCanvas.requestPaint();
+                        }
                     }
-                    onReleased: panning = false
+                    onReleased: {
+                        panning = false;
+                        if (lgRoot.boxSelecting) {
+                            lgRoot.boxSelecting = false;
+                        }
+                    }
+                    onExited: {
+                        if (lgRoot.hoveredWireId !== "") {
+                            lgRoot.hoveredWireId = "";
+                            wireCanvas.requestPaint();
+                        }
+                    }
                     onWheel: (wheel) => {
                         let fac = wheel.angleDelta.y > 0 ? 1.12 : 0.89;
                         lgRoot.zoomLevel = Math.max(0.45, Math.min(2.0, lgRoot.zoomLevel * fac));
@@ -729,10 +1046,11 @@ Item {
                                 let p2 = LogicEngine.pinPosition(tn, false, ti);
                                 let dx = Math.max(36, Math.abs(p2.x - p1.x) * 0.45);
                                 let sig = wVals[w.id];
-                                let col = lgRoot.signalColor(sig);
+                                let isHovW = (lgRoot.hoveredWireId === w.id);
+                                let col = isHovW ? Theme.uiDanger : lgRoot.signalColor(sig);
 
-                                ctx.strokeStyle = Qt.rgba(col.r, col.g, col.b, sig === 0 ? 0.55 : 0.96).toString();
-                                ctx.lineWidth = (sig === 1 || sig === "ERR") ? 3 : 2;
+                                ctx.strokeStyle = Qt.rgba(col.r, col.g, col.b, isHovW ? 1.0 : (sig === 0 ? 0.55 : 0.96)).toString();
+                                ctx.lineWidth = isHovW ? 4.2 : ((sig === 1 || sig === "ERR") ? 3 : 2);
                                 ctx.beginPath();
                                 ctx.moveTo(p1.x, p1.y);
                                 ctx.bezierCurveTo(p1.x + dx, p1.y, p2.x - dx, p2.y, p2.x, p2.y);
@@ -768,7 +1086,8 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property var meta: LogicEngine.nodeMeta(modelData.type, modelData.inputCount)
-                            readonly property bool isSel: lgRoot.selectedNodeId === modelData.id
+                            readonly property bool isSel: lgRoot.isNodeSelected(modelData.id) || lgRoot.selectedNodeId === modelData.id
+                            readonly property bool isEditing: lgRoot.editingNodeId === modelData.id
                             readonly property var ins: (lgRoot.simResult && lgRoot.simResult.nodeInputs) ? (lgRoot.simResult.nodeInputs[modelData.id] || {}) : {}
                             readonly property var outs: (lgRoot.simResult && lgRoot.simResult.nodeOutputs) ? (lgRoot.simResult.nodeOutputs[modelData.id] || {}) : {}
                             readonly property var primarySig: {
@@ -791,17 +1110,50 @@ Item {
                                           ? Theme.uiAccent
                                           : ((primarySig === 1 || primarySig === "ERR") ? lgRoot.signalColor(primarySig) : Theme.uiBorder)
 
-                            // Node Body Display
+                            // Node Body Display + Inline Rename on Double-Click
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 2
                                 Text {
+                                    visible: !ndBox.isEditing
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: ndBox.modelData.label || ndBox.meta.title
+                                    textFormat: Text.PlainText
                                     color: Theme.uiText
                                     font.family: Theme.uiFontMono
                                     font.pixelSize: 10
                                     font.bold: true
+                                }
+                                Loader {
+                                    active: ndBox.isEditing
+                                    visible: active
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: Math.max(48, ndBox.width - 18)
+                                    height: 18
+                                    z: 40
+                                    sourceComponent: Rectangle {
+                                        radius: 4
+                                        color: Theme.uiBg
+                                        border.width: 1
+                                        border.color: Theme.uiAccent
+                                        TextInput {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 4; anchors.rightMargin: 4
+                                            verticalAlignment: Text.AlignVCenter
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: ndBox.modelData.label || ndBox.meta.title
+                                            color: Theme.uiText
+                                            font.family: Theme.uiFontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            selectByMouse: true
+                                            clip: true
+                                            Component.onCompleted: { forceActiveFocus(); selectAll(); }
+                                            onAccepted: lgRoot.renameNode(ndBox.modelData.id, text)
+                                            onActiveFocusChanged: if (!activeFocus && lgRoot.editingNodeId === ndBox.modelData.id) lgRoot.renameNode(ndBox.modelData.id, text)
+                                            Keys.onEscapePressed: { lgRoot.editingNodeId = ""; lgRoot.forceActiveFocus(); }
+                                        }
+                                    }
                                 }
                                 Text {
                                     visible: ndBox.modelData.type === "INPUT" || ndBox.modelData.type === "CLOCK" || ndBox.modelData.type === "OUTPUT" || ndBox.modelData.type === "SEG7"
@@ -809,6 +1161,7 @@ Item {
                                     text: ndBox.modelData.type === "SEG7"
                                           ? LogicEngine.seg7DisplayChar(ndBox.ins)
                                           : String(ndBox.primarySig)
+                                    textFormat: Text.PlainText
                                     color: lgRoot.signalColor(ndBox.primarySig)
                                     font.family: Theme.uiFontMono
                                     font.pixelSize: ndBox.modelData.type === "SEG7" ? 22 : 14
@@ -816,35 +1169,57 @@ Item {
                                 }
                             }
 
-                            // Drag node + click INPUT to toggle + right-click to delete
+                            // Drag node (or multi-selected group) + double-click to rename + click INPUT to toggle + right-click to delete
                             MouseArea {
+                                visible: !ndBox.isEditing
                                 anchors.fill: parent
                                 anchors.leftMargin: 10; anchors.rightMargin: 10
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                                property real pressX: 0
-                                property real pressY: 0
+                                property real dragStartWorldX: 0
+                                property real dragStartWorldY: 0
+                                property var groupStartPos: ({})
                                 property bool moved: false
                                 property bool _dragSnapTaken: false
                                 onPressed: (mouse) => {
                                     lgRoot.forceActiveFocus();
+                                    lgRoot.editingNodeId = "";
                                     if (mouse.button === Qt.RightButton) {
-                                        lgRoot.deleteNodeById(ndBox.modelData.id);
+                                        if (lgRoot.isNodeSelected(ndBox.modelData.id) && lgRoot.selectedNodeIds.length > 1) {
+                                            lgRoot.deleteSelectedNodes();
+                                        } else {
+                                            lgRoot.deleteNodeById(ndBox.modelData.id);
+                                        }
                                         return;
                                     }
-                                    lgRoot.selectedNodeId = ndBox.modelData.id;
+                                    if (mouse.modifiers & Qt.ShiftModifier) {
+                                        let arr = lgRoot.selectedNodeIds.slice();
+                                        let idx = arr.indexOf(ndBox.modelData.id);
+                                        if (idx === -1) arr.push(ndBox.modelData.id);
+                                        else arr.splice(idx, 1);
+                                        lgRoot.selectedNodeIds = arr;
+                                        lgRoot.selectedNodeId = arr.length > 0 ? arr[0] : "";
+                                    } else if (!lgRoot.isNodeSelected(ndBox.modelData.id)) {
+                                        lgRoot.setSingleSelection(ndBox.modelData.id);
+                                    }
                                     let pt = mapToItem(schematicWorld, mouse.x, mouse.y);
-                                    pressX = pt.x - ndBox.x;
-                                    pressY = pt.y - ndBox.y;
+                                    dragStartWorldX = pt.x;
+                                    dragStartWorldY = pt.y;
+                                    let map = {};
+                                    for (let i = 0; i < lgRoot.nodes.length; i++) {
+                                        let n = lgRoot.nodes[i];
+                                        if (lgRoot.isNodeSelected(n.id)) map[n.id] = { x: n.x, y: n.y, idx: i };
+                                    }
+                                    groupStartPos = map;
                                     moved = false;
                                     _dragSnapTaken = false;
                                 }
                                 onPositionChanged: (mouse) => {
                                     if (!pressed || mouse.button === Qt.RightButton) return;
                                     let pt = mapToItem(schematicWorld, mouse.x, mouse.y);
-                                    let nx = Math.max(12, Math.round((pt.x - pressX) / 8) * 8);
-                                    let ny = Math.max(12, Math.round((pt.y - pressY) / 8) * 8);
-                                    if (Math.abs(nx - ndBox.x) > 2 || Math.abs(ny - ndBox.y) > 2) {
+                                    let dx = Math.round((pt.x - dragStartWorldX) / 8) * 8;
+                                    let dy = Math.round((pt.y - dragStartWorldY) / 8) * 8;
+                                    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
                                         if (!_dragSnapTaken) {
                                             _dragSnapTaken = true;
                                             lgRoot.pushUndoSnapshot();
@@ -852,15 +1227,36 @@ Item {
                                         }
                                         moved = true;
                                     }
-                                    ndBox.x = nx;
-                                    ndBox.y = ny;
-                                    lgRoot.nodes[ndBox.index].x = nx;
-                                    lgRoot.nodes[ndBox.index].y = ny;
+                                    if (!moved) return;
+                                    const keys = Object.keys(groupStartPos);
+                                    if (keys.length <= 1) {
+                                        let st = groupStartPos[ndBox.modelData.id];
+                                        if (st) {
+                                            let nx = Math.max(12, st.x + dx);
+                                            let ny = Math.max(12, st.y + dy);
+                                            ndBox.x = nx;
+                                            ndBox.y = ny;
+                                            lgRoot.nodes[ndBox.index].x = nx;
+                                            lgRoot.nodes[ndBox.index].y = ny;
+                                        }
+                                    } else {
+                                        let next = lgRoot.nodes.map(n => {
+                                            let st = groupStartPos[n.id];
+                                            if (!st) return n;
+                                            return Object.assign({}, n, { x: Math.max(12, st.x + dx), y: Math.max(12, st.y + dy) });
+                                        });
+                                        lgRoot.nodes = next;
+                                    }
                                     wireCanvas.requestPaint();
                                 }
                                 onReleased: (mouse) => {
                                     if (mouse.button === Qt.LeftButton && !moved && (ndBox.modelData.type === "INPUT" || ndBox.modelData.type === "CLOCK")) {
                                         lgRoot.toggleInputNode(ndBox.modelData.id);
+                                    }
+                                }
+                                onDoubleClicked: (mouse) => {
+                                    if (mouse.button === Qt.LeftButton) {
+                                        lgRoot.editingNodeId = ndBox.modelData.id;
                                     }
                                 }
                             }
@@ -950,14 +1346,28 @@ Item {
                             }
                         }
                     }
+
+                    // Box Multi-Select Marquee Rectangle
+                    Rectangle {
+                        visible: lgRoot.boxSelecting
+                        x: Math.min(lgRoot.boxStartX, lgRoot.boxCurX)
+                        y: Math.min(lgRoot.boxStartY, lgRoot.boxCurY)
+                        width: Math.abs(lgRoot.boxCurX - lgRoot.boxStartX)
+                        height: Math.abs(lgRoot.boxCurY - lgRoot.boxStartY)
+                        z: 50
+                        color: Qt.alpha(Theme.uiAccent, 0.14)
+                        border.width: 1.5
+                        border.color: Theme.uiAccent
+                        radius: 4
+                    }
                 }
             }
 
-            // RIGHT TRUTH TABLE DRAWER (Lazy Loader)
+            // RIGHT DRAWER: TRUTH TABLE & TIMING DIAGRAM MINI-OSCILLOSCOPE (Lazy Loader)
             Loader {
                 active: lgRoot.truthTableOpen
                 visible: active
-                Layout.preferredWidth: 270
+                Layout.preferredWidth: 284
                 Layout.fillHeight: true
                 sourceComponent: Rectangle {
                     color: Qt.alpha(Theme.uiCard, 0.85)
@@ -970,107 +1380,268 @@ Item {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Text { text: "ТАБЛИЦА ИСТИННОСТИ"; color: Theme.uiAccent; font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: true }
-                            Item { Layout.fillWidth: true }
-                            StudioButton_UX { label: "↻"; mono: true; compact: true; onTriggered: lgRoot.refreshTruthTable() }
-                        }
-
-                        // Sequential / Too-Many-Inputs Notice
-                        Rectangle {
-                            visible: lgRoot.truthTableData.isSequential || !lgRoot.truthTableData.ok
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: ttNoteTxt.implicitHeight + 12
-                            radius: Theme.uiRad(7)
-                            color: Qt.alpha(Theme.uiWarning, 0.16)
-                            border.width: 1; border.color: Qt.alpha(Theme.uiWarning, 0.5)
-                            Text {
-                                id: ttNoteTxt
-                                anchors.fill: parent; anchors.margins: 6
-                                text: !lgRoot.truthTableData.ok
-                                      ? (lgRoot.truthTableData.error || "Нет данных")
-                                      : "Последовательная схема (триггеры/циклы): значения зависят от такта."
-                                color: Theme.uiWarning
-                                font.family: Theme.uiFontDisplay; font.pixelSize: 10; wrapMode: Text.WordWrap
+                            spacing: 6
+                            StudioSegmentedBar_UX {
+                                Layout.fillWidth: true
+                                trackHeight: 24
+                                fontSize: 9
+                                items: [
+                                    { value: "table",  label: "Таблица" },
+                                    { value: "timing", label: "Осцилл. (" + lgRoot.timingHistory.length + ")" }
+                                ]
+                                currentValue: lgRoot.rightDrawerTab
+                                onSelected: (v) => {
+                                    lgRoot.rightDrawerTab = v;
+                                    if (v === "table") lgRoot.refreshTruthTable();
+                                }
                             }
-                        }
-
-                        // Table Header
-                        Row {
-                            visible: lgRoot.truthTableData.ok
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Repeater {
-                                model: (lgRoot.truthTableData.inputNames || []).concat(lgRoot.truthTableData.outputNames || [])
-                                delegate: Text {
-                                    required property string modelData
-                                    required property int index
-                                    readonly property int totalC: (lgRoot.truthTableData.inputNames || []).length + (lgRoot.truthTableData.outputNames || []).length
-                                    readonly property bool isOut: index >= (lgRoot.truthTableData.inputNames || []).length
-                                    width: Math.max(24, Math.floor(246 / Math.max(1, totalC)))
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: modelData
-                                    color: isOut ? Theme.uiAccent : Theme.uiTextDim
-                                    font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
-                                    elide: Text.ElideRight
+                            StudioButton_UX {
+                                label: lgRoot.rightDrawerTab === "timing" ? "×" : "↻"
+                                mono: true; compact: true
+                                onTriggered: {
+                                    if (lgRoot.rightDrawerTab === "timing") lgRoot.clearTimingHistory();
+                                    else lgRoot.refreshTruthTable();
                                 }
                             }
                         }
 
-                        // Table Rows (click row -> drives inputs on canvas!)
-                        ListView {
-                            visible: lgRoot.truthTableData.ok
+                        // MODE 1: TIMING DIAGRAM (Mini-Oscilloscope for Sequential & Clocked Circuits)
+                        ColumnLayout {
+                            visible: lgRoot.rightDrawerTab === "timing"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            clip: true
-                            reuseItems: true
-                            pixelAligned: true
-                            spacing: 2
-                            model: lgRoot.truthTableData.rows || []
-                            delegate: Rectangle {
-                                id: ttRow
-                                required property var modelData
-                                readonly property bool isAct: lgRoot.isTruthRowActive(modelData)
-                                width: ListView.view ? ListView.view.width : 246
-                                height: 24
-                                radius: Theme.uiRad(4)
-                                color: isAct ? Qt.alpha(Theme.uiAccent, 0.22) : (ttM.containsMouse ? Qt.alpha(Theme.uiText, 0.06) : "transparent")
-                                border.width: isAct ? 1 : 0; border.color: Theme.uiAccent
+                            spacing: 6
 
-                                Row {
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Последние до 32 тактов (CLK / IN / FF / OUT). Нажмите Step или Play."
+                                textFormat: Text.PlainText
+                                color: Theme.uiTextDim
+                                font.family: Theme.uiFontDisplay; font.pixelSize: 9
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: Theme.uiRad(8)
+                                color: Qt.alpha(Theme.uiBg, 0.86)
+                                border.width: 1; border.color: Theme.uiBorder
+                                clip: true
+
+                                Canvas {
+                                    id: timingCanvas
                                     anchors.fill: parent
-                                    spacing: 2
-                                    Repeater {
-                                        model: ttRow.modelData.inputs.concat(ttRow.modelData.outputs)
-                                        delegate: Text {
-                                            required property var modelData
-                                            required property int index
-                                            readonly property int totalC: ttRow.modelData.inputs.length + ttRow.modelData.outputs.length
-                                            width: Math.max(24, Math.floor(246 / Math.max(1, totalC)))
-                                            height: 24
-                                            horizontalAlignment: Text.AlignHCenter
-                                            verticalAlignment: Text.AlignVCenter
-                                            text: String(modelData)
-                                            color: lgRoot.signalColor(modelData)
-                                            font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: modelData === 1 || modelData === "ERR"
+                                    anchors.margins: 6
+                                    renderStrategy: Canvas.Cooperative
+                                    readonly property int ver: lgRoot.timingVersion
+                                    onVerChanged: requestPaint()
+                                    Component.onCompleted: requestPaint()
+                                    onWidthChanged: requestPaint()
+                                    onHeightChanged: requestPaint()
+
+                                    onPaint: {
+                                        let ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        const chs = lgRoot.getTrackedTimingNodes();
+                                        const hist = lgRoot.timingHistory || [];
+                                        if (chs.length === 0) return;
+
+                                        const labelW = 46;
+                                        const plotW = Math.max(40, width - labelW - 4);
+                                        const rowH = Math.min(42, Math.max(24, Math.floor(height / Math.max(1, chs.length))));
+                                        const slots = Math.max(16, Math.min(32, Math.max(hist.length, 24)));
+                                        const stepW = plotW / slots;
+
+                                        // Vertical tick grid lines
+                                        ctx.strokeStyle = Theme.uiIsDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.07)";
+                                        ctx.lineWidth = 1;
+                                        for (let t = 0; t <= slots; t += 4) {
+                                            const gx = Math.round(labelW + t * stepW) + 0.5;
+                                            ctx.beginPath();
+                                            ctx.moveTo(gx, 0);
+                                            ctx.lineTo(gx, rowH * chs.length);
+                                            ctx.stroke();
+                                        }
+
+                                        const ac = Theme.uiAccent;
+                                        const hiCol = Qt.rgba(ac.r, ac.g, ac.b, 0.96).toString();
+                                        const loCol = Theme.uiIsDark ? "rgba(180,190,210,0.45)" : "rgba(60,70,90,0.50)";
+                                        const warnCol = String(Theme.uiWarning);
+                                        const errCol = String(Theme.uiDanger);
+                                        const lblCol = String(Theme.uiText);
+
+                                        for (let ci = 0; ci < chs.length; ci++) {
+                                            const n = chs[ci];
+                                            const yTop = ci * rowH + 6;
+                                            const yBot = (ci + 1) * rowH - 6;
+                                            const yMid = (yTop + yBot) * 0.5;
+
+                                            // Channel separator
+                                            ctx.strokeStyle = Theme.uiIsDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.08)";
+                                            ctx.lineWidth = 1;
+                                            ctx.beginPath();
+                                            ctx.moveTo(0, (ci + 1) * rowH - 0.5);
+                                            ctx.lineTo(width, (ci + 1) * rowH - 0.5);
+                                            ctx.stroke();
+
+                                            // Channel label
+                                            ctx.fillStyle = n.type === "CLOCK" ? hiCol : lblCol;
+                                            ctx.font = "bold 9px monospace";
+                                            ctx.textAlign = "left";
+                                            ctx.fillText(String(n.label || n.type).slice(0, 6), 2, yMid + 3);
+
+                                            if (hist.length === 0) continue;
+
+                                            let prevY = null;
+                                            for (let ti = 0; ti < hist.length; ti++) {
+                                                const val = hist[ti].signals ? hist[ti].signals[n.id] : "X";
+                                                const x0 = labelW + ti * stepW;
+                                                const x1 = labelW + (ti + 1) * stepW;
+                                                const y = (val === 1) ? yTop : ((val === 0) ? yBot : yMid);
+
+                                                ctx.strokeStyle = (val === 1) ? hiCol : ((val === "ERR") ? errCol : ((val === "X") ? warnCol : loCol));
+                                                ctx.lineWidth = (val === 1 || val === "ERR") ? 2 : 1.5;
+                                                ctx.beginPath();
+                                                if (prevY !== null && prevY !== y) {
+                                                    ctx.moveTo(x0, prevY);
+                                                    ctx.lineTo(x0, y);
+                                                } else {
+                                                    ctx.moveTo(x0, y);
+                                                }
+                                                ctx.lineTo(x1, y);
+                                                ctx.stroke();
+                                                prevY = y;
+                                            }
                                         }
                                     }
-                                }
-                                MouseArea {
-                                    id: ttM
-                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                    onClicked: lgRoot.applyTruthTableRow(ttRow.modelData)
+
+                                    Connections {
+                                        target: Theme
+                                        function onUiAccentChanged() { timingCanvas.requestPaint(); }
+                                        function onUiIsDarkChanged() { timingCanvas.requestPaint(); }
+                                    }
                                 }
                             }
                         }
 
-                        // Copy Table buttons
-                        RowLayout {
-                            visible: lgRoot.truthTableData.ok
+                        // MODE 2: TRUTH TABLE
+                        ColumnLayout {
+                            visible: lgRoot.rightDrawerTab === "table"
                             Layout.fillWidth: true
-                            spacing: 4
-                            StudioButton_UX { Layout.fillWidth: true; compact: true; label: "MD"; mono: true; onTriggered: lgRoot.copyTruthTable("markdown") }
-                            StudioButton_UX { Layout.fillWidth: true; compact: true; label: "CSV"; mono: true; onTriggered: lgRoot.copyTruthTable("csv") }
-                            StudioButton_UX { Layout.fillWidth: true; compact: true; label: "LaTeX"; mono: true; onTriggered: lgRoot.copyTruthTable("latex") }
+                            Layout.fillHeight: true
+                            spacing: 6
+
+                            // Sequential / Too-Many-Inputs Notice (with 1-click switch to Oscilloscope!)
+                            Rectangle {
+                                visible: lgRoot.truthTableData.isSequential || !lgRoot.truthTableData.ok
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: ttNoteCol.implicitHeight + 12
+                                radius: Theme.uiRad(7)
+                                color: Qt.alpha(Theme.uiWarning, 0.16)
+                                border.width: 1; border.color: Qt.alpha(Theme.uiWarning, 0.5)
+                                ColumnLayout {
+                                    id: ttNoteCol
+                                    anchors.fill: parent; anchors.margins: 6
+                                    spacing: 4
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: !lgRoot.truthTableData.ok
+                                              ? (lgRoot.truthTableData.error || "Нет данных")
+                                              : "Последовательная схема: откройте осциллограф для просмотра тактов."
+                                        textFormat: Text.PlainText
+                                        color: Theme.uiWarning
+                                        font.family: Theme.uiFontDisplay; font.pixelSize: 10; wrapMode: Text.WordWrap
+                                    }
+                                    StudioButton_UX {
+                                        visible: lgRoot.isSequentialCircuit
+                                        compact: true; primary: true
+                                        label: "Открыть Осциллограф"
+                                        onTriggered: lgRoot.rightDrawerTab = "timing"
+                                    }
+                                }
+                            }
+
+                            // Table Header
+                            Row {
+                                visible: lgRoot.truthTableData.ok
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Repeater {
+                                    model: (lgRoot.truthTableData.inputNames || []).concat(lgRoot.truthTableData.outputNames || [])
+                                    delegate: Text {
+                                        required property string modelData
+                                        required property int index
+                                        readonly property int totalC: (lgRoot.truthTableData.inputNames || []).length + (lgRoot.truthTableData.outputNames || []).length
+                                        readonly property bool isOut: index >= (lgRoot.truthTableData.inputNames || []).length
+                                        width: Math.max(24, Math.floor(258 / Math.max(1, totalC)))
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: modelData
+                                        textFormat: Text.PlainText
+                                        color: isOut ? Theme.uiAccent : Theme.uiTextDim
+                                        font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+
+                            // Table Rows (click row -> drives inputs on canvas!)
+                            ListView {
+                                visible: lgRoot.truthTableData.ok
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                reuseItems: true
+                                pixelAligned: true
+                                spacing: 2
+                                model: lgRoot.truthTableData.rows || []
+                                delegate: Rectangle {
+                                    id: ttRow
+                                    required property var modelData
+                                    readonly property bool isAct: lgRoot.isTruthRowActive(modelData)
+                                    width: ListView.view ? ListView.view.width : 258
+                                    height: 24
+                                    radius: Theme.uiRad(4)
+                                    color: isAct ? Qt.alpha(Theme.uiAccent, 0.22) : (ttM.containsMouse ? Qt.alpha(Theme.uiText, 0.06) : "transparent")
+                                    border.width: isAct ? 1 : 0; border.color: Theme.uiAccent
+
+                                    Row {
+                                        anchors.fill: parent
+                                        spacing: 2
+                                        Repeater {
+                                            model: ttRow.modelData.inputs.concat(ttRow.modelData.outputs)
+                                            delegate: Text {
+                                                required property var modelData
+                                                required property int index
+                                                readonly property int totalC: ttRow.modelData.inputs.length + ttRow.modelData.outputs.length
+                                                width: Math.max(24, Math.floor(258 / Math.max(1, totalC)))
+                                                height: 24
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                                text: String(modelData)
+                                                textFormat: Text.PlainText
+                                                color: lgRoot.signalColor(modelData)
+                                                font.family: Theme.uiFontMono; font.pixelSize: 10; font.bold: modelData === 1 || modelData === "ERR"
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        id: ttM
+                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: lgRoot.applyTruthTableRow(ttRow.modelData)
+                                    }
+                                }
+                            }
+
+                            // Copy Table buttons
+                            RowLayout {
+                                visible: lgRoot.truthTableData.ok
+                                Layout.fillWidth: true
+                                spacing: 4
+                                StudioButton_UX { Layout.fillWidth: true; compact: true; label: "MD"; mono: true; onTriggered: lgRoot.copyTruthTable("markdown") }
+                                StudioButton_UX { Layout.fillWidth: true; compact: true; label: "CSV"; mono: true; onTriggered: lgRoot.copyTruthTable("csv") }
+                                StudioButton_UX { Layout.fillWidth: true; compact: true; label: "LaTeX"; mono: true; onTriggered: lgRoot.copyTruthTable("latex") }
+                            }
                         }
                     }
                 }

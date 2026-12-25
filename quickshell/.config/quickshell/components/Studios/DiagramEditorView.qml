@@ -224,6 +224,31 @@ Item {
         exportProc.running = true;
     }
 
+    function fitPreview() {
+        fitMode = true;
+        zoomLevel = 1.0;
+        panX = 0;
+        panY = 0;
+    }
+
+    function jumpToErrorLine(lineNum) {
+        const ln = Math.max(1, Number(lineNum) || 0);
+        if (ln <= 0) return;
+        const txt = dslEdit.text || "";
+        const lines = txt.split("\n");
+        const targetIdx = Math.min(lines.length - 1, ln - 1);
+        let startPos = 0;
+        for (let i = 0; i < targetIdx; i++) startPos += lines[i].length + 1;
+        const endPos = startPos + (lines[targetIdx] ? lines[targetIdx].length : 0);
+        dslEdit.forceActiveFocus();
+        dslEdit.select(startPos, endPos);
+        const r = dslEdit.positionToRectangle(startPos);
+        if (r && dslFlick.contentHeight > dslFlick.height) {
+            dslFlick.contentY = Math.max(0, Math.min(dslFlick.contentHeight - dslFlick.height, r.y - dslFlick.height * 0.35));
+        }
+        showStatus("Переход к строке " + ln, false);
+    }
+
     Connections {
         target: StudioRouter
         function onSaveActiveStudioRequested() {
@@ -234,6 +259,10 @@ Item {
         }
         function onRedoActiveStudioRequested() {
             if (StudioRouter.activeStudioId === "DiagramEditor") dslEdit.redo();
+        }
+        function onStudioActionRequested(actionId) {
+            if (StudioRouter.activeStudioId !== "DiagramEditor") return;
+            if (actionId === "fit") diagRoot.fitPreview();
         }
     }
 
@@ -461,7 +490,7 @@ Item {
                     implicitHeight: 24; hPad: 8; fontSize: 10
                     label: "Fit"
                     primary: diagRoot.fitMode
-                    onTriggered: { diagRoot.fitMode = true; diagRoot.zoomLevel = 1.0; diagRoot.panX = 0; diagRoot.panY = 0; }
+                    onTriggered: diagRoot.fitPreview()
                 }
                 StudioButton_UX {
                     implicitHeight: 24; hPad: 8; fontSize: 10
@@ -668,6 +697,7 @@ Item {
                                 wheel.accepted = true;
                             }
                         }
+                        onDoubleClicked: diagRoot.fitPreview()
                     }
                 }
 
@@ -699,13 +729,14 @@ Item {
                     Layout.fillWidth: true
                     text: {
                         if (diagRoot.renderError !== "") {
-                            let ln = diagRoot.renderErrorLine > 0 ? (" [строка " + diagRoot.renderErrorLine + "]") : "";
+                            let ln = diagRoot.renderErrorLine > 0 ? (" [строка " + diagRoot.renderErrorLine + " · клик для перехода]") : "";
                             return "Синтаксис" + ln + ": " + diagRoot.renderError + " (показан последний удачный рендер)";
                         }
                         if (diagRoot.statusMsg !== "") return diagRoot.statusMsg;
                         if (!diagRoot.engineAvailable) return "Режим редактирования DSL · Установите " + diagRoot.engine + " для живого рендера";
-                        return diagRoot.engine.toUpperCase() + " · " + diagRoot.lastElapsedMs + " мс · Ctrl+Колесо — зум, перетаскивание — панорама";
+                        return diagRoot.engine.toUpperCase() + " · " + diagRoot.lastElapsedMs + " мс · Двойной клик — Fit, Ctrl+Колесо — зум";
                     }
+                    textFormat: Text.PlainText
                     color: diagRoot.renderError !== ""
                            ? Theme.uiDanger
                            : (diagRoot.statusMsg !== "" ? (diagRoot.statusIsErr ? Theme.uiDanger : Theme.uiSuccess) : Theme.uiTextDim)
@@ -713,6 +744,12 @@ Item {
                     font.pixelSize: 10
                     elide: Text.ElideRight
                 }
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: diagRoot.renderError !== "" && diagRoot.renderErrorLine > 0
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: diagRoot.jumpToErrorLine(diagRoot.renderErrorLine)
             }
         }
     }

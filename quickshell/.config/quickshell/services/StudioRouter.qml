@@ -28,7 +28,7 @@ Singleton {
         { id: "WidgetEditor",  name: "WidgetEditor",  shortName: "Виджеты",  icon: "\uf009", desc: "Визуальный конструктор виджетов Theme",   peers: ["WidgetEditor", "CodeEditor"] }
     ]
 
-    // --- Active Studio & Window State ---
+    // --- Active Studio, Tabs & Window State ---
     property bool visible: false
     property bool dockOpen: false
     property string activeStudioId: ""
@@ -37,6 +37,16 @@ Singleton {
     property var activePayload: ({}) // optional extra params (e.g. archive packFiles, inline block from CodeEditor)
     property string sizeMode: "expanded" // "compact" | "expanded" | "max"
     property var sourceRect: ({ x: 0, y: 0, width: 0, height: 0 })
+
+    // Tabs: [{ id, studioId, path, dirty, payload }]
+    property var openTabs: []
+    property int activeTabIdx: -1
+    property int _nextTabSeq: 1
+    property bool _syncingTab: false
+
+    // Dirty Guard inline bar state
+    property var pendingDirtyAction: null // { kind, label, ... }
+    property bool _waitingSaveForPending: false
 
     // navStack entry: { sourceType: "filemanager"|"studio"|"editor", sourceId, path, returnDir, returnFilePath, sourceRect }
     property var navStack: []
@@ -52,7 +62,173 @@ Singleton {
     signal saveActiveStudioRequested()
     signal undoActiveStudioRequested()
     signal redoActiveStudioRequested()
+    signal duplicateActiveStudioRequested()
+    signal studioActionRequested(string actionId)
+    signal dropFilesIntoArchiveRequested(var filePaths)
     signal statusMessageEmitted(string msg, bool isErr)
+
+    property Timer dirtySaveTimeout: Timer {
+        interval: 2200
+        repeat: false
+        onTriggered: {
+            root._waitingSaveForPending = false;
+        }
+    }
+
+    onActiveDirtyChanged: {
+        if (!_syncingTab && activeTabIdx >= 0 && activeTabIdx < openTabs.length) {
+            if (openTabs[activeTabIdx].dirty !== activeDirty) {
+                let copy = openTabs.slice();
+                copy[activeTabIdx] = Object.assign({}, copy[activeTabIdx], { dirty: activeDirty });
+                openTabs = copy;
+            }
+        }
+        if (!activeDirty && _waitingSaveForPending && pendingDirtyAction !== null) {
+            _waitingSaveForPending = false;
+            dirtySaveTimeout.stop();
+            let act = pendingDirtyAction;
+            pendingDirtyAction = null;
+            _executePendingAction(act);
+        }
+    }
+
+    onActivePathChanged: {
+        if (!_syncingTab && activeTabIdx >= 0 && activeTabIdx < openTabs.length) {
+            if (openTabs[activeTabIdx].path !== activePath) {
+                let copy = openTabs.slice();
+                copy[activeTabIdx] = Object.assign({}, copy[activeTabIdx], { path: activePath });
+                openTabs = copy;
+            }
+        }
+    }
+
+    function _applyTabAt(idx) {
+        if (idx < 0 || idx >= openTabs.length) return;
+        let t = openTabs[idx];
+        _syncingTab = true;
+        activeTabIdx = idx;
+        activeStudioId = t.studioId || "";
+        activePath = t.path || "";
+        activeDirty = !!t.dirty;
+        activePayload = t.payload || ({});
+        _syncingTab = false;
+    }
+
+    function _upsertTabAndActivate(studioId, absPath, payload, forceNew) {
+        let p = absPath || "";
+        let pl = payload || ({});
+        if (!forceNew && p !== "") {
+            for (let i = 0; i < openTabs.length; i++) {
+                if (openTabs[i].studioId === studioId && openTabs[i].path === p) {
+                    let copy = openTabs.slice();
+                    copy[i] = Object.assign({}, copy[i], { payload: pl });
+                    openTabs = copy;
+                    _applyTabAt(i);
+                    return;
+                }
+            }
+        }
+        let next = openTabs.slice();
+        next.push({
+            id: "tab_" + (_nextTabSeq++),
+            studioId: studioId,
+            path: p,
+            dirty: false,
+            payload: pl
+        });
+        openTabs = next;
+        _applyTabAt(next.length - 1);
+    }
+
+    function _guardOrRun(actionObj) {
+        if (!visible || !activeDirty) {
+            pendingDirtyAction = null;
+            _waitingSaveForPending = false;
+            _executePendingAction(actionObj);
+            return;
+        }
+        pendingDirtyAction = actionObj;
+    }
+
+    function confirmDirtySave() {
+        if (!pendingDirtyAction) return;
+        _waitingSaveForPending = true;
+        dirtySaveTimeout.restart();
+        saveActiveStudioRequested();
+    }
+
+    function confirmDirtyDiscard() {
+        let act = pendingDirtyAction;
+        pendingDirtyAction = null;
+        _waitingSaveForPending = false;
+        dirtySaveTimeout.stop();
+        activeDirty = false;
+        if (act) _executePendingAction(act);
+    }
+
+    function cancelDirtyAction() {
+        pendingDirtyAction = null;
+        _waitingSaveForPending = false;
+        dirtySaveTimeout.stop();
+    }
+
+    function _executePendingAction(act) {
+        if (!act) return;
+        const k = act.kind;
+        if (k === "closeStudio") {
+            _closeStudioImmediate();
+        } else if (k === "goBack") {
+            _goBackImmediate();
+        } else if (k === "activateTab") {
+            _applyTabAt(act.idx);
+        } else if (k === "closeTab") {
+            _closeTabImmediate(act.idx);
+        } else if (k === "switchPeer") {
+            _switchPeerImmediate(act.peerId);
+        } else if (k === "openWith") {
+            _openWithImmediate(act.studioId, act.path, act.payload || ({}), !!act.forceNew);
+        }
+    }
+
+    function activateTab(idx) {
+        if (idx < 0 || idx >= openTabs.length || idx === activeTabIdx) return;
+        _guardOrRun({ kind: "activateTab", idx: idx, label: "Переключить вкладку" });
+    }
+
+    function nextTab(delta) {
+        if (openTabs.length <= 1) return;
+        let step = delta || 1;
+        let nextIdx = (activeTabIdx + step + openTabs.length) % openTabs.length;
+        activateTab(nextIdx);
+    }
+
+    function newBlankTab(studioId) {
+        let sid = studioId || activeStudioId || "LogicEditor";
+        _guardOrRun({ kind: "openWith", studioId: sid, path: "", payload: {}, forceNew: true, label: "Новая вкладка" });
+    }
+
+    function closeTab(idx) {
+        if (idx < 0 || idx >= openTabs.length) return;
+        if (idx === activeTabIdx && activeDirty) {
+            _guardOrRun({ kind: "closeTab", idx: idx, label: "Закрыть вкладку" });
+            return;
+        }
+        _closeTabImmediate(idx);
+    }
+
+    function _closeTabImmediate(idx) {
+        if (idx < 0 || idx >= openTabs.length) return;
+        let next = openTabs.slice();
+        next.splice(idx, 1);
+        openTabs = next;
+        if (next.length === 0) {
+            activeTabIdx = -1;
+            _closeStudioImmediate();
+            return;
+        }
+        let targetIdx = Math.min(idx, next.length - 1);
+        _applyTabAt(targetIdx);
+    }
 
     // =========================================================================
     // IPC HANDLER (target: "studio" — explicit types on all args & returns)
@@ -171,7 +347,7 @@ Singleton {
             return {
                 defaultId: "DiagramEditor",
                 options: [
-                    { id: "DiagramEditor", label: "DiagramEditor", icon: "\uf542", action: "studio" },
+                    { id: "DiagramEditor", label: "DiagramEditor", icon: "\uf126", action: "studio" },
                     { id: "CodeEditor",    label: "CodeEditor",    icon: "\uf121", action: "editor" }
                 ]
             };
@@ -183,7 +359,7 @@ Singleton {
             return {
                 defaultId: isSnippet ? "FormulaEditor" : "CodeEditor",
                 options: [
-                    { id: "FormulaEditor", label: "FormulaEditor", icon: "\uf661", action: "studio" },
+                    { id: "FormulaEditor", label: "FormulaEditor", icon: "\u2211", action: "studio" },
                     { id: "CodeEditor",    label: "CodeEditor",    icon: "\uf121", action: "editor" }
                 ]
             };
@@ -363,12 +539,11 @@ Singleton {
         }
     }
 
-    function openWith(studioId, rawPath) {
+    function openWith(studioId, rawPath, forceNew) {
         let absPath = normalizePath(rawPath);
         dockOpen = false;
         if (studioId === "CodeEditor") {
             if (visible && activeStudioId !== "") {
-                // Push current studio onto navStack before switching to CodeEditor
                 let stack = navStack.slice();
                 stack.push({
                     sourceType: "studio",
@@ -385,13 +560,12 @@ Singleton {
             return;
         }
         if (!studioMeta(studioId)) return;
+        _guardOrRun({ kind: "openWith", studioId: studioId, path: absPath, payload: {}, forceNew: !!forceNew, label: "Открыть " + studioId });
+    }
 
-        // If switching between sibling studios (e.g. DataGrid <-> SchemaEditor) on the same file, keep smooth continuity
+    function _openWithImmediate(studioId, absPath, payload, forceNew) {
         let wasVisible = visible;
-        activeStudioId = studioId;
-        activePath = absPath;
-        activeDirty = false;
-        activePayload = {};
+        _upsertTabAndActivate(studioId, absPath, payload, forceNew);
         if (absPath) recordRecent(studioId, absPath);
         visible = true;
         if (!wasVisible) {
@@ -402,13 +576,11 @@ Singleton {
 
     function openPackArchive(filePaths) {
         dockOpen = false;
-        activeStudioId = "ArchiveStudio";
-        activePath = "";
-        activeDirty = false;
-        activePayload = { mode: "pack", files: filePaths || [] };
+        let wasVisible = visible;
+        _upsertTabAndActivate("ArchiveStudio", "", { mode: "pack", files: filePaths || [] }, true);
         sourceRect = { x: 0, y: 0, width: 0, height: 0 };
         visible = true;
-        morphOpenRequested();
+        if (!wasVisible) morphOpenRequested();
     }
 
     function openSmartFromFileManager(rawPath, category, fileSize, rect, dirPath) {
@@ -461,10 +633,7 @@ Singleton {
         });
         navStack = stack;
         sourceRect = rect || { x: 0, y: 0, width: 0, height: 0 };
-        activeStudioId = studioId;
-        activePath = absPath;
-        activeDirty = false;
-        activePayload = {};
+        _upsertTabAndActivate(studioId, absPath, {}, false);
         if (absPath) recordRecent(studioId, absPath);
         visible = true;
         morphOpenRequested();
@@ -483,16 +652,13 @@ Singleton {
         });
         navStack = stack;
         sourceRect = rect || { x: 0, y: 0, width: 0, height: 0 };
-        activeStudioId = studioId;
-        activePath = "";
-        activeDirty = false;
-        activePayload = {
+        _upsertTabAndActivate(studioId, "", {
             fromCodeEditor: true,
             blockText: blockText || "",
             lang: lang || "",
             startIdx: startIdx,
             endIdx: endIdx
-        };
+        }, true);
         EditorService.visible = false;
         visible = true;
         morphOpenRequested();
@@ -508,6 +674,11 @@ Singleton {
     }
 
     function switchPeerStudio(peerId) {
+        if (!peerId || peerId === activeStudioId) return;
+        _guardOrRun({ kind: "switchPeer", peerId: peerId, label: "Переключить на " + peerId });
+    }
+
+    function _switchPeerImmediate(peerId) {
         if (!peerId || peerId === activeStudioId) return;
         if (peerId === "CodeEditor") {
             let p = activePath;
@@ -526,8 +697,15 @@ Singleton {
             EditorService.openFile(p, 0);
             return;
         }
-        activeStudioId = peerId;
-        activeDirty = false;
+        if (activeTabIdx >= 0 && activeTabIdx < openTabs.length) {
+            let copy = openTabs.slice();
+            copy[activeTabIdx] = Object.assign({}, copy[activeTabIdx], { studioId: peerId, dirty: false });
+            openTabs = copy;
+            _applyTabAt(activeTabIdx);
+        } else {
+            activeStudioId = peerId;
+            activeDirty = false;
+        }
         if (activePath) recordRecent(peerId, activePath);
     }
 
@@ -576,8 +754,12 @@ Singleton {
     }
 
     function goBack() {
+        _guardOrRun({ kind: "goBack", label: "Закрыть студию" });
+    }
+
+    function _goBackImmediate() {
         if (navStack.length === 0) {
-            closeStudio();
+            _closeStudioImmediate();
             return;
         }
         morphCloseRequested();
@@ -585,12 +767,21 @@ Singleton {
 
     function closeStudio() {
         if (!visible) return;
+        _guardOrRun({ kind: "closeStudio", label: "Закрыть окно студий" });
+    }
+
+    function _closeStudioImmediate() {
+        if (!visible) return;
         navStack = [];
+        pendingDirtyAction = null;
+        _waitingSaveForPending = false;
         morphCloseRequested();
     }
 
     function completeMorphClose() {
         visible = false;
+        pendingDirtyAction = null;
+        _waitingSaveForPending = false;
         if (navStack.length === 0) return;
         let stack = navStack.slice();
         let entry = stack.pop();
@@ -603,8 +794,7 @@ Singleton {
             EditorService.morphOpenRequested();
             EditorService.focusEditorRequested();
         } else if (entry.sourceType === "studio" && entry.sourceId) {
-            activeStudioId = entry.sourceId;
-            activePath = entry.path || "";
+            _upsertTabAndActivate(entry.sourceId, entry.path || "", {}, false);
             sourceRect = entry.sourceRect || { x: 0, y: 0, width: 0, height: 0 };
             visible = true;
             morphOpenRequested();

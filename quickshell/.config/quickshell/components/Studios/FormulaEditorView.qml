@@ -11,7 +11,6 @@ pragma ComponentBehavior: Bound
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import "../../theme"
@@ -49,6 +48,23 @@ Item {
     property var historyList: []   // [{ engine, code, ts }]
     property var favoritesList: [] // [{ engine, code, name }]
     property bool _libLoaded: false
+    property bool favPromptOpen: false
+    property string favNameDraft: ""
+    property string libSearchQuery: ""
+
+    readonly property var filteredSideList: {
+        const src = sideTab === 0 ? (historyList || []) : (favoritesList || []);
+        const q = libSearchQuery.trim().toLowerCase();
+        if (q === "") return src;
+        const out = [];
+        for (let i = 0; i < src.length; i++) {
+            const it = src[i];
+            if (!it) continue;
+            const hay = ((it.name || "") + " " + (it.code || "") + " " + (it.engine || "")).toLowerCase();
+            if (hay.indexOf(q) !== -1) out.push(it);
+        }
+        return out;
+    }
 
     readonly property bool engineAvailable: {
         if (engine === "typst") return StudioDepsService.has("typst");
@@ -285,20 +301,54 @@ Item {
         persistLibrary();
     }
 
-    function addFavorite() {
+    function openFavoritePrompt() {
         let c = (formulaEdit.text || "").trim();
         if (!c) return;
+        // Prefill with existing name if already favorited
+        let existingName = "";
         for (let i = 0; i < favoritesList.length; i++) {
             if (favoritesList[i].code === c && favoritesList[i].engine === engine) {
-                showStatus("Уже в избранном", false);
+                existingName = favoritesList[i].name || "";
+                break;
+            }
+        }
+        favNameDraft = existingName;
+        favPromptOpen = true;
+    }
+
+    function commitFavorite(customName) {
+        let c = (formulaEdit.text || "").trim();
+        favPromptOpen = false;
+        if (!c) return;
+        let nm = String(customName || "").trim() || c.slice(0, 24);
+        let next = favoritesList.slice();
+        for (let i = 0; i < next.length; i++) {
+            if (next[i].code === c && next[i].engine === engine) {
+                next[i] = Object.assign({}, next[i], { name: nm });
+                favoritesList = next;
+                persistLibrary();
+                showStatus("Обновлено название избранного: " + nm, false);
                 return;
             }
         }
-        let next = favoritesList.slice();
-        next.unshift({ name: c.slice(0, 24), engine: engine, code: c });
+        next.unshift({ name: nm, engine: engine, code: c });
         favoritesList = next;
+        sideTab = 1;
         persistLibrary();
-        showStatus("Добавлено в избранное ★", false);
+        showStatus("Добавлено в избранное ★: " + nm, false);
+    }
+
+    function removeFavoriteItem(item) {
+        if (!item) return;
+        favoritesList = favoritesList.filter(f => !(f.code === item.code && f.engine === item.engine && f.name === item.name));
+        persistLibrary();
+    }
+
+    function clearHistory() {
+        if (historyList.length === 0) return;
+        historyList = [];
+        persistLibrary();
+        showStatus("История формул очищена", false);
     }
 
     function triggerRender() {
@@ -570,13 +620,61 @@ Item {
                     primary: true
                     onTriggered: fmRoot.saveFormulaFile()
                 }
-                StudioButton_UX { implicitHeight: 26; hPad: 8; fontSize: 10; label: "★"; onTriggered: fmRoot.addFavorite() }
+                StudioButton_UX { implicitHeight: 26; hPad: 8; fontSize: 10; active: fmRoot.favPromptOpen; label: "★"; onTriggered: fmRoot.openFavoritePrompt() }
                 StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "Raw"; mono: true; onTriggered: fmRoot.copyFormulaCode("raw") }
                 StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "$…$"; mono: true; onTriggered: fmRoot.copyFormulaCode("inline") }
                 StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "$$…$$"; mono: true; onTriggered: fmRoot.copyFormulaCode("block") }
                 StudioButton_UX { implicitHeight: 26; fontSize: 10; label: "PNG → Буфер"; primary: !fmRoot.fromCodeEditor; onTriggered: fmRoot.exportFormula("png", true) }
                 StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "SVG"; onTriggered: fmRoot.exportFormula("svg", false) }
                 StudioButton_UX { implicitHeight: 26; hPad: 7; fontSize: 10; label: "PNG"; onTriggered: fmRoot.exportFormula("png", false) }
+            }
+        }
+
+        // 1b. Lazy Inline Named-Favorite Prompt Bar
+        Loader {
+            active: fmRoot.favPromptOpen
+            visible: active
+            Layout.fillWidth: true
+            Layout.preferredHeight: active ? 38 : 0
+            sourceComponent: Rectangle {
+                color: Qt.alpha(Theme.uiAccent, 0.12)
+                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.uiAccent }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10; anchors.rightMargin: 10
+                    spacing: 8
+                    Text {
+                        text: "★ Название формулы:"
+                        textFormat: Text.PlainText
+                        color: Theme.uiAccent
+                        font.family: Theme.uiFontDisplay; font.pixelSize: 11; font.bold: true
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.preferredHeight: 26
+                        radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.9)
+                        border.width: 1; border.color: Theme.uiAccent
+                        TextInput {
+                            id: favNameIn
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                            verticalAlignment: Text.AlignVCenter
+                            text: fmRoot.favNameDraft
+                            color: Theme.uiText; font.family: Theme.uiFontDisplay; font.pixelSize: 11
+                            selectByMouse: true; clip: true
+                            Component.onCompleted: { forceActiveFocus(); selectAll(); }
+                            onAccepted: fmRoot.commitFavorite(text)
+                            Keys.onEscapePressed: fmRoot.favPromptOpen = false
+                            Text {
+                                visible: favNameIn.text === ""
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Например: Интеграл Гаусса, Теорема Байеса…"
+                                textFormat: Text.PlainText
+                                color: Theme.uiTextDim; opacity: 0.6; font.family: Theme.uiFontDisplay; font.pixelSize: 10
+                            }
+                        }
+                    }
+                    StudioButton_UX { implicitHeight: 24; fontSize: 10; primary: true; label: "Сохранить ★"; onTriggered: fmRoot.commitFavorite(favNameIn.text) }
+                    StudioButton_UX { implicitHeight: 24; hPad: 8; fontSize: 10; label: "Отмена"; onTriggered: fmRoot.favPromptOpen = false }
+                }
             }
         }
 
@@ -787,6 +885,40 @@ Item {
                         onSelected: (v) => fmRoot.sideTab = Number(v)
                     }
 
+                    // Search / Filter + Clear History
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.preferredHeight: 26
+                            radius: Theme.uiRad(6); color: Qt.alpha(Theme.uiBg, 0.78)
+                            border.width: 1; border.color: libSearchIn.activeFocus ? Theme.uiAccent : Theme.uiBorder
+                            TextInput {
+                                id: libSearchIn
+                                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                                verticalAlignment: Text.AlignVCenter
+                                text: fmRoot.libSearchQuery
+                                onTextEdited: fmRoot.libSearchQuery = text
+                                color: Theme.uiText; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                selectByMouse: true; clip: true
+                                Text {
+                                    visible: libSearchIn.text === ""
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\uf002 Фильтр..."
+                                    textFormat: Text.PlainText
+                                    color: Theme.uiTextDim; opacity: 0.6; font.family: Theme.uiFontMono; font.pixelSize: 10
+                                }
+                            }
+                        }
+                        StudioButton_UX {
+                            visible: fmRoot.sideTab === 0 && fmRoot.historyList.length > 0
+                            compact: true; danger: true; hPad: 6
+                            label: "\uf1f8"
+                            mono: true
+                            onTriggered: fmRoot.clearHistory()
+                        }
+                    }
+
                     ListView {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -795,12 +927,12 @@ Item {
                         pixelAligned: true
                         boundsBehavior: Flickable.StopAtBounds
                         spacing: 5
-                        model: fmRoot.sideTab === 0 ? fmRoot.historyList : fmRoot.favoritesList
+                        model: fmRoot.filteredSideList
                         delegate: Rectangle {
                             id: libCard
                             required property var modelData
                             required property int index
-                            width: ListView.view.width
+                            width: ListView.view ? ListView.view.width : 240
                             height: 46
                             radius: Theme.uiRad(7)
                             color: libM.containsMouse ? Qt.alpha(Theme.uiAccent, 0.14) : Qt.alpha(Theme.uiBg, 0.55)
@@ -814,12 +946,14 @@ Item {
                                     Layout.fillWidth: true
                                     Text {
                                         text: (libCard.modelData.engine || "tex").toUpperCase()
+                                        textFormat: Text.PlainText
                                         color: Theme.uiAccent
                                         font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: libCard.modelData.name || ""
+                                        textFormat: Text.PlainText
                                         color: Theme.uiTextDim
                                         font.family: Theme.uiFontDisplay; font.pixelSize: 9
                                         elide: Text.ElideRight
@@ -827,22 +961,19 @@ Item {
                                     Text {
                                         visible: fmRoot.sideTab === 1
                                         text: "×"
+                                        textFormat: Text.PlainText
                                         color: Theme.uiDanger
                                         font.family: Theme.uiFontMono; font.pixelSize: 11
                                         MouseArea {
                                             anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                let next = fmRoot.favoritesList.slice();
-                                                next.splice(libCard.index, 1);
-                                                fmRoot.favoritesList = next;
-                                                fmRoot.persistLibrary();
-                                            }
+                                            onClicked: fmRoot.removeFavoriteItem(libCard.modelData)
                                         }
                                     }
                                 }
                                 Text {
                                     Layout.fillWidth: true
                                     text: libCard.modelData.code || ""
+                                    textFormat: Text.PlainText
                                     color: Theme.uiText
                                     font.family: Theme.uiFontMono; font.pixelSize: 10
                                     elide: Text.ElideRight
