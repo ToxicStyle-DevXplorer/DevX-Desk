@@ -86,8 +86,10 @@ Rectangle {
 
             // Left: subtle queue badge (opens library drawer)
             Rectangle {
-                height: 28; width: qTxt.implicitWidth + 18; radius: dock.mp.rad14
-                color: qMa.containsMouse ? dock.mp.cAccent16 : "transparent"
+                Layout.preferredHeight: 28
+                Layout.preferredWidth: qTxt.implicitWidth + 18
+                radius: dock.mp.rad8
+                color: qMa.containsMouse ? dock.mp.cAccent16 : dock.mp.cElevated
                 border.width: 1; border.color: dock.mp.upNextQueue.length > 0 ? dock.mp.accent : dock.mp.cMangaBorder
                 Text {
                     id: qTxt; anchors.centerIn: parent
@@ -122,14 +124,14 @@ Rectangle {
                             return dock.mp.loopMode === "one" ? "1" : "\uf01e"
                         }
 
-                        width: modelData.w; height: 34; radius: 17
+                        width: modelData.w; height: 34; radius: isPrimary ? dock.mp.rad12 : dock.mp.rad10
                         color: isPrimary
                                ? dock.mp.accent
                                : (isActive
                                   ? dock.mp.cAccent20
-                                  : (tMa.containsMouse ? dock.mp.cText08 : "transparent"))
-                        border.width: isPrimary ? 0 : (isActive ? 1 : 0)
-                        border.color: dock.mp.accent
+                                  : (tMa.containsMouse ? dock.mp.cText10 : dock.mp.cElevated))
+                        border.width: isPrimary ? 0 : 1
+                        border.color: isActive ? dock.mp.accent : dock.mp.cMangaBorder
                         scale: tMa.pressed ? 0.90 : (dock.mp.hoverFx && tMa.containsMouse ? 1.07 : 1.0)
                         Behavior on scale { enabled: dock.mp.fxHeavy; NumberAnimation { duration: dock.mp.dur(120); easing.type: Easing.OutBack } }
 
@@ -167,7 +169,8 @@ Rectangle {
 
                 Item {
                     id: favBtn
-                    width: 30; height: 30
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
                     readonly property bool isFavNow: dock.mp.isFavorite(dock.mp.currentTrackPath)
 
                     // Lazy 4-diamond burst particles (0 nodes at rest, GPU Translate)
@@ -205,8 +208,10 @@ Rectangle {
                 }
 
                 Rectangle {
-                    height: 26; width: spdT.implicitWidth + 14; radius: 13
-                    color: Math.abs(dock.mp.playbackSpeed - 1.0) > 0.02 ? dock.mp.cAccent20 : "transparent"
+                    Layout.preferredHeight: 26
+                    Layout.preferredWidth: spdT.implicitWidth + 14
+                    radius: dock.mp.rad8
+                    color: Math.abs(dock.mp.playbackSpeed - 1.0) > 0.02 ? dock.mp.cAccent20 : dock.mp.cElevated
                     border.width: 1; border.color: Math.abs(dock.mp.playbackSpeed - 1.0) > 0.02 ? dock.mp.accent : dock.mp.cMangaBorder
                     Text {
                         id: spdT; anchors.centerIn: parent

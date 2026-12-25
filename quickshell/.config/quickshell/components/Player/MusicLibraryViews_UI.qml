@@ -256,7 +256,7 @@ Item {
                     // Lyrics kind badge (W / L / T)
                     Rectangle {
                         visible: Boolean(rowItem.modelData.lyricsKind && rowItem.modelData.lyricsKind !== "—")
-                        width: 18; height: 16; radius: 4
+                        Layout.preferredWidth: 18; Layout.preferredHeight: 16; radius: 4
                         color: rowItem.modelData.lyricsKind === "W"
                                ? libRoot.mp.cCrimson22
                                : (rowItem.modelData.lyricsKind === "L" ? libRoot.mp.cCyan22 : libRoot.mp.cDim16)
@@ -274,7 +274,7 @@ Item {
 
                     // Codec badge
                     Rectangle {
-                        height: 16; width: codT.implicitWidth + 8; radius: 4
+                        Layout.preferredHeight: 16; Layout.preferredWidth: codT.implicitWidth + 8; radius: 4
                         color: libRoot.mp.cText08
                         Text {
                             id: codT; anchors.centerIn: parent

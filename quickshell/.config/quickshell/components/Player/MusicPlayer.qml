@@ -6,141 +6,70 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
+import "../Shared"
 
 PanelWindow {
     id: root
 
     // =====================================================================
-    // ===  ДВИЖОК СТИЛЯ И АНИМАЦИЙ (100% синхронизация с devx-ui.json)    ===
+    // ===  ЕДИНЫЙ СТИЛЬ DEVX-DESK ЧЕРЕЗ ЖИВОЙ СИНГЛТОН Theme              ===
     // =====================================================================
     readonly property string homeDir: Quickshell.env("HOME") || ""
-    readonly property string uiCfgPath: homeDir + "/.config/quickshell/devx-ui.json"
     readonly property string musicStatePath: homeDir + "/.config/quickshell/music_state.json"
     readonly property string backendScript: homeDir + "/.config/quickshell/scripts/music_backend.py"
     readonly property string fastHelperBin: homeDir + "/.config/quickshell/scripts/music_fast_helper"
 
-    property string stylePreset: "oneui"
-    property string colorMode: "dark"
-    property int autoDarkFrom: 19
-    property int autoDarkTo: 7
-    property string accentMode: "preset"
-    property color customAccent: "#3e91ff"
-    property bool dynamicColor: false
-    property real radiusOverride: -1
-    property real opacityOverride: -1
-    property real fontScale: 1.0
-    property string density: "normal"
-    property string iconStyle: "preset"
-    property string selStyle: "preset"
-    property string fontOverride: ""
-    property real winScale: 1.0
-    property bool solidSurfaces: false
+    readonly property bool isDark: Theme.uiIsDark
+    readonly property bool perfMode: Theme.uiPerfMode
+    readonly property bool reduceMotion: Theme.uiReduceMotion
+    readonly property bool animWindow: Theme.uiAnimWindow
+    readonly property bool animHover: Theme.uiAnimHover
+    readonly property real fontScale: Theme.uiFontScale
+    readonly property real durMul: Theme.uiDurMul
+    readonly property int easeStd: Theme.uiEaseStd
+    readonly property int easeEmph: Theme.uiEaseEmph
+    readonly property real overshoot: Theme.uiOvershoot
+    readonly property bool hoverFx: Theme.uiAnimHover && !Theme.uiPerfMode && Theme.uiDurMul > 0.01
+    readonly property bool fxHeavy: Theme.uiFxEnabled
+    readonly property bool allowAnims: Theme.uiAllowAnims
+    readonly property real densK: 1.0
+    readonly property string selKind: Theme.uiSelStyle
+    readonly property string fontUi: Theme.uiFontDisplay
+    readonly property string fontMono: Theme.uiFontMono
 
-    property string animProfile: "auto"
-    property real animSpeed: 1.0
-    property real overshootMul: 1.0
-    property bool reduceMotion: false
-    property bool animWindow: true
-    property bool animTabs: true
-    property bool animHover: true
-    property string tabAnimOverride: "auto"
-    property bool perfMode: false
+    // Единая палитра Theme (100% совпадение с AudioMixer, Network, DevPorts, Settings)
+    readonly property color cBg: Theme.uiBg
+    readonly property color cSurface: Theme.uiCard
+    readonly property color cElevated: Theme.uiElevated
+    readonly property color cText: Theme.uiText
+    readonly property color cTextDim: Theme.uiTextDim
+    readonly property color accent: Theme.uiAccent
+    readonly property color onAccent: Theme.uiOnAccent
+    readonly property color cDanger: Theme.uiDanger
+    readonly property color cSuccess: Theme.uiSuccess
+    readonly property color cCyan: Theme.uiInfo
+    readonly property color cCrimson: Theme.uiIsDark ? "#ff2a6d" : "#e11d48"
+    readonly property color cGold: Theme.uiWarning
+    readonly property color cMangaBorder: Theme.uiBorder
 
-    property int nowHour: new Date().getHours()
+    // Кэшированные поверхности и прозрачности
+    readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.38 : 0.20)
+    readonly property color cStageBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.92, Theme.uiAlpha))
+    readonly property color cDockBg: cSurface
+    readonly property color cDrawerBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : 0.97)
+    readonly property color cSettingsBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : 0.97)
+    readonly property color cDimmerBg: Qt.alpha("#000000", isDark ? 0.42 : 0.20)
+    readonly property color cWashLeft: Qt.alpha(accent, isDark ? 0.07 : 0.05)
+    readonly property color cWashRight: Qt.alpha(accent, isDark ? 0.05 : 0.03)
+    readonly property color cDivider: Theme.uiBorderSubtle
+    readonly property color cBubbleShadow: isDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.rgba(0.06, 0.07, 0.10, 0.28)
 
-    readonly property var uiCfgKeys: [
-        "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
-        "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle",
-        "fontOverride", "winScale", "solidSurfaces",
-        "animProfile", "animSpeed", "overshootMul", "reduceMotion", "animWindow", "animTabs", "animHover", "tabAnimOverride", "perfMode"
-    ]
-
-    readonly property var stylePresetMap: ({
-        "system":   { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.94, card: 1.0,  font: "sans-serif",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, title: 24, dyn: false, dark: { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }, light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
-        "oneui":    { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, title: 26, dyn: false, dark: { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" }, light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
-        "material": { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      anim: "m3",      border: 0, title: 26, dyn: true,  dark: { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" }, light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
-        "coloros":  { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      anim: "coloros", border: 0, title: 26, dyn: false, dark: { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" }, light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
-        "hyperos":  { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, title: 26, dyn: false, dark: { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" }, light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        "ios":      { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.84, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      anim: "ios",     border: 1, title: 28, dyn: false, dark: { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" }, light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
-        "nothing":  { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, title: 26, dyn: false, dark: { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" }, light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
-        "fluent":   { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, title: 22, dyn: false, dark: { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" }, light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        "macos":    { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.88, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      anim: "macos",   border: 1, title: 22, dyn: false, dark: { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" }, light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
-        "gnome":    { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, title: 22, dyn: false, dark: { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" }, light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
-        "kde":      { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      anim: "kde",     border: 1, title: 21, dyn: false, dark: { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" }, light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
-        "lite":     { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      anim: "off",     border: 1, title: 22, dyn: false, dark: { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" }, light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
-    })
-
-    readonly property var animProfileMap: ({
-        "oneui":   { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.96, openY: 16 },
-        "m3":      { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.4,  tab: "slideX",  openScale: 0.95, openY: 18 },
-        "coloros": { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  tab: "zoom",    openScale: 0.95, openY: 12 },
-        "hyperos": { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  tab: "slideUp", openScale: 0.96, openY: 14 },
-        "ios":     { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.1,  tab: "slideX",  openScale: 0.97, openY: 22 },
-        "fluent":  { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  tab: "slideUp", openScale: 0.98, openY: 16 },
-        "macos":   { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  tab: "fade",    openScale: 0.97, openY: 10 },
-        "gnome":   { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  tab: "slideX",  openScale: 0.97, openY: 10 },
-        "kde":     { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 0.98, openY: 8  },
-        "playful": { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 1.8,  tab: "zoom",    openScale: 0.92, openY: 18 },
-        "minimal": { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 1.0,  openY: 0  },
-        "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0  }
-    })
-
-    readonly property var sty: stylePresetMap[stylePreset] || stylePresetMap["oneui"]
-    readonly property string _motKey: reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
-    readonly property var mot: animProfileMap[_motKey] || animProfileMap["oneui"]
-    readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
-    readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system"))
-                                       ? Theme.accentPrimary
-                                       : (accentMode === "custom" ? customAccent : sty.accent)
-    readonly property color accent: {
-        const c = baseAccent
-        const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness
-        if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1)
-        if (!isDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0)
-        if (sty.id === "system" && accentMode !== "custom") return c
-        if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1)
-        return c
-    }
-    readonly property var pal: {
-        if (dynamicColor) {
-            const h = Math.max(0, baseAccent.hslHue)
-            return isDark
-                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.145, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.70, 1) }
-                : { bg: Qt.hsla(h, 0.42, 0.965, 1), surface: Qt.hsla(h, 0.36, 0.910, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.40, 1) }
-        }
-        if (sty.id === "system" && isDark) return { bg: Theme.bgBase, surface: Theme.bgElevated, text: Theme.textPrimary, dim: Theme.textSecondary }
-        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" }) : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" })
-    }
-
-    readonly property color cBg: pal.bg
-    readonly property color cSurface: pal.surface
-    readonly property color cText: pal.text
-    readonly property color cTextDim: pal.dim
-    readonly property color onAccent: onColor(accent)
-    readonly property color cDanger: "#ef4444"
-    readonly property color cSuccess: "#22c55e"
-    readonly property color cCyan: "#05d9e8"
-    readonly property color cCrimson: "#ff2a6d"
-    readonly property color cGold: "#F59E0B"
-    readonly property color cMangaBorder: isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0.06, 0.07, 0.10, 0.16)
-
-    // Cached derived alpha & glass colors (0 repeated Qt.alpha/glass calls across all 9 QML files)
-    readonly property color cStageBg: Qt.alpha(cBg, panelAlpha)
-    readonly property color cDockBg: glass(cSurface, isDark ? 0.78 : 0.88)
-    readonly property color cDrawerBg: Qt.alpha(cBg, isDark ? 0.96 : 0.98)
-    readonly property color cSettingsBg: Qt.alpha(cBg, isDark ? 0.94 : 0.96)
-    readonly property color cDimmerBg: Qt.alpha("#000000", isDark ? 0.42 : 0.22)
-    readonly property color cWashLeft: Qt.alpha(accent, isDark ? 0.09 : 0.07)
-    readonly property color cWashRight: Qt.alpha(accent, isDark ? 0.06 : 0.05)
-    readonly property color cDivider: Qt.alpha(cText, isDark ? 0.10 : 0.09)
-    readonly property color cBubbleShadow: isDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.rgba(0.06, 0.07, 0.10, 0.32)
-
-    readonly property color cAccent10: glass(accent, 0.10)
-    readonly property color cAccent16: glass(accent, 0.16)
-    readonly property color cAccent18: glass(accent, 0.18)
-    readonly property color cAccent20: glass(accent, 0.20)
-    readonly property color cAccent22: glass(accent, 0.22)
-    readonly property color cAccent24: glass(accent, 0.24)
+    readonly property color cAccent10: Qt.alpha(accent, 0.10)
+    readonly property color cAccent16: Qt.alpha(accent, 0.16)
+    readonly property color cAccent18: Qt.alpha(accent, 0.18)
+    readonly property color cAccent20: Qt.alpha(accent, 0.20)
+    readonly property color cAccent22: Qt.alpha(accent, 0.22)
+    readonly property color cAccent24: Qt.alpha(accent, 0.24)
     readonly property color cAccent35: Qt.alpha(accent, 0.35)
     readonly property color cAccent45: Qt.alpha(accent, 0.45)
     readonly property color cAccent55: Qt.alpha(accent, 0.55)
@@ -148,10 +77,10 @@ PanelWindow {
     readonly property color cAccent72: Qt.alpha(accent, 0.72)
     readonly property color cAccent75: Qt.alpha(accent, 0.75)
 
-    readonly property color cText06: glass(cText, 0.06)
-    readonly property color cText07: glass(cText, 0.07)
-    readonly property color cText08: glass(cText, 0.08)
-    readonly property color cText10: glass(cText, 0.10)
+    readonly property color cText06: Qt.alpha(cText, 0.06)
+    readonly property color cText07: Qt.alpha(cText, 0.07)
+    readonly property color cText08: Qt.alpha(cText, 0.08)
+    readonly property color cText10: Qt.alpha(cText, 0.10)
     readonly property color cText12: Qt.alpha(cText, 0.12)
     readonly property color cText18: Qt.alpha(cText, isDark ? 0.18 : 0.14)
     readonly property color cText20: Qt.alpha(cText, 0.20)
@@ -167,98 +96,55 @@ PanelWindow {
     readonly property color cDim35: Qt.alpha(cTextDim, 0.35)
     readonly property color cDim55: Qt.alpha(cTextDim, 0.55)
 
-    readonly property color cCrimson20: glass(cCrimson, 0.20)
-    readonly property color cCrimson22: glass(cCrimson, 0.22)
+    readonly property color cCrimson20: Qt.alpha(cCrimson, 0.20)
+    readonly property color cCrimson22: Qt.alpha(cCrimson, 0.22)
     readonly property color cCrimson72: Qt.alpha(cCrimson, 0.72)
     readonly property color cCyan22: Qt.alpha(cCyan, 0.22)
-    readonly property color cCyan24: glass(cCyan, 0.24)
+    readonly property color cCyan24: Qt.alpha(cCyan, 0.24)
     readonly property color cCyan72: Qt.alpha(cCyan, 0.72)
-    readonly property color cDanger20: glass(cDanger, 0.20)
-    readonly property color cDanger22: glass(cDanger, 0.22)
+    readonly property color cDanger20: Qt.alpha(cDanger, 0.20)
+    readonly property color cDanger22: Qt.alpha(cDanger, 0.22)
 
-    readonly property color cSurf65: glass(cSurface, 0.65)
-    readonly property color cSurf70: glass(cSurface, 0.70)
-    readonly property color cSurf72: glass(cSurface, 0.72)
-    readonly property color cSurf75: glass(cSurface, 0.75)
-    readonly property color cSurf78: glass(cSurface, 0.78)
-    readonly property color cSurf80: glass(cSurface, 0.80)
-    readonly property color cSurf85: glass(cSurface, 0.85)
-    readonly property color cSurf88: glass(cSurface, 0.88)
-    readonly property color cSurf90: glass(cSurface, 0.90)
-    readonly property color cCaseBg: glass(cSurface, isDark ? 0.92 : 0.96)
+    readonly property color cSurf65: cElevated
+    readonly property color cSurf70: cElevated
+    readonly property color cSurf72: cElevated
+    readonly property color cSurf75: cElevated
+    readonly property color cSurf78: cElevated
+    readonly property color cSurf80: cElevated
+    readonly property color cSurf85: cSurface
+    readonly property color cSurf88: cSurface
+    readonly property color cSurf90: cElevated
+    readonly property color cCaseBg: cSurface
 
-    readonly property color cBg72: glass(cBg, 0.72)
-    readonly property color cBg78: Qt.alpha(cBg, 0.78)
-    readonly property color cBg82: glass(cBg, 0.82)
+    readonly property color cBg72: Qt.alpha(cBg, 0.78)
+    readonly property color cBg78: Qt.alpha(cBg, 0.84)
+    readonly property color cBg82: cElevated
     readonly property color cOnAccent82: Qt.alpha(onAccent, 0.82)
     readonly property color cOnAccent85: Qt.alpha(onAccent, 0.85)
 
-    readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
-    readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
-    readonly property string fontMono: "JetBrainsMono Nerd Font"
-    readonly property bool solid: solidSurfaces || perfMode
-    readonly property real panelAlpha: solid ? 1.0 : Math.max(0.84, opacityOverride >= 0 ? opacityOverride : sty.op)
-    readonly property real densK: density === "compact" ? 0.88 : (density === "comfy" ? 1.12 : 1.0)
-    readonly property string iconKind: iconStyle !== "preset" ? iconStyle : sty.icon
-    readonly property string selKind: selStyle !== "preset" ? selStyle : sty.sel
-    readonly property int cardBorderW: sty.border
-
-    // Cached radii & integer font sizes
-    readonly property int rad5: r(5)
-    readonly property int rad6: r(6)
-    readonly property int rad8: r(8)
-    readonly property int rad10: r(10)
-    readonly property int rad12: r(12)
-    readonly property int rad14: r(14)
-    readonly property int rad16: r(16)
-    readonly property int rad18: r(18)
-    readonly property int rad22: r(22)
-    readonly property int rad24: r(24)
+    // Кэшированные радиусы и целочисленные шрифты из Theme
+    readonly property int rad5: Theme.uiRad(5)
+    readonly property int rad6: Theme.uiRad(6)
+    readonly property int rad8: Theme.uiRad(8)
+    readonly property int rad10: Theme.uiRad(10)
+    readonly property int rad12: Theme.uiRad(12)
+    readonly property int rad14: Theme.uiRad(14)
+    readonly property int rad16: Theme.uiRad(16)
+    readonly property int rad18: Theme.uiRad(18)
+    readonly property int rad22: Theme.uiRad(20)
+    readonly property int rad24: Theme.uiRad(14)
 
     readonly property int fs8: fs(8)
     readonly property int fs9: fs(9)
     readonly property int fs10: fs(10)
     readonly property int fs11: fs(11)
     readonly property int fs12: fs(12)
-    readonly property int fs15: fs(15)
+    readonly property int fs15: fs(14)
+    readonly property int fs16: fs(16)
 
-    readonly property real durMul: mot.mul * animSpeed * (perfMode ? 0.6 : 1.0)
-    readonly property int easeStd: mot.std
-    readonly property int easeEmph: perfMode ? mot.std : mot.emph
-    readonly property real overshoot: mot.ov * overshootMul
-    readonly property bool hoverFx: animHover && !perfMode && durMul > 0
-    readonly property string tabKind: (!animTabs || perfMode || durMul <= 0) ? "none" : (tabAnimOverride !== "auto" ? tabAnimOverride : mot.tab)
-    readonly property bool fxHeavy: !perfMode && !reduceMotion && durMul > 0
-    readonly property bool allowAnims: !perfMode && durMul > 0
-
-    function inRange(h: int, from: int, to: int): bool {
-        if (from === to) return false
-        return from < to ? (h >= from && h < to) : (h >= from || h < to)
-    }
-    function onColor(c: color): color {
-        return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#101114" : "#ffffff"
-    }
-    function glass(c: color, alpha: real): color { return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card))) }
-    function r(n: real): int { return Math.max(0, Math.round(n * rMul)) }
-    function fs(n: real): int { return Math.max(8, Math.round(n * fontScale)) }
-    function dur(ms: int): int { return perfMode ? 0 : Math.round(ms * durMul) }
-    function applyUiCfg(d: var): void {
-        if (!d) return
-        for (let i = 0; i < uiCfgKeys.length; i++) {
-            const k = uiCfgKeys[i]
-            const v = d[k]
-            if (v !== undefined && v !== null && root[k] !== v) root[k] = v
-        }
-    }
-
-    FileView {
-        id: uiCfgFile
-        path: root.uiCfgPath
-        blockLoading: false
-        watchChanges: true
-        onFileChanged: reload()
-        onLoaded: { try { root.applyUiCfg(JSON.parse(text().trim() || "{}")) } catch (e) {} }
-    }
+    function r(n: real): int { return Theme.uiRad(n) }
+    function fs(n: real): int { return Math.max(8, Math.round(n * Theme.uiFontScale)) }
+    function dur(ms: int): int { return Theme.uiPerfMode ? 0 : Theme.uiDur(ms) }
 
     // =====================================================================
     // ===  СОСТОЯНИЕ ПЛЕЕРА (ПЕРСИСТЕНТНОСТЬ В music_state.json)          ===
@@ -287,7 +173,6 @@ PanelWindow {
     property var trackOffsets: ({})
     property var trackSources: ({})
 
-    // O(1) lookup tables stored inside a readonly JS container (never emits binding loops)
     readonly property var _idxStore: ({ byPath: Object.create(null), filteredByPath: Object.create(null) })
 
     property string activeSection: "all"
@@ -322,10 +207,10 @@ PanelWindow {
     property int cavaMode: 1
     property real cavaGain: 1.15
     property real cavaSmooth: 0.45
-    property real cavaBgOpacity: 0.22
+    property real cavaBgOpacity: 0.20
     property int carrierMode: 1
     property int lyricMode: 2
-    property real lyricFontScale: 1.08
+    property real lyricFontScale: 1.05
     property bool shakeEnabled: false
     property bool safeImpactFlash: true
     property bool stopAudioOnClose: false
@@ -347,7 +232,7 @@ PanelWindow {
     property bool waveformLoading: false
     property real waveformReveal: 1.0
 
-    // Audio physics & CAVA (zero-GC reusable Float32Array(48) mutated in-place!)
+    // Audio physics & CAVA (zero-GC reusable Float32Array(48))
     readonly property var cavaBars: new Float32Array(48)
     property bool cavaHasAudio: false
     property real bassEnergy: 0.0
@@ -358,7 +243,7 @@ PanelWindow {
     property int pauseSilentTicks: 0
     property bool dropInvertActive: false
 
-    // Subtle micro-interaction states
+    // Micro-interaction states
     property real speechPointerY: 96.0
     property int gridCols: 2
     property real gridKickX: 0.0
@@ -377,18 +262,16 @@ PanelWindow {
         { id: "cava"    },
         { id: "lyrics"  },
         { id: "theater" },
-        { id: "set"     },
-        { id: "close"   }
+        { id: "set"     }
     ]
 
-    // Full-screen PanelWindow (edge-to-edge minimal stage)
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
-    visible: open || rootStage.opacity > 0.01
+    visible: open || winBox.opacity > 0.01
     color: "transparent"
     WlrLayershell.namespace: "devx-musicplayer"
-    WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // =====================================================================
     // ===  ПЕРСИСТЕНТНОСТЬ + АНИМАЦИОННЫЕ ТАЙМЕРЫ                         ===
@@ -415,7 +298,7 @@ PanelWindow {
 
     Timer { id: saveStateTimer; interval: 150; repeat: false; onTriggered: root.saveStateNow() }
     Timer { id: toastTimer; interval: 2600; repeat: false; onTriggered: root.toastText = "" }
-    Timer { id: winAnimTimer; interval: Math.max(180, root.dur(280)); repeat: false; onTriggered: root.windowAnimating = false }
+    Timer { id: winAnimTimer; interval: Math.max(180, root.dur(260)); repeat: false; onTriggered: root.windowAnimating = false }
     Timer { id: libUnloadTimer; interval: 240; repeat: false; onTriggered: { if (!root.libraryOpen) root._libUnloadKeep = false } }
     Timer { id: setUnloadTimer; interval: 240; repeat: false; onTriggered: { if (!root.settingsOpen) root._setUnloadKeep = false } }
 
@@ -432,6 +315,10 @@ PanelWindow {
         windowAnimating = animWindow && !perfMode && durMul > 0
         if (windowAnimating) winAnimTimer.restart()
         else winAnimTimer.stop()
+        if (open && Theme.uiIsManga) {
+            const mc = mangaLoader.item as MangaEditChrome_UI
+            if (mc) mc.triggerImpact()
+        }
     }
 
     onLibraryOpenChanged: {
@@ -766,7 +653,6 @@ PanelWindow {
     // ===  УПРАВЛЕНИЕ ВОСПРОИЗВЕДЕНИЕМ, БИБЛИОТЕКОЙ И ЛИРИКОЙ             ===
     // =====================================================================
     Component.onCompleted: {
-        uiCfgFile.reload()
         musicStateFile.reload()
     }
 
@@ -794,10 +680,8 @@ PanelWindow {
     function toggle(): void {
         open = !open
         if (open) {
-            if (colorMode === "auto") nowHour = new Date().getHours()
-            uiCfgFile.reload()
             if (allTracks.length === 0 && !scanProc.running) rescanLibrary()
-            keyScope.forceActiveFocus()
+            Qt.callLater(() => { if (root.open) keyScope.forceActiveFocus() })
         } else {
             libraryOpen = false
             settingsOpen = false
@@ -1042,7 +926,6 @@ PanelWindow {
     function cycleLyricAnim(delta: int): void { lyricMode = (lyricMode + (delta || 1) + 6) % 6; lyricAnimTest(); scheduleSaveState() }
     function cycleCarrier(delta: int): void { carrierMode = (carrierMode + (delta || 1) + 4) % 4; scheduleSaveState() }
 
-    // O(log N) binary search for lyric timestamp lookup
     function _binarySearchLyric(lines: var, effMs: int): int {
         let lo = 0
         let hi = lines.length - 1
@@ -1185,7 +1068,7 @@ PanelWindow {
     }
 
     // =====================================================================
-    // ===  FULLSCREEN MINIMALIST INTERFACE (Y2K CD DECK + LYRIC STAGE)    ===
+    // ===  ЕДИНЫЙ ОКНО-ОВЕРЛЕЙ DEVX-DESK (Theme + WindowControls + Manga)  ===
     // =====================================================================
     FocusScope {
         id: keyScope
@@ -1248,31 +1131,69 @@ PanelWindow {
             else if (e.key === Qt.Key_Comma) { root.settingsOpen = !root.settingsOpen; e.accepted = true }
         }
 
-        // =============================================================
-        // FULLSCREEN MINIMAL CANVAS
-        // =============================================================
+        // Click-outside dimmed backdrop (exact match to AudioMixer/Network/DevPorts)
         Rectangle {
-            id: rootStage
             anchors.fill: parent
+            color: root.cBackdrop
+            opacity: winBox.opacity
+            visible: opacity > 0.001
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: false
+                onClicked: root.closePlayer()
+            }
+        }
+
+        // Centered Unified Overlay Window Frame
+        Rectangle {
+            id: winBox
+            width: Math.round(Math.max(840, Math.min(1260, parent.width - 56)))
+            height: Math.round(Math.max(540, Math.min(780, parent.height - 64)))
+            anchors.centerIn: parent
+            radius: root.rad22
             color: root.cStageBg
+            border.width: 1
+            border.color: root.cMangaBorder
             clip: true
 
-            layer.enabled: root.windowAnimating
-            layer.smooth: true
-
             opacity: root.open ? 1.0 : 0.0
-            scale: (root.open || !root.animWindow) ? 1.0 : root.mot.openScale
+            scale: (root.open || !root.animWindow) ? 1.0 : Theme.uiOpenScale
             transform: Translate {
-                y: (root.open || !root.animWindow) ? 0 : root.mot.openY
-                Behavior on y { enabled: root.allowAnims; NumberAnimation { duration: root.dur(root.open ? 260 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.6 : 0 } }
+                y: (root.open || !root.animWindow) ? 0 : Theme.uiOpenY
+                Behavior on y { enabled: root.allowAnims; NumberAnimation { duration: root.dur(root.open ? 220 : 150); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.5 : 0 } }
             }
-            Behavior on opacity { enabled: root.allowAnims; NumberAnimation { duration: root.dur(root.open ? 200 : 140); easing.type: root.easeStd } }
-            Behavior on scale { enabled: root.allowAnims; NumberAnimation { duration: root.dur(root.open ? 260 : 160); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.6 : 0 } }
+            Behavior on opacity { enabled: root.allowAnims; NumberAnimation { id: winOpacityAnim; duration: root.dur(root.open ? 180 : 130); easing.type: root.easeStd } }
+            Behavior on scale { enabled: root.allowAnims; NumberAnimation { id: winScaleAnim; duration: root.dur(root.open ? 220 : 150); easing.type: root.open ? root.easeEmph : root.easeStd; easing.overshoot: root.open ? root.overshoot * 0.5 : 0 } }
+            layer.enabled: winOpacityAnim.running || winScaleAnim.running
 
-            // Soft minimal ambient accent wash (pure Rectangle gradient, zero shaders!)
+            // Absorb clicks inside the window so backdrop doesn't dismiss it
+            MouseArea { anchors.fill: parent; hoverEnabled: false }
+
+            // Unified MangaEditChrome_UI frame when Theme.uiIsManga is active
+            Loader {
+                id: mangaLoader
+                anchors.fill: parent
+                active: root.open && Theme.uiIsManga
+                asynchronous: true
+                z: 1
+                sourceComponent: Component {
+                    MangaEditChrome_UI {
+                        visible: true
+                        fxEnabled: root.open && Theme.uiFxEnabled
+                        accent: root.accent
+                        radius: root.rad22
+                        isDark: root.isDark
+                        perfMode: Theme.uiPerfMode
+                        tagText: "DEVX // MUSIC PLAYER"
+                    }
+                }
+            }
+
+            // Soft subtle ambient accent wash
             Rectangle {
                 anchors.fill: parent
                 visible: !root.perfMode
+                z: 0
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0.0; color: root.cWashLeft }
@@ -1281,23 +1202,23 @@ PanelWindow {
                 }
             }
 
-            // Full-bleed subtle background CAVA visualizer
+            // Background CAVA visualizer inside window frame
             MusicCava_UI {
                 anchors.fill: parent
-                anchors.topMargin: 72
-                anchors.bottomMargin: 120
+                anchors.topMargin: 60
+                anchors.bottomMargin: 108
                 mp: root
-                opacity: root.theaterMode ? 0.68 : root.cavaBgOpacity
-                Behavior on opacity { enabled: root.allowAnims; NumberAnimation { duration: root.dur(260) } }
-                z: 1
+                opacity: root.theaterMode ? 0.62 : root.cavaBgOpacity
+                Behavior on opacity { enabled: root.allowAnims; NumberAnimation { duration: root.dur(240) } }
+                z: 2
             }
 
-            // Drag & Drop anywhere on the fullscreen canvas
+            // Drag & Drop audio onto window
             DropArea {
                 id: dropArea
                 anchors.fill: parent
                 enabled: root.open
-                z: 90
+                z: 3
                 onDropped: (drop) => {
                     if (drop.hasUrls && drop.urls.length > 0) {
                         for (let i = 0; i < drop.urls.length; i++) {
@@ -1312,7 +1233,7 @@ PanelWindow {
             Rectangle {
                 visible: dropArea.containsDrag
                 anchors.centerIn: parent; z: 95
-                width: 300; height: 56; radius: root.rad16
+                width: 300; height: 52; radius: root.rad14
                 color: root.cBg; border.width: 2; border.color: root.accent
                 Text {
                     anchors.centerIn: parent; text: "DROP AUDIO TO SPIN DISC"; textFormat: Text.PlainText
@@ -1321,50 +1242,50 @@ PanelWindow {
             }
 
             // =========================================================
-            // MAIN COLUMN: MINIMAL TOP BAR + HERO STAGE + FLOATING DOCK
+            // MAIN COLUMN: UNIFIED HEADER + HERO STAGE + TRANSPORT DOCK
             // =========================================================
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: Math.max(28, Math.round(parent.width * 0.032))
-                anchors.rightMargin: Math.max(28, Math.round(parent.width * 0.032))
-                anchors.topMargin: 22
-                anchors.bottomMargin: 24
-                spacing: 14
+                anchors.margins: 18
+                spacing: 12
                 z: 10
 
-                // --- 1. MINIMAL TOP BAR (48px) ---
+                // --- 1. UNIFIED DEVX HEADER (WindowControls_UI + Title + Compact Controls) ---
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 46
+                    Layout.preferredHeight: 36
                     spacing: 10
 
-                    RowLayout {
-                        spacing: 10
-                        Rectangle {
-                            width: 8; height: 8; radius: 4
-                            color: root.playing ? root.accent : root.cTextDim
+                    WindowControls_UI {
+                        onCloseRequested: root.closePlayer()
+                        onMinimizeRequested: root.closePlayer()
+                    }
+
+                    Column {
+                        spacing: 1
+                        Row {
+                            spacing: 7
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 7; height: 7; radius: 3.5
+                                color: root.playing ? root.accent : root.cTextDim
+                            }
+                            Text {
+                                text: "Music Player"; textFormat: Text.PlainText
+                                font.family: root.fontUi; font.pixelSize: root.fs16; font.bold: true
+                                color: root.cText
+                            }
                         }
                         Text {
-                            text: "DEVX // DECK"; textFormat: Text.PlainText
-                            color: root.cText
-                            font.family: root.fontMono; font.pixelSize: root.fs12; font.bold: true; font.letterSpacing: 2
-                        }
-                        Text {
-                            text: String(Math.max(1, cdStage.playingListIndex + 1)).padStart(2, "0") + " / " + String(Math.max(1, cdStage.trackList.length)).padStart(2, "0")
+                            text: String(Math.max(1, cdStage.playingListIndex + 1)).padStart(2, "0") + "/" + String(Math.max(1, cdStage.trackList.length)).padStart(2, "0")
+                                  + (root.currentTrack
+                                     ? (" · " + (root.currentTrack.codec || "AUDIO")
+                                        + (root.currentTrack.bitDepth > 0 ? (" " + root.currentTrack.bitDepth + "/" + root.currentTrack.sampleRate) : "")
+                                        + (root.currentTrack.bpm > 0 ? (" · " + root.currentTrack.bpm + " BPM") : ""))
+                                     : " · LOCAL DECK")
                             textFormat: Text.PlainText
-                            color: root.accent
-                            font.family: root.fontMono; font.pixelSize: root.fs11; font.bold: true
-                        }
-                        Text {
-                            visible: root.currentTrack !== null
-                            text: root.currentTrack
-                                  ? ("·  " + (root.currentTrack.codec || "AUDIO")
-                                     + (root.currentTrack.bitDepth > 0 ? (" " + root.currentTrack.bitDepth + "/" + root.currentTrack.sampleRate) : "")
-                                     + (root.currentTrack.bpm > 0 ? (" · " + root.currentTrack.bpm + " BPM") : ""))
-                                  : ""
-                            textFormat: Text.PlainText
+                            font.family: root.fontMono; font.pixelSize: root.fs9
                             color: root.cTextDim
-                            font.family: root.fontMono; font.pixelSize: root.fs10
                         }
                     }
 
@@ -1377,7 +1298,7 @@ PanelWindow {
                         font.family: root.fontMono; font.pixelSize: root.fs10; font.bold: true
                     }
 
-                    // Static Top Bar Ghost Action Pills (zero delegate recreation on click!)
+                    // Unified Compact Header Action Buttons (proper Layout.preferredWidth/Height!)
                     Repeater {
                         model: root.topBarBtns
                         delegate: Rectangle {
@@ -1392,40 +1313,48 @@ PanelWindow {
                                 if (bid === "cava")    return "CAVA · " + root.cavaModeNames[root.cavaMode]
                                 if (bid === "lyrics")  return "LYR · " + root.lyricModeNames[root.lyricMode]
                                 if (bid === "theater") return root.theaterMode ? "⤡ DECK" : "⤢ LYRICS"
-                                if (bid === "set")     return "\uf013"
-                                return "✕"
+                                return "\uf013"
                             }
-                            height: 36
-                            width: Math.max(36, pTxt.implicitWidth + 24)
-                            radius: root.rad18
+                            Layout.preferredHeight: 28
+                            Layout.preferredWidth: Math.max(30, pTxt.implicitWidth + 18)
+                            radius: root.rad8
                             color: isAct
                                    ? root.accent
-                                   : (bid === "close" && pMa.containsMouse
-                                      ? root.cDanger
-                                      : (pMa.containsMouse ? root.cText10 : root.cSurf65))
+                                   : (pMa.containsMouse ? root.cText10 : root.cElevated)
                             border.width: 1
                             border.color: isAct ? root.accent : root.cMangaBorder
                             Behavior on color { enabled: root.allowAnims; ColorAnimation { duration: root.dur(120) } }
 
                             Text {
-                                id: pTxt; anchors.centerIn: parent
+                                id: pTxt
+                                anchors.centerIn: parent
                                 text: topPill.lbl; textFormat: Text.PlainText
-                                color: topPill.isAct
-                                       ? root.onAccent
-                                       : (topPill.bid === "close" && pMa.containsMouse ? "#ffffff" : root.cText)
-                                font.family: root.fontMono; font.pixelSize: root.fs10; font.bold: topPill.isAct
+                                color: topPill.isAct ? root.onAccent : root.cText
+                                font.family: root.fontMono; font.pixelSize: root.fs9; font.bold: topPill.isAct
                             }
                             MouseArea {
-                                id: pMa; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor
+                                id: pMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
                                 onClicked: (m) => {
-                                    if (topPill.bid === "tracks") { root.libraryOpen = !root.libraryOpen; if (root.libraryOpen) root.settingsOpen = false }
-                                    else if (topPill.bid === "cava") root.cycleCava(m.button === Qt.RightButton ? -1 : 1)
-                                    else if (topPill.bid === "lyrics") root.cycleLyricAnim(m.button === Qt.RightButton ? -1 : 1)
-                                    else if (topPill.bid === "theater") root.theaterMode = !root.theaterMode
-                                    else if (topPill.bid === "set") {
+                                    if (topPill.bid === "tracks") {
+                                        root.libraryOpen = !root.libraryOpen
+                                        if (root.libraryOpen) root.settingsOpen = false
+                                    } else if (topPill.bid === "cava") {
+                                        root.cycleCava(m.button === Qt.RightButton ? -1 : 1)
+                                    } else if (topPill.bid === "lyrics") {
+                                        root.cycleLyricAnim(m.button === Qt.RightButton ? -1 : 1)
+                                    } else if (topPill.bid === "theater") {
+                                        root.theaterMode = !root.theaterMode
+                                    } else if (topPill.bid === "set") {
                                         if (m.button === Qt.RightButton) root.openSystemSettings()
-                                        else { root.settingsOpen = !root.settingsOpen; if (root.settingsOpen) root.libraryOpen = false }
-                                    } else if (topPill.bid === "close") root.closePlayer()
+                                        else {
+                                            root.settingsOpen = !root.settingsOpen
+                                            if (root.settingsOpen) root.libraryOpen = false
+                                        }
+                                    }
                                 }
                                 onWheel: (w) => {
                                     if (topPill.bid === "cava") root.cycleCava(w.angleDelta.y < 0 ? 1 : -1)
@@ -1436,36 +1365,40 @@ PanelWindow {
                     }
                 }
 
-                // --- 2. SPACIOUS FULLSCREEN HERO STAGE ---
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
+                    color: root.cDivider
+                }
+
+                // --- 2. HERO STAGE (CD DECK + EDITORIAL LYRICS) ---
                 RowLayout {
                     id: heroStageRow
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: root.theaterMode ? 0 : Math.max(24, Math.round(root.width * 0.03))
+                    spacing: root.theaterMode ? 0 : 20
 
-                    // LEFT HALF: Y2K CD Deck + Jewel Case + Orbital Mini-Discs
                     MusicCdStage_UX {
                         id: cdStage
                         mp: root
                         Layout.fillHeight: true
                         Layout.fillWidth: false
-                        Layout.preferredWidth: root.theaterMode ? 0 : Math.round(root.width * 0.48)
+                        Layout.preferredWidth: root.theaterMode ? 0 : Math.round(winBox.width * 0.46)
                         visible: !root.theaterMode
                         opacity: root.theaterMode ? 0.0 : 1.0
                         Behavior on opacity { enabled: root.allowAnims; NumberAnimation { duration: root.dur(220) } }
                     }
 
-                    // RIGHT HALF (or FULL WIDTH in Theater Mode): Editorial Track Info + Pure Lyrics
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.topMargin: 16
-                        Layout.bottomMargin: 12
-                        spacing: 16
+                        Layout.topMargin: 8
+                        Layout.bottomMargin: 6
+                        spacing: 12
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 4
+                            spacing: 3
 
                             Text {
                                 Layout.fillWidth: true
@@ -1474,7 +1407,7 @@ PanelWindow {
                                 textFormat: Text.PlainText
                                 color: root.cText
                                 font.family: root.fontUi
-                                font.pixelSize: Math.round((root.theaterMode ? 34 : 32) * root.fontScale)
+                                font.pixelSize: Math.round((root.theaterMode ? 30 : 24) * root.fontScale)
                                 font.weight: Font.Black
                                 elide: Text.ElideRight
                             }
@@ -1508,17 +1441,16 @@ PanelWindow {
                     }
                 }
 
-                // --- 3. MINIMAL FLOATING BOTTOM TRANSPORT DOCK ---
+                // --- 3. UNIFIED TRANSPORT DOCK ---
                 MusicBottomDock_UI {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Math.min(parent.width, 1080)
-                    Layout.preferredHeight: 92
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 88
                     mp: root
                 }
             }
 
             // =========================================================
-            // SLIDE-OVER DIMMER
+            // SLIDE-OVER DIMMER (inside winBox)
             // =========================================================
             Rectangle {
                 anchors.fill: parent
@@ -1539,8 +1471,8 @@ PanelWindow {
                 id: libraryDrawerLoader
                 z: 50
                 anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left
-                anchors.margins: 18
-                width: Math.min(430, Math.round(parent.width * 0.36))
+                anchors.margins: 12
+                width: Math.min(410, Math.round(parent.width * 0.40))
                 active: root.open && (root.libraryOpen || root._libUnloadKeep)
                 sourceComponent: Component {
                     MusicLibraryDrawer_UI {
@@ -1565,8 +1497,8 @@ PanelWindow {
                 id: settingsDrawerLoader
                 z: 50
                 anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right
-                anchors.margins: 18
-                width: 344
+                anchors.margins: 12
+                width: 336
                 active: root.open && (root.settingsOpen || root._setUnloadKeep)
                 sourceComponent: Component {
                     MusicSettingsDrawer_UI {

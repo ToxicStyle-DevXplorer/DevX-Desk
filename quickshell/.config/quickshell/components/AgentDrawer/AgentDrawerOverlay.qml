@@ -81,7 +81,7 @@ PanelWindow {
     property string _lastGitRepo: ""
     property bool _lastGitWithDiff: false
 
-    visible: overlayVisible || drawerSlideAnim.running || drawerTranslate.y > -drawerBox.height + 2
+    visible: overlayVisible || drawerSlideAnim.running
     color: "transparent"
     anchors { top: true; bottom: true; left: true; right: true }
 

@@ -310,7 +310,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge|devx-dropshelf)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge|devx-dropshelf|devx-musicplayer)$" },
     blur  = true,
     ignore_alpha = 0.25,
 })

@@ -874,6 +874,7 @@ Item {
                     }
 
                     Item {
+                        id: rssTitleWrap
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
@@ -891,7 +892,7 @@ Item {
                         ParallelAnimation {
                             id: rssSlideAnim
                             NumberAnimation {
-                                target: rssTitleTxt.parent
+                                target: rssTitleWrap
                                 property: "slideX"
                                 from: root._rssSlideDir * 12
                                 to: 0
@@ -899,7 +900,7 @@ Item {
                                 easing.type: Theme.uiEaseStd
                             }
                             NumberAnimation {
-                                target: rssTitleTxt.parent
+                                target: rssTitleWrap
                                 property: "textAlpha"
                                 from: 0.2
                                 to: 1.0
@@ -912,8 +913,8 @@ Item {
                             id: rssTitleTxt
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width
-                            opacity: parent.textAlpha
-                            transform: Translate { x: parent.slideX }
+                            opacity: rssTitleWrap.textAlpha
+                            transform: Translate { x: rssTitleWrap.slideX }
                             text: (root.rssItems[root.rssIndex] && root.rssItems[root.rssIndex].title) || SystemState.rssHeadline
                             font.family: Theme.uiFontDisplay
                             font.pixelSize: 8

@@ -54,9 +54,9 @@ Rectangle {
         searchInput.text = mp.searchQuery
     }
 
-    radius: mp.rad22
+    radius: mp.rad14
     color: mp.cDrawerBg
-    border.width: 1.5; border.color: mp.cMangaBorder
+    border.width: 1; border.color: mp.cMangaBorder
     visible: mp.libraryOpen || opacity > 0.01
     opacity: mp.libraryOpen ? 1.0 : 0.0
 
@@ -73,7 +73,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true; spacing: 8
             Rectangle {
-                Layout.fillWidth: true; height: 36; radius: libraryDrawer.mp.rad18
+                Layout.fillWidth: true; Layout.preferredHeight: 34; radius: libraryDrawer.mp.rad10
                 color: libraryDrawer.mp.cSurf90; border.width: 1; border.color: searchInput.activeFocus ? libraryDrawer.mp.accent : libraryDrawer.mp.cMangaBorder
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 6
@@ -94,7 +94,7 @@ Rectangle {
                 }
             }
             Rectangle {
-                width: 36; height: 36; radius: 18
+                Layout.preferredWidth: 34; Layout.preferredHeight: 34; radius: libraryDrawer.mp.rad10
                 color: libraryDrawer.mp.cSurf85; border.width: 1; border.color: libraryDrawer.mp.cMangaBorder
                 Text {
                     anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
@@ -114,7 +114,7 @@ Rectangle {
                     id: chipRect
                     required property var modelData
                     readonly property bool sel: libraryDrawer.mp.activeSection === modelData.id
-                    height: 26; width: fT.implicitWidth + 16; radius: 13
+                    height: 26; width: fT.implicitWidth + 16; radius: libraryDrawer.mp.rad8
                     color: sel ? libraryDrawer.mp.accent : libraryDrawer.mp.cSurf78
                     border.width: 1; border.color: sel ? libraryDrawer.mp.accent : libraryDrawer.mp.cMangaBorder
                     Text {
@@ -127,7 +127,7 @@ Rectangle {
                 }
             }
             Rectangle {
-                height: 26; width: 26; radius: 13; color: libraryDrawer.mp.cAccent18; border.width: 1; border.color: libraryDrawer.mp.accent
+                height: 26; width: 26; radius: libraryDrawer.mp.rad8; color: libraryDrawer.mp.cAccent18; border.width: 1; border.color: libraryDrawer.mp.accent
                 Text {
                     anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     text: "+"; textFormat: Text.PlainText; color: libraryDrawer.mp.accent; font.pixelSize: 13; font.bold: true

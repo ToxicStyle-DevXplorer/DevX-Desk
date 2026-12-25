@@ -168,8 +168,8 @@ Item {
                 delegate: Rectangle {
                     id: offPill
                     required property var modelData
-                    height: 19
-                    width: btnT.implicitWidth + 10
+                    Layout.preferredHeight: 19
+                    Layout.preferredWidth: btnT.implicitWidth + 10
                     radius: lyrRoot.mp.rad5
                     color: btnM.containsMouse ? lyrRoot.mp.cAccent22 : lyrRoot.mp.cText07
                     border.width: 1
@@ -533,7 +533,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 26
+                                Layout.preferredHeight: 26
                                 radius: lyrRoot.mp.rad6
                                 color: lyrRoot.mp.cBg82
                                 border.width: 1
@@ -563,7 +563,7 @@ Item {
                             }
 
                             Rectangle {
-                                height: 26; width: fndTxt.implicitWidth + 14; radius: lyrRoot.mp.rad6
+                                Layout.preferredHeight: 26; Layout.preferredWidth: fndTxt.implicitWidth + 14; radius: lyrRoot.mp.rad6
                                 color: lyrRoot.mp.accent
                                 Text { id: fndTxt; anchors.centerIn: parent; text: "FIND"; textFormat: Text.PlainText; color: lyrRoot.mp.onAccent; font.family: lyrRoot.mp.fontMono; font.pixelSize: lyrRoot.mp.fs9; font.bold: true }
                                 MouseArea {

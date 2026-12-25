@@ -32,10 +32,10 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: drawer.mp.rad16
+        radius: drawer.mp.rad14
         color: drawer.mp.cSettingsBg
-        border.width: 2
-        border.color: drawer.mp.accent
+        border.width: 1
+        border.color: drawer.mp.cMangaBorder
     }
 
     transform: Translate {
@@ -60,14 +60,14 @@ Item {
                 Layout.fillWidth: true
             }
             Rectangle {
-                height: 22; width: sysTxt.implicitWidth + 12; radius: drawer.mp.rad6
+                Layout.preferredHeight: 24; Layout.preferredWidth: sysTxt.implicitWidth + 12; radius: drawer.mp.rad6
                 color: sysMa.containsMouse ? drawer.mp.cAccent22 : drawer.mp.cText08
                 border.width: 1; border.color: sysMa.containsMouse ? drawer.mp.accent : drawer.mp.cDim25
                 Text { id: sysTxt; anchors.centerIn: parent; text: "DEVX UI ↗"; textFormat: Text.PlainText; color: drawer.mp.cText; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: true }
                 MouseArea { id: sysMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: drawer.mp.openSystemSettings() }
             }
             Rectangle {
-                width: 22; height: 22; radius: drawer.mp.rad6
+                Layout.preferredWidth: 24; Layout.preferredHeight: 24; radius: drawer.mp.rad6
                 color: clsMa.containsMouse ? drawer.mp.cDanger : drawer.mp.cText08
                 Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "✕"; textFormat: Text.PlainText; color: clsMa.containsMouse ? "#ffffff" : drawer.mp.cText; font.pixelSize: drawer.mp.fs10; font.bold: true }
                 MouseArea { id: clsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: drawer.mp.settingsOpen = false }
@@ -100,7 +100,7 @@ Item {
                             required property string modelData
                             required property int index
                             readonly property bool sel: (index === 0 && !drawer.mp.theaterMode) || (index === 1 && drawer.mp.theaterMode)
-                            Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                            Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                             color: sel ? drawer.mp.accent : drawer.mp.cSurf75
                             border.width: 1; border.color: sel ? drawer.mp.accent : drawer.mp.cDim24
                             Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: layBtn.modelData; textFormat: Text.PlainText; color: layBtn.sel ? drawer.mp.onAccent : drawer.mp.cText; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: layBtn.sel }
@@ -208,7 +208,7 @@ Item {
                         delegate: Rectangle {
                             id: offBtn
                             required property var modelData
-                            height: 22; width: oT.implicitWidth + 10; radius: drawer.mp.rad5
+                            Layout.preferredHeight: 22; Layout.preferredWidth: oT.implicitWidth + 10; radius: drawer.mp.rad5
                             color: drawer.mp.cSurf80; border.width: 1; border.color: drawer.mp.cDim25
                             Text { id: oT; anchors.centerIn: parent; text: offBtn.modelData.l; textFormat: Text.PlainText; color: drawer.mp.cText; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs8; font.bold: true }
                             MouseArea {
@@ -226,7 +226,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Rectangle {
-                        Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                        Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                         color: drawer.mp.cSurf85; border.width: 1; border.color: lyrSearchIn.activeFocus ? drawer.mp.cCyan : drawer.mp.cDim25
                         TextInput {
                             id: lyrSearchIn
@@ -247,7 +247,7 @@ Item {
                         }
                     }
                     Rectangle {
-                        width: 48; height: 26; radius: drawer.mp.rad6
+                        Layout.preferredWidth: 48; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                         color: drawer.mp.cCyan
                         Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "FIND"; textFormat: Text.PlainText; color: "#101114"; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs8; font.bold: true }
                         MouseArea {
@@ -258,7 +258,7 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                    Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                     color: expMa.containsMouse ? drawer.mp.cAccent24 : drawer.mp.cSurf78
                     border.width: 1; border.color: expMa.containsMouse ? drawer.mp.accent : drawer.mp.cDim28
                     Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "EXPORT .LRC NEXT TO TRACK"; textFormat: Text.PlainText; color: drawer.mp.cText; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: true }
@@ -275,7 +275,7 @@ Item {
                             id: spdBtn
                             required property var modelData
                             readonly property bool sel: Math.abs(drawer.mp.playbackSpeed - modelData.v) < 0.02
-                            Layout.fillWidth: true; height: 24; radius: drawer.mp.rad6
+                            Layout.fillWidth: true; Layout.preferredHeight: 24; radius: drawer.mp.rad6
                             color: sel ? drawer.mp.cCrimson : drawer.mp.cSurf75
                             border.width: 1; border.color: sel ? drawer.mp.cCrimson : drawer.mp.cDim24
                             Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: spdBtn.modelData.l; textFormat: Text.PlainText; color: spdBtn.sel ? "#ffffff" : drawer.mp.cText; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: spdBtn.sel }
@@ -287,14 +287,14 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Rectangle {
-                        Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                        Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                         color: drawer.mp.pitchLock ? drawer.mp.cAccent22 : drawer.mp.cSurf72
                         border.width: 1; border.color: drawer.mp.pitchLock ? drawer.mp.accent : drawer.mp.cDim25
                         Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "PITCH LOCK: " + (drawer.mp.pitchLock ? "ON" : "OFF"); textFormat: Text.PlainText; color: drawer.mp.pitchLock ? drawer.mp.accent : drawer.mp.cTextDim; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: true }
                         MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: drawer.mp.togglePitchLock() }
                     }
                     Rectangle {
-                        Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                        Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                         color: drawer.mp.reverbOn ? drawer.mp.cCrimson22 : drawer.mp.cSurf72
                         border.width: 1; border.color: drawer.mp.reverbOn ? drawer.mp.cCrimson : drawer.mp.cDim25
                         Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "REVERB: " + (drawer.mp.reverbOn ? "ON" : "OFF"); textFormat: Text.PlainText; color: drawer.mp.reverbOn ? drawer.mp.cCrimson : drawer.mp.cTextDim; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: true }
@@ -307,14 +307,14 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Rectangle {
-                        Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                        Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                         color: drawer.mp.shakeEnabled ? drawer.mp.cAccent20 : drawer.mp.cSurf72
                         border.width: 1; border.color: drawer.mp.shakeEnabled ? drawer.mp.accent : drawer.mp.cDim25
                         Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "SHAKE: " + (drawer.mp.shakeEnabled ? "ON" : "OFF"); textFormat: Text.PlainText; color: drawer.mp.shakeEnabled ? drawer.mp.accent : drawer.mp.cTextDim; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: true }
                         MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: { drawer.mp.shakeEnabled = !drawer.mp.shakeEnabled; drawer.mp.scheduleSaveState() } }
                     }
                     Rectangle {
-                        Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                        Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                         color: !drawer.mp.safeImpactFlash ? drawer.mp.cCrimson20 : drawer.mp.cSurf72
                         border.width: 1; border.color: !drawer.mp.safeImpactFlash ? drawer.mp.cCrimson : drawer.mp.cDim25
                         Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: drawer.mp.safeImpactFlash ? "SAFE FLASH" : "FULL FLASH"; textFormat: Text.PlainText; color: !drawer.mp.safeImpactFlash ? drawer.mp.cCrimson : drawer.mp.cTextDim; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: true }
@@ -323,7 +323,7 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                    Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                     color: drawer.mp.stopAudioOnClose ? drawer.mp.cDanger20 : drawer.mp.cSurf72
                     border.width: 1; border.color: drawer.mp.stopAudioOnClose ? drawer.mp.cDanger : drawer.mp.cDim25
                     Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "STOP AUDIO ON CLOSE: " + (drawer.mp.stopAudioOnClose ? "ON" : "BG PLAY"); textFormat: Text.PlainText; color: drawer.mp.stopAudioOnClose ? drawer.mp.cDanger : drawer.mp.cTextDim; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: true }
@@ -335,7 +335,7 @@ Item {
                     Layout.fillWidth: true
                     Text { text: "MUSIC FOLDERS"; textFormat: Text.PlainText; color: drawer.mp.cTextDim; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs9; font.bold: true; Layout.fillWidth: true }
                     Rectangle {
-                        height: 20; width: rscT.implicitWidth + 12; radius: drawer.mp.rad5
+                        Layout.preferredHeight: 20; Layout.preferredWidth: rscT.implicitWidth + 12; radius: drawer.mp.rad5
                         color: drawer.mp.cAccent20; border.width: 1; border.color: drawer.mp.accent
                         Text { id: rscT; anchors.centerIn: parent; text: "RESCAN"; textFormat: Text.PlainText; color: drawer.mp.accent; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs8; font.bold: true }
                         MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: drawer.mp.rescanLibrary() }
@@ -354,7 +354,7 @@ Item {
                         }
                         Rectangle {
                             visible: (drawer.mp.musicDirs || []).length > 1
-                            width: 18; height: 18; radius: 4; color: drawer.mp.cDanger22
+                            Layout.preferredWidth: 18; Layout.preferredHeight: 18; radius: 4; color: drawer.mp.cDanger22
                             Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "✕"; textFormat: Text.PlainText; color: drawer.mp.cDanger; font.pixelSize: 9; font.bold: true }
                             MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: drawer.mp.removeMusicDir(dirRow.modelData) }
                         }
@@ -364,7 +364,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Rectangle {
-                        Layout.fillWidth: true; height: 26; radius: drawer.mp.rad6
+                        Layout.fillWidth: true; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                         color: drawer.mp.cSurf85; border.width: 1; border.color: dirInput.activeFocus ? drawer.mp.accent : drawer.mp.cDim25
                         TextInput {
                             id: dirInput
@@ -387,7 +387,7 @@ Item {
                         }
                     }
                     Rectangle {
-                        width: 40; height: 26; radius: drawer.mp.rad6
+                        Layout.preferredWidth: 40; Layout.preferredHeight: 26; radius: drawer.mp.rad6
                         color: drawer.mp.accent
                         Text { anchors.fill: parent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: "+ADD"; textFormat: Text.PlainText; color: drawer.mp.onAccent; font.family: drawer.mp.fontMono; font.pixelSize: drawer.mp.fs8; font.bold: true }
                         MouseArea {

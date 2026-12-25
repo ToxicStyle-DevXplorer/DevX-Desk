@@ -630,7 +630,7 @@ Item {
                         anchors.centerIn: parent
                         spacing: 4
                         Repeater {
-                            model: Math.floor((jewelCaseBox.height - 24) / 6)
+                            model: Math.max(0, Math.floor((jewelCaseBox.height - 24) / 6))
                             delegate: Rectangle {
                                 width: 14
                                 height: 2

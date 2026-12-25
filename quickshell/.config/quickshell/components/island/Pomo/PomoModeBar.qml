@@ -67,7 +67,6 @@ Item {
             target: pomoRoot
             function onActiveModeChanged() {
                 liquidFlowAnim.restart();
-                modeLiquidTransition.restart();
             }
         }
 
