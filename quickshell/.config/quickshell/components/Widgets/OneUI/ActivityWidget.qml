@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import "../../../theme"
@@ -12,6 +14,7 @@ Rectangle {
     readonly property bool useLight: styleMode === "light" || (styleMode === "auto" && !Theme.uiIsDark)
     readonly property color fgPrimary: useLight ? "#111318" : Theme.uiText
     readonly property color fgSecondary: useLight ? "#6b7280" : Theme.uiTextDim
+    readonly property var weekLetters: ["S", "M", "T", "W", "T", "F", "S"]
 
     implicitWidth: sizeMode === "4x2" ? 370 : 178
     implicitHeight: sizeMode === "2x1" ? 84 : 178
@@ -29,6 +32,8 @@ Rectangle {
         property real p1: 0.72
         property real p2: 0.84
         property real p3: 0.91
+        renderStrategy: Canvas.Cooperative
+        layer.enabled: true
         antialiasing: true
         onWidthChanged: requestPaint()
         onPaint: {
@@ -59,6 +64,7 @@ Rectangle {
     }
 
     component StatRow: Row {
+        id: sr
         property color dotColor: "#65d000"
         property string valText: ""
         property string goalText: ""
@@ -67,101 +73,114 @@ Rectangle {
         spacing: 7
 
         Rectangle {
-            width: parent.dotSize
-            height: parent.dotSize
+            width: sr.dotSize
+            height: sr.dotSize
             radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
-            color: parent.dotColor
+            color: sr.dotColor
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: parent.valText
+            textFormat: Text.PlainText
+            text: sr.valText
             color: card.fgPrimary
             font.family: "sans-serif"
-            font.pixelSize: parent.fontSize
+            font.pixelSize: sr.fontSize
             font.bold: true
         }
         Text {
-            visible: parent.goalText !== ""
+            visible: sr.goalText !== ""
             anchors.verticalCenter: parent.verticalCenter
-            text: parent.goalText
+            textFormat: Text.PlainText
+            text: sr.goalText
             color: card.fgSecondary
             font.family: "sans-serif"
-            font.pixelSize: Math.max(10, parent.fontSize - 2)
+            font.pixelSize: Math.max(10, sr.fontSize - 2)
         }
     }
 
-    // 2X1
-    RowLayout {
-        visible: card.sizeMode === "2x1"
+    Loader {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 12
-        HeartRings { width: 52; height: 52 }
-        Column {
-            spacing: 2
-            StatRow { dotColor: "#65d000"; valText: "4 350"; dotSize: 10; fontSize: 11 }
-            StatRow { dotColor: "#0ea5e9"; valText: "76"; dotSize: 10; fontSize: 11 }
-            StatRow { dotColor: "#9333ea"; valText: "458"; dotSize: 10; fontSize: 11 }
-        }
+        sourceComponent: card.sizeMode === "2x1" ? comp2x1 : (card.sizeMode === "4x2" ? comp4x2 : comp2x2)
     }
 
-    // 2X2
-    ColumnLayout {
-        visible: card.sizeMode === "2x2"
-        anchors.centerIn: parent
-        spacing: 10
-        HeartRings { Layout.alignment: Qt.AlignHCenter; width: 70; height: 70 }
-        Column {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 4
-            StatRow { dotColor: "#65d000"; valText: "4 350"; dotSize: 13; fontSize: 13 }
-            StatRow { dotColor: "#0ea5e9"; valText: "76"; dotSize: 13; fontSize: 13 }
-            StatRow { dotColor: "#9333ea"; valText: "458"; dotSize: 13; fontSize: 13 }
-        }
-    }
-
-    // 4X2
-    ColumnLayout {
-        visible: card.sizeMode === "4x2"
-        anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
+    Component {
+        id: comp2x1
         RowLayout {
-            Layout.fillWidth: true
-            spacing: 18
-            HeartRings { width: 78; height: 78 }
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 12
+            HeartRings { Layout.preferredWidth: 52; Layout.preferredHeight: 52 }
             Column {
-                Layout.fillWidth: true
-                spacing: 6
-                StatRow { dotColor: "#65d000"; valText: "4 350"; goalText: "/ 6 000"; dotSize: 15; fontSize: 14 }
-                StatRow { dotColor: "#0ea5e9"; valText: "76"; goalText: "/ 90 min"; dotSize: 15; fontSize: 14 }
-                StatRow { dotColor: "#9333ea"; valText: "458"; goalText: "/ 500 kcal"; dotSize: 15; fontSize: 14 }
+                spacing: 2
+                StatRow { dotColor: "#65d000"; valText: "4 350"; dotSize: 10; fontSize: 11 }
+                StatRow { dotColor: "#0ea5e9"; valText: "76"; dotSize: 10; fontSize: 11 }
+                StatRow { dotColor: "#9333ea"; valText: "458"; dotSize: 10; fontSize: 11 }
             }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            Repeater {
-                model: ["S", "M", "T", "W", "T", "F", "S"]
-                delegate: Column {
-                    required property string modelData
-                    required property int index
+    }
+
+    Component {
+        id: comp2x2
+        Item {
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 10
+                HeartRings { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 70; Layout.preferredHeight: 70 }
+                Column {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 4
+                    StatRow { dotColor: "#65d000"; valText: "4 350"; dotSize: 13; fontSize: 13 }
+                    StatRow { dotColor: "#0ea5e9"; valText: "76"; dotSize: 13; fontSize: 13 }
+                    StatRow { dotColor: "#9333ea"; valText: "458"; dotSize: 13; fontSize: 13 }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: comp4x2
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 12
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 18
+                HeartRings { Layout.preferredWidth: 78; Layout.preferredHeight: 78 }
+                Column {
                     Layout.fillWidth: true
-                    spacing: 3
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: modelData
-                        color: (index === 0 || index === 6) ? "#e11d48" : card.fgSecondary
-                        font.family: "sans-serif"
-                        font.pixelSize: 10
-                    }
-                    HeartRings {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 28
-                        height: 28
-                        p1: (index % 2 === 0) ? 0.9 : 0.6
-                        p2: 0.8
-                        p3: 0.7
+                    spacing: 6
+                    StatRow { dotColor: "#65d000"; valText: "4 350"; goalText: "/ 6 000"; dotSize: 15; fontSize: 14 }
+                    StatRow { dotColor: "#0ea5e9"; valText: "76"; goalText: "/ 90 min"; dotSize: 15; fontSize: 14 }
+                    StatRow { dotColor: "#9333ea"; valText: "458"; goalText: "/ 500 kcal"; dotSize: 15; fontSize: 14 }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Repeater {
+                    model: card.weekLetters
+                    delegate: Column {
+                        required property string modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        spacing: 3
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            textFormat: Text.PlainText
+                            text: parent.modelData
+                            color: (parent.index === 0 || parent.index === 6) ? "#e11d48" : card.fgSecondary
+                            font.family: "sans-serif"
+                            font.pixelSize: 10
+                        }
+                        HeartRings {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 28
+                            height: 28
+                            p1: (parent.index % 2 === 0) ? 0.9 : 0.6
+                            p2: 0.8
+                            p3: 0.7
+                        }
                     }
                 }
             }

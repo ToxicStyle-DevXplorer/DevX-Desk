@@ -1,19 +1,17 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
-import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../../theme"
-import "../../services"
 
 Rectangle {
+    id: heroPane
     required property var wall
     Layout.preferredWidth: 380
     Layout.fillHeight: true
-    radius: wall.r(18)
-    color: wall.glass(wall.cBgCard, 0.85)
+    radius: wall.rad18
+    color: wall.cCard85
     border.width: 1
     border.color: wall.cBorder
 
@@ -29,8 +27,8 @@ Rectangle {
 
             Rectangle {
                 anchors.fill: parent
-                radius: wall.r(14)
-                color: wall.onAccent
+                radius: heroPane.wall.rad14
+                color: heroPane.wall.onAccent
             }
 
             Item {
@@ -38,25 +36,27 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 1.5
                 visible: false
+                layer.enabled: heroPane.wall.visible
+                layer.smooth: true
 
                 Image {
                     anchors.fill: parent
-                    source: wall.heroPrevThumb
+                    source: heroPane.wall.heroPrevThumb
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: true
-                    visible: wall.heroTransitionProgress < 1.0 && wall.heroPrevThumb !== ""
-                    opacity: 1.0 - wall.heroTransitionProgress
+                    visible: heroPane.wall.heroTransitionProgress < 1.0 && heroPane.wall.heroPrevThumb !== ""
+                    opacity: 1.0 - heroPane.wall.heroTransitionProgress
                 }
 
                 Item {
                     anchors.fill: parent
-                    opacity: wall.heroTransitionProgress
-                    scale: 0.96 + 0.04 * wall.heroTransitionProgress
+                    opacity: heroPane.wall.heroTransitionProgress
+                    scale: 0.96 + 0.04 * heroPane.wall.heroTransitionProgress
 
                     Image {
                         anchors.fill: parent
-                        source: wall.heroCurrThumb
+                        source: heroPane.wall.heroCurrThumb
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         cache: true
@@ -64,12 +64,14 @@ Rectangle {
 
                     Loader {
                         anchors.fill: parent
-                        active: wall.heroCurrIsAnim && wall.heroCurrAnimPath !== ""
-                        sourceComponent: AnimatedImage {
-                            source: wall.heroCurrAnimPath
-                            fillMode: Image.PreserveAspectCrop
-                            playing: true
-                            cache: false
+                        active: heroPane.wall.visible && !heroPane.wall.peekMode && heroPane.wall.heroCurrIsAnim && heroPane.wall.heroCurrAnimPath !== ""
+                        sourceComponent: Component {
+                            AnimatedImage {
+                                source: heroPane.wall.heroCurrAnimPath
+                                fillMode: Image.PreserveAspectCrop
+                                playing: heroPane.wall.visible && !heroPane.wall.peekMode
+                                cache: false
+                            }
                         }
                     }
                 }
@@ -78,82 +80,87 @@ Rectangle {
             Rectangle {
                 id: heroMask
                 anchors.fill: heroSource
-                radius: wall.r(12.5)
+                radius: heroPane.wall.r(12.5)
                 visible: false
-                layer.enabled: true
+                layer.enabled: heroPane.wall.visible
+                layer.smooth: true
             }
 
             MultiEffect {
                 anchors.fill: heroSource
-                source: heroSource
-                maskEnabled: true
-                maskSource: heroMask
+                visible: heroPane.wall.visible && heroSource.layer.enabled && heroMask.layer.enabled
+                source: heroSource.layer.enabled ? heroSource : null
+                maskEnabled: heroPane.wall.visible && heroMask.layer.enabled
+                maskSource: heroMask.layer.enabled ? heroMask : null
                 maskThresholdMin: 0.5
                 maskSpreadAtMin: 1.0
             }
 
             Rectangle {
-                visible: wall.activeItem !== null
+                visible: heroPane.wall.activeItem !== null
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.margins: 10
                 height: 20
                 width: heroMetaTxt.implicitWidth + 12
-                radius: wall.r(6)
+                radius: heroPane.wall.r(6)
                 color: "#CC070A0F"
                 border.width: 1
-                border.color: wall.cBorderActive
+                border.color: heroPane.wall.cBorderActive
                 z: 5
 
                 Text {
                     id: heroMetaTxt
                     anchors.centerIn: parent
-                    text: wall.activeItem
-                          ? ((wall.activeItem.w || 0) + "×" + (wall.activeItem.h || 0)
-                             + (wall.activeItem.isVideo ? " • VIDEO" : ""))
+                    text: heroPane.wall.activeItem
+                          ? ((heroPane.wall.activeItem.w || 0) + "×" + (heroPane.wall.activeItem.h || 0)
+                             + (heroPane.wall.activeItem.isVideo ? " • VIDEO" : ""))
                           : ""
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(9)
+                    font.pixelSize: heroPane.wall.fs9
                     font.bold: true
-                    color: wall.cText
+                    color: heroPane.wall.cText
                 }
             }
 
             // Кнопка избранного ★ прямо в углу превью
             Rectangle {
-                visible: wall.activeItem !== null
+                visible: heroPane.wall.activeItem !== null
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 10
                 width: 24
                 height: 24
-                radius: wall.r(8)
+                radius: heroPane.wall.rad8
                 color: "#CC070A0F"
                 border.width: 1
-                border.color: wall.isActiveFavorite ? "#FACC15" : wall.cBorderActive
+                border.color: heroPane.wall.isActiveFavorite ? "#FACC15" : heroPane.wall.cBorderActive
                 z: 11
 
                 Text {
                     anchors.centerIn: parent
-                    text: wall.isActiveFavorite ? "★" : "☆"
+                    text: heroPane.wall.isActiveFavorite ? "★" : "☆"
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(12)
-                    color: wall.isActiveFavorite ? "#FACC15" : wall.cSubtext
+                    font.pixelSize: heroPane.wall.fs12
+                    color: heroPane.wall.isActiveFavorite ? "#FACC15" : heroPane.wall.cSubtext
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: wall.toggleFavorite(wall.activeItem)
+                    onClicked: heroPane.wall.toggleFavorite(heroPane.wall.activeItem)
                 }
             }
 
             Rectangle {
                 anchors.fill: parent
-                radius: wall.r(14)
+                radius: heroPane.wall.rad14
                 color: "transparent"
                 border.width: 1.5
-                border.color: wall.confirmDelete ? "#F43F5E" : wall.previewAccent
+                border.color: heroPane.wall.confirmDelete ? "#F43F5E" : heroPane.wall.previewAccent
                 z: 10
             }
         }
@@ -165,41 +172,43 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
-                text: wall.activeItem
-                      ? (wall.activeItem.path || "").split("/").pop()
+                text: heroPane.wall.activeItem
+                      ? (heroPane.wall.activeItem._fileName || (heroPane.wall.activeItem.path || "").split("/").pop())
                       : "NO WALLPAPER"
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: wall.fs(12)
+                font.pixelSize: heroPane.wall.fs12
                 font.bold: true
-                color: wall.cText
+                color: heroPane.wall.cText
                 elide: Text.ElideMiddle
             }
 
             Text {
                 Layout.fillWidth: true
-                text: wall.confirmDelete
+                text: heroPane.wall.confirmDelete
                       ? "PRESS DEL/X AGAIN TO TRASH FILE (ESC TO CANCEL)"
-                      : (wall.statusFlashText !== ""
-                         ? wall.statusFlashText
-                         : (wall.selectedAccentHex === ""
-                            ? ("AUTO ACCENT // " + wall.previewAccent)
-                            : ("SYSTEM ACCENT // " + wall.selectedAccentHex)))
+                      : (heroPane.wall.statusFlashText !== ""
+                         ? heroPane.wall.statusFlashText
+                         : (heroPane.wall.selectedAccentHex === ""
+                            ? ("AUTO ACCENT // " + heroPane.wall.previewAccent)
+                            : ("SYSTEM ACCENT // " + heroPane.wall.selectedAccentHex)))
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: wall.fs(9)
+                font.pixelSize: heroPane.wall.fs9
                 font.bold: true
-                color: wall.confirmDelete ? "#F43F5E" : wall.previewAccent
+                color: heroPane.wall.confirmDelete ? "#F43F5E" : heroPane.wall.previewAccent
                 elide: Text.ElideRight
             }
         }
 
-        // Микро-палитра: клик по любому кружку сразу применяет цвет во всей системе
+        // Микро-палитра (статичная модель 6, 0 пересозданий)
         Rectangle {
             Layout.fillWidth: true
-            height: 48
-            radius: wall.r(12)
-            color: wall.onAccent
+            Layout.preferredHeight: 48
+            radius: heroPane.wall.r(12)
+            color: heroPane.wall.onAccent
             border.width: 1
-            border.color: wall.cBorder
+            border.color: heroPane.wall.cBorder
 
             RowLayout {
                 anchors.fill: parent
@@ -210,25 +219,27 @@ Rectangle {
                 Rectangle {
                     Layout.preferredWidth: autoBtnTxt.implicitWidth + 16
                     Layout.preferredHeight: 26
-                    radius: wall.r(8)
-                    color: wall.selectedAccentHex === "" ? wall.cAccent : wall.glass(wall.cBgElevated, 0.9)
+                    radius: heroPane.wall.rad8
+                    color: heroPane.wall.selectedAccentHex === "" ? heroPane.wall.cAccent : heroPane.wall.cElev90
                     border.width: 1
-                    border.color: wall.selectedAccentHex === "" ? wall.cAccent : wall.cBorder
+                    border.color: heroPane.wall.selectedAccentHex === "" ? heroPane.wall.cAccent : heroPane.wall.cBorder
 
                     Text {
                         id: autoBtnTxt
                         anchors.centerIn: parent
                         text: "AUTO"
+                        textFormat: Text.PlainText
                         font.family: Theme.fontMono
-                        font.pixelSize: wall.fs(9)
+                        font.pixelSize: heroPane.wall.fs9
                         font.bold: true
-                        color: wall.selectedAccentHex === "" ? wall.onAccent : wall.cSubtext
+                        color: heroPane.wall.selectedAccentHex === "" ? heroPane.wall.onAccent : heroPane.wall.cSubtext
                     }
 
                     MouseArea {
                         anchors.fill: parent
+                        hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: wall.applySystemPalette("")
+                        onClicked: heroPane.wall.applySystemPalette("")
                     }
                 }
 
@@ -239,29 +250,35 @@ Rectangle {
                     Layout.alignment: Qt.AlignVCenter
 
                     Repeater {
-                        model: wall.activePalette
+                        model: 6
 
                         delegate: Rectangle {
-                            required property var modelData
-                            readonly property string hexStr: String(modelData)
-                            readonly property bool isChosen: wall.selectedAccentHex === hexStr
+                            id: heroSw
+                            required property int index
+                            readonly property bool hasCol: index < heroPane.wall.activePalette.length
+                            readonly property string hexStr: hasCol ? String(heroPane.wall.activePalette[index]) : "#000000"
+                            readonly property bool isChosen: hasCol && heroPane.wall.selectedAccentHex === hexStr
 
+                            visible: hasCol
                             width: 24
                             height: 24
-                            radius: wall.r(12)
+                            radius: heroPane.wall.r(12)
                             color: hexStr
                             border.width: isChosen ? 2.5 : 1
-                            border.color: isChosen ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.35)
+                            border.color: isChosen ? "#FFFFFF" : heroPane.wall.cWhite35
                             scale: isChosen ? 1.15 : (heroSwMouse.containsMouse ? 1.08 : 1.0)
 
-                            Behavior on scale { NumberAnimation { duration: wall.dur(100) } }
+                            Behavior on scale {
+                                enabled: !heroPane.wall.perfMode && !heroPane.wall.reduceMotion && heroPane.wall.durMul > 0
+                                NumberAnimation { duration: heroPane.wall.dur(100) }
+                            }
 
                             MouseArea {
                                 id: heroSwMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: wall.applySystemPalette(isChosen ? "" : hexStr)
+                                onClicked: heroPane.wall.applySystemPalette(heroSw.isChosen ? "" : heroSw.hexStr)
                             }
                         }
                     }
@@ -278,19 +295,20 @@ Rectangle {
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 32
-                radius: wall.r(10)
-                color: schMa.containsMouse ? wall.glass(wall.cBgElevated, 0.9) : wall.cBgBase
+                Layout.preferredHeight: 32
+                radius: heroPane.wall.rad10
+                color: schMa.containsMouse ? heroPane.wall.cElev90 : heroPane.wall.cBgBase
                 border.width: 1
-                border.color: schMa.containsMouse ? wall.cAccent : wall.cBorder
+                border.color: schMa.containsMouse ? heroPane.wall.cAccent : heroPane.wall.cBorder
 
                 Text {
                     anchors.centerIn: parent
-                    text: "󰏘 " + wall.matugenSchemes[wall.effectiveSchemeIndex].label
+                    text: "󰏘 " + heroPane.wall.matugenSchemes[heroPane.wall.effectiveSchemeIndex].label
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(9)
+                    font.pixelSize: heroPane.wall.fs9
                     font.bold: true
-                    color: wall.cText
+                    color: heroPane.wall.cText
                 }
 
                 MouseArea {
@@ -299,54 +317,57 @@ Rectangle {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        wall.userOverrodeScheme = true;
-                        wall.schemeIndex = (wall.effectiveSchemeIndex + 1) % wall.matugenSchemes.length;
-                        wall.applySystemPalette(wall.selectedAccentHex);
+                        heroPane.wall.userOverrodeScheme = true;
+                        heroPane.wall.schemeIndex = (heroPane.wall.effectiveSchemeIndex + 1) % heroPane.wall.matugenSchemes.length;
+                        heroPane.wall.applySystemPalette(heroPane.wall.selectedAccentHex);
                     }
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 32
-                radius: wall.r(10)
-                color: wall.matugenMode === "light" ? Qt.alpha(wall.cAccent, 0.18) : wall.cBgBase
+                Layout.preferredHeight: 32
+                radius: heroPane.wall.rad10
+                color: heroPane.wall.matugenMode === "light" ? heroPane.wall.cAccent16 : heroPane.wall.cBgBase
                 border.width: 1
-                border.color: wall.matugenMode === "light" ? wall.cAccent : wall.cBorder
+                border.color: heroPane.wall.matugenMode === "light" ? heroPane.wall.cAccent : heroPane.wall.cBorder
 
                 Text {
                     anchors.centerIn: parent
-                    text: wall.matugenMode === "dark" ? "󰖔 DARK" : "󰖨 LIGHT"
+                    text: heroPane.wall.matugenMode === "dark" ? "󰖔 DARK" : "󰖨 LIGHT"
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(9)
+                    font.pixelSize: heroPane.wall.fs9
                     font.bold: true
-                    color: wall.cText
+                    color: heroPane.wall.cText
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        wall.matugenMode = (wall.matugenMode === "dark") ? "light" : "dark";
-                        wall.applySystemPalette(wall.selectedAccentHex);
+                        heroPane.wall.matugenMode = (heroPane.wall.matugenMode === "dark") ? "light" : "dark";
+                        heroPane.wall.applySystemPalette(heroPane.wall.selectedAccentHex);
                     }
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 32
-                radius: wall.r(10)
-                color: trMa.containsMouse ? wall.glass(wall.cBgElevated, 0.9) : wall.cBgBase
+                Layout.preferredHeight: 32
+                radius: heroPane.wall.rad10
+                color: trMa.containsMouse ? heroPane.wall.cElev90 : heroPane.wall.cBgBase
                 border.width: 1
-                border.color: wall.cBorder
+                border.color: heroPane.wall.cBorder
 
                 Text {
                     anchors.centerIn: parent
-                    text: "󰿣 " + wall.currentTransition.toUpperCase()
+                    text: "󰿣 " + heroPane.wall.currentTransition.toUpperCase()
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(9)
-                    color: wall.cSubtext
+                    font.pixelSize: heroPane.wall.fs9
+                    color: heroPane.wall.cSubtext
                 }
 
                 MouseArea {
@@ -354,39 +375,41 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: wall.transitionIndex = (wall.transitionIndex + 1) % wall.transitionEffects.length
+                    onClicked: heroPane.wall.transitionIndex = (heroPane.wall.transitionIndex + 1) % heroPane.wall.transitionEffects.length
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 32
-                radius: wall.r(10)
-                color: wall.targetWorkspace > 0 ? Qt.alpha(wall.cAccent, 0.16) : wall.cBgBase
+                Layout.preferredHeight: 32
+                radius: heroPane.wall.rad10
+                color: heroPane.wall.targetWorkspace > 0 ? heroPane.wall.cAccent16 : heroPane.wall.cBgBase
                 border.width: 1
-                border.color: wall.targetWorkspace > 0 ? wall.cAccent : wall.cBorder
+                border.color: heroPane.wall.targetWorkspace > 0 ? heroPane.wall.cAccent : heroPane.wall.cBorder
 
                 Text {
                     anchors.centerIn: parent
-                    text: wall.targetWorkspace === 0 ? "WS: ALL" : ("WS: 0" + wall.targetWorkspace)
+                    text: heroPane.wall.targetWorkspace === 0 ? "WS: ALL" : ("WS: 0" + heroPane.wall.targetWorkspace)
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(9)
+                    font.pixelSize: heroPane.wall.fs9
                     font.bold: true
-                    color: wall.targetWorkspace > 0 ? wall.cAccent : wall.cSubtext
+                    color: heroPane.wall.targetWorkspace > 0 ? heroPane.wall.cAccent : heroPane.wall.cSubtext
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: (m) => {
                         if (m.button === Qt.RightButton) {
-                            if (wall.targetWorkspace > 0) {
-                                wall.unbindWorkspace(String(wall.targetWorkspace));
+                            if (heroPane.wall.targetWorkspace > 0) {
+                                heroPane.wall.unbindWorkspace(String(heroPane.wall.targetWorkspace));
                             }
-                            wall.targetWorkspace = 0;
+                            heroPane.wall.targetWorkspace = 0;
                         } else {
-                            wall.targetWorkspace = (wall.targetWorkspace + 1) % 10;
+                            heroPane.wall.targetWorkspace = (heroPane.wall.targetWorkspace + 1) % 10;
                         }
                     }
                 }
@@ -401,27 +424,26 @@ Rectangle {
             spacing: 8
 
             Rectangle {
-                Layout.preferredWidth: wall.confirmDelete ? 88 : 74
-                height: 38
-                radius: wall.r(11)
-                color: wall.confirmDelete
+                Layout.preferredWidth: heroPane.wall.confirmDelete ? 88 : 74
+                Layout.preferredHeight: 38
+                radius: heroPane.wall.rad11
+                color: heroPane.wall.confirmDelete
                        ? "#F43F5E"
-                       : (delMa.containsMouse ? "#33F43F5E" : wall.cBgBase)
+                       : (delMa.containsMouse ? "#33F43F5E" : heroPane.wall.cBgBase)
                 border.width: 1
-                border.color: (wall.confirmDelete || delMa.containsMouse) ? "#F43F5E" : wall.cBorder
-                opacity: wall.activeItem ? 1.0 : 0.45
-
-                Behavior on Layout.preferredWidth { NumberAnimation { duration: wall.dur(120) } }
+                border.color: (heroPane.wall.confirmDelete || delMa.containsMouse) ? "#F43F5E" : heroPane.wall.cBorder
+                opacity: heroPane.wall.activeItem ? 1.0 : 0.45
 
                 Text {
                     anchors.centerIn: parent
-                    text: wall.confirmDelete ? "CONFIRM?" : "󰆴 DEL [X]"
+                    text: heroPane.wall.confirmDelete ? "CONFIRM?" : "󰆴 DEL [X]"
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(9)
+                    font.pixelSize: heroPane.wall.fs9
                     font.bold: true
-                    color: wall.confirmDelete
+                    color: heroPane.wall.confirmDelete
                            ? "#FFFFFF"
-                           : (delMa.containsMouse ? "#F43F5E" : wall.cSubtext)
+                           : (delMa.containsMouse ? "#F43F5E" : heroPane.wall.cSubtext)
                 }
 
                 MouseArea {
@@ -429,26 +451,27 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: wall.requestDeleteWallpaper(wall.activeItem)
+                    onClicked: heroPane.wall.requestDeleteWallpaper(heroPane.wall.activeItem)
                 }
             }
 
             Rectangle {
                 Layout.preferredWidth: 86
-                height: 38
-                radius: wall.r(11)
-                color: fitMa.containsMouse ? wall.glass(wall.cBgElevated, 0.9) : wall.cBgBase
+                Layout.preferredHeight: 38
+                radius: heroPane.wall.rad11
+                color: fitMa.containsMouse ? heroPane.wall.cElev90 : heroPane.wall.cBgBase
                 border.width: 1
-                border.color: fitMa.containsMouse ? wall.cAccent : wall.cBorder
-                opacity: wall.activeItem && !wall.activeItem.isVideo ? 1.0 : 0.45
+                border.color: fitMa.containsMouse ? heroPane.wall.cAccent : heroPane.wall.cBorder
+                opacity: heroPane.wall.activeItem && !heroPane.wall.activeItem.isVideo ? 1.0 : 0.45
 
                 Text {
                     anchors.centerIn: parent
-                    text: wall.isCropping ? "CROP..." : "󰆞 FIT [C]"
+                    text: heroPane.wall.isCropping ? "CROP..." : "󰆞 FIT [C]"
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(9)
+                    font.pixelSize: heroPane.wall.fs9
                     font.bold: true
-                    color: wall.cText
+                    color: heroPane.wall.cText
                 }
 
                 MouseArea {
@@ -456,24 +479,25 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: wall.cropToMonitor(wall.activeItem)
+                    onClicked: heroPane.wall.cropToMonitor(heroPane.wall.activeItem)
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 38
-                radius: wall.r(11)
-                color: applyMa.containsMouse ? Qt.lighter(wall.cAccent, 1.1) : wall.cAccent
-                opacity: wall.activeItem ? 1.0 : 0.45
+                Layout.preferredHeight: 38
+                radius: heroPane.wall.rad11
+                color: applyMa.containsMouse ? heroPane.wall.cAccentLight : heroPane.wall.cAccent
+                opacity: heroPane.wall.activeItem ? 1.0 : 0.45
 
                 Text {
                     anchors.centerIn: parent
                     text: "APPLY"
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(10)
+                    font.pixelSize: heroPane.wall.fs10
                     font.bold: true
-                    color: wall.onAccent
+                    color: heroPane.wall.onAccent
                 }
 
                 MouseArea {
@@ -481,7 +505,7 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: wall.applyWallpaper(wall.activeItem)
+                    onClicked: heroPane.wall.applyWallpaper(heroPane.wall.activeItem)
                 }
             }
         }

@@ -1,8 +1,8 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
-import Quickshell
-import Quickshell.Hyprland
 
 Item {
     id: root
@@ -15,48 +15,34 @@ Item {
     property real rawVel: 0.0
     property real smoothVel: 0.0
 
-    Timer {
-        id: velDecayTimer
-        interval: 16
-        repeat: true
-        running: wall.visible && Math.abs(root.smoothVel) > 0.002
+    readonly property bool animOk: !wall.perfMode && !wall.reduceMotion && wall.durMul > 0
+
+    // Нативный VSync FrameAnimation вместо 16ms Timer
+    FrameAnimation {
+        id: velDecayAnim
+        running: root.wall.visible && Math.abs(root.smoothVel) > 0.002
         onTriggered: {
-            root.smoothVel *= 0.84;
+            const dt = Math.min(0.05, Math.max(0.004, frameTime));
+            root.smoothVel *= Math.pow(0.84, dt * 60.0);
             if (Math.abs(root.smoothVel) <= 0.002) root.smoothVel = 0.0;
         }
     }
 
-    function stepBy(delta) {
-        let count = wall.wallpapers ? wall.wallpapers.length : 0;
+    function stepBy(delta: int): void {
+        const count = wall.wallpapers ? wall.wallpapers.length : 0;
         if (count <= 0) return;
         let next = (wall.currentIndex + delta) % count;
         if (next < 0) next += count;
         wall.currentIndex = next;
     }
 
-    function cyclePalette(delta) {
-        let pal = wall.activePalette || [];
-        if (pal.length === 0) return;
-        if (wall.selectedAccentHex === "") {
-            wall.applySystemPalette(String(delta > 0 ? pal[0] : pal[pal.length - 1]));
-            return;
-        }
-        let idx = pal.indexOf(wall.selectedAccentHex);
-        if (idx === -1) {
-            wall.applySystemPalette(String(pal[0]));
-            return;
-        }
-        let next = idx + delta;
-        if (next < 0 || next >= pal.length) {
-            wall.applySystemPalette("");
-        } else {
-            wall.applySystemPalette(String(pal[next]));
-        }
+    function cyclePalette(delta: int): void {
+        wall.cyclePalette(delta);
     }
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: Math.round(10 * (wall.densK || 1.0))
+        spacing: Math.round(10 * (root.wall.densK || 1.0))
 
         // 1. 3D COVERFLOW STAGE
         Item {
@@ -71,13 +57,14 @@ Item {
             Column {
                 anchors.centerIn: parent
                 spacing: 8
-                visible: !wall.wallpapers || wall.wallpapers.length === 0
+                visible: !root.wall.wallpapers || root.wall.wallpapers.length === 0
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: wall.isScanning ? "SCANNING WALLPAPERS..." : "NO WALLPAPERS MATCH FILTER"
-                    color: wall.cSubtext
-                    font.family: wall.fontUi
-                    font.pixelSize: wall.fs(13)
+                    text: root.wall.isScanning ? "SCANNING WALLPAPERS..." : "NO WALLPAPERS MATCH FILTER"
+                    textFormat: Text.PlainText
+                    color: root.wall.cSubtext
+                    font.family: root.wall.fontUi
+                    font.pixelSize: root.wall.fs(13)
                     font.weight: Font.Bold
                     font.letterSpacing: 1.2
                 }
@@ -86,25 +73,25 @@ Item {
             PathView {
                 id: coverflow
                 anchors.fill: parent
-                visible: wall.wallpapers && wall.wallpapers.length > 0
-                model: wall.wallpapers
-                currentIndex: wall.currentIndex
-                pathItemCount: Math.max(1, Math.min(5, wall.wallpapers ? wall.wallpapers.length : 1))
+                visible: root.wall.wallpapers && root.wall.wallpapers.length > 0
+                model: root.wall.wallpapers
+                currentIndex: root.wall.currentIndex
+                pathItemCount: Math.max(1, Math.min(5, root.wall.wallpapers ? root.wall.wallpapers.length : 1))
                 preferredHighlightBegin: 0.5
                 preferredHighlightEnd: 0.5
                 highlightRangeMode: PathView.StrictlyEnforceRange
                 snapMode: PathView.SnapOneItem
                 dragMargin: width
-                highlightMoveDuration: wall.reduceMotion ? 0 : wall.dur(280)
+                highlightMoveDuration: root.wall.reduceMotion ? 0 : root.wall.dur(280)
 
                 onCurrentIndexChanged: {
-                    if (currentIndex >= 0 && currentIndex !== wall.currentIndex) {
-                        wall.currentIndex = currentIndex;
+                    if (currentIndex >= 0 && currentIndex !== root.wall.currentIndex) {
+                        root.wall.currentIndex = currentIndex;
                     }
                 }
 
                 onOffsetChanged: {
-                    let count = wall.wallpapers ? wall.wallpapers.length : 0;
+                    const count = root.wall.wallpapers ? root.wall.wallpapers.length : 0;
                     if (count <= 1) {
                         root.rawVel = 0;
                         root.smoothVel = 0;
@@ -115,9 +102,8 @@ Item {
                     if (d < -count * 0.5) d += count;
                     root.lastOffset = offset;
                     root.rawVel = Math.max(-1.8, Math.min(1.8, d * 4.5));
-                    if (!wall.reduceMotion) {
+                    if (!root.wall.reduceMotion) {
                         root.smoothVel = root.smoothVel * 0.55 + root.rawVel * 0.45;
-                        if (!velDecayTimer.running) velDecayTimer.restart();
                     }
                 }
 
@@ -131,20 +117,14 @@ Item {
                     PathAttribute { name: "itemAngle"; value: 36 }
                     PathAttribute { name: "itemBlur"; value: 1.0 }
 
-                    PathLine {
-                        x: stage.width * 0.5
-                        y: stage.height * 0.5
-                    }
+                    PathLine { x: stage.width * 0.5; y: stage.height * 0.5 }
                     PathAttribute { name: "itemScale"; value: 1.0 }
                     PathAttribute { name: "itemZ"; value: 100 }
                     PathAttribute { name: "itemOpacity"; value: 1.0 }
                     PathAttribute { name: "itemAngle"; value: 0 }
                     PathAttribute { name: "itemBlur"; value: 0.0 }
 
-                    PathLine {
-                        x: stage.width * 0.96
-                        y: stage.height * 0.5
-                    }
+                    PathLine { x: stage.width * 0.96; y: stage.height * 0.5 }
                     PathAttribute { name: "itemScale"; value: 0.62 }
                     PathAttribute { name: "itemZ"; value: 10 }
                     PathAttribute { name: "itemOpacity"; value: 0.42 }
@@ -164,23 +144,23 @@ Item {
                     readonly property real pAngle: PathView.itemAngle !== undefined ? PathView.itemAngle : 0.0
                     readonly property real pBlur: PathView.itemBlur !== undefined ? PathView.itemBlur : 0.0
                     readonly property bool isCenter: PathView.isCurrentItem
-                    readonly property bool isFav: Boolean(modelData && modelData.path && wall.favoritePaths[modelData.path])
-                    readonly property string boundWs: modelData ? wall.workspaceForPath(modelData.path) : ""
-                    readonly property var resInfo: modelData ? wall.resolutionMeta(modelData.w, modelData.h) : ({ tag: "", color: wall.cSubtext })
-                    readonly property string fileName: modelData && modelData.path ? modelData.path.split("/").pop() : ""
-                    readonly property string thumbSrc: (modelData && !modelData.broken && (modelData.thumbPath || !modelData.isVideo))
-                                                       ? ("file://" + (modelData.thumbPath || modelData.path))
+                    readonly property bool isFav: Boolean(modelData && modelData.path && root.wall.favoritePaths[modelData.path])
+                    readonly property string boundWs: modelData ? root.wall.workspaceForPath(modelData.path) : ""
+                    readonly property var resInfo: modelData ? root.wall.resolutionMeta(modelData.w, modelData.h) : ({ tag: "", color: root.wall.cSubtext })
+                    readonly property string fileName: modelData ? (modelData._fileName || "") : ""
+                    readonly property string thumbSrc: (modelData && !modelData.broken)
+                                                       ? (modelData._fileUrl || ((modelData.thumbPath || !modelData.isVideo) ? ("file://" + (modelData.thumbPath || modelData.path)) : ""))
                                                        : ""
-                    readonly property real whipTilt: wall.reduceMotion ? 0 : Math.max(-14, Math.min(14, root.smoothVel * 11.0))
-                    readonly property real rgbShift: (!wall.perfMode && !wall.reduceMotion) ? Math.min(8.0, Math.abs(root.smoothVel) * 5.5) : 0.0
+                    readonly property real whipTilt: root.wall.reduceMotion ? 0 : Math.max(-14, Math.min(14, root.smoothVel * 11.0))
+                    readonly property real rgbShift: (!root.wall.perfMode && !root.wall.reduceMotion) ? Math.min(8.0, Math.abs(root.smoothVel) * 5.5) : 0.0
 
                     z: PathView.itemZ !== undefined ? PathView.itemZ : (isCenter ? 100 : 10)
                     opacity: PathView.itemOpacity !== undefined ? PathView.itemOpacity : 1.0
-                    scale: pScale * (cardMouse.containsMouse && wall.hoverFx && !isCenter ? 1.04 : 1.0)
+                    scale: pScale * (cardMouse.containsMouse && root.wall.hoverFx && !isCenter ? 1.04 : 1.0)
 
                     Behavior on scale {
-                        enabled: !wall.reduceMotion
-                        NumberAnimation { duration: wall.dur(160); easing.type: wall.easeStd }
+                        enabled: root.animOk
+                        NumberAnimation { duration: root.wall.dur(160); easing.type: root.wall.easeStd }
                     }
 
                     transform: Rotation {
@@ -193,39 +173,44 @@ Item {
                     Rectangle {
                         anchors.fill: cardFrame
                         anchors.topMargin: 8
-                        radius: wall.r(18)
+                        radius: root.wall.rad18
                         color: "#55000000"
-                        visible: !wall.perfMode
+                        visible: !root.wall.perfMode
                     }
 
-                    Rectangle {
+                    // Ленивые RGB-рамки на GPU Translate
+                    Loader {
                         anchors.fill: cardFrame
-                        anchors.leftMargin: -cardDelegate.rgbShift
-                        anchors.rightMargin: cardDelegate.rgbShift
-                        radius: wall.r(18)
-                        color: "transparent"
-                        border.width: 2
-                        border.color: "#55FF3366"
-                        visible: cardDelegate.rgbShift > 0.6
-                    }
-                    Rectangle {
-                        anchors.fill: cardFrame
-                        anchors.leftMargin: cardDelegate.rgbShift
-                        anchors.rightMargin: -cardDelegate.rgbShift
-                        radius: wall.r(18)
-                        color: "transparent"
-                        border.width: 2
-                        border.color: "#5500E5FF"
-                        visible: cardDelegate.rgbShift > 0.6
+                        active: cardDelegate.rgbShift > 0.6
+                        sourceComponent: Component {
+                            Item {
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: root.wall.rad18
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: "#55FF3366"
+                                    transform: Translate { x: -cardDelegate.rgbShift }
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: root.wall.rad18
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: "#5500E5FF"
+                                    transform: Translate { x: cardDelegate.rgbShift }
+                                }
+                            }
+                        }
                     }
 
                     Rectangle {
                         id: cardFrame
                         anchors.fill: parent
-                        radius: wall.r(18)
-                        color: wall.glass(wall.cBgCard, 0.92)
+                        radius: root.wall.rad18
+                        color: root.wall.cCard92
                         border.width: cardDelegate.isCenter ? 2 : 1
-                        border.color: cardDelegate.isCenter ? wall.previewAccent : wall.cBorder
+                        border.color: cardDelegate.isCenter ? root.wall.previewAccent : root.wall.cBorder
 
                         Rectangle {
                             id: cardMask
@@ -233,31 +218,19 @@ Item {
                             anchors.margins: cardDelegate.isCenter ? 2 : 1
                             radius: Math.max(4, cardFrame.radius - 2)
                             visible: false
-                            layer.enabled: true
+                            layer.enabled: root.wall.visible && !root.wall.perfMode
+                            layer.smooth: true
                         }
 
-                        Item {
-                            id: mediaContainer
-                            anchors.fill: parent
-                            anchors.margins: cardDelegate.isCenter ? 2 : 1
-                            visible: wall.perfMode
-
-                            Image {
-                                anchors.fill: parent
-                                source: cardDelegate.thumbSrc
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                cache: true
-                                sourceSize.width: 960
-                                sourceSize.height: 600
-                            }
-                        }
-
+                        // Единый mediaSource (без дубля 960x600 Image!)
                         Item {
                             id: mediaSource
                             anchors.fill: parent
                             anchors.margins: cardDelegate.isCenter ? 2 : 1
-                            visible: false
+                            visible: root.wall.perfMode
+                            clip: root.wall.perfMode
+                            layer.enabled: root.wall.visible && !root.wall.perfMode
+                            layer.smooth: true
 
                             Image {
                                 anchors.fill: parent
@@ -265,29 +238,37 @@ Item {
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                                 cache: true
-                                sourceSize.width: 960
-                                sourceSize.height: 600
+                                sourceSize: Qt.size(720, 450)
                             }
 
-                            AnimatedImage {
+                            Loader {
                                 anchors.fill: parent
-                                visible: cardDelegate.isCenter && Boolean(cardDelegate.modelData && cardDelegate.modelData.isAnimated && !cardDelegate.modelData.broken)
-                                source: visible ? ("file://" + cardDelegate.modelData.path) : ""
-                                fillMode: Image.PreserveAspectCrop
-                                playing: visible && wall.visible
-                                asynchronous: true
+                                active: root.wall.visible && !root.wall.peekMode && cardDelegate.isCenter
+                                        && Boolean(cardDelegate.modelData && cardDelegate.modelData.isAnimated && !cardDelegate.modelData.broken)
+                                sourceComponent: Component {
+                                    AnimatedImage {
+                                        source: "file://" + cardDelegate.modelData.path
+                                        fillMode: Image.PreserveAspectCrop
+                                        playing: root.wall.visible && !root.wall.peekMode
+                                        asynchronous: true
+                                    }
+                                }
                             }
                         }
 
-                        MultiEffect {
+                        Loader {
                             anchors.fill: mediaSource
-                            visible: !wall.perfMode
-                            source: mediaSource
-                            maskEnabled: true
-                            maskSource: cardMask
-                            blurEnabled: !cardDelegate.isCenter && cardDelegate.pBlur > 0.05
-                            blur: Math.min(0.45, cardDelegate.pBlur * 0.35)
-                            blurMax: 16
+                            active: root.wall.visible && !root.wall.perfMode && mediaSource.layer.enabled && cardMask.layer.enabled
+                            sourceComponent: Component {
+                                MultiEffect {
+                                    source: mediaSource.layer.enabled ? mediaSource : null
+                                    maskEnabled: cardMask.layer.enabled
+                                    maskSource: cardMask.layer.enabled ? cardMask : null
+                                    blurEnabled: !cardDelegate.isCenter && cardDelegate.pBlur > 0.05
+                                    blur: Math.min(0.45, cardDelegate.pBlur * 0.35)
+                                    blurMax: 16
+                                }
+                            }
                         }
 
                         Rectangle {
@@ -295,7 +276,7 @@ Item {
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             anchors.margins: cardDelegate.isCenter ? 2 : 1
-                            height: Math.round(54 * (wall.densK || 1.0))
+                            height: Math.round(54 * (root.wall.densK || 1.0))
                             radius: Math.max(4, cardFrame.radius - 2)
                             gradient: Gradient {
                                 GradientStop { position: 0.0; color: "transparent" }
@@ -313,7 +294,7 @@ Item {
                                 visible: Boolean(cardDelegate.modelData && (cardDelegate.modelData.isVideo || cardDelegate.modelData.isAnimated))
                                 height: 22
                                 width: liveTxt.implicitWidth + 12
-                                radius: wall.r(7)
+                                radius: root.wall.rad7
                                 color: "#B80A0D14"
                                 border.width: 1
                                 border.color: "#44FFFFFF"
@@ -321,9 +302,10 @@ Item {
                                     id: liveTxt
                                     anchors.centerIn: parent
                                     text: (cardDelegate.modelData && cardDelegate.modelData.isVideo) ? "VIDEO" : "ANIM"
-                                    color: wall.previewAccent
-                                    font.family: wall.fontUi
-                                    font.pixelSize: wall.fs(10)
+                                    textFormat: Text.PlainText
+                                    color: root.wall.previewAccent
+                                    font.family: root.wall.fontUi
+                                    font.pixelSize: root.wall.fs10
                                     font.weight: Font.Bold
                                 }
                             }
@@ -332,7 +314,7 @@ Item {
                                 visible: cardDelegate.resInfo.tag !== ""
                                 height: 22
                                 width: resTxt.implicitWidth + 12
-                                radius: wall.r(7)
+                                radius: root.wall.rad7
                                 color: "#B80A0D14"
                                 border.width: 1
                                 border.color: "#33FFFFFF"
@@ -340,9 +322,10 @@ Item {
                                     id: resTxt
                                     anchors.centerIn: parent
                                     text: cardDelegate.resInfo.tag
+                                    textFormat: Text.PlainText
                                     color: cardDelegate.resInfo.color
-                                    font.family: wall.fontUi
-                                    font.pixelSize: wall.fs(10)
+                                    font.family: root.wall.fontUi
+                                    font.pixelSize: root.wall.fs10
                                     font.weight: Font.Bold
                                 }
                             }
@@ -351,15 +334,16 @@ Item {
                                 visible: cardDelegate.boundWs !== ""
                                 height: 22
                                 width: wsTxt.implicitWidth + 12
-                                radius: wall.r(7)
-                                color: wall.previewAccent
+                                radius: root.wall.rad7
+                                color: root.wall.previewAccent
                                 Text {
                                     id: wsTxt
                                     anchors.centerIn: parent
                                     text: "WS " + cardDelegate.boundWs
-                                    color: wall.onAccent
-                                    font.family: wall.fontUi
-                                    font.pixelSize: wall.fs(10)
+                                    textFormat: Text.PlainText
+                                    color: root.wall.onAccent
+                                    font.family: root.wall.fontUi
+                                    font.pixelSize: root.wall.fs10
                                     font.weight: Font.Bold
                                 }
                             }
@@ -371,25 +355,27 @@ Item {
                             anchors.margins: 10
                             width: 28
                             height: 28
-                            radius: wall.r(8)
-                            color: cardDelegate.isFav ? wall.previewAccent : "#B80A0D14"
+                            radius: root.wall.rad8
+                            color: cardDelegate.isFav ? root.wall.previewAccent : "#B80A0D14"
                             border.width: 1
-                            border.color: cardDelegate.isFav ? wall.previewAccent : "#33FFFFFF"
+                            border.color: cardDelegate.isFav ? root.wall.previewAccent : "#33FFFFFF"
                             visible: cardDelegate.isCenter || cardDelegate.isFav || cardMouse.containsMouse
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "\u2605"
-                                color: cardDelegate.isFav ? wall.onAccent : "#CBD5E1"
-                                font.pixelSize: wall.fs(13)
+                                textFormat: Text.PlainText
+                                color: cardDelegate.isFav ? root.wall.onAccent : "#CBD5E1"
+                                font.pixelSize: root.wall.fs(13)
                             }
 
                             MouseArea {
                                 anchors.fill: parent
+                                hoverEnabled: false
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: (mouse) => {
                                     mouse.accepted = true;
-                                    wall.toggleFavorite(cardDelegate.modelData);
+                                    root.wall.toggleFavorite(cardDelegate.modelData);
                                 }
                             }
                         }
@@ -405,9 +391,10 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: cardDelegate.fileName
+                                textFormat: Text.PlainText
                                 color: "#F8FAFC"
-                                font.family: wall.fontUi
-                                font.pixelSize: wall.fs(12)
+                                font.family: root.wall.fontUi
+                                font.pixelSize: root.wall.fs12
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideMiddle
                             }
@@ -415,9 +402,10 @@ Item {
                             Text {
                                 visible: Boolean(cardDelegate.modelData && cardDelegate.modelData.w > 0)
                                 text: (cardDelegate.modelData ? (cardDelegate.modelData.w + "x" + cardDelegate.modelData.h) : "")
+                                textFormat: Text.PlainText
                                 color: "#CBD5E1"
-                                font.family: wall.fontUi
-                                font.pixelSize: wall.fs(10)
+                                font.family: root.wall.fontUi
+                                font.pixelSize: root.wall.fs10
                                 font.weight: Font.Medium
                             }
                         }
@@ -431,11 +419,11 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: (mouse) => {
                             if (cardDelegate.isCenter) {
-                                let nx = Math.max(0.05, Math.min(0.95, mouse.x / Math.max(1, width))).toFixed(2);
-                                let ny = Math.max(0.05, Math.min(0.95, 1.0 - (mouse.y / Math.max(1, height)))).toFixed(2);
-                                wall.applyWallpaper(cardDelegate.modelData, nx + "," + ny);
+                                const nx = Math.max(0.05, Math.min(0.95, mouse.x / Math.max(1, width))).toFixed(2);
+                                const ny = Math.max(0.05, Math.min(0.95, 1.0 - (mouse.y / Math.max(1, height)))).toFixed(2);
+                                root.wall.applyWallpaper(cardDelegate.modelData, nx + "," + ny);
                             } else {
-                                wall.currentIndex = cardDelegate.index;
+                                root.wall.currentIndex = cardDelegate.index;
                             }
                         }
                     }
@@ -446,13 +434,12 @@ Item {
                 id: wheelHandler
                 property real accum: 0.0
                 onWheel: (event) => {
-                    let delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
-                                ? event.angleDelta.x
-                                : event.angleDelta.y;
+                    const delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
+                                  ? event.angleDelta.x : event.angleDelta.y;
                     if (delta === 0) return;
                     accum += delta;
                     if (Math.abs(accum) >= 90) {
-                        let steps = accum > 0 ? -1 : 1;
+                        const steps = accum > 0 ? -1 : 1;
                         accum = 0;
                         root.stepBy(steps);
                     }
@@ -466,12 +453,12 @@ Item {
             spacing: 10
 
             Rectangle {
-                Layout.preferredHeight: Math.round(40 * (wall.densK || 1.0))
+                Layout.preferredHeight: Math.round(40 * (root.wall.densK || 1.0))
                 Layout.preferredWidth: paletteCapsuleRow.implicitWidth + 20
-                radius: wall.r(20)
-                color: wall.glass(wall.cBgCard, 0.82)
+                radius: root.wall.r(20)
+                color: root.wall.cCard85
                 border.width: 1
-                border.color: wall.cBorder
+                border.color: root.wall.cBorder
 
                 Row {
                     id: paletteCapsuleRow
@@ -482,75 +469,84 @@ Item {
                         height: 24
                         width: autoTxt.implicitWidth + 14
                         radius: 12
-                        color: wall.selectedAccentHex === "" ? wall.previewAccent : wall.glass(wall.cBgElevated, 0.85)
+                        color: root.wall.selectedAccentHex === "" ? root.wall.previewAccent : root.wall.cElev85
                         Text {
                             id: autoTxt
                             anchors.centerIn: parent
                             text: "AUTO"
-                            color: wall.selectedAccentHex === "" ? wall.onAccent : wall.cSubtext
-                            font.family: wall.fontUi
-                            font.pixelSize: wall.fs(9)
+                            textFormat: Text.PlainText
+                            color: root.wall.selectedAccentHex === "" ? root.wall.onAccent : root.wall.cSubtext
+                            font.family: root.wall.fontUi
+                            font.pixelSize: root.wall.fs9
                             font.weight: Font.Bold
                         }
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: wall.applySystemPalette("")
+                            onClicked: root.wall.applySystemPalette("")
                         }
                     }
 
+                    // Статичная модель 6 (0 пересозданий при листании)
                     Repeater {
-                        model: wall.activePalette ? wall.activePalette.slice(0, 6) : []
+                        model: 6
                         delegate: Rectangle {
-                            required property var modelData
-                            readonly property string hexVal: String(modelData)
-                            readonly property bool isChosen: wall.selectedAccentHex === hexVal
+                            id: capSw
+                            required property int index
+                            readonly property bool hasCol: index < root.wall.activePalette.length
+                            readonly property string hexVal: hasCol ? String(root.wall.activePalette[index]) : "#000000"
+                            readonly property bool isChosen: hasCol && root.wall.selectedAccentHex === hexVal
+                            visible: hasCol
                             width: 18
                             height: 18
                             anchors.verticalCenter: parent.verticalCenter
                             radius: 9
                             color: hexVal
                             border.width: isChosen ? 2 : 1
-                            border.color: isChosen ? wall.cText : "#44FFFFFF"
+                            border.color: isChosen ? root.wall.cText : "#44FFFFFF"
                             scale: isChosen ? 1.2 : 1.0
                             Behavior on scale {
-                                enabled: !wall.reduceMotion
-                                NumberAnimation { duration: wall.dur(120); easing.type: wall.easeStd }
+                                enabled: root.animOk
+                                NumberAnimation { duration: root.wall.dur(120); easing.type: root.wall.easeStd }
                             }
                             MouseArea {
                                 anchors.fill: parent
+                                hoverEnabled: false
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: wall.applySystemPalette(hexVal)
+                                onClicked: root.wall.applySystemPalette(capSw.hexVal)
                             }
                         }
                     }
 
                     Rectangle {
                         width: 1; height: 16; anchors.verticalCenter: parent.verticalCenter
-                        color: wall.cBorder
+                        color: root.wall.cBorder
                     }
 
                     Rectangle {
                         height: 24
                         width: schemeTxt.implicitWidth + 14
                         radius: 12
-                        color: wall.glass(wall.cBgElevated, 0.85)
+                        color: root.wall.cElev85
                         Text {
                             id: schemeTxt
                             anchors.centerIn: parent
-                            text: wall.matugenSchemes[wall.effectiveSchemeIndex].label
-                            color: wall.cText
-                            font.family: wall.fontUi
-                            font.pixelSize: wall.fs(9)
+                            text: root.wall.matugenSchemes[root.wall.effectiveSchemeIndex].label
+                            textFormat: Text.PlainText
+                            color: root.wall.cText
+                            font.family: root.wall.fontUi
+                            font.pixelSize: root.wall.fs9
                             font.weight: Font.Bold
                         }
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                wall.userOverrodeScheme = true;
-                                wall.schemeIndex = (wall.schemeIndex + 1) % wall.matugenSchemes.length;
-                                if (wall.activeItem) wall.applySystemPalette(wall.selectedAccentHex);
+                                root.wall.userOverrodeScheme = true;
+                                root.wall.schemeIndex = (root.wall.schemeIndex + 1) % root.wall.matugenSchemes.length;
+                                if (root.wall.activeItem) root.wall.applySystemPalette(root.wall.selectedAccentHex);
                             }
                         }
                     }
@@ -559,22 +555,24 @@ Item {
                         height: 24
                         width: modeTxt.implicitWidth + 12
                         radius: 12
-                        color: wall.glass(wall.cBgElevated, 0.85)
+                        color: root.wall.cElev85
                         Text {
                             id: modeTxt
                             anchors.centerIn: parent
-                            text: wall.matugenMode === "dark" ? "DARK" : "LIGHT"
-                            color: wall.cSubtext
-                            font.family: wall.fontUi
-                            font.pixelSize: wall.fs(9)
+                            text: root.wall.matugenMode === "dark" ? "DARK" : "LIGHT"
+                            textFormat: Text.PlainText
+                            color: root.wall.cSubtext
+                            font.family: root.wall.fontUi
+                            font.pixelSize: root.wall.fs9
                             font.weight: Font.Bold
                         }
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                wall.matugenMode = (wall.matugenMode === "dark") ? "light" : "dark";
-                                if (wall.activeItem) wall.applySystemPalette(wall.selectedAccentHex);
+                                root.wall.matugenMode = (root.wall.matugenMode === "dark") ? "light" : "dark";
+                                if (root.wall.activeItem) root.wall.applySystemPalette(root.wall.selectedAccentHex);
                             }
                         }
                     }
@@ -584,12 +582,12 @@ Item {
             Item { Layout.fillWidth: true }
 
             Rectangle {
-                Layout.preferredHeight: Math.round(40 * (wall.densK || 1.0))
+                Layout.preferredHeight: Math.round(40 * (root.wall.densK || 1.0))
                 Layout.preferredWidth: actionCapsuleRow.implicitWidth + 20
-                radius: wall.r(20)
-                color: wall.glass(wall.cBgCard, 0.82)
+                radius: root.wall.r(20)
+                color: root.wall.cCard85
                 border.width: 1
-                border.color: wall.cBorder
+                border.color: root.wall.cBorder
 
                 Row {
                     id: actionCapsuleRow
@@ -600,26 +598,28 @@ Item {
                         height: 24
                         width: wsTargetTxt.implicitWidth + 14
                         radius: 12
-                        color: wall.targetWorkspace > 0 ? wall.glass(wall.previewAccent, 0.22) : wall.glass(wall.cBgElevated, 0.85)
+                        color: root.wall.targetWorkspace > 0 ? root.wall.glass(root.wall.previewAccent, 0.22) : root.wall.cElev85
                         Text {
                             id: wsTargetTxt
                             anchors.centerIn: parent
-                            text: wall.targetWorkspace > 0 ? ("WS 0" + wall.targetWorkspace) : "ALL WS"
-                            color: wall.targetWorkspace > 0 ? wall.previewAccent : wall.cText
-                            font.family: wall.fontUi
-                            font.pixelSize: wall.fs(9)
+                            text: root.wall.targetWorkspace > 0 ? ("WS 0" + root.wall.targetWorkspace) : "ALL WS"
+                            textFormat: Text.PlainText
+                            color: root.wall.targetWorkspace > 0 ? root.wall.previewAccent : root.wall.cText
+                            font.family: root.wall.fontUi
+                            font.pixelSize: root.wall.fs9
                             font.weight: Font.Bold
                         }
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: (mouse) => {
                                 if (mouse.button === Qt.RightButton) {
-                                    let bound = wall.activeItem ? wall.workspaceForPath(wall.activeItem.path) : "";
-                                    if (bound !== "") wall.unbindWorkspace(bound);
+                                    const bound = root.wall.activeItem ? root.wall.workspaceForPath(root.wall.activeItem.path) : "";
+                                    if (bound !== "") root.wall.unbindWorkspace(bound);
                                 } else {
-                                    wall.targetWorkspace = (wall.targetWorkspace + 1) % 10;
+                                    root.wall.targetWorkspace = (root.wall.targetWorkspace + 1) % 10;
                                 }
                             }
                         }
@@ -629,20 +629,22 @@ Item {
                         height: 24
                         width: fxTxt.implicitWidth + 14
                         radius: 12
-                        color: wall.glass(wall.cBgElevated, 0.85)
+                        color: root.wall.cElev85
                         Text {
                             id: fxTxt
                             anchors.centerIn: parent
-                            text: "FX: " + wall.currentTransition.toUpperCase()
-                            color: wall.cSubtext
-                            font.family: wall.fontUi
-                            font.pixelSize: wall.fs(9)
+                            text: "FX: " + root.wall.currentTransition.toUpperCase()
+                            textFormat: Text.PlainText
+                            color: root.wall.cSubtext
+                            font.family: root.wall.fontUi
+                            font.pixelSize: root.wall.fs9
                             font.weight: Font.Bold
                         }
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: wall.transitionIndex = (wall.transitionIndex + 1) % wall.transitionEffects.length
+                            onClicked: root.wall.transitionIndex = (root.wall.transitionIndex + 1) % root.wall.transitionEffects.length
                         }
                     }
 
@@ -650,44 +652,49 @@ Item {
                         height: 24
                         width: fitTxt.implicitWidth + 12
                         radius: 12
-                        color: wall.glass(wall.cBgElevated, 0.85)
-                        visible: Boolean(wall.activeItem && !wall.activeItem.isVideo)
-                        opacity: wall.isCropping ? 0.5 : 1.0
+                        color: root.wall.cElev85
+                        visible: Boolean(root.wall.activeItem && !root.wall.activeItem.isVideo)
+                        opacity: root.wall.isCropping ? 0.5 : 1.0
                         Text {
                             id: fitTxt
                             anchors.centerIn: parent
-                            text: wall.isCropping ? "FIT..." : "FIT [C]"
-                            color: wall.cText
-                            font.family: wall.fontUi
-                            font.pixelSize: wall.fs(9)
+                            text: root.wall.isCropping ? "FIT..." : "FIT [C]"
+                            textFormat: Text.PlainText
+                            color: root.wall.cText
+                            font.family: root.wall.fontUi
+                            font.pixelSize: root.wall.fs9
                             font.weight: Font.Bold
                         }
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: wall.cropToMonitor(wall.activeItem)
+                            onClicked: root.wall.cropToMonitor(root.wall.activeItem)
                         }
                     }
 
                     Rectangle {
-                        readonly property bool isArmed: Boolean(wall.confirmDelete && wall.activeItem && wall.deleteTargetPath === wall.activeItem.path)
+                        id: delCap
+                        readonly property bool isArmed: Boolean(root.wall.confirmDelete && root.wall.activeItem && root.wall.deleteTargetPath === root.wall.activeItem.path)
                         height: 24
                         width: delTxt.implicitWidth + 12
                         radius: 12
-                        color: isArmed ? "#DC2626" : wall.glass(wall.cBgElevated, 0.85)
+                        color: isArmed ? "#DC2626" : root.wall.cElev85
                         Text {
                             id: delTxt
                             anchors.centerIn: parent
-                            text: parent.isArmed ? "CONFIRM [X]" : "\uf1f8"
-                            color: parent.isArmed ? "#FFFFFF" : "#F87171"
-                            font.family: wall.fontUi
-                            font.pixelSize: wall.fs(10)
+                            text: delCap.isArmed ? "CONFIRM [X]" : "\uf1f8"
+                            textFormat: Text.PlainText
+                            color: delCap.isArmed ? "#FFFFFF" : "#F87171"
+                            font.family: root.wall.fontUi
+                            font.pixelSize: root.wall.fs10
                             font.weight: Font.Bold
                         }
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: wall.requestDeleteWallpaper(wall.activeItem)
+                            onClicked: root.wall.requestDeleteWallpaper(root.wall.activeItem)
                         }
                     }
 
@@ -695,21 +702,23 @@ Item {
                         height: 26
                         width: applyTxt.implicitWidth + 22
                         radius: 13
-                        color: wall.previewAccent
+                        color: root.wall.previewAccent
                         Text {
                             id: applyTxt
                             anchors.centerIn: parent
                             text: "APPLY"
-                            color: wall.onAccent
-                            font.family: wall.fontUi
-                            font.pixelSize: wall.fs(10)
+                            textFormat: Text.PlainText
+                            color: root.wall.onAccent
+                            font.family: root.wall.fontUi
+                            font.pixelSize: root.wall.fs10
                             font.weight: Font.Bold
                             font.letterSpacing: 0.6
                         }
                         MouseArea {
                             anchors.fill: parent
+                            hoverEnabled: false
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: wall.applyWallpaper(wall.activeItem, "0.50,0.50")
+                            onClicked: root.wall.applyWallpaper(root.wall.activeItem, "0.50,0.50")
                         }
                     }
                 }
@@ -720,12 +729,12 @@ Item {
         Rectangle {
             id: timelineBar
             Layout.fillWidth: true
-            height: Math.round(32 * (wall.densK || 1.0))
-            radius: wall.r(16)
-            color: wall.glass(wall.cBgCard, 0.78)
+            Layout.preferredHeight: Math.round(32 * (root.wall.densK || 1.0))
+            radius: root.wall.rad16
+            color: root.wall.cCard85
             border.width: 1
-            border.color: wall.cBorder
-            visible: wall.wallpapers && wall.wallpapers.length > 0
+            border.color: root.wall.cBorder
+            visible: root.wall.wallpapers && root.wall.wallpapers.length > 0
 
             RowLayout {
                 anchors.fill: parent
@@ -735,14 +744,14 @@ Item {
 
                 Text {
                     text: {
-                        let total = wall.wallpapers ? wall.wallpapers.length : 0;
-                        let cur = total > 0 ? (wall.currentIndex + 1) : 0;
-                        let pad = n => (n < 10 ? "0" + n : String(n));
-                        return pad(cur) + " / " + pad(total);
+                        const total = root.wall.wallpapers ? root.wall.wallpapers.length : 0;
+                        const cur = total > 0 ? (root.wall.currentIndex + 1) : 0;
+                        return (cur < 10 ? "0" + cur : String(cur)) + " / " + (total < 10 ? "0" + total : String(total));
                     }
-                    color: wall.previewAccent
-                    font.family: wall.fontUi
-                    font.pixelSize: wall.fs(10)
+                    textFormat: Text.PlainText
+                    color: root.wall.previewAccent
+                    font.family: root.wall.fontUi
+                    font.pixelSize: root.wall.fs10
                     font.weight: Font.Bold
                 }
 
@@ -751,67 +760,62 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
+                    readonly property real curPos: (root.wall.wallpapers && root.wall.wallpapers.length > 1)
+                                                   ? (root.wall.currentIndex / (root.wall.wallpapers.length - 1))
+                                                   : 0.0
+                    readonly property color tickDimCol: root.wall.glass(root.wall.cSubtext, 0.35)
+
                     Row {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        spacing: Math.max(2, (width - 36 * 2) / 35)
+                        spacing: Math.max(2, (width - 72) / 35)
                         clip: true
                         Repeater {
                             model: 36
                             delegate: Rectangle {
                                 required property int index
                                 readonly property real normPos: index / 35.0
-                                readonly property real curPos: (wall.wallpapers && wall.wallpapers.length > 1)
-                                                               ? (wall.currentIndex / (wall.wallpapers.length - 1))
-                                                               : 0.0
                                 width: 2
                                 height: (index % 5 === 0) ? 14 : 7
                                 anchors.verticalCenter: parent.verticalCenter
                                 radius: 1
-                                color: normPos <= curPos ? wall.previewAccent : wall.glass(wall.cSubtext, 0.35)
+                                color: normPos <= scrubTrack.curPos ? root.wall.previewAccent : scrubTrack.tickDimCol
                             }
                         }
                     }
 
                     Rectangle {
+                        id: scrubHandle
                         anchors.verticalCenter: parent.verticalCenter
                         width: 6
                         height: 18
                         radius: 3
-                        color: wall.previewAccent
+                        color: root.wall.previewAccent
                         border.width: 1
-                        border.color: wall.onAccent
-                        x: {
-                            let total = wall.wallpapers ? wall.wallpapers.length : 1;
-                            if (total <= 1) return (parent.width - width) * 0.5;
-                            return Math.max(0, Math.min(parent.width - width, (parent.width - width) * (wall.currentIndex / (total - 1))));
+                        border.color: root.wall.onAccent
+                        transform: Translate {
+                            x: (root.wall.wallpapers && root.wall.wallpapers.length > 1)
+                               ? Math.max(0, Math.min(scrubTrack.width - scrubHandle.width, (scrubTrack.width - scrubHandle.width) * scrubTrack.curPos))
+                               : (scrubTrack.width - scrubHandle.width) * 0.5
                         }
                     }
 
                     MouseArea {
                         id: scrubMouse
                         anchors.fill: parent
+                        hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
-                        function seekAt(mx) {
-                            let total = wall.wallpapers ? wall.wallpapers.length : 0;
+                        function seekAt(mx: real): void {
+                            const total = root.wall.wallpapers ? root.wall.wallpapers.length : 0;
                             if (total <= 1) return;
-                            let ratio = Math.max(0, Math.min(1, mx / Math.max(1, width)));
-                            let idx = Math.round(ratio * (total - 1));
-                            if (idx !== wall.currentIndex) wall.currentIndex = idx;
+                            const ratio = Math.max(0, Math.min(1, mx / Math.max(1, width)));
+                            const idx = Math.round(ratio * (total - 1));
+                            if (idx !== root.wall.currentIndex) root.wall.currentIndex = idx;
                         }
                         onPressed: (mouse) => seekAt(mouse.x)
                         onPositionChanged: (mouse) => { if (pressed) seekAt(mouse.x); }
                     }
-                }
-
-                Text {
-                    visible: wall.statusFlashText !== ""
-                    text: wall.statusFlashText
-                    color: wall.previewAccent
-                    font.family: wall.fontUi
-                    font.pixelSize: wall.fs(10)
-                    font.weight: Font.Bold
                 }
             }
         }

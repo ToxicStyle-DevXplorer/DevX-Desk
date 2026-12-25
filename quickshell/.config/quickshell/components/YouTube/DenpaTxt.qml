@@ -9,4 +9,5 @@ Text {
     font.pixelSize: t.rootRef.fs(13)
     elide: Text.ElideRight
     verticalAlignment: Text.AlignVCenter
+    textFormat: Text.PlainText
 }

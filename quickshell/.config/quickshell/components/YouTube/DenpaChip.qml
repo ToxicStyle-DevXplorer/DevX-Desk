@@ -5,7 +5,7 @@ Rectangle {
     id: chip
     required property var rootRef
     required property string label
-    property color paint: Qt.alpha(rootRef.fg, 0.075)
+    property color paint: rootRef.cFg075
     property bool strong: false
     signal clicked
 
@@ -13,31 +13,35 @@ Rectangle {
     implicitHeight: 32
     implicitWidth: caption.implicitWidth + 20
     radius: rootRef.modeIndex === 2 ? 11 : rootRef.modeIndex === 3 ? 1 : 5
-    color: tap.pressed ? Qt.alpha(rootRef.pop, 0.6) : paint
+    color: tap.pressed ? rootRef.cPop60 : paint
     opacity: enabled ? 1 : 0.45
     border.width: activeFocus ? 2 : 1
-    border.color: (activeFocus || hover.hovered) ? rootRef.pop : Qt.alpha(rootRef.fg, 0.10)
+    border.color: (activeFocus || hover.hovered) ? rootRef.pop : rootRef.cFg10
     Behavior on color { enabled: chip.rootRef.motion; ColorAnimation { duration: 130 } }
     Behavior on border.color { enabled: chip.rootRef.motion; ColorAnimation { duration: 130 } }
     Keys.onReturnPressed: chip.clicked()
     Keys.onSpacePressed: chip.clicked()
 
     Rectangle {
-        visible: chip.strong && !chip.rootRef.isAnime
-        x: hover.hovered ? 7 : 4
-        y: x
-        radius: chip.radius
-        width: chip.width
-        height: chip.height
-        color: "#0b0b11"
-        z: -1
-        Behavior on x {
+        id: chipShadow
+        visible: chip.strong && !chip.rootRef.isAnime && !chip.rootRef.perfMode
+        property real shift: hover.hovered ? 7 : 4
+        Behavior on shift {
             enabled: chip.rootRef.motion
             NumberAnimation {
                 duration: 180
                 easing.type: Easing.OutBack
             }
         }
+        transform: Translate {
+            x: chipShadow.shift
+            y: chipShadow.shift
+        }
+        radius: chip.radius
+        width: chip.width
+        height: chip.height
+        color: "#0b0b11"
+        z: -1
     }
 
     DenpaTxt {

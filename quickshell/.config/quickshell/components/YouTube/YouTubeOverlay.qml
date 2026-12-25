@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-import QtQuick.Shapes
 import QtMultimedia
 import Quickshell
 import Quickshell.Wayland
@@ -505,8 +504,21 @@ PanelWindow {
         }
     ]
 
-    readonly property var sty: findById(stylePresets, stylePreset, 1)
-    readonly property var mot: findById(animProfiles, reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile), 0)
+    readonly property var stylePresetMap: {
+        const m = {};
+        for (let i = 0; i < stylePresets.length; i++)
+            m[stylePresets[i].id] = stylePresets[i];
+        return m;
+    }
+    readonly property var animProfileMap: {
+        const m = {};
+        for (let i = 0; i < animProfiles.length; i++)
+            m[animProfiles[i].id] = animProfiles[i];
+        return m;
+    }
+
+    readonly property var sty: stylePresetMap[stylePreset] || stylePresets[1]
+    readonly property var mot: animProfileMap[reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)] || animProfiles[0]
     readonly property int nowHour: new Date(nowMs).getHours()
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
     readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? sysAccent : (accentMode === "custom" ? customAccent : sty.accent)
@@ -515,10 +527,10 @@ PanelWindow {
         const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
         if (dynamicColor)
             return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1);
+        if (!isDark && l > 0.48)
+            return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0);
         if (sty.id === "system" && accentMode !== "custom")
             return c;
-        if (!isDark && l > 0.62)
-            return Qt.hsla(h, s, 0.46, 1);
         if (isDark && l < 0.35)
             return Qt.hsla(h, s, 0.58, 1);
         return c;
@@ -549,12 +561,10 @@ PanelWindow {
     }
 
     function bgLuminance(c) {
-        const col = Qt.lighter(c, 1.0);
-        return 0.299 * col.r + 0.587 * col.g + 0.114 * col.b;
+        return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
     }
 
     function adaptiveText(bgColor) {
-        // Чем темнее фон — тем светлее текст, и наоборот (плавная инверсная кривая яркости)
         const rawL = bgLuminance(bgColor);
         const effL = rawL * panelAlpha + (isDark ? 0.06 : 0.22) * (1.0 - panelAlpha);
         if (effL < 0.50) {
@@ -574,6 +584,26 @@ PanelWindow {
     readonly property color onAccent: onColor(accent)
     readonly property color cDanger: "#f38ba8"
 
+    // Кэшированные alpha-цвета (устраняют Qt.alpha() в делегатах и частых биндингах)
+    readonly property color cFg06: Qt.alpha(fg, 0.06)
+    readonly property color cFg075: Qt.alpha(fg, 0.075)
+    readonly property color cFg08: Qt.alpha(fg, 0.08)
+    readonly property color cFg10: Qt.alpha(fg, 0.10)
+    readonly property color cFg12: Qt.alpha(fg, 0.12)
+    readonly property color cFg15: Qt.alpha(fg, 0.15)
+    readonly property color cFg16: Qt.alpha(fg, 0.16)
+    readonly property color cFg48: Qt.alpha(fg, 0.48)
+    readonly property color cFg56: Qt.alpha(fg, 0.56)
+    readonly property color cFg72: Qt.alpha(fg, 0.72)
+    readonly property color cPop16: Qt.alpha(pop, 0.16)
+    readonly property color cPop42: Qt.alpha(pop, 0.42)
+    readonly property color cPop45: Qt.alpha(pop, 0.45)
+    readonly property color cPop60: Qt.alpha(pop, 0.60)
+
+    readonly property var shibuyaTags: ["渋谷", "SHIBUYA", "放送中", "ラーメン"]
+    readonly property var layoutModes: ["grid", "row", "dual", "split", "magazine"]
+    readonly property var defaultHeadings: ["Daily shuffle", "Street picks", "Trending now", "Reading shelf", "[SYSTEM // NEW CHAPTER]"]
+
     readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
     readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
     readonly property bool solid: solidSurfaces || perfMode
@@ -588,20 +618,13 @@ PanelWindow {
     readonly property real overshoot: mot.ov * overshootMul
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
 
-    function findById(list, id, fallbackIdx) {
-        for (let i = 0; i < list.length; i++)
-            if (list[i].id === id)
-                return list[i];
-        return list[fallbackIdx];
-    }
     function inRange(h, from, to) {
         if (from === to)
             return false;
         return from < to ? (h >= from && h < to) : (h >= from || h < to);
     }
     function onColor(c) {
-        const col = Qt.lighter(c, 1.0);
-        return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.62 ? "#101114" : "#ffffff";
+        return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#101114" : "#ffffff";
     }
     function glass(c, alpha) {
         return Qt.alpha(c, Math.max(0, Math.min(1, alpha * sty.card)));
@@ -620,14 +643,18 @@ PanelWindow {
             return;
         for (let i = 0; i < uiCfgKeys.length; i++) {
             const k = uiCfgKeys[i];
-            if (d[k] !== undefined && d[k] !== null)
-                root[k] = k === "stylePreset" && d[k] === "devx-system" ? "system" : d[k];
+            if (d[k] !== undefined && d[k] !== null) {
+                const val = (k === "stylePreset" && d[k] === "devx-system") ? "system" : d[k];
+                if (root[k] !== val)
+                    root[k] = val;
+            }
         }
     }
 
     FileView {
         id: uiCfgFile
         path: root.uiCfgPath
+        blockLoading: false
         watchChanges: true
         onFileChanged: reload()
         onLoaded: {
@@ -689,19 +716,32 @@ PanelWindow {
         } catch (e) {}
     }
 
+    property string _pendingStatePayload: ""
+
+    Process {
+        id: stateSaveProc
+        running: false
+        stdinEnabled: true
+        onRunningChanged: {
+            if (running && root._pendingStatePayload !== "") {
+                stateSaveProc.write(root._pendingStatePayload + "\n");
+                root._pendingStatePayload = "";
+            }
+        }
+    }
+
     function saveDenpaState() {
-        const payload = JSON.stringify({
+        _pendingStatePayload = JSON.stringify({
             readerModes: readerModes,
             youtubeTags: youtubeTags,
             readerNightDim: readerNightDim,
             readerFitMode: readerFitMode,
             autoNextEpisode: autoNextEpisode
         });
-        Quickshell.execDetached([
-            "sh", "-c",
-            "DIR=$(dirname \"$1\"); mkdir -p \"$DIR\" && TMP=\"${1}.tmp.$$\" && printf '%s' \"$2\" > \"$TMP\" && mv -f \"$TMP\" \"$1\"",
-            "sh", root.denpaStatePath, payload
-        ]);
+        stateSaveProc.command = [root.helperPath, "save-state-stdin", root.denpaStatePath];
+        if (stateSaveProc.running)
+            stateSaveProc.running = false;
+        stateSaveProc.running = true;
     }
 
     FileView {
@@ -717,8 +757,19 @@ PanelWindow {
         nowMs = Date.now();
     }
 
+    Component.onDestruction: {
+        clockTimer.stop();
+        animeProgressTimer.stop();
+        mpvPollTimer.stop();
+        mpvPollDelay.stop();
+        closeHideTimer.stop();
+        feedRevealAnim.stop();
+        inlinePlayer.stop();
+    }
+
     property bool overlayVisible: false
-    property string helperPath: decodeURIComponent(Qt.resolvedUrl("../../scripts/yt_helper.py").toString().replace(/^file:\/\//, ""))
+    property bool windowAnimating: false
+    readonly property string helperPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/denpa_helper"
 
     property string activeTab: "recs"
     property string layoutMode: "grid"      // "row" | "grid" | "dual" | "split" | "magazine"
@@ -784,8 +835,28 @@ PanelWindow {
     readonly property var browsers: ["default", "zen", "firefox", "brave", "chromium", "vivaldi"]
     readonly property var selectedVideo: (currentIndex >= 0 && currentIndex < videosList.length) ? videosList[currentIndex] : null
 
-    visible: overlayVisible || mainPanel.opacity > 0.01
+    visible: overlayVisible || windowAnimating
     color: "transparent"
+
+    Timer {
+        id: closeHideTimer
+        interval: root.motion ? Math.max(50, root.dur(240)) : 0
+        repeat: false
+        onTriggered: root.windowAnimating = false
+    }
+
+    onOverlayVisibleChanged: {
+        if (overlayVisible) {
+            windowAnimating = true;
+            closeHideTimer.restart();
+        } else if (motion) {
+            windowAnimating = true;
+            closeHideTimer.restart();
+        } else {
+            windowAnimating = false;
+            closeHideTimer.stop();
+        }
+    }
 
     WlrLayershell.namespace: "devx-youtube"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -815,7 +886,7 @@ PanelWindow {
             id: inlineAudio
             volume: root.inlineVolume
         }
-        videoOutput: playerCtrlCard.inlineVideoOut
+        videoOutput: playerLoader.item ? playerLoader.item.inlineVideoOut : null
         onMediaStatusChanged: {
             if (mediaStatus === MediaPlayer.EndOfMedia && root.playingAnime !== "" && root.autoNextEpisode && root.episodeIndex + 1 < root.episodes.length) {
                 root.episodeIndex++;
@@ -872,6 +943,7 @@ PanelWindow {
     onCurrentIndexChanged: if (currentIndex >= 0)
         Qt.callLater(() => feed.positionViewAtIndex(Math.floor(currentIndex / columns), ListView.Contain))
     Timer {
+        id: clockTimer
         interval: 60000
         running: root.overlayVisible
         repeat: true
@@ -1072,12 +1144,12 @@ PanelWindow {
                         data = JSON.parse(raw);
                     } catch (e) {
                         data = {
-                            error: errBuf !== "" ? errBuf : ("Invalid JSON from yt_helper.py: " + raw.slice(0, 140))
+                            error: errBuf !== "" ? errBuf : ("Invalid JSON from denpa_helper: " + raw.slice(0, 140))
                         };
                     }
                 } else {
                     data = {
-                        error: errBuf !== "" ? errBuf : "No response from yt_helper.py"
+                        error: errBuf !== "" ? errBuf : "No response from denpa_helper"
                     };
                 }
                 try {
@@ -1103,7 +1175,7 @@ PanelWindow {
     }
     function request(args, callback) {
         const task = processFactory.createObject(root, {
-            command: ["python3", helperPath].concat(args),
+            command: [helperPath].concat(args),
             done: callback
         });
         task.running = true;
@@ -1153,7 +1225,7 @@ PanelWindow {
             currentIndex = 0;
             activeTab = "recs";
             selectedChannelId = "";
-            heading = ["Daily shuffle", "Street picks", "Trending now", "Reading shelf", "[SYSTEM // NEW CHAPTER]"][modeIndex];
+            heading = defaultHeadings[modeIndex];
             triggerFeedReveal();
             const ts = modeCacheTs[kind] || 0;
             if ((Date.now() - ts) > 150000) {
@@ -1169,7 +1241,7 @@ PanelWindow {
         const q = query.trim(), kind = mediaUniverse;
         selectedChannelId = "";
         activeTab = q ? "search" : "recs";
-        heading = q || ["Daily shuffle", "Street picks", "Trending now", "Reading shelf", "[SYSTEM // NEW CHAPTER]"][modeIndex];
+        heading = q || defaultHeadings[modeIndex];
         let args;
         if (kind === "youtube")
             args = q ? ["search", q, "30"] : ["recs"];
@@ -1298,7 +1370,7 @@ PanelWindow {
             return;
         isDownloading = true;
         errorText = "";
-        dlProc.command = ["python3", helperPath, "download", url, qualityPreset];
+        dlProc.command = [helperPath, "download", url, qualityPreset];
         dlProc.running = true;
     }
     function seek(seconds) {
@@ -1319,6 +1391,7 @@ PanelWindow {
             playInline(selectedVideo);
     }
     Timer {
+        id: animeProgressTimer
         interval: 10000
         repeat: true
         running: root.inlineHasMedia && root.playingAnime !== "" && inlinePlayer.duration > 0
@@ -1334,18 +1407,18 @@ PanelWindow {
         }
     }
     function loadKeybinds() {
-        kbProc.command = ["python3", helperPath, "get-keybinds"];
+        kbProc.command = [helperPath, "get-keybinds"];
         kbProc.running = true;
     }
 
     function saveKeybinds(newKb) {
         keybinds = newKb;
-        kbSaveProc.command = ["python3", helperPath, "save-keybinds", JSON.stringify(newKb)];
+        kbSaveProc.command = [helperPath, "save-keybinds", JSON.stringify(newKb)];
         kbSaveProc.running = true;
     }
 
     function loadSubsSilent() {
-        subsProc.command = ["python3", helperPath, "subs"];
+        subsProc.command = [helperPath, "subs"];
         subsProc.running = true;
     }
 
@@ -1377,7 +1450,7 @@ PanelWindow {
         var idx = browsers.indexOf(cookieBrowser);
         var next = browsers[(idx + 1) % browsers.length];
         cookieBrowser = next;
-        browserProc.command = ["python3", helperPath, "set-browser", next];
+        browserProc.command = [helperPath, "set-browser", next];
         browserProc.running = true;
     }
 
@@ -1429,7 +1502,8 @@ PanelWindow {
             return;
         runHelper(["add-sub", val], function (data) {
             subsList = data.subs || [];
-            if (sidebar && sidebar.addChannelInput) sidebar.addChannelInput.text = "";
+            if (sidebarLoader.item && sidebarLoader.item.addChannelInput)
+                sidebarLoader.item.addChannelInput.text = "";
             loadFeed();
         });
     }
@@ -1442,16 +1516,32 @@ PanelWindow {
         });
     }
 
+    function handleMpvJson(text) {
+        try {
+            const parsed = JSON.parse((text || "").trim());
+            if (parsed.status)
+                root.mpvState = parsed.status;
+            else if (parsed && parsed.running !== undefined)
+                root.mpvState = parsed;
+        } catch (e) {}
+    }
+
     function sendMpv(action, arg) {
-        mpvCmdProc.command = arg !== undefined && arg !== "" ? ["python3", helperPath, "mpv-cmd", action, String(arg)] : ["python3", helperPath, "mpv-cmd", action];
-        mpvCmdProc.running = true;
+        if (mpvDaemonProc.running) {
+            const line = (arg !== undefined && arg !== "") ? ("cmd " + action + " " + String(arg) + "\n") : ("cmd " + action + "\n");
+            mpvDaemonProc.write(line);
+        } else {
+            const args = (arg !== undefined && arg !== "") ? ["mpv-cmd", action, String(arg)] : ["mpv-cmd", action];
+            request(args, data => {
+                if (data && data.status)
+                    root.mpvState = data.status;
+            });
+        }
     }
 
     function pollMpvStatus() {
-        if (!mpvStatusProc.running) {
-            mpvStatusProc.command = ["python3", helperPath, "mpv-status"];
-            mpvStatusProc.running = true;
-        }
+        if (mpvDaemonProc.running)
+            mpvDaemonProc.write("status\n");
     }
 
     function openInBrowser(video) {
@@ -1495,6 +1585,7 @@ PanelWindow {
     }
 
     Timer {
+        id: mpvPollTimer
         interval: 1000
         repeat: true
         running: root.overlayVisible && !root.isReader
@@ -1508,44 +1599,18 @@ PanelWindow {
         onTriggered: root.pollMpvStatus()
     }
 
+    // Постоянный легковесный демон MPV IPC (0 спавнов процессов на скраббинг и 1с-опрос)
     Process {
-        id: mpvStatusProc
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var parsed = JSON.parse(this.text);
-                    if (parsed && parsed.running !== undefined)
-                        root.mpvState = parsed;
-                } catch (e) {}
-            }
+        id: mpvDaemonProc
+        command: [root.helperPath, "--mpv-daemon"]
+        stdinEnabled: true
+        running: root.overlayVisible && !root.isReader
+        stdout: SplitParser {
+            onRead: line => root.handleMpvJson(line)
         }
-    }
-
-    Process {
-        id: mpvCmdProc
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var parsed = JSON.parse(this.text);
-                    if (parsed.status)
-                        root.mpvState = parsed.status;
-                    else if (parsed.running === false)
-                        root.mpvState = ({
-                                "running": false,
-                                "paused": false,
-                                "pos": 0,
-                                "dur": 0,
-                                "posStr": "0:00",
-                                "durStr": "0:00",
-                                "volume": 100,
-                                "speed": 1.0,
-                                "hasVideo": true,
-                                "title": ""
-                            });
-                } catch (e) {}
-            }
+        onRunningChanged: {
+            if (running)
+                mpvDaemonProc.write("status\n");
         }
     }
 
@@ -1555,7 +1620,7 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    var p = JSON.parse(this.text);
+                    const p = JSON.parse(this.text);
                     if (p.keybinds)
                         root.keybinds = p.keybinds;
                 } catch (e) {}
@@ -1572,7 +1637,7 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    var p = JSON.parse(this.text);
+                    const p = JSON.parse(this.text);
                     if (p.subs)
                         root.subsList = p.subs;
                     if (p.browser)
@@ -1599,7 +1664,7 @@ PanelWindow {
             onStreamFinished: {
                 root.isDownloading = false;
                 try {
-                    var p = JSON.parse(this.text);
+                    const p = JSON.parse(this.text);
                     if (p.error)
                         root.errorText = p.error;
                     else if (p.filename) {
@@ -1625,6 +1690,7 @@ PanelWindow {
         }
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: false
             enabled: !root.isPinned
             onClicked: root.close()
         }
@@ -1645,18 +1711,18 @@ PanelWindow {
                     event.accepted = true;
                     return;
                 }
-                var kname = root.eventToKeyName(event);
+                const kname = root.eventToKeyName(event);
                 if (kname !== "") {
-                    var conflictAction = "";
-                    var kbKeys = Object.keys(root.keybinds || {});
-                    for (var ci = 0; ci < kbKeys.length; ci++) {
+                    let conflictAction = "";
+                    const kbKeys = Object.keys(root.keybinds || {});
+                    for (let ci = 0; ci < kbKeys.length; ci++) {
                         if (kbKeys[ci] !== root.capturingAction && String(root.keybinds[kbKeys[ci]] || "").toUpperCase() === kname.toUpperCase()) {
                             conflictAction = kbKeys[ci];
                             break;
                         }
                     }
                     root.keybindConflict = conflictAction !== "" ? ("Conflict: '" + kname + "' is already assigned to '" + conflictAction + "'") : "";
-                    var updated = Object.assign({}, root.keybinds);
+                    const updated = Object.assign({}, root.keybinds);
                     updated[root.capturingAction] = kname;
                     root.saveKeybinds(updated);
                     root.capturingAction = "";
@@ -1681,7 +1747,11 @@ PanelWindow {
                 return;
             }
 
-            if (searchInput.activeFocus || (sidebar && sidebar.addChannelInput && sidebar.addChannelInput.activeFocus) || root.keybindsOpen || reader.hasInputFocus || (extensionsPanel && extensionsPanel.hasInputFocus))
+            if (searchInput.activeFocus
+                || Boolean(sidebarLoader.item && sidebarLoader.item.addChannelInput && sidebarLoader.item.addChannelInput.activeFocus)
+                || root.keybindsOpen
+                || Boolean(readerLoader.item && readerLoader.item.hasInputFocus)
+                || Boolean(extLoader.item && extLoader.item.hasInputFocus))
                 return;
             // Переключение вселенных: Ctrl+Tab / Ctrl+Shift+Tab и 1–5
             if (event.modifiers & Qt.ControlModifier) {
@@ -1703,47 +1773,48 @@ PanelWindow {
                     return;
                 }
             }
-            if (root.showPreview && root.isReader) {
+            if (root.showPreview && root.isReader && readerLoader.item) {
+                const rdr = readerLoader.item;
                 const shift = Boolean(event.modifiers & Qt.ShiftModifier);
                 const ctrl = Boolean(event.modifiers & Qt.ControlModifier);
                 if (!ctrl) {
                     if (event.key === Qt.Key_PageDown || (event.key === Qt.Key_Space && !shift)) {
-                        reader.turn(1);
+                        rdr.turn(1);
                         event.accepted = true;
                         return;
                     }
                     if (event.key === Qt.Key_PageUp || (event.key === Qt.Key_Space && shift)) {
-                        reader.turn(-1);
+                        rdr.turn(-1);
                         event.accepted = true;
                         return;
                     }
                     if (event.key === Qt.Key_J) {
-                        reader.turn(1);
+                        rdr.turn(1);
                         event.accepted = true;
                         return;
                     }
                     if (event.key === Qt.Key_K) {
-                        reader.turn(-1);
+                        rdr.turn(-1);
                         event.accepted = true;
                         return;
                     }
                     if (event.key === Qt.Key_H) {
-                        reader.turn(reader.isRtl ? 1 : -1);
+                        rdr.turn(rdr.isRtl ? 1 : -1);
                         event.accepted = true;
                         return;
                     }
                     if (event.key === Qt.Key_L) {
-                        reader.turn(reader.isRtl ? -1 : 1);
+                        rdr.turn(rdr.isRtl ? -1 : 1);
                         event.accepted = true;
                         return;
                     }
                     if (event.key === Qt.Key_BracketLeft) {
-                        reader.stepChapter(-1);
+                        rdr.stepChapter(-1);
                         event.accepted = true;
                         return;
                     }
                     if (event.key === Qt.Key_BracketRight) {
-                        reader.stepChapter(1);
+                        rdr.stepChapter(1);
                         event.accepted = true;
                         return;
                     }
@@ -1754,20 +1825,20 @@ PanelWindow {
                         return;
                     }
                     if (event.key === Qt.Key_M) {
-                        reader.toggleCurrentRead();
+                        rdr.toggleCurrentRead();
                         event.accepted = true;
                         return;
                     }
                     if (event.key === Qt.Key_0) {
-                        reader.resetZoom();
+                        rdr.resetZoom();
                         event.accepted = true;
                         return;
                     }
-                    const delta = reader.vertical
+                    const delta = rdr.vertical
                         ? (event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1 : 0)
-                        : (event.key === Qt.Key_Left ? (reader.isRtl ? 1 : -1) : event.key === Qt.Key_Right ? (reader.isRtl ? -1 : 1) : 0);
+                        : (event.key === Qt.Key_Left ? (rdr.isRtl ? 1 : -1) : event.key === Qt.Key_Right ? (rdr.isRtl ? -1 : 1) : 0);
                     if (delta) {
-                        reader.turn(delta);
+                        rdr.turn(delta);
                         event.accepted = true;
                         return;
                     }
@@ -1787,12 +1858,12 @@ PanelWindow {
                 searchInput.forceActiveFocus();
                 event.accepted = true;
             } else if (event.key === Qt.Key_Down) {
-                var cols = root.columns;
+                const cols = root.columns;
                 if (root.currentIndex + cols < root.videosList.length)
                     root.currentIndex += cols;
                 event.accepted = true;
             } else if (event.key === Qt.Key_Up) {
-                var colsU = root.columns;
+                const colsU = root.columns;
                 if (root.currentIndex - colsU >= 0)
                     root.currentIndex -= colsU;
                 event.accepted = true;
@@ -1845,6 +1916,7 @@ PanelWindow {
             border.width: 1
             border.color: Qt.alpha(root.cAccent, root.isPinned ? 0.55 : 0.28)
             clip: true
+            layer.enabled: root.windowAnimating && root.motion
             Behavior on color {
                 ColorAnimation {
                     duration: root.motion ? root.dur(220) : 0
@@ -1879,78 +1951,84 @@ PanelWindow {
 
             MouseArea {
                 anchors.fill: parent
+                hoverEnabled: false
             }
 
-            // Единый слой TikTok Edit × Manga (RGB лучи, видоискатели, полутона, катана-блик)
-            MangaEditChrome_UI {
-                id: ytEditChrome
-                accent: root.cAccent
-                radius: mainPanel.radius
-                isDark: root.isDark
-                perfMode: root.perfMode
-                fxEnabled: root.motion
-                durMul: root.durMul
-                tagText: "DEVX // DENPA"
-                showAmbient: false
+            // Единый слой TikTok Edit × Manga (ленивая загрузка — 0 узлов в perfMode)
+            Loader {
+                id: chromeLoader
+                anchors.fill: parent
                 z: 88
-                Connections {
-                    target: root
-                    function onOverlayVisibleChanged() {
-                        if (root.overlayVisible) ytEditChrome.triggerImpact();
-                    }
-                    function onModeIndexChanged() {
-                        if (root.overlayVisible) ytEditChrome.triggerChromaOnly();
+                active: root.overlayVisible && !root.perfMode
+                sourceComponent: MangaEditChrome_UI {
+                    id: ytEditChrome
+                    accent: root.cAccent
+                    radius: mainPanel.radius
+                    isDark: root.isDark
+                    perfMode: root.perfMode
+                    fxEnabled: root.motion
+                    durMul: root.durMul
+                    tagText: "DEVX // DENPA"
+                    showAmbient: false
+                    Component.onCompleted: if (root.overlayVisible) triggerImpact()
+                    Connections {
+                        target: root
+                        function onOverlayVisibleChanged() {
+                            if (root.overlayVisible) ytEditChrome.triggerImpact();
+                        }
+                        function onModeIndexChanged() {
+                            if (root.overlayVisible) ytEditChrome.triggerChromaOnly();
+                        }
                     }
                 }
             }
 
-            Repeater {
-                model: 5
-                delegate: Rectangle {
-                    id: layerBg
-                    required property int index
+            // Единый фон вселенной (1 Rectangle вместо 5 одновременных 1280×770 Canvas)
+            Rectangle {
+                anchors.fill: parent
+                color: Qt.alpha(root.bg, root.panelAlpha)
+                Behavior on color {
+                    enabled: root.motion
+                    ColorAnimation {
+                        duration: 280
+                    }
+                }
+                // GPU-градиент для режимов 0 (Mix) и 2 (Anime) — без Canvas и FBO
+                Rectangle {
                     anchors.fill: parent
-                    color: Qt.alpha(root.layerColors[index], root.panelAlpha)
-                    opacity: index === root.modeIndex ? 1 : 0
-                    visible: opacity > 0
-                    Behavior on opacity {
-                        enabled: root.motion
-                        NumberAnimation {
-                            duration: 280
+                    visible: root.modeIndex === 0 || root.modeIndex === 2
+                    opacity: 0.14
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop {
+                            position: 0.0
+                            color: root.modeIndex === 2 ? "#ff4d6d" : "#8f8aff"
+                        }
+                        GradientStop {
+                            position: 0.72
+                            color: "transparent"
                         }
                     }
-                    Canvas {
+                }
+                // Единственный ленивый Canvas только для текстурных режимов 1 / 3 / 4
+                Loader {
+                    anchors.fill: parent
+                    active: root.overlayVisible && !root.perfMode && (root.modeIndex === 1 || root.modeIndex === 3 || root.modeIndex === 4)
+                    sourceComponent: Canvas {
                         id: grain
                         anchors.fill: parent
                         opacity: 0.11
+                        renderStrategy: Canvas.Cooperative
                         layer.enabled: true
-                        property bool dirty: true
-                        function repaintIfVisible() {
-                            if (layerBg.visible && visible && width > 0 && height > 0) {
-                                dirty = false;
-                                requestPaint();
-                            }
-                        }
-                        onVisibleChanged: if (visible && dirty)
-                            repaintIfVisible()
-                        onWidthChanged: {
-                            dirty = true;
-                            repaintIfVisible();
-                        }
-                        onHeightChanged: {
-                            dirty = true;
-                            repaintIfVisible();
-                        }
                         onPaint: {
-                            if (!layerBg.visible || width <= 0 || height <= 0)
+                            if (width <= 0 || height <= 0)
                                 return;
-                            dirty = false;
                             const ctx = getContext("2d");
                             ctx.reset();
-                            const n = layerBg.index;
+                            const n = root.modeIndex;
                             if (n === 1) {
                                 ctx.fillStyle = root.isDark ? "white" : "black";
-                                const dots = Math.min(4500, Math.floor(width * height / 220));
+                                const dots = Math.min(1800, Math.floor(width * height / 520));
                                 for (let i = 0; i < dots; i++)
                                     ctx.fillRect(Math.random() * width, Math.random() * height, 1, 2);
                                 ctx.font = "bold 128px sans-serif";
@@ -1967,62 +2045,55 @@ PanelWindow {
                                     ctx.fillRect(x, 0, 1, height);
                                 for (let y = 0; y < height; y += 32)
                                     ctx.fillRect(0, y, width, 1);
-                            } else {
-                                let grad = ctx.createRadialGradient(150, 40, 0, 150, 40, Math.max(1, width * 0.78));
-                                grad.addColorStop(0, n === 2 ? "#ff4d6d" : "#8f8aff");
-                                grad.addColorStop(1, "transparent");
-                                ctx.fillStyle = grad;
-                                ctx.fillRect(0, 0, width, height);
                             }
                         }
-                        Connections {
-                            target: layerBg
-                            function onVisibleChanged() {
-                                if (layerBg.visible && grain.dirty)
-                                    grain.repaintIfVisible();
-                            }
-                        }
+                        Component.onCompleted: requestPaint()
                         Connections {
                             target: root
-                            function onIsDarkChanged() {
-                                grain.dirty = true;
-                                grain.repaintIfVisible();
-                            }
+                            function onModeIndexChanged() { grain.requestPaint(); }
+                            function onIsDarkChanged() { grain.requestPaint(); }
                         }
                     }
                 }
             }
-            Repeater {
-                model: root.modeIndex === 2 && root.motion && root.overlayVisible ? 14 : 0
-                delegate: Shape {
-                    id: petal
-                    required property int index
-                    width: 20
-                    height: 20
-                    opacity: 0.46
-                    x: (index * 173 % 997) / 997 * mainPanel.width + Math.sin(y / 65 + index) * 30
-                    rotation: y * 0.42
-                    ShapePath {
-                        strokeWidth: -1
-                        fillColor: "#ff8fa3"
-                        startX: 2
-                        startY: 2
-                        PathCubic {
-                            control1X: 16; control1Y: 1
-                            control2X: 18; control2Y: 8
-                            x: 15; y: 17
+            // Ленивые GPU-лепестки сакуры (10 лёгких Rectangle вместо 14 Shape)
+            Loader {
+                anchors.fill: parent
+                active: root.modeIndex === 2 && root.motion && root.overlayVisible
+                sourceComponent: Item {
+                    anchors.fill: parent
+                    Repeater {
+                        model: 10
+                        delegate: Rectangle {
+                            id: petal
+                            required property int index
+                            property real progress
+                            readonly property real baseX: ((petal.index * 173 % 997) / 997) * mainPanel.width
+                            width: 14
+                            height: 9
+                            radius: 6
+                            color: "#ff8fa3"
+                            opacity: 0.44
+                            x: petal.baseX
+                            y: -20
+                            transform: [
+                                Translate {
+                                    x: Math.sin(petal.progress * 12.56 + petal.index) * 26
+                                    y: petal.progress * (mainPanel.height + 40)
+                                },
+                                Rotation {
+                                    origin.x: 7
+                                    origin.y: 4.5
+                                    angle: petal.progress * 320 + petal.index * 37
+                                }
+                            ]
+                            NumberAnimation on progress {
+                                loops: Animation.Infinite
+                                from: 0
+                                to: 1
+                                duration: 6400 + petal.index * 830
+                            }
                         }
-                        PathCubic {
-                            control1X: 6; control1Y: 15
-                            control2X: 2; control2Y: 10
-                            x: 2; y: 2
-                        }
-                    }
-                    NumberAnimation on y {
-                        loops: Animation.Infinite
-                        from: -20
-                        to: mainPanel.height + 20
-                        duration: 6400 + petal.index * 830
                     }
                 }
             }
@@ -2058,12 +2129,13 @@ PanelWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 36
                         radius: 9
-                        color: Qt.alpha(root.fg, 0.08)
+                        color: root.cFg08
                         TextField {
                             id: searchInput
                             anchors.fill: parent
+                            selectByMouse: true
                             placeholderText: "Search  /  " + root.modeNames[root.modeIndex]
-                            placeholderTextColor: Qt.alpha(root.fg, 0.56)
+                            placeholderTextColor: root.cFg56
                             color: root.fg
                             leftPadding: 14
                             background: null
@@ -2122,21 +2194,25 @@ PanelWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
                     radius: 8
-                    color: Qt.alpha(root.fg, 0.06)
+                    color: root.cFg06
                     Rectangle {
+                        id: tabHighlight
                         width: tabs.width / 5 - 8
                         height: 36
                         y: 4
-                        x: root.modeIndex * tabs.width / 5 + 4
-                        radius: 6
-                        color: root.pop
-                        Behavior on x {
+                        property real tabX: root.modeIndex * tabs.width / 5 + 4
+                        Behavior on tabX {
                             enabled: root.motion && root.animTabs
                             SpringAnimation {
                                 spring: 4
                                 damping: 0.38
                             }
                         }
+                        transform: Translate {
+                            x: tabHighlight.tabX
+                        }
+                        radius: 6
+                        color: root.pop
                         Behavior on color {
                             enabled: root.motion
                             ColorAnimation {
@@ -2149,21 +2225,22 @@ PanelWindow {
                         Repeater {
                             model: root.modeNames
                             DenpaTxt {
-                    rootRef: root
+                                id: tabItem
+                                rootRef: root
                                 required property int index
                                 required property string modelData
                                 width: tabs.width / 5
                                 height: 44
                                 horizontalAlignment: Text.AlignHCenter
-                                text: width < 149 ? root.modes[index].toUpperCase() : modelData
+                                text: width < 149 ? root.modes[tabItem.index].toUpperCase() : tabItem.modelData
                                 font.bold: true
                                 font.pixelSize: Math.min(14, root.fs(12))
-                                color: root.modeIndex === index ? root.onColor(root.pop) : root.fg
+                                color: root.modeIndex === tabItem.index ? root.onColor(root.pop) : root.fg
                                 HoverHandler {
                                     cursorShape: Qt.PointingHandCursor
                                 }
                                 TapHandler {
-                                    onTapped: root.switchMode(root.modes[parent.index])
+                                    onTapped: root.switchMode(root.modes[tabItem.index])
                                 }
                             }
                         }
@@ -2173,13 +2250,27 @@ PanelWindow {
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     spacing: 15
-                    YouTubeSidebar_UI { id: sidebar; host: root; mainPanelRef: mainPanel }
-                    DenpaExtensions {
-                        id: extensionsPanel
-                        host: root
-                        visible: root.extensionsOpen && !root.expanded
+                    Loader {
+                        id: sidebarLoader
+                        active: root.showSidebar && !root.expanded && mainPanel.width > 910
+                        visible: active
+                        Layout.preferredWidth: 154
+                        Layout.maximumWidth: 154
+                        Layout.fillHeight: true
+                        sourceComponent: YouTubeSidebar_UI {
+                            host: root
+                            mainPanelRef: mainPanel
+                        }
+                    }
+                    Loader {
+                        id: extLoader
+                        active: root.extensionsOpen && !root.expanded
+                        visible: active
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        sourceComponent: DenpaExtensions {
+                            host: root
+                        }
                     }
                     ColumnLayout {
                         visible: !root.expanded && !root.extensionsOpen
@@ -2188,7 +2279,7 @@ PanelWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             DenpaTxt {
-                    rootRef: root
+                                rootRef: root
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 text: root.heading
@@ -2199,13 +2290,14 @@ PanelWindow {
                             ComboBox {
                                 id: layoutCombo
                                 Layout.preferredWidth: 108
-                                model: ["grid", "row", "dual", "split", "magazine"]
-                                currentIndex: model.indexOf(root.layoutMode)
+                                model: root.layoutModes
+                                currentIndex: root.layoutModes.indexOf(root.layoutMode)
                                 onActivated: root.layoutMode = currentText
                                 contentItem: Text {
                                     leftPadding: 8
                                     rightPadding: 20
                                     text: layoutCombo.displayText
+                                    textFormat: Text.PlainText
                                     color: root.fg
                                     font.pixelSize: 12
                                     font.bold: true
@@ -2214,9 +2306,9 @@ PanelWindow {
                                 }
                                 background: Rectangle {
                                     radius: 6
-                                    color: Qt.alpha(root.fg, 0.08)
+                                    color: root.cFg08
                                     border.width: 1
-                                    border.color: layoutCombo.activeFocus ? root.pop : Qt.alpha(root.fg, 0.16)
+                                    border.color: layoutCombo.activeFocus ? root.pop : root.cFg16
                                 }
                                 popup: Popup {
                                     y: layoutCombo.height + 2
@@ -2227,7 +2319,7 @@ PanelWindow {
                                         radius: 6
                                         color: root.cBgCard
                                         border.width: 1
-                                        border.color: Qt.alpha(root.pop, 0.45)
+                                        border.color: root.cPop45
                                     }
                                     contentItem: ListView {
                                         clip: true
@@ -2236,18 +2328,20 @@ PanelWindow {
                                     }
                                 }
                                 delegate: ItemDelegate {
+                                    id: layoutDel
                                     required property var modelData
                                     required property int index
                                     width: layoutCombo.width - 8
-                                    highlighted: layoutCombo.highlightedIndex === index
+                                    highlighted: layoutCombo.highlightedIndex === layoutDel.index
                                     contentItem: Text {
-                                        text: modelData
-                                        color: highlighted ? root.onColor(root.pop) : root.fg
+                                        text: layoutDel.modelData
+                                        textFormat: Text.PlainText
+                                        color: layoutDel.highlighted ? root.onColor(root.pop) : root.fg
                                         font.pixelSize: 11
                                     }
                                     background: Rectangle {
                                         radius: 4
-                                        color: highlighted ? root.pop : "transparent"
+                                        color: layoutDel.highlighted ? root.pop : "transparent"
                                     }
                                 }
                             }
@@ -2258,17 +2352,18 @@ PanelWindow {
                             Layout.preferredHeight: 34
                             spacing: 3
                             Repeater {
-                                model: ["渋谷", "SHIBUYA", "放送中", "ラーメン"]
+                                model: root.shibuyaTags
                                 Rectangle {
+                                    id: shibuyaTagRect
                                     required property string modelData
                                     width: (parent.width - 9) / 4
                                     height: 31
                                     radius: 4
                                     color: "#75233c"
                                     DenpaTxt {
-                    rootRef: root
+                                        rootRef: root
                                         anchors.centerIn: parent
-                                        text: parent.modelData
+                                        text: shibuyaTagRect.modelData
                                         font.bold: true
                                         color: "#ffcf61"
                                         font.pixelSize: 11
@@ -2301,13 +2396,14 @@ PanelWindow {
                                     Repeater {
                                         model: root.continueItems
                                         DenpaChip {
+                                            id: contChip
                                             required property var modelData
                                             rootRef: root
                                             implicitHeight: 28
-                                            label: (modelData.title || "").slice(0, 22) + " • " + Math.round((modelData.progress || 0) * 100) + "%"
-                                            paint: Qt.alpha(root.pop, 0.16)
+                                            label: (contChip.modelData.title || "").slice(0, 22) + " • " + Math.round((contChip.modelData.progress || 0) * 100) + "%"
+                                            paint: root.cPop16
                                             onClicked: {
-                                                const idx = root.videosList.findIndex(v => v && v.id === modelData.id && v.universe === modelData.universe);
+                                                const idx = root.videosList.findIndex(v => v && v.id === contChip.modelData.id && v.universe === contChip.modelData.universe);
                                                 if (idx >= 0) {
                                                     root.currentIndex = idx;
                                                     root.showPreview = true;
@@ -2323,9 +2419,12 @@ PanelWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
+                            reuseItems: true
+                            pixelAligned: true
+                            boundsBehavior: Flickable.StopAtBounds
                             cacheBuffer: 480
                             spacing: 0
-                            model: Math.ceil(root.videosList.length / root.columns)
+                            model: Math.max(0, Math.ceil(root.videosList.length / Math.max(1, root.columns)))
                             ScrollBar.vertical: ScrollBar {}
                             NumberAnimation {
                                 id: feedRevealAnim
@@ -2339,11 +2438,26 @@ PanelWindow {
                                 id: line
                                 required property int index
                                 width: feed.width
-                                readonly property real cell: (width - 16) / root.columns
+                                readonly property real cell: (width - 16) / Math.max(1, root.columns)
                                 readonly property bool poster: {
-                                    const slice = root.videosList.slice(index * root.columns, (index + 1) * root.columns);
-                                    if (!slice.length) return false;
-                                    return root.modeIndex === 4 || (root.modeIndex === 0 ? slice.every(v => v.universe === "manhwa") : slice.some(v => v.universe === "manhwa"));
+                                    if (root.modeIndex === 4)
+                                        return true;
+                                    const start = line.index * root.columns;
+                                    const end = Math.min(root.videosList.length, start + root.columns);
+                                    if (start >= end)
+                                        return false;
+                                    if (root.modeIndex === 0) {
+                                        for (let k = start; k < end; k++) {
+                                            if (root.videosList[k]?.universe !== "manhwa")
+                                                return false;
+                                        }
+                                        return true;
+                                    }
+                                    for (let k = start; k < end; k++) {
+                                        if (root.videosList[k]?.universe === "manhwa")
+                                            return true;
+                                    }
+                                    return false;
                                 }
                                 height: root.layoutMode === "row" ? 137 : root.layoutMode === "magazine" ? 244 : poster ? cell * 1.5 + 60 : root.modeIndex === 3 ? cell * 1.09 + 80 : cell * 0.5625 + 88
                                 Row {
@@ -2351,7 +2465,7 @@ PanelWindow {
                                     y: 6
                                     spacing: 13
                                     Repeater {
-                                        model: root.columns
+                                        model: Math.max(0, root.columns)
                                         DenpaCard {
                                             required property int index
                                             host: root
@@ -2365,7 +2479,7 @@ PanelWindow {
                                 }
                             }
                             DenpaTxt {
-                    rootRef: root
+                                rootRef: root
                                 anchors.centerIn: parent
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
@@ -2380,25 +2494,37 @@ PanelWindow {
                         Layout.fillWidth: root.expanded || root.isZen
                         Layout.preferredWidth: root.isZen ? mainPanel.width : (root.expanded ? mainPanel.width - 36 : Math.min(mainPanel.width * 0.42, 405))
                         radius: root.isZen ? 0 : (root.modeIndex === 2 ? 16 : 7)
-                        color: root.isZen ? "#090a0e" : Qt.alpha(root.fg, 0.055)
+                        color: root.isZen ? "#090a0e" : root.cFg06
                         border.width: root.isZen ? 0 : 1
-                        border.color: Qt.alpha(root.fg, 0.15)
-                        DenpaReader {
-                            id: reader
-                            objectName: "reader"
-                            host: root
-                            visible: root.isReader
+                        border.color: root.cFg15
+                        Loader {
+                            id: readerLoader
+                            active: root.showPreview && root.isReader
+                            visible: active
                             anchors.fill: parent
                             anchors.margins: root.isZen ? 0 : 12
+                            sourceComponent: DenpaReader {
+                                objectName: "reader"
+                                host: root
+                            }
                         }
                         Flickable {
                             anchors.fill: parent
                             anchors.margins: 12
                             clip: true
                             visible: !root.isReader
+                            boundsBehavior: Flickable.StopAtBounds
                             contentWidth: width
-                            contentHeight: playerCtrlCard.implicitHeight
-                                YouTubePlayerCard_UX { id: playerCtrlCard; host: root; inlinePlayerRef: inlinePlayer }
+                            contentHeight: playerLoader.item ? playerLoader.item.implicitHeight : 0
+                            Loader {
+                                id: playerLoader
+                                active: root.showPreview && !root.isReader
+                                width: parent.width
+                                sourceComponent: YouTubePlayerCard_UX {
+                                    host: root
+                                    inlinePlayerRef: inlinePlayer
+                                }
+                            }
                         }
                     }
                 }
@@ -2408,7 +2534,7 @@ PanelWindow {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     font.pixelSize: 11
-                    color: root.errorText ? (root.night ? "#ff97a1" : "#ae1025") : Qt.alpha(root.fg, 0.72)
+                    color: root.errorText ? (root.night ? "#ff97a1" : "#ae1025") : root.cFg72
                     text: root.errorText || (root.isLoading ? "SYNC  /  Loading..." : root.notice || ("DENPA    •    " + root.videosList.length + " ITEMS     /     " + root.modeNames[root.modeIndex]))
                     ToolTip.visible: statusHover.hovered
                     ToolTip.text: text
@@ -2417,8 +2543,15 @@ PanelWindow {
                     }
                 }
             }
-            // МОДАЛЬНОЕ МЕНЮ КЕЙБИНДОВ
-            YouTubeKeybindsModal_UI { host: root }
+            // МОДАЛЬНОЕ МЕНЮ КЕЙБИНДОВ (ленивая загрузка)
+            Loader {
+                id: kbModalLoader
+                anchors.fill: parent
+                active: root.keybindsOpen
+                sourceComponent: YouTubeKeybindsModal_UI {
+                    host: root
+                }
+            }
         }
     }
 }

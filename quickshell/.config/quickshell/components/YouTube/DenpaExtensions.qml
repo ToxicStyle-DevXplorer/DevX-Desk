@@ -20,10 +20,11 @@ Item {
     property string langFilter: "ALL"
     property bool showNsfw: false
     property bool apkInputOpen: false
-    property var pendingByPkg: ({})
+    property var _pendingMap: ({})
     property int pendingRev: 0
 
-    readonly property bool hasInputFocus: extSearchInput.activeFocus || storeUrlInput.activeFocus || apkPathInput.activeFocus
+    readonly property var subTabIds: ["installed", "available", "stores"]
+    readonly property bool hasInputFocus: extSearchInput.activeFocus || storeUrlInput.activeFocus || Boolean(apkLoader.item && apkLoader.item.inputFocused)
 
     readonly property var installedList: extensions.filter(e => e && e.isInstalled)
     readonly property int updatesCount: installedList.filter(e => e.hasUpdate).length
@@ -68,18 +69,24 @@ Item {
 
     onUpdatesCountChanged: host.extensionUpdatesCount = updatesCount
     onVisibleChanged: if (visible) loadExtensions()
+    Component.onDestruction: extSearchDebounce.stop()
+
+    Timer {
+        id: extSearchDebounce
+        interval: 60
+        repeat: false
+        onTriggered: ext.searchQuery = extSearchInput.text
+    }
 
     function pendingLabel(pkgName) {
-        return (pendingRev >= 0 && pendingByPkg[pkgName]) ? pendingByPkg[pkgName] : "";
+        return (pendingRev >= 0 && _pendingMap[pkgName]) ? _pendingMap[pkgName] : "";
     }
 
     function setPending(pkgName, label) {
-        let next = Object.assign({}, pendingByPkg);
         if (label)
-            next[pkgName] = label;
+            _pendingMap[pkgName] = label;
         else
-            delete next[pkgName];
-        pendingByPkg = next;
+            delete _pendingMap[pkgName];
         pendingRev++;
     }
 
@@ -221,7 +228,8 @@ Item {
                 statusMsg = "";
                 return;
             }
-            apkPathInput.text = "";
+            if (apkLoader.item && apkLoader.item.clearInput)
+                apkLoader.item.clearInput();
             apkInputOpen = false;
             statusMsg = "APK installed";
             host.onExtensionsMutated();
@@ -291,52 +299,60 @@ Item {
             }
         }
 
-        // Текстовый ввод пути .apk (запасной способ помимо FileDialog)
-        RowLayout {
-            visible: ext.apkInputOpen
+        // Текстовый ввод пути .apk (ленивая загрузка)
+        Loader {
+            id: apkLoader
+            active: ext.apkInputOpen
+            visible: active
             Layout.fillWidth: true
-            spacing: 6
-            TextField {
-                id: apkPathInput
-                Layout.fillWidth: true
-                placeholderText: "/path/to/extension.apk"
-                color: ext.host.fg
-                placeholderTextColor: Qt.alpha(ext.host.fg, 0.48)
-                background: Rectangle {
-                    radius: 6
-                    color: Qt.alpha(ext.host.fg, 0.08)
-                    border.width: 1
-                    border.color: apkPathInput.activeFocus ? ext.host.pop : Qt.alpha(ext.host.fg, 0.16)
+            sourceComponent: RowLayout {
+                readonly property bool inputFocused: apkPathInput.activeFocus
+                function clearInput() { apkPathInput.text = ""; }
+                spacing: 6
+                TextField {
+                    id: apkPathInput
+                    Layout.fillWidth: true
+                    selectByMouse: true
+                    placeholderText: "/path/to/extension.apk"
+                    color: ext.host.fg
+                    placeholderTextColor: ext.host.cFg48
+                    background: Rectangle {
+                        radius: 6
+                        color: ext.host.cFg08
+                        border.width: 1
+                        border.color: apkPathInput.activeFocus ? ext.host.pop : ext.host.cFg16
+                    }
+                    onAccepted: ext.installApk(text)
                 }
-                onAccepted: ext.installApk(text)
-            }
-            DenpaChip {
-                rootRef: ext.host
-                label: "Install"
-                paint: ext.host.pop
-                strong: true
-                enabled: !ext.syncing && apkPathInput.text.trim() !== ""
-                onClicked: ext.installApk(apkPathInput.text)
+                DenpaChip {
+                    rootRef: ext.host
+                    label: "Install"
+                    paint: ext.host.pop
+                    strong: true
+                    enabled: !ext.syncing && apkPathInput.text.trim() !== ""
+                    onClicked: ext.installApk(apkPathInput.text)
+                }
             }
         }
 
-        // Подвкладки: Installed / Available / Stores
+        // Подвкладки: Installed / Available / Stores (статический массив — без пересоздания при поиске)
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
             Repeater {
-                model: [
-                    { id: "installed", label: "Installed (" + ext.installedList.length + ")" },
-                    { id: "available", label: "Available (" + ext.availableList.length + ")" },
-                    { id: "stores", label: "Stores (" + ext.stores.length + ")" }
-                ]
+                model: ext.subTabIds
                 DenpaChip {
-                    required property var modelData
+                    id: subTabChip
+                    required property string modelData
                     rootRef: ext.host
-                    label: modelData.label
-                    strong: ext.activeSubTab === modelData.id
-                    paint: ext.activeSubTab === modelData.id ? ext.host.pop : Qt.alpha(ext.host.fg, 0.07)
-                    onClicked: ext.activeSubTab = modelData.id
+                    label: subTabChip.modelData === "installed"
+                           ? ("Installed (" + ext.installedList.length + ")")
+                           : subTabChip.modelData === "available"
+                             ? ("Available (" + ext.availableList.length + ")")
+                             : ("Stores (" + ext.stores.length + ")")
+                    strong: ext.activeSubTab === subTabChip.modelData
+                    paint: ext.activeSubTab === subTabChip.modelData ? ext.host.pop : ext.host.cFg075
+                    onClicked: ext.activeSubTab = subTabChip.modelData
                 }
             }
             Item { Layout.fillWidth: true }
@@ -381,16 +397,23 @@ Item {
                 TextField {
                     id: extSearchInput
                     Layout.fillWidth: true
+                    selectByMouse: true
                     placeholderText: "Filter available extensions..."
                     color: ext.host.fg
-                    placeholderTextColor: Qt.alpha(ext.host.fg, 0.48)
-                    text: ext.searchQuery
-                    onTextChanged: ext.searchQuery = text
+                    placeholderTextColor: ext.host.cFg48
+                    onTextEdited: extSearchDebounce.restart()
+                    Connections {
+                        target: ext
+                        function onSearchQueryChanged() {
+                            if (extSearchInput.text !== ext.searchQuery)
+                                extSearchInput.text = ext.searchQuery;
+                        }
+                    }
                     background: Rectangle {
                         radius: 6
-                        color: Qt.alpha(ext.host.fg, 0.08)
+                        color: ext.host.cFg08
                         border.width: 1
-                        border.color: extSearchInput.activeFocus ? ext.host.pop : Qt.alpha(ext.host.fg, 0.16)
+                        border.color: extSearchInput.activeFocus ? ext.host.pop : ext.host.cFg16
                     }
                 }
                 DenpaChip {
@@ -426,11 +449,16 @@ Item {
 
         // Список установленных или доступных расширений
         ListView {
+            id: extListView
             visible: ext.activeSubTab === "installed" || ext.activeSubTab === "available"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             spacing: 6
+            reuseItems: true
+            pixelAligned: true
+            cacheBuffer: 260
+            boundsBehavior: Flickable.StopAtBounds
             model: ext.activeSubTab === "installed" ? ext.installedList : ext.availableList
             ScrollBar.vertical: ScrollBar {}
             delegate: Rectangle {
@@ -438,12 +466,12 @@ Item {
                 required property var modelData
                 readonly property string pkg: String(modelData?.pkgName || "")
                 readonly property string pLabel: ext.pendingLabel(pkg)
-                width: ListView.view.width
+                width: extListView.width
                 height: 52
                 radius: 8
-                color: Qt.alpha(ext.host.fg, 0.06)
+                color: ext.host.cFg06
                 border.width: 1
-                border.color: modelData?.hasUpdate ? Qt.alpha(ext.host.pop, 0.55) : Qt.alpha(ext.host.fg, 0.12)
+                border.color: modelData?.hasUpdate ? Qt.alpha(ext.host.pop, 0.55) : ext.host.cFg12
 
                 RowLayout {
                     anchors.fill: parent
@@ -451,16 +479,17 @@ Item {
                     anchors.rightMargin: 10
                     spacing: 10
                     Rectangle {
-                        width: 34
-                        height: 34
+                        Layout.preferredWidth: 34
+                        Layout.preferredHeight: 34
                         radius: 7
-                        color: Qt.alpha(ext.host.fg, 0.08)
+                        color: ext.host.cFg08
                         clip: true
                         Image {
                             anchors.fill: parent
                             source: extRow.modelData?.iconUrl || ""
                             asynchronous: true
                             cache: true
+                            sourceSize: Qt.size(64, 64)
                             fillMode: Image.PreserveAspectFit
                         }
                     }
@@ -546,14 +575,15 @@ Item {
                 TextField {
                     id: storeUrlInput
                     Layout.fillWidth: true
+                    selectByMouse: true
                     placeholderText: "https://.../index.min.json"
                     color: ext.host.fg
-                    placeholderTextColor: Qt.alpha(ext.host.fg, 0.48)
+                    placeholderTextColor: ext.host.cFg48
                     background: Rectangle {
                         radius: 6
-                        color: Qt.alpha(ext.host.fg, 0.08)
+                        color: ext.host.cFg08
                         border.width: 1
-                        border.color: storeUrlInput.activeFocus ? ext.host.pop : Qt.alpha(ext.host.fg, 0.16)
+                        border.color: storeUrlInput.activeFocus ? ext.host.pop : ext.host.cFg16
                     }
                     onAccepted: ext.addStore(text)
                 }
@@ -567,22 +597,27 @@ Item {
                 }
             }
             ListView {
+                id: storesListView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 spacing: 6
+                reuseItems: true
+                pixelAligned: true
+                cacheBuffer: 260
+                boundsBehavior: Flickable.StopAtBounds
                 model: ext.stores
                 ScrollBar.vertical: ScrollBar {}
                 delegate: Rectangle {
                     id: storeRow
                     required property var modelData
                     readonly property string storeUrl: typeof modelData === "string" ? modelData : String(modelData?.url || modelData?.repo || "")
-                    width: ListView.view.width
+                    width: storesListView.width
                     height: 44
                     radius: 7
-                    color: Qt.alpha(ext.host.fg, 0.06)
+                    color: ext.host.cFg06
                     border.width: 1
-                    border.color: Qt.alpha(ext.host.fg, 0.12)
+                    border.color: ext.host.cFg12
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 10

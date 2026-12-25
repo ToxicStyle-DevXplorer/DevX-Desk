@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "../../../theme"
 
@@ -13,17 +15,19 @@ Item {
     width: 86
     height: 86
 
-    function isBright(c) { return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) > 0.55 }
+    function isBright(c) { return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) > 0.56 }
     readonly property color sysCard: Qt.rgba(Theme.uiCard.r, Theme.uiCard.g, Theme.uiCard.b, 1.0)
     readonly property color sysText: Qt.rgba(Theme.uiText.r, Theme.uiText.g, Theme.uiText.b, 1.0)
-    readonly property color sysAcc: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 1.0)
+    readonly property color _sysAccRaw: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 1.0)
     readonly property bool useDark: styleMode === "dark" || (styleMode === "auto" && !isBright(sysCard))
+    readonly property color sysAcc: (!useDark && _sysAccRaw.hslLightness > 0.48)
+        ? Qt.hsla(_sysAccRaw.hslHue, Math.min(1, _sysAccRaw.hslSaturation * 1.08), 0.40, 1.0)
+        : _sysAccRaw
     readonly property color _bgCardRaw: styleMode === "auto" ? sysCard : (useDark ? "#1c1f26" : "#f7f8fa")
     readonly property color bgCard: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgCardRaw.r, _bgCardRaw.g, _bgCardRaw.b, root.surfaceOpacity)
     readonly property color fgPrimary: styleMode === "auto" ? sysText : (useDark ? "#f4f6fa" : "#15171c")
 
     readonly property var skillsMap: ({
-        // 13 from screenshot
         "sk_cpp":      { sym: "C++",  name: "C++",        bg: "#00599C", fg: "#ffffff" },
         "sk_python":   { sym: "Py",   name: "Python",     bg: "#263147", fg: "#ffd43b" },
         "sk_js":       { sym: "JS",   name: "JavaScript", bg: "#f7df1e", fg: "#111318" },
@@ -37,7 +41,6 @@ Item {
         "sk_nvim":     { sym: "N",    name: "Neovim",     bg: "#1e2530", fg: "#57a143" },
         "sk_git":      { sym: "⑂",    name: "Git",        bg: "#f05032", fg: "#ffffff" },
         "sk_obsidian": { sym: "◆",    name: "Obsidian",   bg: "#1e1b2e", fg: "#a855f7" },
-        // 30 added skills
         "sk_ts":       { sym: "TS",   name: "TypeScript", bg: "#3178c6", fg: "#ffffff" },
         "sk_rust":     { sym: "Rs",   name: "Rust",       bg: "#1f1f1f", fg: "#dea584" },
         "sk_go":       { sym: "Go",   name: "Go",         bg: "#00add8", fg: "#ffffff" },
@@ -75,11 +78,11 @@ Item {
     Rectangle {
         anchors.fill: parent; radius: 22
         color: root.styleMode === "auto" ? root.bgCard : root.info.bg
-        border.color: root.styleMode === "auto" ? Qt.rgba(root.sysAcc.r, root.sysAcc.g, root.sysAcc.b, 0.35) : Qt.rgba(1,1,1,0.10)
+        border.color: root.styleMode === "auto" ? Qt.rgba(root.sysAcc.r, root.sysAcc.g, root.sysAcc.b, 0.35) : Qt.rgba(1, 1, 1, 0.10)
         border.width: 1
 
         Text {
-            anchors.centerIn: parent; anchors.verticalCenterOffset: -7
+            anchors.centerIn: parent; anchors.verticalCenterOffset: -7; textFormat: Text.PlainText
             text: root.info.sym
             color: root.styleMode === "auto" ? root.sysAcc : root.info.fg
             font.pixelSize: root.info.sym.length >= 3 ? 20 : 28
@@ -87,7 +90,7 @@ Item {
         }
         Text {
             anchors.bottom: parent.bottom; anchors.bottomMargin: 8; anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width - 10; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+            width: parent.width - 10; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; textFormat: Text.PlainText
             text: root.info.name
             color: root.styleMode === "auto" ? root.fgPrimary : root.info.fg
             opacity: root.styleMode === "auto" ? 0.85 : 0.92

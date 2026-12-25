@@ -1,18 +1,18 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
 import "../../theme"
 import "../../services"
 
 Rectangle {
+    id: hdrRoot
     property alias logoCanvas: logoCanvas
     required property var dash
     Layout.fillWidth: true
     Layout.preferredHeight: 42
     radius: dash.r(14)
-    color: dash.glass(dash.cBgCard, 0.85)
+    color: dash.cCard85
     border.width: 1
     border.color: dash.cBorder
 
@@ -31,29 +31,33 @@ Rectangle {
                 id: logoCanvas
                 anchors.fill: parent
                 antialiasing: true
+                renderStrategy: Canvas.Cooperative
 
                 onPaint: {
-                    let w = width;
-                    let h = height;
+                    if (!visible) return;
+                    const w = width;
+                    const h = height;
                     if (w <= 4 || h <= 4) return;
-                    let ctx = getContext("2d");
+                    const ctx = getContext("2d");
                     ctx.clearRect(0, 0, w, h);
 
-                    let cx = w * 0.5;
-                    let cy = h * 0.5;
-                    let col = dash.fanBoostActive ? "#38BDF8" : dash.cpuAccent;
-                    let ang = dash.turbineAngle;
+                    const cx = w * 0.5;
+                    const cy = h * 0.5;
+                    const col = hdrRoot.dash.fanBoostActive ? Qt.color("#38BDF8") : hdrRoot.dash.cpuAccent;
+                    const ang = hdrRoot.dash.turbineAngle;
 
-                    ctx.strokeStyle = Qt.rgba(col.r, col.g, col.b, dash.fanBoostActive ? 0.85 : 0.45);
+                    ctx.strokeStyle = Qt.rgba(col.r, col.g, col.b, hdrRoot.dash.fanBoostActive ? 0.85 : 0.45);
                     ctx.lineWidth = 1.3;
                     ctx.lineCap = "round";
+                    ctx.beginPath();
                     for (let p = -1; p <= 1; p++) {
-                        let off = p * 5.0;
-                        ctx.beginPath(); ctx.moveTo(cx + off, 1.5); ctx.lineTo(cx + off, 4.0); ctx.stroke();
-                        ctx.beginPath(); ctx.moveTo(cx + off, h - 1.5); ctx.lineTo(cx + off, h - 4.0); ctx.stroke();
-                        ctx.beginPath(); ctx.moveTo(1.5, cy + off); ctx.lineTo(4.0, cy + off); ctx.stroke();
-                        ctx.beginPath(); ctx.moveTo(w - 1.5, cy + off); ctx.lineTo(w - 4.0, cy + off); ctx.stroke();
+                        const off = p * 5.0;
+                        ctx.moveTo(cx + off, 1.5); ctx.lineTo(cx + off, 4.0);
+                        ctx.moveTo(cx + off, h - 1.5); ctx.lineTo(cx + off, h - 4.0);
+                        ctx.moveTo(1.5, cy + off); ctx.lineTo(4.0, cy + off);
+                        ctx.moveTo(w - 1.5, cy + off); ctx.lineTo(w - 4.0, cy + off);
                     }
+                    ctx.stroke();
 
                     ctx.beginPath();
                     ctx.roundedRect(4.5, 4.5, w - 9.0, h - 9.0, 5.5, 5.5);
@@ -64,34 +68,30 @@ Rectangle {
                     ctx.stroke();
 
                     ctx.beginPath();
-                    ctx.arc(cx, cy, 8.6, 0, Math.PI * 2);
+                    ctx.arc(cx, cy, 8.6, 0, 6.2831853);
                     ctx.lineWidth = 1.0;
                     ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
                     ctx.stroke();
 
-                    let blades = 7;
+                    const blades = 7;
+                    const bladeStep = 6.2831853 / blades;
+                    const r1 = 2.6, r2 = 7.8, rc = (r1 + r2) * 0.55;
                     ctx.lineWidth = 1.6;
                     ctx.lineCap = "round";
                     for (let b = 0; b < blades; b++) {
-                        let a = ang + (b * Math.PI * 2) / blades;
-                        let r1 = 2.6;
-                        let r2 = 7.8;
-                        let x1 = cx + Math.cos(a) * r1;
-                        let y1 = cy + Math.sin(a) * r1;
-                        let xc = cx + Math.cos(a + 0.38) * ((r1 + r2) * 0.55);
-                        let yc = cy + Math.sin(a + 0.38) * ((r1 + r2) * 0.55);
-                        let x2 = cx + Math.cos(a + 0.62) * r2;
-                        let y2 = cy + Math.sin(a + 0.62) * r2;
-
+                        const a = ang + b * bladeStep;
                         ctx.beginPath();
-                        ctx.moveTo(x1, y1);
-                        ctx.quadraticCurveTo(xc, yc, x2, y2);
+                        ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+                        ctx.quadraticCurveTo(
+                            cx + Math.cos(a + 0.38) * rc, cy + Math.sin(a + 0.38) * rc,
+                            cx + Math.cos(a + 0.62) * r2, cy + Math.sin(a + 0.62) * r2
+                        );
                         ctx.strokeStyle = (b % 2 === 0) ? col : "rgba(255, 255, 255, 0.72)";
                         ctx.stroke();
                     }
 
                     ctx.beginPath();
-                    ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+                    ctx.arc(cx, cy, 2.5, 0, 6.2831853);
                     ctx.fillStyle = col;
                     ctx.fill();
                 }
@@ -99,55 +99,59 @@ Rectangle {
 
             MouseArea {
                 anchors.fill: parent
+                hoverEnabled: false
                 cursorShape: Qt.PointingHandCursor
-                onClicked: dash.setFanMode(dash.fanBoostActive ? 0 : 60)
+                onClicked: hdrRoot.dash.setFanMode(hdrRoot.dash.fanBoostActive ? 0 : 60)
             }
         }
 
         Text {
             text: "DevX-Desk"
+            textFormat: Text.PlainText
             font.family: Theme.fontMono
-            font.pixelSize: dash.fs(13)
+            font.pixelSize: hdrRoot.dash.fs13
             font.bold: true
             font.letterSpacing: 0.6
-            color: dash.cText
+            color: hdrRoot.dash.cText
         }
 
         Rectangle {
             Layout.preferredWidth: Math.max(82, kBadge.implicitWidth + 26)
             Layout.preferredHeight: 22
-            radius: dash.r(7)
-            color: Qt.rgba(dash.cAccent.r, dash.cAccent.g, dash.cAccent.b, 0.12)
+            radius: hdrRoot.dash.r(7)
+            color: hdrRoot.dash.cAccent12
             border.width: 1
-            border.color: Qt.rgba(dash.cAccent.r, dash.cAccent.g, dash.cAccent.b, 0.45)
+            border.color: hdrRoot.dash.cAccent45
 
             Text {
                 id: kBadge
                 anchors.centerIn: parent
-                text: dash.kernelShort
+                text: hdrRoot.dash.kernelShort
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: dash.fs(9)
+                font.pixelSize: hdrRoot.dash.fs9
                 font.bold: true
                 font.letterSpacing: 0.5
-                color: dash.cAccent
+                color: hdrRoot.dash.cAccent
             }
         }
 
         Rectangle {
-            visible: dash.failedUnitsCount > 0
+            visible: hdrRoot.dash.failedUnitsCount > 0
             Layout.preferredWidth: fBadge.implicitWidth + 16
             Layout.preferredHeight: 22
-            radius: dash.r(7)
-            color: Qt.rgba(0.96, 0.25, 0.37, 0.16)
+            radius: hdrRoot.dash.r(7)
+            color: hdrRoot.dash.cDanger16
             border.width: 1
             border.color: "#F43F5E"
 
             Text {
                 id: fBadge
                 anchors.centerIn: parent
-                text: dash.failedUnitsCount + " FAILED"
+                text: hdrRoot.dash.failedUnitsCount + " FAILED"
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: dash.fs(9)
+                font.pixelSize: hdrRoot.dash.fs9
                 font.bold: true
                 color: "#F43F5E"
             }
@@ -156,42 +160,15 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 1
             Layout.preferredHeight: 14
-            color: dash.cBorder
+            color: hdrRoot.dash.cBorder
         }
 
         Text {
-            text: "UP " + (SystemState.uptimeStr || "0m")
+            text: "UP " + (SystemState.uptimeStr || "0m") + "  ·  LOAD " + hdrRoot.dash.loadAvgText + "  ·  TASKS " + hdrRoot.dash.procsCountText
+            textFormat: Text.PlainText
             font.family: Theme.fontMono
-            font.pixelSize: dash.fs(9)
-            color: dash.cSubtext
-        }
-
-        Text {
-            text: "·"
-            font.family: Theme.fontMono
-            font.pixelSize: dash.fs(9)
-            color: dash.cSubtext
-        }
-
-        Text {
-            text: "LOAD " + dash.loadAvgText
-            font.family: Theme.fontMono
-            font.pixelSize: dash.fs(9)
-            color: dash.cSubtext
-        }
-
-        Text {
-            text: "·"
-            font.family: Theme.fontMono
-            font.pixelSize: dash.fs(9)
-            color: dash.cSubtext
-        }
-
-        Text {
-            text: "TASKS " + dash.procsCountText
-            font.family: Theme.fontMono
-            font.pixelSize: dash.fs(9)
-            color: dash.cSubtext
+            font.pixelSize: hdrRoot.dash.fs9
+            color: hdrRoot.dash.cSubtext
         }
 
         Item { Layout.fillWidth: true }
@@ -200,19 +177,20 @@ Rectangle {
             visible: typeof SystemState.openTaskManager === "function"
             Layout.preferredHeight: 28
             Layout.preferredWidth: tmTxt.implicitWidth + 16
-            radius: dash.r(14)
-            color: tmMouse.containsMouse ? dash.glass(dash.cBgElevated, 0.9) : "transparent"
+            radius: hdrRoot.dash.r(14)
+            color: tmMouse.containsMouse ? hdrRoot.dash.cElev90 : "transparent"
             border.width: 1
-            border.color: tmMouse.containsMouse ? dash.cBorderActive : dash.cBorder
+            border.color: tmMouse.containsMouse ? hdrRoot.dash.cBorderActive : hdrRoot.dash.cBorder
 
             Text {
                 id: tmTxt
                 anchors.centerIn: parent
                 text: "Tasks ↗"
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: dash.fs(9)
+                font.pixelSize: hdrRoot.dash.fs9
                 font.bold: true
-                color: tmMouse.containsMouse ? dash.cAccent : dash.cSubtext
+                color: tmMouse.containsMouse ? hdrRoot.dash.cAccent : hdrRoot.dash.cSubtext
             }
 
             MouseArea {
@@ -230,19 +208,20 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 28
-            radius: dash.r(14)
-            color: syncMouse.containsMouse ? dash.glass(dash.cBgElevated, 0.9) : "transparent"
+            radius: hdrRoot.dash.r(14)
+            color: syncMouse.containsMouse ? hdrRoot.dash.cElev90 : "transparent"
             border.width: 1
-            border.color: syncMouse.containsMouse ? dash.cBorderActive : dash.cBorder
+            border.color: syncMouse.containsMouse ? hdrRoot.dash.cBorderActive : hdrRoot.dash.cBorder
 
             Text {
                 anchors.centerIn: parent
                 text: "↻"
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: dash.fs(13)
+                font.pixelSize: hdrRoot.dash.fs13
                 font.bold: true
-                rotation: dash.syncSpin
-                color: syncMouse.containsMouse ? dash.cAccent : dash.cSubtext
+                rotation: hdrRoot.dash.syncSpin
+                color: syncMouse.containsMouse ? hdrRoot.dash.cAccent : hdrRoot.dash.cSubtext
             }
 
             MouseArea {
@@ -250,29 +229,36 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: dash.triggerRefresh()
+                onClicked: hdrRoot.dash.triggerRefresh()
             }
         }
 
         Rectangle {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 28
-            radius: dash.r(14)
-            color: closeBtnMouse.containsMouse ? dash.glass(dash.cBgElevated, 0.9) : "transparent"
+            radius: hdrRoot.dash.r(14)
+            color: closeBtnMouse.containsMouse ? hdrRoot.dash.cElev90 : "transparent"
             border.width: 1
-            border.color: closeBtnMouse.containsMouse ? dash.cBorderActive : dash.cBorder
+            border.color: closeBtnMouse.containsMouse ? hdrRoot.dash.cBorderActive : hdrRoot.dash.cBorder
 
             scale: closeBtnMouse.pressed ? 0.9 : 1.0
-            Behavior on scale { NumberAnimation { duration: dash.dur(100) } }
+            Behavior on scale {
+                enabled: !hdrRoot.dash.perfMode && !hdrRoot.dash.reduceMotion && hdrRoot.dash.durMul > 0
+                NumberAnimation { duration: hdrRoot.dash.dur(100) }
+            }
 
             Text {
                 anchors.centerIn: parent
                 text: "✕"
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: dash.fs(11)
+                font.pixelSize: hdrRoot.dash.fs11
                 rotation: closeBtnMouse.containsMouse ? 90 : 0
-                color: closeBtnMouse.containsMouse ? dash.cText : dash.cSubtext
-                Behavior on rotation { NumberAnimation { duration: dash.dur(180); easing.type: Easing.OutBack } }
+                color: closeBtnMouse.containsMouse ? hdrRoot.dash.cText : hdrRoot.dash.cSubtext
+                Behavior on rotation {
+                    enabled: !hdrRoot.dash.perfMode && !hdrRoot.dash.reduceMotion && hdrRoot.dash.durMul > 0
+                    NumberAnimation { duration: hdrRoot.dash.dur(180); easing.type: Easing.OutBack }
+                }
             }
 
             MouseArea {

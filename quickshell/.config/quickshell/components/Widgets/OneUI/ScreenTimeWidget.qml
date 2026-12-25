@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import "../../../theme"
@@ -29,8 +31,8 @@ Rectangle {
 
     function fmtDuration(sec) {
         sec = Math.max(0, sec || 0)
-        const h = Math.floor(sec / 3600)
-        const m = Math.floor((sec % 3600) / 60)
+        var h = Math.floor(sec / 3600)
+        var m = Math.floor((sec % 3600) / 60)
         if (h > 0) return h + " h " + m + " min"
         return Math.max(1, m) + " min"
     }
@@ -50,8 +52,9 @@ Rectangle {
             Layout.fillHeight: true
             spacing: 4
 
-            Text { text: "Screen time"; color: card.fgSecondary; font.family: "sans-serif"; font.pixelSize: 11 }
+            Text { textFormat: Text.PlainText; text: "Screen time"; color: card.fgSecondary; font.family: "sans-serif"; font.pixelSize: 11 }
             Text {
+                textFormat: Text.PlainText
                 text: card.fmtDuration(card.screenData.totalSeconds || 0)
                 color: card.fgPrimary; font.family: "sans-serif"
                 font.pixelSize: (card.sizeMode === "4x2") ? 22 : (card.sizeMode === "2x1" ? 15 : 17)
@@ -67,10 +70,10 @@ Rectangle {
                     delegate: Row {
                         required property var modelData
                         spacing: 6
-                        Rectangle { width: 3.5; height: 12; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: modelData.color || "#3b82f6" }
+                        Rectangle { width: 3.5; height: 12; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: parent.modelData.color || "#3b82f6" }
                         Text {
-                            width: card.sizeMode === "4x2" ? 155 : 68; elide: Text.ElideRight
-                            text: modelData.name + (card.sizeMode === "4x2" ? ("  " + card.fmtDuration(modelData.seconds)) : "")
+                            width: card.sizeMode === "4x2" ? 155 : 68; elide: Text.ElideRight; textFormat: Text.PlainText
+                            text: parent.modelData.name + (card.sizeMode === "4x2" ? ("  " + card.fmtDuration(parent.modelData.seconds)) : "")
                             color: card.fgPrimary; font.family: "sans-serif"; font.pixelSize: 11
                         }
                     }
@@ -87,17 +90,19 @@ Rectangle {
                 delegate: Row {
                     required property var modelData
                     spacing: 6
-                    Rectangle { width: 3.5; height: 11; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: modelData.color || "#3b82f6" }
-                    Text { width: 92; elide: Text.ElideRight; text: modelData.name; color: card.fgPrimary; font.family: "sans-serif"; font.pixelSize: 11 }
+                    Rectangle { width: 3.5; height: 11; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: parent.modelData.color || "#3b82f6" }
+                    Text { width: 92; elide: Text.ElideRight; textFormat: Text.PlainText; text: parent.modelData.name; color: card.fgPrimary; font.family: "sans-serif"; font.pixelSize: 11 }
                 }
             }
         }
 
         Canvas {
             id: donut
+            readonly property int dSize: (card.sizeMode === "4x2") ? 96 : ((card.sizeMode === "2x1" || card.sizeMode === "4x1") ? 52 : 66)
             Layout.alignment: (card.sizeMode === "2x2") ? (Qt.AlignRight | Qt.AlignBottom) : Qt.AlignVCenter
-            width: (card.sizeMode === "4x2") ? 96 : ((card.sizeMode === "2x1" || card.sizeMode === "4x1") ? 52 : 66)
-            height: width
+            Layout.preferredWidth: dSize
+            Layout.preferredHeight: dSize
+            renderStrategy: Canvas.Cooperative
             antialiasing: true
             onWidthChanged: requestPaint()
             onPaint: {

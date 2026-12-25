@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import "../../../theme"
@@ -7,6 +9,7 @@ Item {
 
     property string styleMode: "auto"
     property real surfaceOpacity: 0.94
+    property bool previewMode: false
     property string city1: "Tashkent"
     property int offset1: 5
     property string city2: "London"
@@ -17,28 +20,32 @@ Item {
     implicitHeight: 178
 
     Timer {
-        interval: 1000; running: true; repeat: true
+        interval: 1000
+        running: !card.previewMode
+        repeat: true
         onTriggered: { card.nowUtc = new Date(); dial1.requestPaint(); dial2.requestPaint() }
     }
 
     function timeInOffset(offHours) {
-        const utcMs = nowUtc.getTime() + nowUtc.getTimezoneOffset() * 60000
+        var utcMs = nowUtc.getTime() + nowUtc.getTimezoneOffset() * 60000
         return new Date(utcMs + offHours * 3600000)
     }
 
     function onAccent(c) {
         var lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-        return lum > 0.55 ? "#111318" : "#ffffff"
+        return lum > 0.56 ? "#111318" : "#ffffff"
     }
 
     function diffText(off) {
-        const d = off - offset1
+        var d = off - offset1
         if (d === 0) return "Local time zone"
         return (d > 0 ? "+" : "") + d + " h"
     }
 
     Canvas {
         anchors.fill: parent
+        renderStrategy: Canvas.Cooperative
+        layer.enabled: true
         antialiasing: true
         property real op: card.surfaceOpacity
         property color c1: card.styleMode === "auto" ? Qt.alpha(Theme.uiCard, op) : (card.styleMode === "dark" ? Qt.rgba(0.12, 0.13, 0.16, op) : Qt.rgba(0.98, 0.98, 0.99, op))
@@ -66,6 +73,7 @@ Item {
     component MiniDial: Canvas {
         property date d: new Date()
         property bool darkDial: false
+        renderStrategy: Canvas.Cooperative
         antialiasing: true
         onWidthChanged: requestPaint()
         onPaint: {
@@ -109,9 +117,9 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             ColumnLayout {
                 anchors.centerIn: parent; spacing: 4
-                MiniDial { id: dial1; Layout.alignment: Qt.AlignHCenter; width: 102; height: 102; darkDial: false; d: card.timeInOffset(card.offset1) }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.city1; color: "#111318"; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.diffText(card.offset1); color: "#6b7280"; font.family: "sans-serif"; font.pixelSize: 10 }
+                MiniDial { id: dial1; Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 102; Layout.preferredHeight: 102; darkDial: false; d: card.timeInOffset(card.offset1) }
+                Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.city1; color: "#111318"; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
+                Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.diffText(card.offset1); color: "#6b7280"; font.family: "sans-serif"; font.pixelSize: 10 }
             }
         }
 
@@ -119,9 +127,9 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             ColumnLayout {
                 anchors.centerIn: parent; spacing: 4
-                MiniDial { id: dial2; Layout.alignment: Qt.AlignHCenter; width: 102; height: 102; darkDial: true; d: card.timeInOffset(card.offset2) }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.city2; color: card.styleMode === "auto" ? card.onAccent(Theme.uiAccent) : "#ffffff"; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.diffText(card.offset2); color: card.styleMode === "auto" ? Qt.alpha(card.onAccent(Theme.uiAccent), 0.78) : Qt.rgba(1, 1, 1, 0.8); font.family: "sans-serif"; font.pixelSize: 10 }
+                MiniDial { id: dial2; Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 102; Layout.preferredHeight: 102; darkDial: true; d: card.timeInOffset(card.offset2) }
+                Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.city2; color: card.styleMode === "auto" ? card.onAccent(Theme.uiAccent) : "#ffffff"; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true }
+                Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.diffText(card.offset2); color: card.styleMode === "auto" ? Qt.alpha(card.onAccent(Theme.uiAccent), 0.78) : Qt.rgba(1, 1, 1, 0.8); font.family: "sans-serif"; font.pixelSize: 10 }
             }
         }
     }

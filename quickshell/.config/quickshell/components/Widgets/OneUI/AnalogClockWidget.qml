@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import "../../../theme"
@@ -8,6 +10,7 @@ Item {
     property string sizeMode: "2x2"
     property string styleMode: "auto"
     property real surfaceOpacity: 1.0
+    property bool previewMode: false
     property date nowDate: new Date()
 
     readonly property bool useLight: styleMode === "light" || (styleMode === "auto" && !Theme.uiIsDark)
@@ -17,12 +20,17 @@ Item {
     readonly property color fgPrimary: useLight ? "#111318" : (styleMode === "dark" ? "#f9fafb" : Theme.uiText)
     readonly property color tickCol: useLight ? "#9ca3af" : Theme.uiTextDim
 
+    readonly property var wdArr: ["Sun,", "Mon,", "Tue,", "Wed,", "Thu,", "Fri,", "Sat,"]
+    readonly property var moArr: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
     implicitWidth: 178
     implicitHeight: sizeMode === "2x1" ? 84 : 178
 
     Timer {
-        interval: 1000; running: true; repeat: true
-        onTriggered: { root.nowDate = new Date(); dial2x1.requestPaint(); dial2x2.requestPaint() }
+        interval: 1000
+        running: !root.previewMode
+        repeat: true
+        onTriggered: root.nowDate = new Date()
     }
 
     Rectangle {
@@ -32,16 +40,27 @@ Item {
         border.width: 1
         border.color: root.useLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.alpha(Theme.uiText, 0.09)
 
-        // 2X1: Мини-циферблат слева + дата и время справа
+        Loader {
+            anchors.fill: parent
+            sourceComponent: root.sizeMode === "2x1" ? comp2x1 : comp2x2
+        }
+    }
+
+    Component {
+        id: comp2x1
         RowLayout {
-            visible: root.sizeMode === "2x1"
             anchors.fill: parent
             anchors.leftMargin: 12; anchors.rightMargin: 16; spacing: 12
 
             Canvas {
-                id: dial2x1
                 Layout.preferredWidth: 58; Layout.preferredHeight: 58
+                renderStrategy: Canvas.Cooperative
                 antialiasing: true
+                property date d: root.nowDate
+                property color fg: root.fgPrimary
+                property color tk: root.tickCol
+                onDChanged: requestPaint()
+                onFgChanged: requestPaint()
                 onPaint: {
                     var ctx = getContext("2d"); ctx.reset()
                     var cx = width / 2, cy = height / 2, r = Math.min(width, height) / 2 - 2
@@ -49,15 +68,14 @@ Item {
                         var a = (i * 6 - 90) * Math.PI / 180
                         var maj = (i % 5 === 0)
                         ctx.beginPath(); ctx.lineWidth = maj ? 1.5 : 0.8; ctx.lineCap = "round"
-                        ctx.strokeStyle = maj ? root.fgPrimary : root.tickCol
+                        ctx.strokeStyle = maj ? fg : tk
                         ctx.moveTo(cx + Math.cos(a) * (r - (maj ? 5 : 2.5)), cy + Math.sin(a) * (r - (maj ? 5 : 2.5)))
                         ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.stroke()
                     }
-                    var d = root.nowDate
                     var secA = (d.getSeconds() * 6 - 90) * Math.PI / 180
                     var minA = ((d.getMinutes() + d.getSeconds() / 60) * 6 - 90) * Math.PI / 180
                     var hrA = (((d.getHours() % 12) + d.getMinutes() / 60) * 30 - 90) * Math.PI / 180
-                    ctx.lineCap = "round"; ctx.strokeStyle = root.fgPrimary
+                    ctx.lineCap = "round"; ctx.strokeStyle = fg
                     ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(hrA) * r * 0.5, cy + Math.sin(hrA) * r * 0.5); ctx.stroke()
                     ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(minA) * r * 0.72, cy + Math.sin(minA) * r * 0.72); ctx.stroke()
                     ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 1.0
@@ -67,25 +85,31 @@ Item {
 
             Column {
                 Layout.fillWidth: true; spacing: 1
-                readonly property var wd: ["Sun,", "Mon,", "Tue,", "Wed,", "Thu,", "Fri,", "Sat,"]
-                readonly property var mo: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
                 Text {
-                    text: parent.wd[root.nowDate.getDay()] + " " + root.nowDate.getDate() + " " + parent.mo[root.nowDate.getMonth()]
+                    textFormat: Text.PlainText
+                    text: root.wdArr[root.nowDate.getDay()] + " " + root.nowDate.getDate() + " " + root.moArr[root.nowDate.getMonth()]
                     color: root.fgPrimary; font.family: "sans-serif"; font.pixelSize: 13; font.bold: true
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: String(root.nowDate.getHours()).padStart(2, "0") + ":" + String(root.nowDate.getMinutes()).padStart(2, "0")
                     color: root.tickCol; font.family: "sans-serif"; font.pixelSize: 14; font.bold: true
                 }
             }
         }
+    }
 
-        // 2X2: Большой круглый циферблат
+    Component {
+        id: comp2x2
         Canvas {
-            id: dial2x2
-            visible: root.sizeMode === "2x2"
             anchors.fill: parent; anchors.margins: 6
+            renderStrategy: Canvas.Cooperative
             antialiasing: true
+            property date d: root.nowDate
+            property color fg: root.fgPrimary
+            property color tk: root.tickCol
+            onDChanged: requestPaint()
+            onFgChanged: requestPaint()
             onWidthChanged: requestPaint()
             onPaint: {
                 var ctx = getContext("2d"); ctx.reset()
@@ -94,15 +118,14 @@ Item {
                     var a = (i * 6 - 90) * Math.PI / 180
                     var maj = (i % 5 === 0)
                     ctx.beginPath(); ctx.lineWidth = maj ? 2.2 : 1.0; ctx.lineCap = "round"
-                    ctx.strokeStyle = maj ? root.fgPrimary : root.tickCol
+                    ctx.strokeStyle = maj ? fg : tk
                     ctx.moveTo(cx + Math.cos(a) * (r - (maj ? r * 0.12 : r * 0.06)), cy + Math.sin(a) * (r - (maj ? r * 0.12 : r * 0.06)))
                     ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.stroke()
                 }
-                var d = root.nowDate
                 var secA = (d.getSeconds() * 6 - 90) * Math.PI / 180
                 var minA = ((d.getMinutes() + d.getSeconds() / 60) * 6 - 90) * Math.PI / 180
                 var hrA = (((d.getHours() % 12) + d.getMinutes() / 60) * 30 - 90) * Math.PI / 180
-                ctx.lineCap = "round"; ctx.strokeStyle = root.fgPrimary
+                ctx.lineCap = "round"; ctx.strokeStyle = fg
                 ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(hrA) * r * 0.5, cy + Math.sin(hrA) * r * 0.5); ctx.stroke()
                 ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(minA) * r * 0.72, cy + Math.sin(minA) * r * 0.72); ctx.stroke()
                 ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 1.5

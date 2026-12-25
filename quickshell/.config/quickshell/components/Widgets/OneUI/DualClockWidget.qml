@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import "../../../theme"
@@ -8,6 +10,7 @@ Item {
     property string sizeMode: "4x2"
     property string styleMode: "auto"
     property real surfaceOpacity: 0.94
+    property bool previewMode: false
 
     property string city1: "Tashkent"
     property int offset1: 5
@@ -20,19 +23,24 @@ Item {
     implicitWidth: (sizeMode === "4x1" || sizeMode === "4x2") ? 370 : 178
     implicitHeight: (sizeMode === "2x1" || sizeMode === "4x1") ? 84 : 178
 
+    readonly property var wdArr: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    readonly property var moArr: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
     Timer {
-        interval: 10000; running: true; repeat: true
+        interval: 15000
+        running: !card.previewMode
+        repeat: true
         onTriggered: card.nowUtc = new Date()
     }
 
     function timeInOffset(offHours) {
-        const utcMs = nowUtc.getTime() + nowUtc.getTimezoneOffset() * 60000
+        var utcMs = nowUtc.getTime() + nowUtc.getTimezoneOffset() * 60000
         return new Date(utcMs + offHours * 3600000)
     }
 
     function onAccent(c) {
         var lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-        return lum > 0.55 ? "#111318" : "#ffffff"
+        return lum > 0.56 ? "#111318" : "#ffffff"
     }
 
     function fmtHm(d) {
@@ -40,9 +48,7 @@ Item {
     }
 
     function fmtDate(d) {
-        const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-        const mo = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-        return wd[d.getDay()] + ", " + d.getDate() + " " + mo[d.getMonth()]
+        return wdArr[d.getDay()] + ", " + d.getDate() + " " + moArr[d.getMonth()]
     }
 
     readonly property color leftBg: styleMode === "auto" ? Qt.alpha(Theme.uiCard, surfaceOpacity) : (styleMode === "dark" ? Qt.rgba(0.12, 0.13, 0.16, surfaceOpacity) : Qt.rgba(0.98, 0.98, 0.99, surfaceOpacity))
@@ -51,8 +57,9 @@ Item {
     readonly property color rightFg: onAccent(rightBg)
 
     Canvas {
-        id: bgCanvas
         anchors.fill: parent
+        renderStrategy: Canvas.Cooperative
+        layer.enabled: true
         antialiasing: true
         property color c1: card.leftBg
         property color c2: card.rightBg
@@ -96,10 +103,10 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             ColumnLayout {
                 anchors.centerIn: parent; spacing: 2
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.city1; color: card.leftFg; font.family: "sans-serif"; font.pixelSize: card.sizeMode === "2x1" ? 11 : 13; font.bold: true }
-                Text { visible: card.sizeMode === "4x2"; Layout.alignment: Qt.AlignHCenter; text: card.fmtDate(card.timeInOffset(card.offset1)); color: card.leftFg; opacity: 0.7; font.family: "sans-serif"; font.pixelSize: 11 }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.fmtHm(card.timeInOffset(card.offset1)); color: card.leftFg; font.family: "sans-serif"; font.pixelSize: card.sizeMode === "4x2" ? 30 : (card.sizeMode === "2x1" ? 18 : 24); font.bold: true }
-                Text { visible: card.sizeMode === "4x1"; Layout.alignment: Qt.AlignHCenter; text: card.fmtDate(card.timeInOffset(card.offset1)); color: card.leftFg; opacity: 0.7; font.family: "sans-serif"; font.pixelSize: 10 }
+                Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.city1; color: card.leftFg; font.family: "sans-serif"; font.pixelSize: card.sizeMode === "2x1" ? 11 : 13; font.bold: true }
+                Text { visible: card.sizeMode === "4x2"; Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.fmtDate(card.timeInOffset(card.offset1)); color: card.leftFg; opacity: 0.7; font.family: "sans-serif"; font.pixelSize: 11 }
+                Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.fmtHm(card.timeInOffset(card.offset1)); color: card.leftFg; font.family: "sans-serif"; font.pixelSize: card.sizeMode === "4x2" ? 30 : (card.sizeMode === "2x1" ? 18 : 24); font.bold: true }
+                Text { visible: card.sizeMode === "4x1"; Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.fmtDate(card.timeInOffset(card.offset1)); color: card.leftFg; opacity: 0.7; font.family: "sans-serif"; font.pixelSize: 10 }
             }
         }
 
@@ -107,10 +114,10 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             ColumnLayout {
                 anchors.centerIn: parent; spacing: 2
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.city2; color: card.rightFg; font.family: "sans-serif"; font.pixelSize: card.sizeMode === "2x1" ? 11 : 13; font.bold: true }
-                Text { visible: card.sizeMode === "4x2"; Layout.alignment: Qt.AlignHCenter; text: card.fmtDate(card.timeInOffset(card.offset2)); color: card.rightFg; opacity: 0.85; font.family: "sans-serif"; font.pixelSize: 11 }
-                Text { Layout.alignment: Qt.AlignHCenter; text: card.fmtHm(card.timeInOffset(card.offset2)); color: card.rightFg; font.family: "sans-serif"; font.pixelSize: card.sizeMode === "4x2" ? 30 : (card.sizeMode === "2x1" ? 18 : 24); font.bold: true }
-                Text { visible: card.sizeMode === "4x1"; Layout.alignment: Qt.AlignHCenter; text: card.fmtDate(card.timeInOffset(card.offset2)); color: card.rightFg; opacity: 0.85; font.family: "sans-serif"; font.pixelSize: 10 }
+                Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.city2; color: card.rightFg; font.family: "sans-serif"; font.pixelSize: card.sizeMode === "2x1" ? 11 : 13; font.bold: true }
+                Text { visible: card.sizeMode === "4x2"; Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.fmtDate(card.timeInOffset(card.offset2)); color: card.rightFg; opacity: 0.85; font.family: "sans-serif"; font.pixelSize: 11 }
+                Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.fmtHm(card.timeInOffset(card.offset2)); color: card.rightFg; font.family: "sans-serif"; font.pixelSize: card.sizeMode === "4x2" ? 30 : (card.sizeMode === "2x1" ? 18 : 24); font.bold: true }
+                Text { visible: card.sizeMode === "4x1"; Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: card.fmtDate(card.timeInOffset(card.offset2)); color: card.rightFg; opacity: 0.85; font.family: "sans-serif"; font.pixelSize: 10 }
             }
         }
     }

@@ -16,6 +16,7 @@ Item {
     readonly property color tone: yt ? host.paints[idx % 4] : jp ? "#E60012" : kr ? "#3B82F6" : "#FF4D6D"
     readonly property bool hot: over.hovered || active
     readonly property color ink: jp && !host.isDark ? "#18151a" : "#fffaf4"
+    readonly property var sfxWords: ["ドン!", "キラッ!", "バァン!"]
     readonly property bool wide: host.layoutMode === "row" || host.layoutMode === "magazine"
     property real entrance: 1
     readonly property real amount: (host.cardProgressRev >= 0 && dataItem) ? (dataItem.progress || 0) : 0
@@ -23,6 +24,11 @@ Item {
     Component.onCompleted: if (host.motion) {
         entrance = 0;
         rise.start();
+    }
+    Component.onDestruction: {
+        rise.stop();
+        shine.stop();
+        burst.stop();
     }
     SequentialAnimation {
         id: rise
@@ -43,6 +49,7 @@ Item {
     }
     HoverHandler {
         id: over
+        enabled: c.visible
         cursorShape: Qt.PointingHandCursor
         onHoveredChanged: if (hovered)
             c.sfx()
@@ -77,20 +84,24 @@ Item {
     }
     Rectangle {
         id: shadow
-        x: c.yt ? (over.hovered ? 7 : 4) : c.ani ? -2 : 3
-        y: x
-        width: c.width + (c.ani ? 4 : 0)
-        height: c.height + (c.ani ? 4 : 0)
-        radius: c.ani ? 16 : 1
-        color: c.ani ? "#ffb703" : c.kr ? "#a855f7" : "#08080a"
-        opacity: c.yt ? 1 : c.hot ? 0.75 : 0.2
-        Behavior on x {
+        visible: !c.host.perfMode
+        property real offset: c.yt ? (over.hovered ? 7 : 4) : c.ani ? -2 : 3
+        Behavior on offset {
             enabled: c.host.motion
             NumberAnimation {
                 duration: 200
                 easing.type: Easing.OutBack
             }
         }
+        transform: Translate {
+            x: shadow.offset
+            y: shadow.offset
+        }
+        width: c.width + (c.ani ? 4 : 0)
+        height: c.height + (c.ani ? 4 : 0)
+        radius: c.ani ? 16 : 1
+        color: c.ani ? "#ffb703" : c.kr ? "#a855f7" : "#08080a"
+        opacity: c.yt ? 1 : c.hot ? 0.75 : 0.2
     }
     Rectangle {
         id: body
@@ -113,6 +124,7 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: c.kind.toUpperCase()
+                textFormat: Text.PlainText
                 font.bold: true
                 color: Qt.alpha(c.ink, 0.4)
             }
@@ -122,16 +134,22 @@ Item {
                 source: c.dataItem?.thumbnail || ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                sourceSize.width: 520
+                cache: true
+                sourceSize: Qt.size(480, 300)
             }
-            Image {
+            Loader {
+                active: !!c.dataItem?.thumbAlt && (c.host.layoutMode === "split" || c.host.layoutMode === "magazine")
                 anchors.right: parent.right
                 height: parent.height
                 width: parent.width * 0.45
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                source: visible ? c.dataItem.thumbAlt : ""
-                visible: !!c.dataItem?.thumbAlt && ["split", "magazine"].includes(c.host.layoutMode)
+                sourceComponent: Image {
+                    anchors.fill: parent
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: true
+                    sourceSize: Qt.size(320, 300)
+                    source: c.dataItem?.thumbAlt || ""
+                }
             }
             Rectangle {
                 anchors.fill: parent
@@ -147,13 +165,18 @@ Item {
                 }
             }
             Rectangle {
+                id: shineRect
                 visible: shine.running
                 width: art.width * 0.22
                 height: art.height * 1.7
                 y: -art.height * 0.35
                 rotation: 27
                 color: "#55c4eaff"
-                NumberAnimation on x {
+                property real shineX: -art.width
+                transform: Translate {
+                    x: shineRect.shineX
+                }
+                NumberAnimation on shineX {
                     id: shine
                     running: false
                     from: -art.width
@@ -161,14 +184,17 @@ Item {
                     duration: 530
                 }
             }
-            Shape {
-                visible: c.jp || c.kr
+            Loader {
+                active: c.jp || c.kr
                 anchors.fill: parent
-                ShapePath {
-                    strokeWidth: -1
-                    fillColor: c.host.bg
-                    PathPolyline {
-                        path: [Qt.point(art.width - 25, 0), Qt.point(art.width, 0), Qt.point(art.width, c.jp ? 40 : 25), Qt.point(art.width - 25, 0)]
+                sourceComponent: Shape {
+                    anchors.fill: parent
+                    ShapePath {
+                        strokeWidth: -1
+                        fillColor: c.host.bg
+                        PathPolyline {
+                            path: [Qt.point(art.width - 25, 0), Qt.point(art.width, 0), Qt.point(art.width, c.jp ? 40 : 25), Qt.point(art.width - 25, 0)]
+                        }
                     }
                 }
             }
@@ -196,6 +222,7 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 8
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
                 horizontalAlignment: Text.AlignHCenter
                 text: c.kr ? (c.amount >= 0.99 ? "DONE" : ((c.dataItem?.unread || 0) > 0 ? (c.dataItem.unread + " NEW") : (c.dataItem?.badge || "WEBTOON"))) : (c.dataItem?.badge || c.kind)
                 color: c.host.onColor(c.tone)
@@ -224,6 +251,7 @@ Item {
                 id: durationText
                 anchors.centerIn: parent
                 text: c.lengthText
+                textFormat: Text.PlainText
                 color: c.host.onColor(parent.color)
                 font.bold: true
                 font.pixelSize: 10
@@ -237,6 +265,7 @@ Item {
             Text {
                 width: parent.width
                 text: c.dataItem?.title || ""
+                textFormat: Text.PlainText
                 color: c.ink
                 font.bold: true
                 font.pixelSize: Math.min(17, c.host.fs(14))
@@ -263,6 +292,7 @@ Item {
                     anchors.centerIn: parent
                     width: parent.width - 6
                     text: c.kr ? c.lengthText + "  LVL " + Math.round(100 * c.amount) + "%" : c.dataItem?.channel || ""
+                    textFormat: Text.PlainText
                     font.pixelSize: 11
                     font.bold: true
                     elide: Text.ElideRight
@@ -277,82 +307,88 @@ Item {
             width: (body.width - 12) * c.amount
             color: c.kr ? "#10b981" : c.ani ? "#ffb703" : c.tone
         }
-        Item {
-            visible: c.jp && c.hot
+        Loader {
+            active: c.jp && c.hot && !c.host.perfMode
             anchors.right: art.right
             anchors.bottom: art.bottom
             width: 55
             height: 52
-            Rectangle {
-                width: 48
-                height: 46
-                radius: 22
-                color: "#332438"
-                border.color: "white"
-                border.width: 2
-            }
-            Repeater {
-                model: 2
+            sourceComponent: Item {
+                anchors.fill: parent
                 Rectangle {
-                    required property int index
-                    x: index ? 36 : -2
-                    y: 1
-                    width: 15
-                    height: 15
-                    radius: 8
-                    color: "#ff577a"
-                    border.color: "#332438"
+                    width: 48
+                    height: 46
+                    radius: 22
+                    color: "#332438"
+                    border.color: "white"
+                    border.width: 2
                 }
-            }
-            Rectangle {
-                x: 6
-                y: 13
-                width: 37
-                height: 29
-                radius: 16
-                color: "#ffd9bd"
                 Repeater {
                     model: 2
                     Rectangle {
                         required property int index
-                        x: index ? 25 : 8
-                        y: 8
-                        width: 5
-                        height: 9
-                        radius: 3
-                        color: "#322437"
+                        x: index ? 36 : -2
+                        y: 1
+                        width: 15
+                        height: 15
+                        radius: 8
+                        color: "#ff577a"
+                        border.color: "#332438"
                     }
                 }
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: 11
-                    text: "ω"
-                    color: "#64303c"
-                    font.bold: true
+                Rectangle {
+                    x: 6
+                    y: 13
+                    width: 37
+                    height: 29
+                    radius: 16
+                    color: "#ffd9bd"
+                    Repeater {
+                        model: 2
+                        Rectangle {
+                            required property int index
+                            x: index ? 25 : 8
+                            y: 8
+                            width: 5
+                            height: 9
+                            radius: 3
+                            color: "#322437"
+                        }
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 11
+                        text: "ω"
+                        textFormat: Text.PlainText
+                        color: "#64303c"
+                        font.bold: true
+                    }
                 }
-            }
-            Rectangle {
-                x: -36
-                y: -15
-                width: 61
-                height: 22
-                radius: 10
-                color: "#fffaf1"
-                border.color: "#17141b"
-                rotation: -9
-                Text {
-                    anchors.centerIn: parent
-                    text: "読もう!"
-                    color: "#15131a"
-                    font.bold: true
-                    font.pixelSize: 11
+                Rectangle {
+                    x: -36
+                    y: -15
+                    width: 61
+                    height: 22
+                    radius: 10
+                    color: "#fffaf1"
+                    border.color: "#17141b"
+                    rotation: -9
+                    Text {
+                        anchors.centerIn: parent
+                        text: "読もう!"
+                        textFormat: Text.PlainText
+                        color: "#15131a"
+                        font.bold: true
+                        font.pixelSize: 11
+                    }
                 }
             }
         }
         Text {
             anchors.centerIn: art
             rotation: -14
-            text: ["ドン!", "キラッ!", "バァン!"][c.idx % 3]
+            text: c.sfxWords[c.idx % 3]
+            textFormat: Text.PlainText
             color: "#ffd60a"
             style: Text.Outline
             styleColor: "black"

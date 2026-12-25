@@ -1,4 +1,7 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Effects
 import "../../../theme"
 
 Item {
@@ -13,6 +16,7 @@ Item {
     readonly property int wWidth: (sizeMode === "4x2") ? 370 : 178
     readonly property int wHeight: (sizeMode === "2x1") ? 84 : 178
     readonly property int wRadius: (sizeMode === "2x1") ? 42 : 32
+    readonly property bool imgReady: imagePath !== "" && photoImg.status === Image.Ready
 
     implicitWidth: wWidth
     implicitHeight: wHeight
@@ -26,51 +30,42 @@ Item {
         border.width: root.surfaceOpacity <= 0.01 ? 0 : 1
         border.color: Qt.alpha(Theme.uiText, 0.09)
 
-        Canvas {
-            id: photoCanvas
+        Image {
+            id: photoImg
             anchors.fill: parent
-            visible: root.imagePath !== ""
-            antialiasing: true
+            source: root.imagePath !== "" ? ("file://" + root.imagePath) : ""
+            fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(Math.round(root.wWidth * 2), Math.round(root.wHeight * 2))
+            cache: true
+            asynchronous: true
+            visible: false
+            layer.enabled: root.imgReady
+            layer.smooth: true
+        }
 
-            property string src: root.imagePath !== "" ? ("file://" + root.imagePath) : ""
-            property string loadedSrc: ""
+        Rectangle {
+            id: photoMask
+            anchors.fill: parent
+            radius: root.wRadius
+            visible: false
+            layer.enabled: root.imgReady
+        }
 
-            onSrcChanged: {
-                if (src !== "") loadImage(src)
-                else { loadedSrc = ""; requestPaint() }
-            }
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onImageLoaded: { loadedSrc = src; requestPaint() }
-
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.reset()
-                if (!loadedSrc || !isImageLoaded(loadedSrc)) return
-
-                var w = width, h = height, r = root.wRadius
-                ctx.save()
-                ctx.beginPath()
-                ctx.roundedRect(0, 0, w, h, r, r)
-                ctx.clip()
-
-                var img = loadedSrc
-                var iw = img.width || w
-                var ih = img.height || h
-                var scale = Math.max(w / iw, h / ih)
-                var dw = iw * scale
-                var dh = ih * scale
-                ctx.drawImage(loadedSrc, (w - dw) / 2, (h - dh) / 2, dw, dh)
-                ctx.restore()
-            }
+        MultiEffect {
+            anchors.fill: parent
+            source: photoImg.layer.enabled ? photoImg : null
+            maskEnabled: photoMask.layer.enabled
+            maskSource: photoMask.layer.enabled ? photoMask : null
+            visible: root.imgReady
         }
 
         Column {
-            visible: root.imagePath === ""
+            visible: !root.imgReady
             anchors.centerIn: parent
             spacing: 4
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                textFormat: Text.PlainText
                 text: "\uf03e"
                 color: Theme.uiAccent
                 font.family: "JetBrainsMono Nerd Font"
@@ -79,6 +74,7 @@ Item {
             Text {
                 visible: !root.previewMode
                 anchors.horizontalCenter: parent.horizontalCenter
+                textFormat: Text.PlainText
                 text: "Tap to choose photo"
                 color: Theme.uiTextDim
                 font.family: "sans-serif"

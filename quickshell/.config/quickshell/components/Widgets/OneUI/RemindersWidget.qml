@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import "../../../theme"
@@ -5,7 +7,7 @@ import "../../../theme"
 Rectangle {
     id: card
 
-    property string sizeMode: "2x2" // "2x1", "2x2", "4x2"
+    property string sizeMode: "2x2"
     property string styleMode: "auto"
     property real surfaceOpacity: 0.92
     property var reminders: []
@@ -14,7 +16,7 @@ Rectangle {
 
     function onAccent(c) {
         var lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-        return lum > 0.55 ? "#111318" : "#ffffff"
+        return lum > 0.56 ? "#111318" : "#ffffff"
     }
 
     readonly property bool useLight: styleMode === "light" || (styleMode === "auto" && !Theme.uiIsDark)
@@ -42,21 +44,23 @@ Rectangle {
             visible: card.sizeMode !== "2x1"
             Layout.fillWidth: true
             Text {
+                textFormat: Text.PlainText
                 text: card.sizeMode === "4x2" ? "All Reminders" : "All"
                 color: card.fgPrimary; font.family: "sans-serif"
                 font.pixelSize: card.sizeMode === "4x2" ? 15 : 14; font.bold: true
             }
             Item { Layout.fillWidth: true }
             Rectangle {
-                width: 26; height: 26; radius: 13; color: card.styleMode === "auto" ? Theme.uiAccent : "#4f86f7"
-                Text { anchors.centerIn: parent; text: "+"; color: card.styleMode === "auto" ? card.onAccent(Theme.uiAccent) : "#ffffff"; font.pixelSize: 17; font.bold: true }
+                Layout.preferredWidth: 26; Layout.preferredHeight: 26; radius: 13
+                color: card.styleMode === "auto" ? Theme.uiAccent : "#4f86f7"
+                Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "+"; color: card.styleMode === "auto" ? card.onAccent(Theme.uiAccent) : "#ffffff"; font.pixelSize: 17; font.bold: true }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.addRequested() }
             }
         }
 
         Rectangle {
             visible: card.sizeMode !== "2x1"
-            Layout.fillWidth: true; height: 1
+            Layout.fillWidth: true; Layout.preferredHeight: 1
             color: card.useLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.alpha(Theme.uiText, 0.1)
         }
 
@@ -67,35 +71,40 @@ Rectangle {
             Repeater {
                 model: card.reminders ? card.reminders.slice(0, 3) : []
                 delegate: RowLayout {
+                    id: remDel
                     required property var modelData
                     width: parent.width; spacing: 8
 
                     Rectangle {
-                        width: card.sizeMode === "2x1" ? 12 : 16
-                        height: width; radius: width / 2
-                        color: modelData.done ? "#4f86f7" : "transparent"
+                        readonly property int sz: card.sizeMode === "2x1" ? 12 : 16
+                        Layout.preferredWidth: sz
+                        Layout.preferredHeight: sz
+                        radius: sz / 2
+                        color: remDel.modelData.done ? "#4f86f7" : "transparent"
                         border.width: 1.5
-                        border.color: modelData.done ? (card.styleMode === "auto" ? Theme.uiAccent : "#4f86f7") : card.fgSecondary
+                        border.color: remDel.modelData.done ? (card.styleMode === "auto" ? Theme.uiAccent : "#4f86f7") : card.fgSecondary
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: card.toggleDone(modelData.id)
+                            onClicked: card.toggleDone(remDel.modelData.id)
                         }
                     }
 
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        text: modelData.title
-                        color: modelData.done ? card.fgSecondary : card.fgPrimary
+                        textFormat: Text.PlainText
+                        text: parent.modelData.title
+                        color: parent.modelData.done ? card.fgSecondary : card.fgPrimary
                         font.family: "sans-serif"
                         font.pixelSize: card.sizeMode === "2x1" ? 11 : 13
-                        font.strikeout: !!modelData.done
+                        font.strikeout: !!parent.modelData.done
                     }
 
                     Text {
                         visible: card.sizeMode === "4x2"
-                        text: modelData.time || ""
+                        textFormat: Text.PlainText
+                        text: parent.modelData.time || ""
                         color: card.fgSecondary; font.family: "sans-serif"; font.pixelSize: 11
                     }
                 }

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
@@ -17,7 +19,7 @@ Item {
     implicitWidth: isWide ? 372 : 180
     implicitHeight: isOval ? 84 : 180
 
-    readonly property bool darkTheme: styleMode === "dark" ? true : (styleMode === "light" ? false : ((Theme.uiBg.r * 0.299 + Theme.uiBg.g * 0.587 + Theme.uiBg.b * 0.114) < 0.5))
+    readonly property bool darkTheme: styleMode === "dark" ? true : (styleMode === "light" ? false : ((Theme.uiBg.r * 0.2126 + Theme.uiBg.g * 0.7152 + Theme.uiBg.b * 0.0722) <= 0.56))
     readonly property color _bgBase: darkTheme ? "#1c1c1e" : "#f2f2f5"
     readonly property color bgCard: surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgBase.r, _bgBase.g, _bgBase.b, Math.max(0, Math.min(1, surfaceOpacity)))
     readonly property color pillBg: darkTheme ? "#2c2c30" : "#e2e2e6"
@@ -25,6 +27,8 @@ Item {
     readonly property color btnDarkBg: darkTheme ? "#484850" : "#6b6b70"
     readonly property color fgPrimary: darkTheme ? "#f2f2f7" : "#1c1c1e"
     readonly property color fgDim: darkTheme ? "#98989f" : "#636366"
+
+    readonly property string helperPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/widgets_helper"
 
     property bool playing: false
     property string trackTitle: "No Music Playing"
@@ -39,20 +43,27 @@ Item {
     property var lyricLines: []
     property bool lyricsSynced: false
     property string lastLyricKey: ""
+
     readonly property int activeLyricIndex: {
-        if (lyricLines.length === 0) return 0
+        var n = lyricLines.length
+        if (n === 0) return 0
         if (lyricsSynced) {
-            var idx = 0
-            for (var i = 0; i < lyricLines.length; i++) {
-                if (lyricLines[i].timeSec <= trackPosSec + 0.25) idx = i
-                else break
+            var target = trackPosSec + 0.25
+            var lo = 0, hi = n - 1, ans = 0
+            while (lo <= hi) {
+                var mid = (lo + hi) >> 1
+                if (lyricLines[mid].timeSec <= target) {
+                    ans = mid
+                    lo = mid + 1
+                } else {
+                    hi = mid - 1
+                }
             }
-            return idx
+            return ans
         }
         var ratio = trackLenSec > 0 ? Math.max(0, Math.min(0.999, trackPosSec / trackLenSec)) : 0
-        return Math.min(lyricLines.length - 1, Math.floor(ratio * lyricLines.length))
+        return Math.min(n - 1, Math.floor(ratio * n))
     }
-    readonly property string lyricsScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/lyrics_reader.py"
 
     function fmtSec(s) {
         s = Math.max(0, Math.floor(s))
@@ -83,8 +94,7 @@ Item {
         id: pollTimer
         interval: 1500; running: !root.previewMode; repeat: true; triggeredOnStart: true
         onTriggered: {
-            if (root.seeking) return
-            mprisProc.running = false
+            if (root.seeking || mprisProc.running) return
             mprisProc.running = true
         }
     }
@@ -106,57 +116,57 @@ Item {
 
     Process {
         id: mprisProc
-        command: ["sh", "-c", "playerctl metadata --format '{{status}}||{{title}}||{{artist}}||{{position}}||{{mpris:length}}||{{mpris:artUrl}}||{{xesam:url}}' 2>/dev/null || true"]
+        command: [root.helperPath, "--music"]
         stdout: StdioCollector {
             onStreamFinished: {
                 if (root.seeking) return
-                var t = (this.text || "").trim()
-                if (!t) {
-                    root.playing = false
-                    root.trackTitle = "No Music Playing"
-                    root.trackSub = "Tap to Play"
-                    root.artUrl = ""
-                    root.trackLenSec = 0
-                    root.progress = 0.0
-                    root.timeLabel = "0:00 / 0:00"
-                    return
-                }
-                var parts = t.split("||")
-                root.playing = (parts[0] || "").toLowerCase() === "playing"
-                root.trackTitle = (parts[1] && parts[1].length > 0) ? parts[1] : "Music"
-                root.trackSub = (parts[2] && parts[2].length > 0) ? parts[2] : (root.playing ? "Playing" : "Paused")
-                var posUs = parseFloat(parts[3] || "0")
-                var lenUs = parseFloat(parts[4] || "0")
-                root.artUrl = (parts[5] || "").trim()
-                root.trackUrl = (parts[6] || "").trim()
-                root.trackPosSec = posUs / 1000000.0
-                if (root.variant === "m3_music_lyrics" || root.variant === "m3_music_lyrics_2") {
-                    var key = root.trackUrl + "||" + root.trackTitle + "||" + root.trackSub
-                    if (key !== root.lastLyricKey) {
-                        root.lastLyricKey = key
-                        lyricsProc.command = ["python3", root.lyricsScript, root.trackUrl, root.trackTitle, root.trackSub]
-                        lyricsProc.running = false
-                        lyricsProc.running = true
+                try {
+                    var o = JSON.parse((this.text || "").trim())
+                    if (!o.active) {
+                        root.playing = false
+                        root.trackTitle = "No Music Playing"
+                        root.trackSub = "Tap to Play"
+                        root.artUrl = ""
+                        root.trackLenSec = 0
+                        root.progress = 0.0
+                        root.timeLabel = "0:00 / 0:00"
+                        return
                     }
-                }
-                if (lenUs > 0) {
-                    root.trackLenSec = lenUs / 1000000.0
-                    root.progress = Math.max(0, Math.min(1, posUs / lenUs))
-                    root.timeLabel = root.fmtSec(posUs / 1000000) + " / " + root.fmtSec(root.trackLenSec)
-                } else {
-                    root.trackLenSec = 0
-                    root.progress = 0.0
-                    root.timeLabel = "0:00 / 0:00"
-                }
+                    root.playing = !!o.playing
+                    root.trackTitle = (o.title && o.title.length > 0) ? o.title : "Music"
+                    root.trackSub = (o.artist && o.artist.length > 0) ? o.artist : (root.playing ? "Playing" : "Paused")
+                    root.artUrl = o.artUrl || ""
+                    root.trackUrl = o.trackUrl || ""
+                    root.trackPosSec = Number(o.posSec || 0)
+                    var lenSec = Number(o.lenSec || 0)
+                    if (root.variant === "m3_music_lyrics" || root.variant === "m3_music_lyrics_2") {
+                        var key = root.trackUrl + "||" + root.trackTitle + "||" + root.trackSub
+                        if (key !== root.lastLyricKey) {
+                            root.lastLyricKey = key
+                            lyricsProc.command = [root.helperPath, "--lyrics", root.trackUrl, root.trackTitle, root.trackSub]
+                            lyricsProc.running = false
+                            lyricsProc.running = true
+                        }
+                    }
+                    if (lenSec > 0) {
+                        root.trackLenSec = lenSec
+                        root.progress = Math.max(0, Math.min(1, root.trackPosSec / lenSec))
+                        root.timeLabel = root.fmtSec(root.trackPosSec) + " / " + root.fmtSec(lenSec)
+                    } else {
+                        root.trackLenSec = 0
+                        root.progress = 0.0
+                        root.timeLabel = "0:00 / 0:00"
+                    }
+                } catch (e) {}
             }
         }
     }
 
-    // Математически выровненные векторные иконки (без сдвигов шрифтов)
     component MusicIcon: Canvas {
         id: mi
-        property string kind: "play" // play | pause | prev | next
+        property string kind: "play"
         property color iconCol: root.fgPrimary
+        renderStrategy: Canvas.Cooperative
         onKindChanged: requestPaint()
         onIconColChanged: requestPaint()
         onWidthChanged: requestPaint()
@@ -172,7 +182,6 @@ Item {
             ctx.lineCap = "round"
 
             if (kind === "play") {
-                // Оптически центрированный треугольник
                 var h = s * 0.48
                 var w = h * 0.86
                 var x0 = cx - w * 0.42
@@ -230,6 +239,8 @@ Item {
         property color fillCol: root.btnBg
         property int lobes: 10
         property real amp: 0.08
+        renderStrategy: Canvas.Cooperative
+        layer.enabled: true
         onFillColChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
@@ -239,7 +250,7 @@ Item {
             var cx = width / 2, cy = height / 2
             var r = Math.min(width, height) * 0.46
             ctx.beginPath()
-            var steps = 140
+            var steps = 120
             for (var i = 0; i <= steps; i++) {
                 var a = (i / steps) * Math.PI * 2
                 var rad = r * (1.0 + amp * Math.cos(lobes * a))
@@ -263,6 +274,7 @@ Item {
         Canvas {
             id: wbCanvas
             anchors.fill: parent
+            renderStrategy: Canvas.Cooperative
             property real p: wb.prog
             property color ac: wb.activeCol
             onPChanged: requestPaint()
@@ -328,6 +340,8 @@ Item {
 
     component MascotArt: Canvas {
         id: ma
+        renderStrategy: Canvas.Cooperative
+        layer.enabled: true
         property color toneDark: root.darkTheme ? "#d4d4dc" : "#2b2b30"
         property color toneMid: root.darkTheme ? "#7a7a84" : "#9c9ca6"
         property color toneLight: root.darkTheme ? "#3c3c44" : "#d8d8e0"
@@ -364,92 +378,117 @@ Item {
     component CoverArt: Item {
         id: ca
         property real cornerRadius: width / 2
-        MascotArt { anchors.fill: parent; visible: root.artUrl === "" || artImg.status !== Image.Ready }
+        readonly property bool artReady: root.artUrl !== "" && artImg.status === Image.Ready
+        MascotArt { anchors.fill: parent; visible: !ca.artReady }
         Image {
             id: artImg
             anchors.fill: parent
             source: root.artUrl
             fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(200, 200)
+            cache: true
             asynchronous: true
             visible: false
+            layer.enabled: ca.artReady
+            layer.smooth: true
         }
         Rectangle {
             id: artMask
             anchors.fill: parent
             radius: ca.cornerRadius
             visible: false
-            layer.enabled: true
+            layer.enabled: ca.artReady
         }
         MultiEffect {
             anchors.fill: parent
-            source: artImg
-            maskEnabled: true
-            maskSource: artMask
-            visible: root.artUrl !== "" && artImg.status === Image.Ready
+            source: artImg.layer.enabled ? artImg : null
+            maskEnabled: artMask.layer.enabled
+            maskSource: artMask.layer.enabled ? artMask : null
+            visible: ca.artReady
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        sourceComponent: {
+            switch (root.variant) {
+            case "m3_music_compact": return compCompact
+            case "m3_music_mascot": return compMascot
+            case "m3_music_simple": return compSimple
+            case "m3_music_art": return compArt
+            case "m3_music_player": return compPlayer
+            case "m3_music_lyrics": return compLyrics
+            case "m3_music_oval": return compOval
+            case "m3_music_large": return compLarge
+            case "m3_music_bar": return compBar
+            case "m3_music_lyrics_2": return compLyrics2
+            default: return compCompact
+            }
         }
     }
 
     // 1. Music Compact (2x2)
-    Item {
-        visible: root.variant === "m3_music_compact"
-        anchors.fill: parent
-        Rectangle {
-            anchors.centerIn: parent; width: 158; height: 158; radius: 79
-            color: root.bgCard
+    Component {
+        id: compCompact
+        Item {
             Rectangle {
-                anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 6; anchors.rightMargin: 6
-                width: 68; height: 32; radius: 16; color: root.btnBg
-                Row {
-                    anchors.centerIn: parent; spacing: 10
-                    MusicIcon { width: 16; height: 16; kind: "prev"; MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: root.sendCmd("previous") } }
-                    MusicIcon { width: 16; height: 16; kind: "next"; MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: root.sendCmd("next") } }
+                anchors.centerIn: parent; width: 158; height: 158; radius: 79
+                color: root.bgCard
+                Rectangle {
+                    anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 6; anchors.rightMargin: 6
+                    width: 68; height: 32; radius: 16; color: root.btnBg
+                    Row {
+                        anchors.centerIn: parent; spacing: 10
+                        MusicIcon { width: 16; height: 16; kind: "prev"; MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: root.sendCmd("previous") } }
+                        MusicIcon { width: 16; height: 16; kind: "next"; MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: root.sendCmd("next") } }
+                    }
                 }
-            }
-            Column {
-                anchors.centerIn: parent; spacing: 6; width: 122
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.playing ? root.trackTitle : root.trackSub; color: root.fgPrimary; font.pixelSize: 12; font.weight: Font.Medium }
-                WavyBar { width: 114; height: 16; anchors.horizontalCenter: parent.horizontalCenter; prog: root.progress }
-            }
-            Rectangle {
-                anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8
-                width: 44; height: 40; radius: 14; color: root.btnBg
-                MusicIcon { anchors.centerIn: parent; width: 20; height: 20; kind: root.playing ? "pause" : "play" }
-                MouseArea { anchors.fill: parent; onClicked: root.sendCmd("play-pause") }
+                Column {
+                    anchors.centerIn: parent; spacing: 6; width: 122
+                    Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; textFormat: Text.PlainText; text: root.playing ? root.trackTitle : root.trackSub; color: root.fgPrimary; font.pixelSize: 12; font.weight: Font.Medium }
+                    WavyBar { width: 114; height: 16; anchors.horizontalCenter: parent.horizontalCenter; prog: root.progress }
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 8; anchors.leftMargin: 8
+                    width: 44; height: 40; radius: 14; color: root.btnBg
+                    MusicIcon { anchors.centerIn: parent; width: 20; height: 20; kind: root.playing ? "pause" : "play" }
+                    MouseArea { anchors.fill: parent; onClicked: root.sendCmd("play-pause") }
+                }
             }
         }
     }
 
     // 2. Music Mascot (2x2)
-    Item {
-        visible: root.variant === "m3_music_mascot"
-        anchors.fill: parent
-        ScallopBadge {
-            anchors.centerIn: parent; width: 164; height: 164; lobes: 10; amp: 0.06; fillCol: root.bgCard
-            CoverArt { anchors.centerIn: parent; width: 112; height: 112; cornerRadius: 56 }
-            Rectangle {
-                anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 10; anchors.rightMargin: 10
-                width: 64; height: 30; radius: 15; color: root.btnBg
-                Row {
-                    anchors.centerIn: parent; spacing: 10
-                    MusicIcon { width: 14; height: 14; kind: "prev"; MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: root.sendCmd("previous") } }
-                    MusicIcon { width: 14; height: 14; kind: "next"; MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: root.sendCmd("next") } }
+    Component {
+        id: compMascot
+        Item {
+            ScallopBadge {
+                anchors.centerIn: parent; width: 164; height: 164; lobes: 10; amp: 0.06; fillCol: root.bgCard
+                CoverArt { anchors.centerIn: parent; width: 112; height: 112; cornerRadius: 56 }
+                Rectangle {
+                    anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 10; anchors.rightMargin: 10
+                    width: 64; height: 30; radius: 15; color: root.btnBg
+                    Row {
+                        anchors.centerIn: parent; spacing: 10
+                        MusicIcon { width: 14; height: 14; kind: "prev"; MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: root.sendCmd("previous") } }
+                        MusicIcon { width: 14; height: 14; kind: "next"; MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: root.sendCmd("next") } }
+                    }
                 }
-            }
-            Rectangle {
-                anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 12; anchors.leftMargin: 12
-                width: 42; height: 42; radius: 21; color: root.btnBg
-                MusicIcon { anchors.centerIn: parent; width: 18; height: 18; kind: root.playing ? "pause" : "play" }
-                MouseArea { anchors.fill: parent; onClicked: root.sendCmd("play-pause") }
+                Rectangle {
+                    anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.bottomMargin: 12; anchors.leftMargin: 12
+                    width: 42; height: 42; radius: 21; color: root.btnBg
+                    MusicIcon { anchors.centerIn: parent; width: 18; height: 18; kind: root.playing ? "pause" : "play" }
+                    MouseArea { anchors.fill: parent; onClicked: root.sendCmd("play-pause") }
+                }
             }
         }
     }
 
     // 3. Music Simple (2x2)
-    Item {
-        visible: root.variant === "m3_music_simple"
-        anchors.fill: parent
+    Component {
+        id: compSimple
         Rectangle {
-            anchors.fill: parent; radius: 28; color: root.bgCard
+            radius: 28; color: root.bgCard
             Column {
                 anchors.centerIn: parent; spacing: 10
                 Rectangle {
@@ -477,11 +516,10 @@ Item {
     }
 
     // 4. Music Art (2x2)
-    Item {
-        visible: root.variant === "m3_music_art"
-        anchors.fill: parent
+    Component {
+        id: compArt
         Rectangle {
-            anchors.fill: parent; radius: 28; color: root.bgCard
+            radius: 28; color: root.bgCard
             Grid {
                 anchors.centerIn: parent; columns: 2; spacing: 10
                 Rectangle {
@@ -508,11 +546,10 @@ Item {
     }
 
     // 5. Music Player (2x2)
-    Item {
-        visible: root.variant === "m3_music_player"
-        anchors.fill: parent
+    Component {
+        id: compPlayer
         Rectangle {
-            anchors.fill: parent; radius: 28; color: root.bgCard
+            radius: 28; color: root.bgCard
             Column {
                 anchors.fill: parent; anchors.margins: 12; spacing: 8
                 Rectangle {
@@ -520,7 +557,7 @@ Item {
                     CoverArt { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; width: 50; height: 50; cornerRadius: 25 }
                     Text {
                         anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 74; elide: Text.ElideRight
+                        width: parent.width - 74; elide: Text.ElideRight; textFormat: Text.PlainText
                         text: root.playing ? root.trackTitle : root.trackSub
                         color: root.fgPrimary; font.pixelSize: 12; font.weight: Font.Medium
                     }
@@ -544,31 +581,30 @@ Item {
                     }
                 }
                 WavyBar { width: parent.width; height: 16; prog: root.progress }
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.timeLabel; color: root.fgPrimary; font.pixelSize: 10; font.weight: Font.Medium }
+                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; text: root.timeLabel; color: root.fgPrimary; font.pixelSize: 10; font.weight: Font.Medium }
             }
         }
     }
 
-    // 6. Lyrics (2x2)
-    Item {
-        visible: root.variant === "m3_music_lyrics"
-        anchors.fill: parent
+    // 6. Lyrics (2x2) — 5-line sliding window only (0 O(N) delegates!)
+    Component {
+        id: compLyrics
         Rectangle {
-            anchors.fill: parent; radius: 28; color: root.bgCard; clip: true
+            radius: 28; color: root.bgCard; clip: true
             ScallopBadge { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: -34; width: 68; height: 68; lobes: 10; amp: 0.07; fillCol: root.pillBg }
             ScallopBadge { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: -34; width: 68; height: 68; lobes: 10; amp: 0.07; fillCol: root.pillBg }
 
             Text {
                 visible: !root.previewMode && root.lyricLines.length === 0
                 anchors.centerIn: parent; width: parent.width - 24
-                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; textFormat: Text.PlainText
                 text: "No lyrics found for\nthis track"
                 color: root.fgPrimary; font.pixelSize: 13; font.bold: true
             }
             Text {
                 visible: root.previewMode
                 anchors.centerIn: parent; width: parent.width - 24
-                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; textFormat: Text.PlainText
                 text: "Now I just can't\nget enough"
                 color: root.fgPrimary; font.pixelSize: 14; font.bold: true
             }
@@ -580,28 +616,36 @@ Item {
                 readonly property real lineHeight: 28
                 readonly property real centerY: (height - lineHeight) * 0.5
                 Repeater {
-                    model: root.variant === "m3_music_lyrics" ? root.lyricLines : []
+                    model: 5
                     delegate: Item {
-                        width: lyr1VP.width; height: lyr1VP.lineHeight
-                        readonly property int rel: index - root.activeLyricIndex
+                        id: lyr1Del
+                        required property int index
+                        readonly property int rel: index - 2
+                        readonly property int lineIdx: root.activeLyricIndex + rel
+                        readonly property var lineObj: (lineIdx >= 0 && lineIdx < root.lyricLines.length) ? root.lyricLines[lineIdx] : null
                         readonly property int dist: Math.abs(rel)
                         readonly property bool isCur: rel === 0
-                        visible: dist <= 2
-                        y: lyr1VP.centerY + rel * lyr1VP.lineHeight
+                        width: lyr1VP.width; height: lyr1VP.lineHeight
+                        visible: lineObj !== null
+                        transform: Translate {
+                            y: lyr1VP.centerY + lyr1Del.rel * lyr1VP.lineHeight
+                            Behavior on y { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
+                        }
                         opacity: isCur ? 1.0 : (dist === 1 ? 0.32 : 0.0)
                         scale: isCur ? 1.0 : 0.88
-                        Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
-                        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
+                        Behavior on opacity { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
                         Text {
-                            anchors.centerIn: parent; width: parent.width
+                            anchors.centerIn: parent; width: parent.width; textFormat: Text.PlainText
                             horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
-                            text: modelData.text; color: isCur ? root.fgPrimary : root.fgDim
-                            font.pixelSize: 13; font.bold: isCur
+                            text: parent.lineObj ? parent.lineObj.text : ""; color: parent.isCur ? root.fgPrimary : root.fgDim
+                            font.pixelSize: 13; font.bold: parent.isCur
                         }
                         MouseArea {
-                            anchors.fill: parent; enabled: root.lyricsSynced && modelData.timeSec >= 0; cursorShape: Qt.PointingHandCursor
-                            onClicked: Quickshell.execDetached(["playerctl", "position", String(Math.round(modelData.timeSec))])
+                            anchors.fill: parent
+                            enabled: root.lyricsSynced && parent.lineObj !== null && parent.lineObj.timeSec >= 0
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (parent.lineObj) Quickshell.execDetached(["playerctl", "position", String(Math.round(parent.lineObj.timeSec))])
                         }
                     }
                 }
@@ -610,11 +654,10 @@ Item {
     }
 
     // 7. Music Oval (2x1)
-    Item {
-        visible: root.variant === "m3_music_oval"
-        anchors.fill: parent
+    Component {
+        id: compOval
         Rectangle {
-            anchors.fill: parent; radius: 42; color: root.bgCard
+            radius: 42; color: root.bgCard
             Row {
                 anchors.centerIn: parent; spacing: 18
                 MusicIcon { anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; kind: "prev"; MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: root.sendCmd("previous") } }
@@ -629,15 +672,14 @@ Item {
     }
 
     // 8. Music Large (4x2)
-    Item {
-        visible: root.variant === "m3_music_large"
-        anchors.fill: parent
+    Component {
+        id: compLarge
         Rectangle {
-            anchors.fill: parent; radius: 28; color: root.bgCard
+            radius: 28; color: root.bgCard
             Column {
                 anchors.fill: parent; anchors.margins: 14; spacing: 7
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.trackTitle; color: root.fgPrimary; font.pixelSize: 14; font.bold: true }
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.trackSub; color: root.fgDim; font.pixelSize: 11 }
+                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; textFormat: Text.PlainText; text: root.trackTitle; color: root.fgPrimary; font.pixelSize: 14; font.bold: true }
+                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; textFormat: Text.PlainText; text: root.trackSub; color: root.fgDim; font.pixelSize: 11 }
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter; spacing: 14
                     ScallopBadge {
@@ -656,68 +698,68 @@ Item {
                         MouseArea { anchors.fill: parent; onClicked: root.sendCmd("next") }
                     }
                 }
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.timeLabel; color: root.fgPrimary; font.pixelSize: 11; font.weight: Font.Medium }
+                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; text: root.timeLabel; color: root.fgPrimary; font.pixelSize: 11; font.weight: Font.Medium }
                 WavyBar { width: 220; height: 16; anchors.horizontalCenter: parent.horizontalCenter; prog: root.progress }
             }
         }
     }
 
     // 9. Music Bar (4x2)
-    Item {
-        visible: root.variant === "m3_music_bar"
-        anchors.fill: parent
-        Rectangle {
-            anchors.centerIn: parent; width: 356; height: 84; radius: 42; color: root.bgCard
-            RowLayout {
-                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 12
-                Rectangle {
-                    Layout.preferredWidth: 58; Layout.preferredHeight: 58; radius: 29; color: root.pillBg
-                    CoverArt { anchors.fill: parent; cornerRadius: 29 }
-                }
-                Column {
-                    Layout.fillWidth: true; spacing: 2
-                    Text { width: parent.width; elide: Text.ElideRight; text: root.trackTitle; color: root.fgPrimary; font.pixelSize: 14; font.bold: true }
-                    Text { width: parent.width; elide: Text.ElideRight; text: root.trackSub; color: root.fgDim; font.pixelSize: 12 }
-                }
-                Rectangle {
-                    Layout.preferredWidth: 124; Layout.preferredHeight: 46; radius: 23; color: root.btnBg
-                    Row {
-                        anchors.centerIn: parent; spacing: 10
-                        MusicIcon { anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; kind: "prev"; MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: root.sendCmd("previous") } }
-                        ScallopBadge {
-                            width: 48; height: 48; lobes: 10; amp: 0.07; fillCol: root.btnDarkBg
-                            MusicIcon { anchors.centerIn: parent; width: 20; height: 20; kind: root.playing ? "pause" : "play"; iconCol: "#ffffff" }
-                            MouseArea { anchors.fill: parent; onClicked: root.sendCmd("play-pause") }
+    Component {
+        id: compBar
+        Item {
+            Rectangle {
+                anchors.centerIn: parent; width: 356; height: 84; radius: 42; color: root.bgCard
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 12
+                    Rectangle {
+                        Layout.preferredWidth: 58; Layout.preferredHeight: 58; radius: 29; color: root.pillBg
+                        CoverArt { anchors.fill: parent; cornerRadius: 29 }
+                    }
+                    Column {
+                        Layout.fillWidth: true; spacing: 2
+                        Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: root.trackTitle; color: root.fgPrimary; font.pixelSize: 14; font.bold: true }
+                        Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: root.trackSub; color: root.fgDim; font.pixelSize: 12 }
+                    }
+                    Rectangle {
+                        Layout.preferredWidth: 124; Layout.preferredHeight: 46; radius: 23; color: root.btnBg
+                        Row {
+                            anchors.centerIn: parent; spacing: 10
+                            MusicIcon { anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; kind: "prev"; MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: root.sendCmd("previous") } }
+                            ScallopBadge {
+                                width: 48; height: 48; lobes: 10; amp: 0.07; fillCol: root.btnDarkBg
+                                MusicIcon { anchors.centerIn: parent; width: 20; height: 20; kind: root.playing ? "pause" : "play"; iconCol: "#ffffff" }
+                                MouseArea { anchors.fill: parent; onClicked: root.sendCmd("play-pause") }
+                            }
+                            MusicIcon { anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; kind: "next"; MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: root.sendCmd("next") } }
                         }
-                        MusicIcon { anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; kind: "next"; MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: root.sendCmd("next") } }
                     }
                 }
             }
         }
     }
 
-    // 10. Lyrics 2 (4x2)
-    Item {
-        visible: root.variant === "m3_music_lyrics_2"
-        anchors.fill: parent
+    // 10. Lyrics 2 (4x2) — 5-line sliding window only
+    Component {
+        id: compLyrics2
         Rectangle {
-            anchors.fill: parent; radius: 28; color: root.bgCard; clip: true
+            radius: 28; color: root.bgCard; clip: true
             ScallopBadge { anchors.left: parent.left; anchors.leftMargin: 36; anchors.top: parent.top; anchors.topMargin: -40; width: 76; height: 76; lobes: 10; amp: 0.07; fillCol: root.pillBg }
             ScallopBadge { anchors.right: parent.right; anchors.rightMargin: 36; anchors.bottom: parent.bottom; anchors.bottomMargin: -40; width: 76; height: 76; lobes: 10; amp: 0.07; fillCol: root.pillBg }
 
             Text {
                 visible: !root.previewMode && root.lyricLines.length === 0
                 anchors.centerIn: parent; width: parent.width - 36
-                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; textFormat: Text.PlainText
                 text: "No lyrics found for\nthis track"
                 color: root.fgPrimary; font.pixelSize: 14; font.bold: true
             }
             Column {
                 visible: root.previewMode
                 anchors.centerIn: parent; width: parent.width - 36; spacing: 6
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Poured on a symphony"; color: root.fgDim; font.pixelSize: 12 }
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Now I just can't get enough"; color: root.fgPrimary; font.pixelSize: 15; font.bold: true }
-                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Put your wings on me, wings on me"; color: root.fgDim; font.pixelSize: 12 }
+                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; text: "Poured on a symphony"; color: root.fgDim; font.pixelSize: 12 }
+                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; text: "Now I just can't get enough"; color: root.fgPrimary; font.pixelSize: 15; font.bold: true }
+                Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; text: "Put your wings on me, wings on me"; color: root.fgDim; font.pixelSize: 12 }
             }
 
             Item {
@@ -727,28 +769,36 @@ Item {
                 readonly property real lineHeight: 32
                 readonly property real centerY: (height - lineHeight) * 0.5
                 Repeater {
-                    model: root.variant === "m3_music_lyrics_2" ? root.lyricLines : []
+                    model: 5
                     delegate: Item {
-                        width: lyr2VP.width; height: lyr2VP.lineHeight
-                        readonly property int rel: index - root.activeLyricIndex
+                        id: lyr2Del
+                        required property int index
+                        readonly property int rel: index - 2
+                        readonly property int lineIdx: root.activeLyricIndex + rel
+                        readonly property var lineObj: (lineIdx >= 0 && lineIdx < root.lyricLines.length) ? root.lyricLines[lineIdx] : null
                         readonly property int dist: Math.abs(rel)
                         readonly property bool isCur: rel === 0
-                        visible: dist <= 2
-                        y: lyr2VP.centerY + rel * lyr2VP.lineHeight
+                        width: lyr2VP.width; height: lyr2VP.lineHeight
+                        visible: lineObj !== null
+                        transform: Translate {
+                            y: lyr2VP.centerY + lyr2Del.rel * lyr2VP.lineHeight
+                            Behavior on y { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
+                        }
                         opacity: isCur ? 1.0 : (dist === 1 ? 0.36 : 0.0)
                         scale: isCur ? 1.0 : 0.88
-                        Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
-                        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
+                        Behavior on opacity { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 240; easing.type: Easing.OutQuint } }
                         Text {
-                            anchors.centerIn: parent; width: parent.width
+                            anchors.centerIn: parent; width: parent.width; textFormat: Text.PlainText
                             horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
-                            text: modelData.text; color: isCur ? root.fgPrimary : root.fgDim
-                            font.pixelSize: isCur ? 15 : 13; font.bold: isCur
+                            text: parent.lineObj ? parent.lineObj.text : ""; color: parent.isCur ? root.fgPrimary : root.fgDim
+                            font.pixelSize: parent.isCur ? 15 : 13; font.bold: parent.isCur
                         }
                         MouseArea {
-                            anchors.fill: parent; enabled: root.lyricsSynced && modelData.timeSec >= 0; cursorShape: Qt.PointingHandCursor
-                            onClicked: Quickshell.execDetached(["playerctl", "position", String(Math.round(modelData.timeSec))])
+                            anchors.fill: parent
+                            enabled: root.lyricsSynced && parent.lineObj !== null && parent.lineObj.timeSec >= 0
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (parent.lineObj) Quickshell.execDetached(["playerctl", "position", String(Math.round(parent.lineObj.timeSec))])
                         }
                     }
                 }

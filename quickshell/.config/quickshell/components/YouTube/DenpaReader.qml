@@ -29,9 +29,11 @@ Item {
     property var pages: []
     property var nextChapterPages: []
     property int prefetchedChapterId: -1
-    property var ratioByUrl: ({})
-    property var wideByUrl: ({})
-    property var retryCountByUrl: ({})
+    property var _ratioMap: ({})
+    property int ratioRev: 0
+    property var _wideMap: ({})
+    property int wideRev: 0
+    property var _retryMap: ({})
     property int retryTick: 0
 
     property int chapter: -1
@@ -73,17 +75,36 @@ Item {
     readonly property bool currentSpreadSingle: {
         if (!isDouble || !pages.length)
             return true;
+        const _rev = wideRev;
         const u1 = pages[page] || "";
         const u2 = pages[page + 1] || "";
-        return !u2 || Boolean(wideByUrl[u1]) || Boolean(wideByUrl[u2]);
+        return !u2 || Boolean(_wideMap[u1]) || Boolean(_wideMap[u2]);
     }
 
     onShownChanged: if (!shown) flushProgress()
+    Component.onDestruction: {
+        flushProgress();
+        save.stop();
+    }
+
+    function setWide(url) {
+        if (!url || _wideMap[url])
+            return;
+        _wideMap[url] = true;
+        wideRev++;
+    }
+
+    function setRatio(url, ratio) {
+        if (!url || _ratioMap[url] === ratio)
+            return;
+        _ratioMap[url] = ratio;
+        ratioRev++;
+    }
 
     function pageSource(url) {
         if (!url)
             return "";
-        const n = (retryTick >= 0 && retryCountByUrl[url]) ? retryCountByUrl[url] : 0;
+        const n = (retryTick >= 0 && _retryMap[url]) ? _retryMap[url] : 0;
         if (n <= 0)
             return url;
         return url + (url.indexOf("?") >= 0 ? "&" : "?") + "retry=" + n;
@@ -92,12 +113,10 @@ Item {
     function retryPageUrl(url, manual) {
         if (!url)
             return;
-        const cur = retryCountByUrl[url] || 0;
+        const cur = _retryMap[url] || 0;
         if (!manual && cur >= 2)
             return;
-        let next = Object.assign({}, retryCountByUrl);
-        next[url] = cur + 1;
-        retryCountByUrl = next;
+        _retryMap[url] = cur + 1;
         retryTick++;
     }
 
@@ -111,7 +130,8 @@ Item {
         if (m === "strip" && ready && pages.length) {
             restoringScroll = true;
             Qt.callLater(() => {
-                strip.positionViewAtIndex(page, ListView.Beginning);
+                if (viewerLoader.item && viewerLoader.item.scrollToPage)
+                    viewerLoader.item.scrollToPage(page);
                 Qt.callLater(() => { restoringScroll = false; });
             });
         }
@@ -317,7 +337,8 @@ Item {
         const capPage = page;
         const capBookId = book ? book.id : "";
         const capUniverse = book ? book.universe : "";
-        const complete = capPage === pages.length - 1 && (!vertical || strip.atYEnd);
+        const stripItem = vertical ? viewerLoader.item : null;
+        const complete = capPage === pages.length - 1 && (!vertical || (stripItem && stripItem.atYEnd));
         const key = complete ? pages.length : capPage;
         if (key === lastSaved)
             return;
@@ -371,8 +392,8 @@ Item {
                 if (ticket !== generation)
                     return;
                 restoringScroll = true;
-                if (vertical)
-                    strip.positionViewAtIndex(page, ListView.Beginning);
+                if (vertical && viewerLoader.item && viewerLoader.item.scrollToPage)
+                    viewerLoader.item.scrollToPage(page);
                 ready = true;
                 Qt.callLater(() => {
                     if (ticket === generation)
@@ -381,30 +402,13 @@ Item {
             });
         });
     }
-    NumberAnimation {
-        id: stripScrollAnim
-        target: strip
-        property: "contentY"
-        duration: (r.host.motion && !r.host.perfMode) ? r.host.dur(180) : 0
-        easing.type: Easing.OutCubic
-        onStopped: r.track()
-    }
     function turn(delta) {
         if (!pages.length || !ready)
             return;
         interacted = true;
         if (vertical) {
-            const minY = strip.originY;
-            const maxY = Math.max(minY, strip.originY + strip.contentHeight - strip.height);
-            const targetY = Math.min(maxY, Math.max(minY, strip.contentY + delta * strip.height * 0.82));
-            if (host.motion && !host.perfMode) {
-                stripScrollAnim.stop();
-                stripScrollAnim.to = targetY;
-                stripScrollAnim.start();
-            } else {
-                strip.contentY = targetY;
-                track();
-            }
+            if (viewerLoader.item && viewerLoader.item.scrollByDelta)
+                viewerLoader.item.scrollByDelta(delta);
         } else {
             let step = delta;
             if (isDouble) {
@@ -413,7 +417,7 @@ Item {
                 else if (delta < 0) {
                     const prevUrl = pages[page - 1] || "";
                     const prev2Url = pages[page - 2] || "";
-                    step = (page >= 2 && !wideByUrl[prevUrl] && !wideByUrl[prev2Url]) ? -2 : -1;
+                    step = (page >= 2 && !_wideMap[prevUrl] && !_wideMap[prev2Url]) ? -2 : -1;
                 }
             }
             page = Math.max(0, Math.min(pages.length - 1, page + step));
@@ -422,9 +426,9 @@ Item {
         }
     }
     function track() {
-        if (!ready || !interacted || !vertical)
+        if (!ready || !interacted || !vertical || !viewerLoader.item || !viewerLoader.item.currentVisiblePage)
             return;
-        const i = strip.indexAt(strip.width / 2, strip.contentY + strip.height * 0.3);
+        const i = viewerLoader.item.currentVisiblePage();
         if (i >= 0)
             page = i;
         maybePrefetchNextChapter();
@@ -433,13 +437,13 @@ Item {
     function persist(force) {
         if (!shown || !ready || !entry || !pages.length || (!interacted && !force))
             return;
+        const vItem = viewerLoader.item;
         if (vertical) {
-            const item = strip.itemAtIndex(page);
-            if (!item || !item.loaded)
+            if (!vItem || !vItem.isPageLoaded || !vItem.isPageLoaded(page))
                 return;
-        } else if (!isDouble && single.status !== Image.Ready)
+        } else if (!isDouble && (!vItem || vItem.imageStatus !== Image.Ready))
             return;
-        const complete = page === pages.length - 1 && (!vertical || strip.atYEnd);
+        const complete = page === pages.length - 1 && (!vertical || (vItem && vItem.atYEnd));
         if (force && !complete)
             return;
         const key = complete ? pages.length : page;
@@ -479,6 +483,8 @@ Item {
     // Скрытый предзагрузчик 2–3 соседних страниц + первых 2 страниц следующей главы
     Repeater {
         model: {
+            if (!r.shown || !r.ready)
+                return [];
             let urls = [];
             if (r.pages.length) {
                 for (let k = 1; k <= 3; k++) {
@@ -499,13 +505,8 @@ Item {
             cache: true
             source: r.pageSource(modelData)
             onStatusChanged: {
-                if (status === Image.Ready && sourceSize.width > 0 && sourceSize.height > 0) {
-                    if (sourceSize.width > sourceSize.height && !r.wideByUrl[modelData]) {
-                        let nextW = Object.assign({}, r.wideByUrl);
-                        nextW[modelData] = true;
-                        r.wideByUrl = nextW;
-                    }
-                }
+                if (status === Image.Ready && sourceSize.width > 0 && sourceSize.height > 0 && sourceSize.width > sourceSize.height)
+                    r.setWide(modelData);
             }
         }
     }
@@ -521,6 +522,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: r.book?.title || ""
+                textFormat: Text.PlainText
                 color: r.host.isZen ? "white" : r.host.fg
                 font.bold: true
                 elide: Text.ElideRight
@@ -562,59 +564,67 @@ Item {
                 onClicked: r.host.expanded = !r.host.expanded
             }
         }
-        // Компактная карточка метаданных тайтла
-        Rectangle {
-            visible: r.showDetails && (!r.host.isZen || r.zenControlsVisible)
+        // Компактная карточка метаданных тайтла (ленивая загрузка)
+        Loader {
+            active: r.showDetails && (!r.host.isZen || r.zenControlsVisible)
+            visible: active
             Layout.fillWidth: true
-            Layout.preferredHeight: detailsCol.implicitHeight + 16
-            radius: 7
-            color: Qt.alpha(r.host.fg, 0.08)
-            border.width: 1
-            border.color: Qt.alpha(r.host.fg, 0.16)
-            ColumnLayout {
-                id: detailsCol
-                anchors.fill: parent
-                anchors.margins: 8
-                spacing: 4
-                Text {
-                    Layout.fillWidth: true
-                    color: r.host.fg
-                    font.pixelSize: 11
-                    font.bold: true
-                    elide: Text.ElideRight
-                    text: r.detailsLoading ? "Loading metadata..." : [
-                        r.mangaDetails?.status || "",
-                        r.mangaDetails?.author ? ("By " + r.mangaDetails.author) : "",
-                        r.mangaDetails?.artist && r.mangaDetails.artist !== r.mangaDetails.author ? ("Art: " + r.mangaDetails.artist) : "",
-                        r.mangaDetails?.downloadedCount !== undefined ? ("⬇ " + r.mangaDetails.downloadedCount) : ""
-                    ].filter(s => s !== "").join("  •  ") || "No extra metadata"
-                }
-                Text {
-                    visible: !!(r.mangaDetails?.genres && r.mangaDetails.genres.length)
-                    Layout.fillWidth: true
-                    color: r.host.pop
-                    font.pixelSize: 10
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                    text: (r.mangaDetails?.genres || []).join("  /  ")
-                }
-                Text {
-                    visible: !!(r.mangaDetails?.description)
-                    Layout.fillWidth: true
-                    color: Qt.alpha(r.host.fg, 0.8)
-                    font.pixelSize: 11
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                    text: r.mangaDetails?.description || ""
-                }
-                Text {
-                    visible: !!(r.mangaDetails?.trackRecords && r.mangaDetails.trackRecords.length)
-                    Layout.fillWidth: true
-                    color: Qt.alpha(r.host.fg, 0.72)
-                    font.pixelSize: 10
-                    elide: Text.ElideRight
-                    text: "Track: " + (r.mangaDetails?.trackRecords || []).map(tr => (tr.tracker || "Tracker") + " " + (tr.lastChapterRead || 0) + (tr.score ? (" ★" + tr.score) : "")).join("  •  ")
+            Layout.preferredHeight: item ? item.implicitHeight : 0
+            sourceComponent: Rectangle {
+                implicitHeight: detailsCol.implicitHeight + 16
+                radius: 7
+                color: r.host.cFg08
+                border.width: 1
+                border.color: r.host.cFg16
+                ColumnLayout {
+                    id: detailsCol
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 4
+                    Text {
+                        Layout.fillWidth: true
+                        color: r.host.fg
+                        textFormat: Text.PlainText
+                        font.pixelSize: 11
+                        font.bold: true
+                        elide: Text.ElideRight
+                        text: r.detailsLoading ? "Loading metadata..." : [
+                            r.mangaDetails?.status || "",
+                            r.mangaDetails?.author ? ("By " + r.mangaDetails.author) : "",
+                            r.mangaDetails?.artist && r.mangaDetails.artist !== r.mangaDetails.author ? ("Art: " + r.mangaDetails.artist) : "",
+                            r.mangaDetails?.downloadedCount !== undefined ? ("⬇ " + r.mangaDetails.downloadedCount) : ""
+                        ].filter(s => s !== "").join("  •  ") || "No extra metadata"
+                    }
+                    Text {
+                        visible: !!(r.mangaDetails?.genres && r.mangaDetails.genres.length)
+                        Layout.fillWidth: true
+                        color: r.host.pop
+                        textFormat: Text.PlainText
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        text: (r.mangaDetails?.genres || []).join("  /  ")
+                    }
+                    Text {
+                        visible: !!(r.mangaDetails?.description)
+                        Layout.fillWidth: true
+                        color: Qt.alpha(r.host.fg, 0.8)
+                        textFormat: Text.PlainText
+                        font.pixelSize: 11
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                        text: r.mangaDetails?.description || ""
+                    }
+                    Text {
+                        visible: !!(r.mangaDetails?.trackRecords && r.mangaDetails.trackRecords.length)
+                        Layout.fillWidth: true
+                        color: r.host.cFg72
+                        textFormat: Text.PlainText
+                        font.pixelSize: 10
+                        elide: Text.ElideRight
+                        text: "Track: " + (r.mangaDetails?.trackRecords || []).map(tr => (tr.tracker || "Tracker") + " " + (tr.lastChapterRead || 0) + (tr.score ? (" ★" + tr.score) : "")).join("  •  ")
+                    }
                 }
             }
         }
@@ -640,6 +650,7 @@ Item {
                     leftPadding: 8
                     rightPadding: 22
                     text: choice.displayText
+                    textFormat: Text.PlainText
                     color: r.host.fg
                     font.pixelSize: 12
                     verticalAlignment: Text.AlignVCenter
@@ -647,9 +658,9 @@ Item {
                 }
                 background: Rectangle {
                     radius: 5
-                    color: Qt.alpha(r.host.fg, 0.08)
+                    color: r.host.cFg08
                     border.width: 1
-                    border.color: choice.activeFocus ? r.host.pop : Qt.alpha(r.host.fg, 0.16)
+                    border.color: choice.activeFocus ? r.host.pop : r.host.cFg16
                 }
                 popup: Popup {
                     y: choice.height + 2
@@ -660,47 +671,59 @@ Item {
                         radius: 6
                         color: r.host.cBgCard
                         border.width: 1
-                        border.color: Qt.alpha(r.host.pop, 0.45)
+                        border.color: r.host.cPop45
                     }
                     contentItem: ListView {
                         clip: true
+                        reuseItems: true
+                        pixelAligned: true
+                        boundsBehavior: Flickable.StopAtBounds
                         implicitHeight: contentHeight
                         model: choice.popup.visible ? choice.delegateModel : null
                         ScrollBar.vertical: ScrollBar {}
                     }
                 }
                 delegate: ItemDelegate {
+                    id: chDelegate
                     required property var modelData
                     required property int index
                     width: choice.width - 8
-                    highlighted: choice.highlightedIndex === index
+                    highlighted: choice.highlightedIndex === chDelegate.index
                     contentItem: Text {
-                        text: modelData
-                        color: highlighted ? r.host.onColor(r.host.pop) : r.host.fg
+                        text: chDelegate.modelData
+                        textFormat: Text.PlainText
+                        color: chDelegate.highlighted ? r.host.onColor(r.host.pop) : r.host.fg
                         font.pixelSize: 11
                         elide: Text.ElideRight
                         verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
                         radius: 4
-                        color: highlighted ? r.host.pop : "transparent"
+                        color: chDelegate.highlighted ? r.host.pop : "transparent"
                     }
                 }
             }
             TextField {
                 id: chapterSearchInput
                 Layout.preferredWidth: 84
+                selectByMouse: true
                 placeholderText: "Ch..."
                 color: r.host.fg
-                placeholderTextColor: Qt.alpha(r.host.fg, 0.45)
+                placeholderTextColor: r.host.cFg48
                 font.pixelSize: 11
-                text: r.chapterFilter
-                onTextChanged: r.chapterFilter = text
+                onTextEdited: r.chapterFilter = text
+                Connections {
+                    target: r
+                    function onChapterFilterChanged() {
+                        if (chapterSearchInput.text !== r.chapterFilter)
+                            chapterSearchInput.text = r.chapterFilter;
+                    }
+                }
                 background: Rectangle {
                     radius: 5
-                    color: Qt.alpha(r.host.fg, 0.07)
+                    color: r.host.cFg075
                     border.width: 1
-                    border.color: chapterSearchInput.activeFocus ? r.host.pop : Qt.alpha(r.host.fg, 0.14)
+                    border.color: chapterSearchInput.activeFocus ? r.host.pop : r.host.cFg15
                 }
             }
             DenpaKey {
@@ -719,46 +742,55 @@ Item {
                 onClicked: r.fetchNewChapters()
             }
         }
-        // Контекстные действия для главы + ночной фильтр + загрузка
-        RowLayout {
-            visible: r.showChapterMenu && (!r.host.isZen || r.zenControlsVisible)
+        // Контекстные действия для главы + ночной фильтр + загрузка (ленивая загрузка)
+        Loader {
+            active: r.showChapterMenu && (!r.host.isZen || r.zenControlsVisible)
+            visible: active
             Layout.fillWidth: true
             Layout.leftMargin: r.host.isZen ? 8 : 0
             Layout.rightMargin: r.host.isZen ? 8 : 0
-            spacing: 4
-            DenpaKey {
-                fgColor: r.host.fg
-                text: r.entry?.read ? "Unread" : "Mark Read"
-                onClicked: r.toggleCurrentRead()
-            }
-            DenpaKey {
-                fgColor: r.host.fg
-                text: "Below ✓"
-                onClicked: r.runChapterAction("mark-below")
-            }
-            DenpaKey {
-                fgColor: r.host.fg
-                text: r.entry?.bookmarked ? "★ Unbm" : "☆ Bm"
-                onClicked: r.runChapterAction(r.entry?.bookmarked ? "unbookmark" : "bookmark")
-            }
-            DenpaKey {
-                fgColor: r.host.fg
-                text: "Reset"
-                onClicked: r.runChapterAction("reset")
-            }
-            DenpaKey {
-                fgColor: r.host.fg
-                text: "⬇ +3"
-                onClicked: r.downloadNextChapters(3)
-            }
-            DenpaKey {
-                fgColor: r.host.fg
-                text: "Dim " + Math.round(r.host.readerNightDim * 100) + "%"
-                onClicked: {
-                    const steps = [0.0, 0.15, 0.30, 0.45];
-                    const next = steps.find(s => s > r.host.readerNightDim + 0.01);
-                    r.host.readerNightDim = next !== undefined ? next : 0.0;
-                    r.host.saveDenpaState();
+            sourceComponent: RowLayout {
+                spacing: 4
+                DenpaKey {
+                    fgColor: r.host.fg
+                    allowAnim: r.host.motion
+                    text: r.entry?.read ? "Unread" : "Mark Read"
+                    onClicked: r.toggleCurrentRead()
+                }
+                DenpaKey {
+                    fgColor: r.host.fg
+                    allowAnim: r.host.motion
+                    text: "Below ✓"
+                    onClicked: r.runChapterAction("mark-below")
+                }
+                DenpaKey {
+                    fgColor: r.host.fg
+                    allowAnim: r.host.motion
+                    text: r.entry?.bookmarked ? "★ Unbm" : "☆ Bm"
+                    onClicked: r.runChapterAction(r.entry?.bookmarked ? "unbookmark" : "bookmark")
+                }
+                DenpaKey {
+                    fgColor: r.host.fg
+                    allowAnim: r.host.motion
+                    text: "Reset"
+                    onClicked: r.runChapterAction("reset")
+                }
+                DenpaKey {
+                    fgColor: r.host.fg
+                    allowAnim: r.host.motion
+                    text: "⬇ +3"
+                    onClicked: r.downloadNextChapters(3)
+                }
+                DenpaKey {
+                    fgColor: r.host.fg
+                    allowAnim: r.host.motion
+                    text: "Dim " + Math.round(r.host.readerNightDim * 100) + "%"
+                    onClicked: {
+                        const steps = [0.0, 0.15, 0.30, 0.45];
+                        const next = steps.find(s => s > r.host.readerNightDim + 0.01);
+                        r.host.readerNightDim = next !== undefined ? next : 0.0;
+                        r.host.saveDenpaState();
+                    }
                 }
             }
         }
@@ -769,196 +801,233 @@ Item {
             color: "#090a0e"
             clip: true
 
-            // Одиночная страница (RTL / LTR) с зумом и ретраем
-            Flickable {
-                id: singleFlick
+            // Ленивая загрузка только активного режима чтения (Single / Double / Strip)
+            Loader {
+                id: viewerLoader
                 anchors.fill: parent
-                visible: !r.vertical && !r.isDouble
-                contentWidth: single.width
-                contentHeight: single.height
-                boundsBehavior: Flickable.StopAtBounds
-                clip: true
-                Image {
-                    id: single
-                    width: r.host.readerFitMode === "width" ? singleFlick.width * r.zoomLevel : (sourceSize.height > 0 ? Math.max(singleFlick.width, singleFlick.height * sourceSize.width / sourceSize.height) * r.zoomLevel : singleFlick.width * r.zoomLevel)
-                    height: r.host.readerFitMode === "height" ? singleFlick.height * r.zoomLevel : (sourceSize.width > 0 ? Math.max(singleFlick.height, singleFlick.width * sourceSize.height / sourceSize.width) * r.zoomLevel : singleFlick.height * r.zoomLevel)
-                    asynchronous: true
-                    cache: true
-                    fillMode: Image.PreserveAspectFit
-                    readonly property string rawUrl: (singleFlick.visible && r.pages.length) ? (r.pages[r.page] || "") : ""
-                    source: r.pageSource(rawUrl)
-                    onStatusChanged: {
-                        if (status === Image.Ready) {
-                            if (r.interacted)
-                                save.restart();
-                        } else if (status === Image.Error && rawUrl !== "") {
-                            r.retryPageUrl(rawUrl, false);
+                sourceComponent: r.vertical ? stripComp : (r.isDouble ? doubleComp : singleComp)
+            }
+
+            Component {
+                id: singleComp
+                Flickable {
+                    id: singleFlick
+                    property alias imageStatus: single.status
+                    contentWidth: single.width
+                    contentHeight: single.height
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+                    Image {
+                        id: single
+                        width: r.host.readerFitMode === "width" ? singleFlick.width * r.zoomLevel : (sourceSize.height > 0 ? Math.max(singleFlick.width, singleFlick.height * sourceSize.width / sourceSize.height) * r.zoomLevel : singleFlick.width * r.zoomLevel)
+                        height: r.host.readerFitMode === "height" ? singleFlick.height * r.zoomLevel : (sourceSize.width > 0 ? Math.max(singleFlick.height, singleFlick.width * sourceSize.height / sourceSize.width) * r.zoomLevel : singleFlick.height * r.zoomLevel)
+                        asynchronous: true
+                        cache: true
+                        fillMode: Image.PreserveAspectFit
+                        readonly property string rawUrl: r.pages.length ? (r.pages[r.page] || "") : ""
+                        source: r.pageSource(rawUrl)
+                        onStatusChanged: {
+                            if (status === Image.Ready) {
+                                if (r.interacted)
+                                    save.restart();
+                            } else if (status === Image.Error && rawUrl !== "") {
+                                r.retryPageUrl(rawUrl, false);
+                            }
+                        }
+                        TapHandler {
+                            onTapped: point => {
+                                const leftHalf = point.position.x < single.width / 2;
+                                r.turn(r.isRtl ? (leftHalf ? 1 : -1) : (leftHalf ? -1 : 1));
+                            }
+                            onDoubleTapped: r.zoomLevel = r.zoomLevel > 1.1 ? 1.0 : 2.0
+                        }
+                    }
+                }
+            }
+
+            Component {
+                id: doubleComp
+                Item {
+                    id: doubleWrap
+                    Row {
+                        anchors.centerIn: parent
+                        width: parent.width * r.zoomLevel
+                        height: parent.height * r.zoomLevel
+                        layoutDirection: Qt.RightToLeft
+                        spacing: 2
+                        Image {
+                            id: doubleFirst
+                            width: r.currentSpreadSingle ? parent.width : (parent.width - 2) / 2
+                            height: parent.height
+                            asynchronous: true
+                            cache: true
+                            fillMode: Image.PreserveAspectFit
+                            readonly property string rawUrl: r.pages.length ? (r.pages[r.page] || "") : ""
+                            source: r.pageSource(rawUrl)
+                            onStatusChanged: {
+                                if (status === Image.Ready && sourceSize.width > sourceSize.height && rawUrl !== "")
+                                    r.setWide(rawUrl);
+                                else if (status === Image.Error && rawUrl !== "")
+                                    r.retryPageUrl(rawUrl, false);
+                            }
+                        }
+                        Image {
+                            id: doubleSecond
+                            visible: !r.currentSpreadSingle
+                            width: (parent.width - 2) / 2
+                            height: parent.height
+                            asynchronous: true
+                            cache: true
+                            fillMode: Image.PreserveAspectFit
+                            readonly property string rawUrl: (!r.currentSpreadSingle && r.page + 1 < r.pages.length) ? (r.pages[r.page + 1] || "") : ""
+                            source: r.pageSource(rawUrl)
+                            onStatusChanged: {
+                                if (status === Image.Ready && sourceSize.width > sourceSize.height && rawUrl !== "")
+                                    r.setWide(rawUrl);
+                                else if (status === Image.Error && rawUrl !== "")
+                                    r.retryPageUrl(rawUrl, false);
+                            }
                         }
                     }
                     TapHandler {
-                        onTapped: point => {
-                            const leftHalf = point.position.x < single.width / 2;
-                            r.turn(r.isRtl ? (leftHalf ? 1 : -1) : (leftHalf ? -1 : 1));
-                        }
+                        onTapped: point => r.turn(point.position.x < doubleWrap.width / 2 ? 1 : -1)
                         onDoubleTapped: r.zoomLevel = r.zoomLevel > 1.1 ? 1.0 : 2.0
                     }
                 }
             }
 
-            // Разворот из 2 страниц (Double) с автоопределением широких страниц
-            Item {
-                id: doubleWrap
-                anchors.fill: parent
-                visible: r.isDouble
-                Row {
-                    anchors.centerIn: parent
-                    width: parent.width * r.zoomLevel
-                    height: parent.height * r.zoomLevel
-                    layoutDirection: Qt.RightToLeft
-                    spacing: 2
-                    Image {
-                        id: doubleFirst
-                        width: r.currentSpreadSingle ? parent.width : (parent.width - 2) / 2
-                        height: parent.height
-                        asynchronous: true
-                        cache: true
-                        fillMode: Image.PreserveAspectFit
-                        readonly property string rawUrl: (doubleWrap.visible && r.pages.length) ? (r.pages[r.page] || "") : ""
-                        source: r.pageSource(rawUrl)
-                        onStatusChanged: {
-                            if (status === Image.Ready && sourceSize.width > sourceSize.height && rawUrl !== "" && !r.wideByUrl[rawUrl]) {
-                                let nextW = Object.assign({}, r.wideByUrl);
-                                nextW[rawUrl] = true;
-                                r.wideByUrl = nextW;
-                            } else if (status === Image.Error && rawUrl !== "") {
-                                r.retryPageUrl(rawUrl, false);
-                            }
-                        }
-                    }
-                    Image {
-                        id: doubleSecond
-                        visible: !r.currentSpreadSingle
-                        width: (parent.width - 2) / 2
-                        height: parent.height
-                        asynchronous: true
-                        cache: true
-                        fillMode: Image.PreserveAspectFit
-                        readonly property string rawUrl: (doubleWrap.visible && !r.currentSpreadSingle && r.page + 1 < r.pages.length) ? (r.pages[r.page + 1] || "") : ""
-                        source: r.pageSource(rawUrl)
-                        onStatusChanged: {
-                            if (status === Image.Ready && sourceSize.width > sourceSize.height && rawUrl !== "" && !r.wideByUrl[rawUrl]) {
-                                let nextW = Object.assign({}, r.wideByUrl);
-                                nextW[rawUrl] = true;
-                                r.wideByUrl = nextW;
-                            } else if (status === Image.Error && rawUrl !== "") {
-                                r.retryPageUrl(rawUrl, false);
-                            }
-                        }
-                    }
-                }
-                TapHandler {
-                    onTapped: point => r.turn(point.position.x < doubleWrap.width / 2 ? 1 : -1)
-                    onDoubleTapped: r.zoomLevel = r.zoomLevel > 1.1 ? 1.0 : 2.0
-                }
-            }
+            Component {
+                id: stripComp
+                ListView {
+                    id: strip
+                    model: r.pages
+                    spacing: 0
+                    clip: true
+                    reuseItems: true
+                    pixelAligned: true
+                    cacheBuffer: height * 2
+                    boundsBehavior: Flickable.StopAtBounds
 
-            // Вебтун-лента (Strip) с запоминанием соотношения сторон и футером следующей главы
-            ListView {
-                id: strip
-                anchors.fill: parent
-                visible: r.vertical
-                model: visible ? r.pages : []
-                spacing: 0
-                clip: true
-                cacheBuffer: height * 2
-                boundsBehavior: Flickable.StopAtBounds
-                onMovementStarted: {
-                    stripScrollAnim.stop();
-                    r.interacted = true;
-                }
-                onContentYChanged: if (r.ready && !r.restoringScroll) {
-                    r.interacted = true;
-                    r.track();
-                }
-                onMovementEnded: r.track()
-                ScrollBar.vertical: ScrollBar {}
-                footer: Item {
-                    width: strip.width
-                    height: r.pages.length > 0 ? 74 : 0
-                    visible: r.pages.length > 0
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: Math.min(parent.width - 24, 280)
-                        height: 46
-                        radius: 8
-                        color: r.nextChapterIdx >= 0 ? Qt.alpha(r.host.pop, 0.22) : Qt.alpha(r.host.fg, 0.08)
-                        border.width: 1
-                        border.color: r.nextChapterIdx >= 0 ? r.host.pop : Qt.alpha(r.host.fg, 0.2)
-                        Text {
-                            anchors.centerIn: parent
-                            color: "white"
-                            font.bold: true
-                            font.pixelSize: 12
-                            text: r.nextChapterIdx >= 0 ? ("Next: " + (r.chapters[r.nextChapterIdx]?.title || "Next chapter") + "  →") : "End of series"
-                        }
-                        HoverHandler {
-                            cursorShape: r.nextChapterIdx >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        }
-                        TapHandler {
-                            onTapped: if (r.nextChapterIdx >= 0) r.stepChapter(1)
+                    function scrollToPage(idx) {
+                        positionViewAtIndex(idx, ListView.Beginning);
+                    }
+                    function scrollByDelta(delta) {
+                        const minY = originY;
+                        const maxY = Math.max(minY, originY + contentHeight - height);
+                        const targetY = Math.min(maxY, Math.max(minY, contentY + delta * height * 0.82));
+                        if (r.host.motion && !r.host.perfMode) {
+                            stripScrollAnim.stop();
+                            stripScrollAnim.to = targetY;
+                            stripScrollAnim.start();
+                        } else {
+                            contentY = targetY;
+                            r.track();
                         }
                     }
-                }
-                delegate: Item {
-                    id: part
-                    required property string modelData
-                    required property int index
-                    width: strip.width
-                    readonly property bool loaded: tile.status === Image.Ready
-                    readonly property real cachedRatio: r.ratioByUrl[modelData] || 1.45
-                    height: Math.round((r.host.readerFitMode === "height" ? strip.height : width) * (loaded ? (tile.sourceSize.height / Math.max(1, tile.sourceSize.width)) : cachedRatio) * r.zoomLevel)
-                    Image {
-                        id: tile
-                        anchors.centerIn: parent
-                        width: Math.min(parent.width * r.zoomLevel, parent.width)
-                        height: parent.height
-                        source: r.pageSource(part.modelData)
-                        asynchronous: true
-                        cache: true
-                        fillMode: Image.PreserveAspectFit
-                        onStatusChanged: {
-                            if (status === Image.Ready && sourceSize.width > 0 && sourceSize.height > 0) {
-                                const ratio = sourceSize.height / sourceSize.width;
-                                if (!r.ratioByUrl[part.modelData]) {
-                                    let nextR = Object.assign({}, r.ratioByUrl);
-                                    nextR[part.modelData] = ratio;
-                                    r.ratioByUrl = nextR;
-                                }
-                                if (r.interacted)
-                                    Qt.callLater(r.track);
-                            } else if (status === Image.Error) {
-                                r.retryPageUrl(part.modelData, false);
+                    function currentVisiblePage() {
+                        return indexAt(width / 2, contentY + height * 0.3);
+                    }
+                    function isPageLoaded(idx) {
+                        const it = itemAtIndex(idx);
+                        return Boolean(it && it.loaded);
+                    }
+
+                    NumberAnimation {
+                        id: stripScrollAnim
+                        target: strip
+                        property: "contentY"
+                        duration: (r.host.motion && !r.host.perfMode) ? r.host.dur(180) : 0
+                        easing.type: Easing.OutCubic
+                        onStopped: r.track()
+                    }
+
+                    Component.onDestruction: stripScrollAnim.stop()
+
+                    onMovementStarted: {
+                        stripScrollAnim.stop();
+                        r.interacted = true;
+                    }
+                    onContentYChanged: if (r.ready && !r.restoringScroll) {
+                        r.interacted = true;
+                        r.track();
+                    }
+                    onMovementEnded: r.track()
+                    ScrollBar.vertical: ScrollBar {}
+                    footer: Item {
+                        width: strip.width
+                        height: r.pages.length > 0 ? 74 : 0
+                        visible: r.pages.length > 0
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: Math.min(parent.width - 24, 280)
+                            height: 46
+                            radius: 8
+                            color: r.nextChapterIdx >= 0 ? Qt.alpha(r.host.pop, 0.22) : r.host.cFg08
+                            border.width: 1
+                            border.color: r.nextChapterIdx >= 0 ? r.host.pop : Qt.alpha(r.host.fg, 0.2)
+                            Text {
+                                anchors.centerIn: parent
+                                color: "white"
+                                textFormat: Text.PlainText
+                                font.bold: true
+                                font.pixelSize: 12
+                                text: r.nextChapterIdx >= 0 ? ("Next: " + (r.chapters[r.nextChapterIdx]?.title || "Next chapter") + "  →") : "End of series"
+                            }
+                            HoverHandler {
+                                cursorShape: r.nextChapterIdx >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            }
+                            TapHandler {
+                                onTapped: if (r.nextChapterIdx >= 0) r.stepChapter(1)
                             }
                         }
                     }
-                    Rectangle {
-                        anchors.centerIn: parent
-                        visible: tile.status === Image.Error
-                        width: retryTileTxt.implicitWidth + 20
-                        height: 30
-                        radius: 6
-                        color: Qt.alpha("#000000", 0.72)
-                        border.width: 1
-                        border.color: r.host.pop
-                        Text {
-                            id: retryTileTxt
+                    delegate: Item {
+                        id: part
+                        required property string modelData
+                        required property int index
+                        width: strip.width
+                        readonly property bool loaded: tile.status === Image.Ready
+                        readonly property real cachedRatio: (r.ratioRev >= 0 && r._ratioMap[part.modelData]) ? r._ratioMap[part.modelData] : 1.45
+                        height: Math.round((r.host.readerFitMode === "height" ? strip.height : width) * (loaded ? (tile.sourceSize.height / Math.max(1, tile.sourceSize.width)) : cachedRatio) * r.zoomLevel)
+                        Image {
+                            id: tile
                             anchors.centerIn: parent
-                            color: "white"
-                            font.pixelSize: 11
-                            text: "Page error • Retry ↻"
+                            width: Math.min(parent.width * r.zoomLevel, parent.width)
+                            height: parent.height
+                            source: r.pageSource(part.modelData)
+                            asynchronous: true
+                            cache: true
+                            fillMode: Image.PreserveAspectFit
+                            onStatusChanged: {
+                                if (status === Image.Ready && sourceSize.width > 0 && sourceSize.height > 0) {
+                                    r.setRatio(part.modelData, sourceSize.height / sourceSize.width);
+                                    if (r.interacted)
+                                        Qt.callLater(r.track);
+                                } else if (status === Image.Error) {
+                                    r.retryPageUrl(part.modelData, false);
+                                }
+                            }
                         }
-                        TapHandler {
-                            onTapped: r.retryPageUrl(part.modelData, true)
+                        Rectangle {
+                            anchors.centerIn: parent
+                            visible: tile.status === Image.Error
+                            width: retryTileTxt.implicitWidth + 20
+                            height: 30
+                            radius: 6
+                            color: Qt.alpha("#000000", 0.72)
+                            border.width: 1
+                            border.color: r.host.pop
+                            Text {
+                                id: retryTileTxt
+                                anchors.centerIn: parent
+                                color: "white"
+                                textFormat: Text.PlainText
+                                font.pixelSize: 11
+                                text: "Page error • Retry ↻"
+                            }
+                            TapHandler {
+                                onTapped: r.retryPageUrl(part.modelData, true)
+                            }
                         }
                     }
                 }
@@ -977,7 +1046,7 @@ Item {
             Rectangle {
                 anchors.centerIn: parent
                 z: 10
-                visible: !r.vertical && !r.isDouble && single.status === Image.Error
+                visible: !r.vertical && !r.isDouble && Boolean(viewerLoader.item && viewerLoader.item.imageStatus === Image.Error)
                 width: singleErrTxt.implicitWidth + 24
                 height: 34
                 radius: 7
@@ -988,6 +1057,7 @@ Item {
                     id: singleErrTxt
                     anchors.centerIn: parent
                     color: "white"
+                    textFormat: Text.PlainText
                     font.bold: true
                     text: "Page error • Retry ↻"
                 }
@@ -1002,6 +1072,7 @@ Item {
                 z: 9
                 width: parent.width - 20
                 wrapMode: Text.Wrap
+                textFormat: Text.PlainText
                 horizontalAlignment: Text.AlignHCenter
                 color: "white"
                 visible: r.message !== ""
@@ -1035,9 +1106,9 @@ Item {
                     const target = Math.round(value);
                     r.interacted = true;
                     r.page = target;
-                    if (r.vertical) {
+                    if (r.vertical && viewerLoader.item && viewerLoader.item.scrollToPage) {
                         r.restoringScroll = true;
-                        strip.positionViewAtIndex(target, ListView.Beginning);
+                        viewerLoader.item.scrollToPage(target);
                         Qt.callLater(() => { r.restoringScroll = false; });
                     }
                     r.maybePrefetchNextChapter();
@@ -1046,6 +1117,7 @@ Item {
             }
             Text {
                 color: r.host.isZen ? "white" : r.host.fg
+                textFormat: Text.PlainText
                 font.pixelSize: 11
                 font.bold: true
                 text: (r.page + 1) + "/" + r.pages.length
@@ -1058,35 +1130,41 @@ Item {
             spacing: 4
             DenpaKey {
                 fgColor: r.host.isZen ? "white" : r.host.fg
+                allowAnim: r.host.motion
                 enabled: r.prevChapterIdx >= 0
                 text: "Ch. -"
                 onClicked: r.stepChapter(-1)
             }
             DenpaKey {
                 fgColor: r.host.isZen ? "white" : r.host.fg
+                allowAnim: r.host.motion
                 text: r.vertical ? "↑" : "←"
                 onClicked: r.turn(r.vertical ? -1 : (r.isRtl ? 1 : -1))
             }
             Text {
                 Layout.fillWidth: true
                 text: r.readMode.toUpperCase() + (r.zoomLevel > 1.05 ? (" " + r.zoomLevel.toFixed(1) + "×") : "") + "   " + (r.pages.length ? r.page + 1 : 0) + " / " + r.pages.length
+                textFormat: Text.PlainText
                 color: r.host.isZen ? "white" : r.host.fg
                 font.pixelSize: 11
                 horizontalAlignment: Text.AlignHCenter
             }
             DenpaKey {
                 fgColor: r.host.isZen ? "white" : r.host.fg
+                allowAnim: r.host.motion
                 visible: r.entry !== null
                 text: r.entry?.read ? "✓ Read" : "Mark ✓"
                 onClicked: r.toggleCurrentRead()
             }
             DenpaKey {
                 fgColor: r.host.isZen ? "white" : r.host.fg
+                allowAnim: r.host.motion
                 text: r.vertical ? "↓" : "→"
                 onClicked: r.turn(r.vertical ? 1 : (r.isRtl ? -1 : 1))
             }
             DenpaKey {
                 fgColor: r.host.isZen ? "white" : r.host.fg
+                allowAnim: r.host.motion
                 enabled: r.nextChapterIdx >= 0
                 text: "Ch. +"
                 onClicked: r.stepChapter(1)

@@ -1,17 +1,13 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Effects
-import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../../theme"
-import "../../services"
 
 RowLayout {
+    id: topBarRow
     property alias searchInput: searchInput
     required property var wall
-    id: topBarRow
     Layout.fillWidth: true
     spacing: 8
 
@@ -20,8 +16,8 @@ RowLayout {
         Layout.preferredWidth: titlePillRow.implicitWidth + 24
         Layout.minimumWidth: titlePillRow.implicitWidth + 24
         Layout.preferredHeight: 30
-        radius: wall.r(15)
-        color: wall.cAccent
+        radius: topBarRow.wall.rad15
+        color: topBarRow.wall.cAccent
 
         Row {
             id: titlePillRow
@@ -30,20 +26,22 @@ RowLayout {
 
             Text {
                 text: "󰸉 WALLPAPERS"
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: wall.fs(10)
+                font.pixelSize: topBarRow.wall.fs10
                 font.bold: true
-                color: wall.onAccent
+                color: topBarRow.wall.onAccent
             }
 
             Text {
-                text: (wall.isScanning && wall.allWallpapers.length === 0)
+                text: (topBarRow.wall.isScanning && topBarRow.wall.allWallpapers.length === 0)
                       ? "..."
-                      : (wall.wallpapers.length + "/" + wall.allWallpapers.length)
+                      : (topBarRow.wall.wallpapers.length + "/" + topBarRow.wall.allWallpapers.length)
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: wall.fs(10)
+                font.pixelSize: topBarRow.wall.fs10
                 font.bold: true
-                color: wall.onAccent
+                color: topBarRow.wall.onAccent
             }
         }
     }
@@ -59,10 +57,10 @@ RowLayout {
         Layout.preferredWidth: Math.min(naturalWidth, maxAllowedWidth)
         Layout.minimumWidth: Math.min(naturalWidth, 110)
         Layout.preferredHeight: 30
-        radius: wall.r(15)
-        color: wall.glass(wall.cBgCard, 0.85)
+        radius: topBarRow.wall.rad15
+        color: topBarRow.wall.cCard85
         border.width: 1
-        border.color: wall.selectedClusterHex !== "" ? wall.cAccent : wall.cBorder
+        border.color: topBarRow.wall.selectedClusterHex !== "" ? topBarRow.wall.cAccent : topBarRow.wall.cBorder
 
         RowLayout {
             anchors.fill: parent
@@ -75,23 +73,25 @@ RowLayout {
                 Layout.preferredWidth: allTxt.implicitWidth + 12
                 Layout.minimumWidth: allTxt.implicitWidth + 12
                 Layout.preferredHeight: 20
-                radius: wall.r(10)
-                color: wall.selectedClusterHex === "" ? wall.cAccent : wall.glass(wall.cBgElevated, 0.9)
+                radius: topBarRow.wall.rad10
+                color: topBarRow.wall.selectedClusterHex === "" ? topBarRow.wall.cAccent : topBarRow.wall.cElev90
 
                 Text {
                     id: allTxt
                     anchors.centerIn: parent
                     text: "ALL"
+                    textFormat: Text.PlainText
                     font.family: Theme.fontMono
-                    font.pixelSize: wall.fs(9)
+                    font.pixelSize: topBarRow.wall.fs9
                     font.bold: true
-                    color: wall.selectedClusterHex === "" ? wall.onAccent : wall.cSubtext
+                    color: topBarRow.wall.selectedClusterHex === "" ? topBarRow.wall.onAccent : topBarRow.wall.cSubtext
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: wall.selectedClusterHex = ""
+                    onClicked: topBarRow.wall.selectedClusterHex = ""
                 }
             }
 
@@ -102,6 +102,7 @@ RowLayout {
                 contentWidth: dotsRow.implicitWidth
                 contentHeight: 22
                 clip: true
+                pixelAligned: true
                 interactive: contentWidth > width
                 boundsBehavior: Flickable.StopAtBounds
 
@@ -109,8 +110,8 @@ RowLayout {
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                     onWheel: (event) => {
                         if (clusterFlick.contentWidth <= clusterFlick.width) return;
-                        let delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
-                        let nextX = clusterFlick.contentX - delta * 0.4;
+                        const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                        const nextX = clusterFlick.contentX - delta * 0.4;
                         clusterFlick.contentX = Math.max(0, Math.min(clusterFlick.contentWidth - clusterFlick.width, nextX));
                     }
                 }
@@ -121,29 +122,33 @@ RowLayout {
                     spacing: 6
 
                     Repeater {
-                        model: wall.filterClusters
+                        model: topBarRow.wall.filterClusters
 
                         delegate: Rectangle {
+                            id: cDot
                             required property var modelData
-                            readonly property bool active: wall.selectedClusterHex === modelData.hex
+                            readonly property bool active: topBarRow.wall.selectedClusterHex === modelData.hex
 
                             width: 16
                             height: 16
                             anchors.verticalCenter: parent.verticalCenter
-                            radius: wall.r(8)
+                            radius: topBarRow.wall.rad8
                             color: modelData.hex
                             border.width: active ? 2 : 1
                             border.color: active ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.25)
                             scale: active ? 1.15 : (cDotMouse.containsMouse ? 1.10 : 1.0)
 
-                            Behavior on scale { NumberAnimation { duration: wall.dur(110) } }
+                            Behavior on scale {
+                                enabled: !topBarRow.wall.perfMode && !topBarRow.wall.reduceMotion && topBarRow.wall.durMul > 0
+                                NumberAnimation { duration: topBarRow.wall.dur(110) }
+                            }
 
                             MouseArea {
                                 id: cDotMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: wall.selectedClusterHex = active ? "" : modelData.hex
+                                onClicked: topBarRow.wall.selectedClusterHex = cDot.active ? "" : cDot.modelData.hex
                             }
                         }
                     }
@@ -158,58 +163,64 @@ RowLayout {
         Layout.preferredWidth: 30
         Layout.minimumWidth: 30
         Layout.preferredHeight: 30
-        radius: wall.r(15)
-        color: wall.onlyFavorites ? Qt.alpha("#FACC15", 0.20) : wall.glass(wall.cBgCard, 0.85)
+        radius: topBarRow.wall.rad15
+        color: topBarRow.wall.onlyFavorites ? Qt.alpha("#FACC15", 0.20) : topBarRow.wall.cCard85
         border.width: 1
-        border.color: wall.onlyFavorites ? "#FACC15" : wall.cBorder
+        border.color: topBarRow.wall.onlyFavorites ? "#FACC15" : topBarRow.wall.cBorder
 
         Text {
             anchors.centerIn: parent
             text: "★"
+            textFormat: Text.PlainText
             font.family: Theme.fontMono
-            font.pixelSize: wall.fs(12)
-            color: wall.onlyFavorites ? "#FACC15" : wall.cSubtext
+            font.pixelSize: topBarRow.wall.fs12
+            color: topBarRow.wall.onlyFavorites ? "#FACC15" : topBarRow.wall.cSubtext
         }
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: false
             cursorShape: Qt.PointingHandCursor
-            onClicked: wall.onlyFavorites = !wall.onlyFavorites
+            onClicked: topBarRow.wall.onlyFavorites = !topBarRow.wall.onlyFavorites
         }
     }
-
 
     Item { Layout.fillWidth: true }
 
     Rectangle {
         id: searchPill
-        Layout.preferredWidth: (wall.searchOpen || wall.searchQuery !== "") ? 175 : (searchIconTxt.implicitWidth + 18)
-        Layout.minimumWidth: (wall.searchOpen || wall.searchQuery !== "") ? 175 : (searchIconTxt.implicitWidth + 18)
+        Layout.preferredWidth: (topBarRow.wall.searchOpen || topBarRow.wall.searchQuery !== "") ? 175 : (searchIconTxt.implicitWidth + 18)
+        Layout.minimumWidth: (topBarRow.wall.searchOpen || topBarRow.wall.searchQuery !== "") ? 175 : (searchIconTxt.implicitWidth + 18)
         Layout.preferredHeight: 30
-        radius: wall.r(15)
-        color: wall.glass(wall.cBgCard, 0.85)
+        radius: topBarRow.wall.rad15
+        color: topBarRow.wall.cCard85
         border.width: 1
-        border.color: searchInput.activeFocus ? wall.cAccent : wall.cBorder
+        border.color: searchInput.activeFocus ? topBarRow.wall.cAccent : topBarRow.wall.cBorder
 
-        Behavior on Layout.preferredWidth { NumberAnimation { duration: wall.dur(150) } }
+        Behavior on Layout.preferredWidth {
+            enabled: !topBarRow.wall.perfMode && !topBarRow.wall.reduceMotion && topBarRow.wall.durMul > 0
+            NumberAnimation { duration: topBarRow.wall.dur(150) }
+        }
 
         Text {
             id: searchIconTxt
             anchors.centerIn: parent
-            visible: !wall.searchOpen && wall.searchQuery === ""
+            visible: !topBarRow.wall.searchOpen && topBarRow.wall.searchQuery === ""
             text: "󰍉 SEARCH"
+            textFormat: Text.PlainText
             font.family: Theme.fontMono
-            font.pixelSize: wall.fs(9)
+            font.pixelSize: topBarRow.wall.fs9
             font.bold: true
-            color: wall.cSubtext
+            color: topBarRow.wall.cSubtext
         }
 
         MouseArea {
             anchors.fill: parent
-            visible: !wall.searchOpen && wall.searchQuery === ""
+            hoverEnabled: false
+            visible: !topBarRow.wall.searchOpen && topBarRow.wall.searchQuery === ""
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-                wall.searchOpen = true;
+                topBarRow.wall.searchOpen = true;
                 searchInput.forceActiveFocus();
             }
         }
@@ -219,29 +230,39 @@ RowLayout {
             anchors.leftMargin: 10
             anchors.rightMargin: 8
             spacing: 6
-            visible: wall.searchOpen || wall.searchQuery !== ""
+            visible: topBarRow.wall.searchOpen || topBarRow.wall.searchQuery !== ""
 
             Text {
                 text: "󰍉"
+                textFormat: Text.PlainText
                 font.family: Theme.fontMono
-                font.pixelSize: wall.fs(10)
-                color: wall.cAccent
+                font.pixelSize: topBarRow.wall.fs10
+                color: topBarRow.wall.cAccent
             }
 
+            // Починенный двусторонний биндинг без разрыва при вводе первого символа
             TextInput {
                 id: searchInput
                 Layout.fillWidth: true
-                text: wall.searchQuery
                 font.family: Theme.fontMono
-                font.pixelSize: wall.fs(10)
-                color: wall.cText
+                font.pixelSize: topBarRow.wall.fs10
+                color: topBarRow.wall.cText
                 clip: true
                 selectByMouse: true
-                onTextChanged: wall.searchQuery = text
-                Keys.onEscapePressed: wall.closeSearchOrPicker()
+                Component.onCompleted: text = topBarRow.wall.searchQuery
+                onTextEdited: topBarRow.wall.searchQuery = text
+                Keys.onEscapePressed: topBarRow.wall.closeSearchOrPicker()
                 Keys.onReturnPressed: {
-                    wall.keyScope.forceActiveFocus();
-                    wall.applyWallpaper(wall.activeItem);
+                    topBarRow.wall.keyScope.forceActiveFocus();
+                    topBarRow.wall.applyWallpaper(topBarRow.wall.activeItem);
+                }
+                Connections {
+                    target: topBarRow.wall
+                    function onSearchQueryChanged(): void {
+                        if (searchInput.text !== topBarRow.wall.searchQuery) {
+                            searchInput.text = topBarRow.wall.searchQuery;
+                        }
+                    }
                 }
             }
         }
@@ -252,19 +273,20 @@ RowLayout {
         Layout.preferredWidth: rndTxt.implicitWidth + 18
         Layout.minimumWidth: rndTxt.implicitWidth + 18
         Layout.preferredHeight: 30
-        radius: wall.r(15)
-        color: rndMouse.containsMouse ? wall.glass(wall.cBgElevated, 0.9) : wall.glass(wall.cBgCard, 0.85)
+        radius: topBarRow.wall.rad15
+        color: rndMouse.containsMouse ? topBarRow.wall.cElev90 : topBarRow.wall.cCard85
         border.width: 1
-        border.color: rndMouse.containsMouse ? wall.cAccent : wall.cBorder
+        border.color: rndMouse.containsMouse ? topBarRow.wall.cAccent : topBarRow.wall.cBorder
 
         Text {
             id: rndTxt
             anchors.centerIn: parent
             text: "󰒟 RANDOM"
+            textFormat: Text.PlainText
             font.family: Theme.fontMono
-            font.pixelSize: wall.fs(9)
+            font.pixelSize: topBarRow.wall.fs9
             font.bold: true
-            color: wall.cText
+            color: topBarRow.wall.cText
         }
 
         MouseArea {
@@ -272,7 +294,7 @@ RowLayout {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: wall.applyRandomWallpaper()
+            onClicked: topBarRow.wall.applyRandomWallpaper()
         }
     }
 
@@ -281,18 +303,19 @@ RowLayout {
         Layout.preferredWidth: 30
         Layout.minimumWidth: 30
         Layout.preferredHeight: 30
-        radius: wall.r(15)
-        color: closeMouse.containsMouse ? "#33F43F5E" : wall.glass(wall.cBgCard, 0.85)
+        radius: topBarRow.wall.rad15
+        color: closeMouse.containsMouse ? "#33F43F5E" : topBarRow.wall.cCard85
         border.width: 1
-        border.color: closeMouse.containsMouse ? "#F43F5E" : wall.cBorder
+        border.color: closeMouse.containsMouse ? "#F43F5E" : topBarRow.wall.cBorder
 
         Text {
             anchors.centerIn: parent
             text: "✕"
+            textFormat: Text.PlainText
             font.family: Theme.fontMono
-            font.pixelSize: wall.fs(11)
+            font.pixelSize: topBarRow.wall.fs11
             font.bold: true
-            color: closeMouse.containsMouse ? "#F43F5E" : wall.cSubtext
+            color: closeMouse.containsMouse ? "#F43F5E" : topBarRow.wall.cSubtext
         }
 
         MouseArea {
@@ -300,7 +323,7 @@ RowLayout {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: SystemState.wallpaperPickerOpen = false
+            onClicked: topBarRow.wall.closePicker()
         }
     }
 }

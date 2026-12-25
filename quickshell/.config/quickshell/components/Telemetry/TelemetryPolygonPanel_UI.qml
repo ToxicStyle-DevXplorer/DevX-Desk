@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Shapes
 
@@ -15,27 +17,42 @@ Item {
     property color ink: bookRef.ink
     property color accent: bookRef.tint
     default property alias body: slot.data
+
+    readonly property color cInk08: Qt.alpha(ink, 0.08)
+    readonly property color cInk16: Qt.alpha(ink, 0.16)
+    readonly property color cInk22: Qt.alpha(ink, 0.22)
+    readonly property color cAccent14: Qt.alpha(accent, 0.14)
+    readonly property color cAccent42: Qt.alpha(accent, 0.42)
+
     property var outline: {
-        let w = width, h = height, d = pad;
-        function pt(x, y) {
-            return Qt.point(x, y);
-        }
+        const w = width, h = height, d = pad;
+        if (w <= 0 || h <= 0) return [];
         switch (kind) {
         case 0:
-            return [pt(d, 0), pt(w - d, 0), pt(w, h / 2), pt(w - d, h), pt(d, h), pt(0, h / 2), pt(d, 0)];
+            return [Qt.point(d, 0), Qt.point(w - d, 0), Qt.point(w, h * 0.5), Qt.point(w - d, h), Qt.point(d, h), Qt.point(0, h * 0.5), Qt.point(d, 0)];
         case 1:
-            return [pt(0, 0), pt(w, 0), pt(w - d, h), pt(0, h), pt(0, 0)];
+            return [Qt.point(0, 0), Qt.point(w, 0), Qt.point(w - d, h), Qt.point(0, h), Qt.point(0, 0)];
         case 2:
-            return [pt(d, 0), pt(w, 0), pt(w, h), pt(0, h), pt(d, 0)];
+            return [Qt.point(d, 0), Qt.point(w, 0), Qt.point(w, h), Qt.point(0, h), Qt.point(d, 0)];
         case 3:
-            return [pt(d, 0), pt(w, 0), pt(w - d, h), pt(0, h), pt(d, 0)];
+            return [Qt.point(d, 0), Qt.point(w, 0), Qt.point(w - d, h), Qt.point(0, h), Qt.point(d, 0)];
         case 4:
-            return [pt(0, 0), pt(w, d), pt(w, h), pt(0, h - d), pt(0, 0)];
+            return [Qt.point(0, 0), Qt.point(w, d), Qt.point(w, h), Qt.point(0, h - d), Qt.point(0, 0)];
         default:
-            return [pt(0, d), pt(w, 0), pt(w, h - d), pt(0, h), pt(0, d)];
+            return [Qt.point(0, d), Qt.point(w, 0), Qt.point(w, h - d), Qt.point(0, h), Qt.point(0, d)];
         }
     }
-    function enter() {
+
+    property var shadowOutline: {
+        const src = outline;
+        const n = src.length;
+        if (n === 0) return [];
+        const out = new Array(n);
+        for (let i = 0; i < n; i++) out[i] = Qt.point(src[i].x, src[i].y + 3);
+        return out;
+    }
+
+    function enter(): void {
         intro.stop();
         arrival = 1;
         if (animate) {
@@ -43,10 +60,14 @@ Item {
             intro.restart();
         }
     }
+
     onAnimateChanged: if (!animate) {
         intro.stop();
         arrival = 1;
     }
+
+    Component.onDestruction: intro.stop()
+
     SequentialAnimation {
         id: intro
         PauseAnimation {
@@ -60,6 +81,7 @@ Item {
             easing.type: Easing.OutBack
         }
     }
+
     SequentialAnimation on pulse {
         running: p.animate && p.hot
         loops: Animation.Infinite
@@ -72,90 +94,108 @@ Item {
             duration: 650
         }
     }
+
     HoverHandler {
         id: over
+        enabled: p.animate
     }
+
     transform: Translate {
-        x: p.animate && over.hovered ? (over.point.position.x / p.width - 0.5) * 3 : 0
+        x: p.animate && over.hovered && p.width > 0 ? (over.point.position.x / p.width - 0.5) * 3 : 0
         y: (1 - p.arrival) * 18
     }
+
+    // Единый Shape (тень + полигон за один draw call, исправлен двойной сдвиг y:3 + Translate y:3)
     Shape {
         anchors.fill: parent
-        y: 3
-        transform: Translate {
-            y: 3
-        }
         ShapePath {
             strokeWidth: -1
-            fillColor: Qt.alpha(p.ink, 0.08)
+            fillColor: p.cInk08
             PathPolyline {
-                path: p.outline
+                path: p.shadowOutline
             }
         }
-    }
-    Shape {
-        anchors.fill: parent
         ShapePath {
             strokeWidth: over.hovered ? 1.5 : 1.1
-            strokeColor: p.hot && p.animate ? Qt.alpha(p.accent, 0.38 + 0.42 * p.pulse) : Qt.alpha(p.ink, over.hovered ? 0.22 : 0.16)
+            strokeColor: p.hot && p.animate ? Qt.alpha(p.accent, 0.38 + 0.42 * p.pulse) : (over.hovered ? p.cInk22 : p.cInk16)
             fillColor: p.bookRef.frame
             PathPolyline {
                 path: p.outline
             }
         }
     }
-    Canvas {
-        id: dots
+
+    // Точечный растр через ленивый Loader с GPU-кэшем (отключён в perfMode)
+    Loader {
         anchors.fill: parent
         anchors.margins: p.pad
-        opacity: 0.075
-        onPaint: {
-            let ctx = getContext("2d");
-            ctx.reset();
-            ctx.fillStyle = p.ink;
-            for (let i = 0; i < width; i += 7)
-                for (let j = 0; j < Math.min(height, 55); j += 7)
-                    ctx.fillRect(i, j, 2, 2);
-        }
-        Connections {
-            target: p
-            function onInkChanged() {
-                dots.requestPaint();
+        active: !p.bookRef.dash.perfMode
+        sourceComponent: Component {
+            Canvas {
+                id: dots
+                opacity: 0.075
+                renderStrategy: Canvas.Cooperative
+                layer.enabled: true
+                onPaint: {
+                    if (width <= 0 || height <= 0) return;
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    ctx.fillStyle = p.ink;
+                    const maxY = Math.min(height, 55);
+                    for (let i = 0; i < width; i += 7)
+                        for (let j = 0; j < maxY; j += 7)
+                            ctx.fillRect(i, j, 2, 2);
+                }
+                Connections {
+                    target: p
+                    function onInkChanged(): void {
+                        dots.requestPaint();
+                    }
+                }
             }
         }
     }
-    Repeater {
-        model: p.hot && p.animate ? 10 : 0
-        Rectangle {
-            required property int index
-            x: p.pad
-            y: p.height * 0.35 + index * 4
-            width: p.width * (0.05 + index % 3 * 0.02)
-            height: 1
-            rotation: -15
-            color: p.accent
-            opacity: 0.12 + p.pulse * 0.13
+
+    // Один общий opacity для всех 10 линий перегрева
+    Item {
+        anchors.fill: parent
+        visible: p.hot && p.animate
+        opacity: 0.12 + p.pulse * 0.13
+        Repeater {
+            model: p.hot && p.animate ? 10 : 0
+            Rectangle {
+                required property int index
+                x: p.pad
+                y: p.height * 0.35 + index * 4
+                width: p.width * (0.05 + (index % 3) * 0.02)
+                height: 1
+                rotation: -15
+                color: p.accent
+            }
         }
     }
+
     Rectangle {
         x: p.pad + 3
         y: p.kind >= 4 ? p.pad : 6
         width: Math.min(p.width - 2 * x, tag.implicitWidth + 16)
         height: 20
         radius: 6
-        color: Qt.alpha(p.accent, 0.14)
-        border.color: Qt.alpha(p.accent, 0.42)
+        color: p.cAccent14
+        border.color: p.cAccent42
         Text {
             id: tag
             anchors.centerIn: parent
             width: parent.width - 10
             text: p.title
+            textFormat: Text.PlainText
             color: p.ink
             font.bold: true
             font.pixelSize: p.bookRef.small
             elide: Text.ElideRight
         }
     }
+
     Item {
         id: slot
         anchors.fill: parent

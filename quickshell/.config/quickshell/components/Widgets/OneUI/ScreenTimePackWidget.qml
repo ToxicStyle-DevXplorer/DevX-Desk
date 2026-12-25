@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import "../../../theme"
@@ -15,13 +17,16 @@ Item {
     width: implicitWidth
     height: implicitHeight
 
-    function isBright(c) { return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) > 0.55 }
+    function isBright(c) { return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) > 0.56 }
     readonly property color sysCard: Qt.rgba(Theme.uiCard.r, Theme.uiCard.g, Theme.uiCard.b, 1.0)
     readonly property color sysText: Qt.rgba(Theme.uiText.r, Theme.uiText.g, Theme.uiText.b, 1.0)
     readonly property color sysSub: Qt.rgba(Theme.uiTextDim.r, Theme.uiTextDim.g, Theme.uiTextDim.b, 1.0)
-    readonly property color sysAcc: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 1.0)
+    readonly property color _sysAccRaw: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 1.0)
 
     readonly property bool useDark: styleMode === "dark" || (styleMode === "auto" && !isBright(sysCard))
+    readonly property color sysAcc: (!useDark && _sysAccRaw.hslLightness > 0.48)
+        ? Qt.hsla(_sysAccRaw.hslHue, Math.min(1, _sysAccRaw.hslSaturation * 1.08), 0.40, 1.0)
+        : _sysAccRaw
     readonly property color _bgCardRaw: styleMode === "auto" ? sysCard : (useDark ? "#1c1f26" : "#f7f8fa")
     readonly property color bgCard: root.surfaceOpacity <= 0.01 ? "transparent" : Qt.rgba(_bgCardRaw.r, _bgCardRaw.g, _bgCardRaw.b, root.surfaceOpacity)
     readonly property color fgPrimary: styleMode === "auto" ? sysText : (useDark ? "#f4f6fa" : "#15171c")
@@ -47,22 +52,39 @@ Item {
         border.color: Qt.rgba(root.fgPrimary.r, root.fgPrimary.g, root.fgPrimary.b, 0.08)
         border.width: 1
 
-        // 1. Screen Time Bar (2x2)
+        Loader {
+            anchors.fill: parent
+            sourceComponent: {
+                switch (root.variant) {
+                case "st_bar": return compBar
+                case "st_ring": return compRing
+                case "st_oval": return compOval
+                case "st_oval_2": return compOval2
+                default: return compBar
+                }
+            }
+        }
+    }
+
+    // 1. Screen Time Bar (2x2)
+    Component {
+        id: compBar
         ColumnLayout {
-            visible: root.variant === "st_bar"
             anchors.fill: parent; anchors.margins: 18; spacing: 8
-            Text { text: "Screen Time"; color: root.greenCol; font.pixelSize: 15; font.weight: Font.Black }
+            Text { textFormat: Text.PlainText; text: "Screen Time"; color: root.greenCol; font.pixelSize: 15; font.weight: Font.Black }
             Item { Layout.fillHeight: true }
-            Text { text: root.timeStr; color: root.fgPrimary; font.pixelSize: 22; font.weight: Font.Black }
+            Text { textFormat: Text.PlainText; text: root.timeStr; color: root.fgPrimary; font.pixelSize: 22; font.weight: Font.Black }
             Rectangle {
-                Layout.fillWidth: true; height: 24; radius: 12; color: root.trackBg
+                Layout.fillWidth: true; Layout.preferredHeight: 24; radius: 12; color: root.trackBg
                 Rectangle { width: parent.width * root.fillRatio; height: parent.height; radius: 12; color: root.greenCol }
             }
         }
+    }
 
-        // 2. Screen Time Ring (2x2 - 3 apps + segmented bar)
+    // 2. Screen Time Ring (2x2)
+    Component {
+        id: compRing
         ColumnLayout {
-            visible: root.variant === "st_ring"
             anchors.fill: parent; anchors.margins: 18; spacing: 6
             Column {
                 spacing: 4
@@ -75,19 +97,19 @@ Item {
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 6; height: 6; radius: 3
-                            color: index === 0 ? root.greenCol : (index === 1 ? root.blueCol : root.tealCol)
+                            color: parent.index === 0 ? root.greenCol : (parent.index === 1 ? root.blueCol : root.tealCol)
                         }
                         Text {
-                            text: modelData.name || "App"; color: root.fgPrimary; font.pixelSize: 11; font.bold: true
+                            textFormat: Text.PlainText; text: parent.modelData.name || "App"; color: root.fgPrimary; font.pixelSize: 11; font.bold: true
                             elide: Text.ElideRight; width: 120
                         }
                     }
                 }
             }
             Item { Layout.fillHeight: true }
-            Text { text: root.timeStr; color: root.fgPrimary; font.pixelSize: 22; font.weight: Font.Black }
+            Text { textFormat: Text.PlainText; text: root.timeStr; color: root.fgPrimary; font.pixelSize: 22; font.weight: Font.Black }
             Rectangle {
-                Layout.fillWidth: true; height: 22; radius: 11; color: root.trackBg; clip: true
+                Layout.fillWidth: true; Layout.preferredHeight: 22; radius: 11; color: root.trackBg; clip: true
                 Row {
                     anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                     width: parent.width * 0.85
@@ -97,14 +119,16 @@ Item {
                 }
             }
         }
+    }
 
-        // 3. Screen Time Oval (2x1 - segmented)
+    // 3. Screen Time Oval (2x1 - segmented)
+    Component {
+        id: compOval
         ColumnLayout {
-            visible: root.variant === "st_oval"
             anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 18; anchors.topMargin: 14; anchors.bottomMargin: 14; spacing: 6
-            Text { Layout.alignment: Qt.AlignHCenter; text: root.timeStr; color: root.fgPrimary; font.pixelSize: 18; font.weight: Font.Black }
+            Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: root.timeStr; color: root.fgPrimary; font.pixelSize: 18; font.weight: Font.Black }
             Rectangle {
-                Layout.fillWidth: true; height: 18; radius: 9; color: root.trackBg; clip: true
+                Layout.fillWidth: true; Layout.preferredHeight: 18; radius: 9; color: root.trackBg; clip: true
                 Row {
                     anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                     width: parent.width * 0.85
@@ -114,14 +138,16 @@ Item {
                 }
             }
         }
+    }
 
-        // 4. Screen Time Oval 2 (2x1 - single green bar)
+    // 4. Screen Time Oval 2 (2x1 - single green bar)
+    Component {
+        id: compOval2
         ColumnLayout {
-            visible: root.variant === "st_oval_2"
             anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 18; anchors.topMargin: 14; anchors.bottomMargin: 14; spacing: 6
-            Text { Layout.alignment: Qt.AlignHCenter; text: root.timeStr; color: root.fgPrimary; font.pixelSize: 18; font.weight: Font.Black }
+            Text { Layout.alignment: Qt.AlignHCenter; textFormat: Text.PlainText; text: root.timeStr; color: root.fgPrimary; font.pixelSize: 18; font.weight: Font.Black }
             Rectangle {
-                Layout.fillWidth: true; height: 18; radius: 9; color: root.trackBg
+                Layout.fillWidth: true; Layout.preferredHeight: 18; radius: 9; color: root.trackBg
                 Rectangle { width: parent.width * root.fillRatio; height: parent.height; radius: 9; color: root.greenCol }
             }
         }
