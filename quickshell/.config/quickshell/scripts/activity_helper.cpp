@@ -1332,6 +1332,122 @@ json build_report(sqlite3* db, std::string_view period) {
         }
     }
 
+    // Full 12-month GitHub-style calendar heatmap (53 weeks x 7 days, Jan..Dec, 2h -> 10h+ intensity)
+    json daily_heatmap = json::array();
+    int active_days_yr = 0;
+    int cur_day_streak = 0;
+    int best_day_streak = 0;
+    int64_t total_sec_yr = 0;
+    int total_cols = 53;
+    {
+        std::map<std::string, int64_t> day_totals;
+
+        std::tm today_tm {};
+        localtime_r(&today_start, &today_tm);
+
+        // Start on Monday of the week containing Jan 1 of current year (full 12 months Jan..Dec)
+        std::tm jan1_tm {};
+        jan1_tm.tm_year = today_tm.tm_year;
+        jan1_tm.tm_mon = 0;
+        jan1_tm.tm_mday = 1;
+        jan1_tm.tm_isdst = -1;
+        std::time_t jan1_ts = std::mktime(&jan1_tm);
+        localtime_r(&jan1_ts, &jan1_tm);
+        int jan1_dow = (jan1_tm.tm_wday + 6) % 7; // Mon=0..Sun=6
+        std::time_t grid_start = jan1_ts - static_cast<std::time_t>(jan1_dow) * 86400;
+
+        // End on Sunday of the week containing Dec 31 of current year
+        std::tm dec31_tm {};
+        dec31_tm.tm_year = today_tm.tm_year;
+        dec31_tm.tm_mon = 11;
+        dec31_tm.tm_mday = 31;
+        dec31_tm.tm_isdst = -1;
+        std::time_t dec31_ts = std::mktime(&dec31_tm);
+        localtime_r(&dec31_ts, &dec31_tm);
+        int dec31_dow = (dec31_tm.tm_wday + 6) % 7;
+        std::time_t grid_end = dec31_ts + static_cast<std::time_t>(6 - dec31_dow) * 86400;
+
+        int total_days = static_cast<int>((grid_end - grid_start) / 86400) + 1;
+        total_days = std::clamp(total_days, 364, 378);
+        total_cols = total_days / 7;
+
+        sqlite3_stmt* st = nullptr;
+        if (sqlite3_prepare_v2(db,
+            "SELECT date(start_ts,'unixepoch','localtime'), COALESCE(SUM(dur_sec),0) "
+            "FROM sessions WHERE start_ts >= ? GROUP BY 1", -1, &st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int64(st, 1, static_cast<sqlite3_int64>(grid_start));
+            while (sqlite3_step(st) == SQLITE_ROW) {
+                const char* dc = reinterpret_cast<const char*>(sqlite3_column_text(st, 0));
+                if (dc) day_totals[dc] += sqlite3_column_int64(st, 1);
+            }
+            sqlite3_finalize(st);
+        }
+        if (sqlite3_prepare_v2(db,
+            "SELECT day, COALESCE(SUM(dur_sec),0) FROM daily_rollup WHERE day >= ? GROUP BY 1",
+            -1, &st, nullptr) == SQLITE_OK) {
+            std::string cut_day = day_string(grid_start);
+            sqlite3_bind_text(st, 1, cut_day.c_str(), static_cast<int>(cut_day.size()), SQLITE_TRANSIENT);
+            while (sqlite3_step(st) == SQLITE_ROW) {
+                const char* dc = reinterpret_cast<const char*>(sqlite3_column_text(st, 0));
+                if (dc) day_totals[dc] += sqlite3_column_int64(st, 1);
+            }
+            sqlite3_finalize(st);
+        }
+
+        static constexpr const char* kMonths[12] = {
+            "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"
+        };
+
+        int run_streak = 0;
+        for (int i = 0; i < total_days; ++i) {
+            std::time_t dt = grid_start + static_cast<std::time_t>(i) * 86400;
+            std::tm tm_d {};
+            localtime_r(&dt, &tm_d);
+            bool in_year = (tm_d.tm_year == today_tm.tm_year);
+            bool is_future = (dt > today_start);
+            bool is_today = (dt == today_start);
+            std::string dstr = day_string(dt);
+            int64_t sec = (!in_year || is_future) ? 0 : (day_totals.count(dstr) ? day_totals[dstr] : 0);
+
+            // GitHub-style intensity tuned to laptop screen time:
+            //   0: < 30m (empty)
+            //   1: 30m .. 2.5h (~2h -> subtle tint)
+            //   2: 2.5h .. 5.5h (medium)
+            //   3: 5.5h .. 10h  (strong)
+            //   4: >= 10h       (full saturated color!)
+            int lvl = 0;
+            if (sec >= 36000) lvl = 4;      // >= 10h
+            else if (sec >= 19800) lvl = 3; // >= 5.5h
+            else if (sec >= 9000) lvl = 2;  // >= 2.5h
+            else if (sec >= 1800) lvl = 1;  // >= 30m (~2h bucket)
+
+            if (in_year && !is_future) {
+                total_sec_yr += sec;
+                if (sec >= 1800) {
+                    ++active_days_yr;
+                    ++run_streak;
+                    if (run_streak > best_day_streak) best_day_streak = run_streak;
+                } else {
+                    run_streak = 0;
+                }
+                if (is_today) cur_day_streak = run_streak;
+            }
+
+            daily_heatmap.push_back({
+                {"day", dstr},
+                {"sec", sec},
+                {"level", lvl},
+                {"future", is_future},
+                {"inYear", in_year},
+                {"today", is_today},
+                {"month", kMonths[std::clamp(tm_d.tm_mon, 0, 11)]},
+                {"dom", tm_d.tm_mday},
+                {"dow", i % 7},
+                {"col", i / 7}
+            });
+        }
+    }
+
     int64_t inc_until = cfg.value("incognitoUntil", int64_t(0));
     int64_t priv_rem = (inc_until > now) ? (inc_until - now) : 0;
     double delta_pct = (prev_total_sec > 60)
@@ -1357,6 +1473,14 @@ json build_report(sqlite3* db, std::string_view period) {
         {"hourly", hourly_arr},
         {"batteryCurve", bat_curve},
         {"timeline", timeline},
+        {"dailyHeatmap", daily_heatmap},
+        {"heatmapStats", {
+            {"activeDays", active_days_yr},
+            {"currentStreakDays", cur_day_streak},
+            {"longestStreakDays", best_day_streak},
+            {"totalHours", std::round((static_cast<double>(total_sec_yr) / 3600.0) * 10.0) / 10.0},
+            {"cols", total_cols}
+        }},
         {"deepSessions", deep_sessions},
         {"limitsStatus", limits_status},
         {"todayMood", today_mood},

@@ -585,8 +585,11 @@ PanelWindow {
         // Quake top drop-down console (GPU Translate + transient layer cache)
         Rectangle {
             id: drawerBox
-            width: Math.floor(Math.min(1080, parent.width - 48))
-            height: Math.floor(Math.min(600, parent.height * 0.62))
+            property bool isMaximized: false
+            width: Math.floor(isMaximized ? Math.max(720, parent.width - 24) : Math.min(1260, parent.width - 36))
+            height: Math.floor(isMaximized ? Math.max(560, parent.height - 32) : Math.min(760, parent.height * 0.78))
+            Behavior on width { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             anchors.horizontalCenter: parent.horizontalCenter
             y: 0
             transform: Translate {
@@ -612,7 +615,7 @@ PanelWindow {
             Loader {
                 id: mangaLoader
                 anchors.fill: parent
-                active: root.overlayVisible && Theme.uiIsManga
+                active: root.overlayVisible && root.sty.isManga && !Theme.uiPerfMode
                 asynchronous: true
                 sourceComponent: Component {
                     MangaEditChrome_UI {
@@ -640,8 +643,10 @@ PanelWindow {
                     WindowControls_UI {
                         styleModuleId: "agent-drawer"
                         styleModuleTitle: "Agent Drawer"
+                        isMaximized: drawerBox.isMaximized
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
+                        onMaximizeToggled: drawerBox.isMaximized = !drawerBox.isMaximized
                     }
                     Text {
                         text: "Agent Drawer"

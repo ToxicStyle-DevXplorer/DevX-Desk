@@ -27,6 +27,8 @@ Thumbs.db
 *.bak*
 
 # Runtime personal telemetry & per-machine state
+quickshell/.config/quickshell/*.lock
+quickshell/.config/quickshell/.*.lock
 quickshell/.config/quickshell/screentime.json
 quickshell/.config/quickshell/filemanager_state.json
 quickshell/.config/quickshell/music_state.json

@@ -248,9 +248,12 @@ PanelWindow {
 
         Rectangle {
             id: mainCard
-            width: Math.round(Math.max(360, Math.min(640, parent.width - 36)))
-            height: Math.round(Math.max(380, Math.min(680, parent.height - 44)))
+            property bool isMaximized: false
+            width: Math.round(isMaximized ? Math.max(600, parent.width - 24) : Math.max(680, Math.min(960, parent.width - 40)))
+            height: Math.round(isMaximized ? Math.max(520, parent.height - 28) : Math.max(580, Math.min(820, parent.height - 48)))
             anchors.centerIn: parent
+            Behavior on width { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             radius: root.rad22
             color: root.cPanelBg
             border.width: 1
@@ -264,11 +267,11 @@ PanelWindow {
             Loader {
                 id: mangaLoader
                 anchors.fill: parent
-                active: root.overlayVisible && Theme.uiIsManga
+                active: root.overlayVisible && root.sty.isManga && !Theme.uiPerfMode
                 asynchronous: true
                 sourceComponent: Component {
                     MangaEditChrome_UI {
-                        visible: root.overlayVisible && Theme.uiIsManga
+                        visible: root.overlayVisible && root.sty.isManga
                         fxEnabled: root.overlayVisible && Theme.uiFxEnabled && !Theme.uiPerfMode
                         accent: root.cAccent
                         radius: mainCard.radius
@@ -292,8 +295,10 @@ PanelWindow {
                     WindowControls_UI {
                         styleModuleId: "device-bridge"
                         styleModuleTitle: "Device Bridge"
+                        isMaximized: mainCard.isMaximized
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
+                        onMaximizeToggled: mainCard.isMaximized = !mainCard.isMaximized
                     }
                     Column {
                         spacing: 1

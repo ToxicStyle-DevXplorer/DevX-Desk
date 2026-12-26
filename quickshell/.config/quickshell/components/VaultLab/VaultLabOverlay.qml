@@ -16,6 +16,7 @@ PanelWindow {
     // IPC: quickshell ipc call vaultlab toggle | open | openGenerator | close | lock
     property bool overlayVisible: false
     property bool animShown: false
+    property bool isMaximized: false
     property int currentTab: 0          // 0 = Key Forge, 1 = KeePassXC Vault, 2 = Crypto & Audit
     property bool hasBackgroundJob: false
 
@@ -510,9 +511,11 @@ PanelWindow {
         // Main Window
         Rectangle {
             id: winBox
-            width: Math.round(Math.max(540, Math.min(920, parent.width - 48)))
-            height: Math.round(Math.max(500, Math.min(760, parent.height - 56)))
+            width: Math.round(root.isMaximized ? Math.max(640, parent.width - 24) : Math.max(760, Math.min(1180, parent.width - 40)))
+            height: Math.round(root.isMaximized ? Math.max(520, parent.height - 28) : Math.max(580, Math.min(840, parent.height - 48)))
             anchors.centerIn: parent
+            Behavior on width { enabled: root.animOn; NumberAnimation { duration: root.d(180); easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: root.animOn; NumberAnimation { duration: root.d(180); easing.type: Easing.OutCubic } }
             radius: root.rad22
             color: root.cPanelBg
             border.width: 1
@@ -537,7 +540,7 @@ PanelWindow {
             Loader {
                 id: mangaLoader
                 anchors.fill: parent
-                active: root.overlayVisible && Theme.uiIsManga && !Theme.uiPerfMode
+                active: root.overlayVisible && root.sty.isManga && !Theme.uiPerfMode
                 asynchronous: true
                 sourceComponent: Component {
                     MangaEditChrome_UI {
@@ -566,8 +569,10 @@ PanelWindow {
                     WindowControls_UI {
                         styleModuleId: "vaultlab"
                         styleModuleTitle: "VaultLab"
+                        isMaximized: root.isMaximized
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
+                        onMaximizeToggled: root.isMaximized = !root.isMaximized
                     }
 
                     Column {

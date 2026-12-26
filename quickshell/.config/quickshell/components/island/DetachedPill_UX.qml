@@ -6,6 +6,12 @@ import "../../theme"
 Item {
     id: pillRoot
     property var sty: Theme.resolveStyle("island")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "island") pillRoot.sty = Theme.resolveStyle("island");
+        }
+    }
 
     required property Item anchorCard
     property color baseBorderColor: pillRoot.sty.border

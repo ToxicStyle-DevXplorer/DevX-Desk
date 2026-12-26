@@ -20,16 +20,20 @@ PanelWindow {
     property var rawOv: Theme.rawOverrideFor(moduleId)
     property var st: Theme.resolveStyle(moduleId)
     readonly property bool ovEnabled: rawOv !== null && rawOv.enabled === true
+    readonly property var effOv: ovEnabled ? rawOv : null
 
     property int activeTab: 0
     property real windowOpacity: 0.0
     property bool windowAnimating: false
     property string previewAnimId: ""
+    property bool isMaximized: false
 
     onModuleIdChanged: {
         rawOv = Theme.rawOverrideFor(moduleId);
         st = Theme.resolveStyle(moduleId);
         previewAnimId = "";
+        activeTab = 0;
+        contentFlick.contentY = 0;
     }
 
     Connections {
@@ -46,21 +50,21 @@ PanelWindow {
         }
     }
 
-    // Текущие эффективные значения редактируемого компонента
-    readonly property string curStylePreset: (rawOv && typeof rawOv.stylePreset === "string") ? rawOv.stylePreset : Theme.uiStylePreset
-    readonly property string curColorMode: (rawOv && typeof rawOv.colorMode === "string") ? rawOv.colorMode : Theme.uiColorMode
-    readonly property int curAutoDarkFrom: (rawOv && typeof rawOv.autoDarkFrom === "number") ? rawOv.autoDarkFrom : Theme.uiAutoDarkFrom
-    readonly property int curAutoDarkTo: (rawOv && typeof rawOv.autoDarkTo === "number") ? rawOv.autoDarkTo : Theme.uiAutoDarkTo
-    readonly property string curAccentMode: (rawOv && typeof rawOv.accentMode === "string") ? rawOv.accentMode : Theme.uiAccentMode
-    readonly property color curCustomAccent: (rawOv && typeof rawOv.customAccent === "string" && rawOv.customAccent.length > 0)
-                                             ? Qt.color(rawOv.customAccent) : Theme.uiCustomAccent
-    readonly property bool curDynamicColor: (rawOv && typeof rawOv.dynamicColor === "boolean") ? rawOv.dynamicColor : Theme.uiDynamicColor
-    readonly property real curRadiusOverride: (rawOv && typeof rawOv.radiusOverride === "number") ? rawOv.radiusOverride : Theme.uiRadiusOverride
-    readonly property real curOpacityOverride: (rawOv && typeof rawOv.opacityOverride === "number") ? rawOv.opacityOverride : Theme.uiOpacityOverride
-    readonly property real curFontScale: (rawOv && typeof rawOv.fontScale === "number") ? rawOv.fontScale : Theme.uiFontScale
-    readonly property string curAnimProfile: (rawOv && typeof rawOv.animProfile === "string") ? rawOv.animProfile : Theme.uiAnimProfile
-    readonly property real curAnimSpeed: (rawOv && typeof rawOv.animSpeed === "number") ? rawOv.animSpeed : Theme.uiAnimSpeed
-    readonly property real curOvershootMul: (rawOv && typeof rawOv.overshootMul === "number") ? rawOv.overshootMul : Theme.uiOvershootMul
+    // Текущие эффективные значения редактируемого компонента (при выключенном override — реальная глобальная тема)
+    readonly property string curStylePreset: (effOv && typeof effOv.stylePreset === "string") ? effOv.stylePreset : Theme.uiStylePreset
+    readonly property string curColorMode: (effOv && typeof effOv.colorMode === "string") ? effOv.colorMode : Theme.uiColorMode
+    readonly property int curAutoDarkFrom: (effOv && typeof effOv.autoDarkFrom === "number") ? effOv.autoDarkFrom : Theme.uiAutoDarkFrom
+    readonly property int curAutoDarkTo: (effOv && typeof effOv.autoDarkTo === "number") ? effOv.autoDarkTo : Theme.uiAutoDarkTo
+    readonly property string curAccentMode: (effOv && typeof effOv.accentMode === "string") ? effOv.accentMode : Theme.uiAccentMode
+    readonly property color curCustomAccent: (effOv && typeof effOv.customAccent === "string" && effOv.customAccent.length > 0)
+                                             ? Qt.color(effOv.customAccent) : Theme.uiCustomAccent
+    readonly property bool curDynamicColor: (effOv && typeof effOv.dynamicColor === "boolean") ? effOv.dynamicColor : Theme.uiDynamicColor
+    readonly property real curRadiusOverride: (effOv && typeof effOv.radiusOverride === "number") ? effOv.radiusOverride : Theme.uiRadiusOverride
+    readonly property real curOpacityOverride: (effOv && typeof effOv.opacityOverride === "number") ? effOv.opacityOverride : Theme.uiOpacityOverride
+    readonly property real curFontScale: (effOv && typeof effOv.fontScale === "number") ? effOv.fontScale : Theme.uiFontScale
+    readonly property string curAnimProfile: (effOv && typeof effOv.animProfile === "string") ? effOv.animProfile : Theme.uiAnimProfile
+    readonly property real curAnimSpeed: (effOv && typeof effOv.animSpeed === "number") ? effOv.animSpeed : Theme.uiAnimSpeed
+    readonly property real curOvershootMul: (effOv && typeof effOv.overshootMul === "number") ? effOv.overshootMul : Theme.uiOvershootMul
 
     // Статические модели (0 пересоздания делегатов при кликах)
     readonly property var colorModes: [
@@ -119,6 +123,8 @@ PanelWindow {
 
     function runOpenAnim(): void {
         closeAnim.stop();
+        win.activeTab = 0;
+        contentFlick.contentY = 0;
         if (Theme.uiPerfMode || Theme.uiReduceMotion || !win.st.allowAnims) {
             win.windowAnimating = false;
             win.windowOpacity = 1.0;
@@ -215,6 +221,7 @@ PanelWindow {
         const p = Theme._presetMap[presetId] || Theme._stylePresets[0];
         applyPatch({
             stylePreset: p.id,
+            accentMode: p.id === "system" ? "system" : "preset",
             dynamicColor: Boolean(p.dyn),
             radiusOverride: -1,
             opacityOverride: -1
@@ -265,8 +272,8 @@ PanelWindow {
     Rectangle {
         id: panelCard
         anchors.centerIn: parent
-        width: Math.min(760, Math.max(460, win.width - 72))
-        height: Math.min(640, Math.max(400, win.height - 96))
+        width: Math.round(win.isMaximized ? Math.max(640, win.width - 36) : Math.min(1040, Math.max(620, win.width - 56)))
+        height: Math.round(win.isMaximized ? Math.max(480, win.height - 44) : Math.min(820, Math.max(520, win.height - 64)))
         radius: uiKit.r(24)
         color: Qt.alpha(uiKit.cBg, win.st.alpha)
         border.width: 1
@@ -399,20 +406,81 @@ PanelWindow {
                 Layout.fillWidth: true
                 spacing: 8
 
-                SettingsKit_UI.SChip {
-                    ui: uiKit
-                    icon: "\uf1fc"
-                    text: "Style & Color"
-                    selected: win.activeTab === 0
-                    onClicked: { win.activeTab = 0; contentFlick.contentY = 0; }
-                }
+                // 2 ЧИСТЫЕ ВКЛАДКИ НА GPU iOS-КАПСУЛЕ: Style & Color | Motion
+                Rectangle {
+                    id: styleTabsTrack
+                    Layout.preferredHeight: 34
+                    Layout.preferredWidth: 272
+                    radius: uiKit.r(10)
+                    color: Qt.alpha(uiKit.cText, 0.05)
+                    border.width: 1
+                    border.color: uiKit.inkBorder
+                    readonly property real segW: (width - 6) / 2
 
-                SettingsKit_UI.SChip {
-                    ui: uiKit
-                    icon: "\uf0e7"
-                    text: "Motion"
-                    selected: win.activeTab === 1
-                    onClicked: { win.activeTab = 1; contentFlick.contentY = 0; }
+                    Rectangle {
+                        x: 3; y: 3
+                        width: Math.round(styleTabsTrack.segW)
+                        height: styleTabsTrack.height - 6
+                        radius: Math.max(6, uiKit.r(8))
+                        color: uiKit.accent
+                        transform: Translate {
+                            x: Math.round(win.activeTab * styleTabsTrack.segW)
+                            Behavior on x {
+                                enabled: uiKit.hoverFx
+                                NumberAnimation { duration: uiKit.dur(220); easing.type: Easing.OutBack; easing.overshoot: 0.85 }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 0
+
+                        Item {
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            scale: (uiKit.hoverFx && stTab0Ma.pressed) ? 0.94 : 1.0
+                            Behavior on scale { enabled: uiKit.hoverFx; NumberAnimation { duration: 130; easing.type: Easing.OutBack } }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\uf1fc  Style & Color"
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                font.family: uiKit.fontUi
+                                font.pixelSize: uiKit.fs(11)
+                                font.bold: win.activeTab === 0
+                                color: win.activeTab === 0 ? uiKit.onAccent : uiKit.cText
+                            }
+                            MouseArea {
+                                id: stTab0Ma
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { win.activeTab = 0; contentFlick.contentY = 0; }
+                            }
+                        }
+
+                        Item {
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            scale: (uiKit.hoverFx && stTab1Ma.pressed) ? 0.94 : 1.0
+                            Behavior on scale { enabled: uiKit.hoverFx; NumberAnimation { duration: 130; easing.type: Easing.OutBack } }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\uf0e7  Motion"
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                font.family: uiKit.fontUi
+                                font.pixelSize: uiKit.fs(11)
+                                font.bold: win.activeTab === 1
+                                color: win.activeTab === 1 ? uiKit.onAccent : uiKit.cText
+                            }
+                            MouseArea {
+                                id: stTab1Ma
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { win.activeTab = 1; contentFlick.contentY = 0; }
+                            }
+                        }
+                    }
                 }
 
                 Item { Layout.fillWidth: true }

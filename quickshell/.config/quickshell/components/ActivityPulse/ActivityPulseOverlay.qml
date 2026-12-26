@@ -17,6 +17,7 @@ PanelWindow {
     // IPC: quickshell ipc call activitypulse toggle | open | openTab | close | togglePrivacy
     property bool overlayVisible: false
     property bool animShown: false
+    property bool isMaximized: false
     property int currentTab: 0           // 0=Overview, 1=Battery, 2=Timeline, 3=Wellbeing
     property string period: "today"      // "today" | "7d" | "30d"
     property bool hasBackgroundJob: false
@@ -120,6 +121,8 @@ PanelWindow {
     property var hourly: []
     property var batteryCurve: []
     property var timeline: []
+    property var dailyHeatmap: []
+    property var heatmapStats: ({ activeDays: 0, currentStreakDays: 0, longestStreakDays: 0, totalHours: 0 })
     property var deepSessions: []
     property var limitsStatus: []
     property var todayMood: null
@@ -312,6 +315,8 @@ PanelWindow {
                     if (Array.isArray(d.hourly)) root.hourly = d.hourly;
                     if (Array.isArray(d.batteryCurve)) root.batteryCurve = d.batteryCurve;
                     if (Array.isArray(d.timeline)) root.timeline = d.timeline;
+                    if (Array.isArray(d.dailyHeatmap)) root.dailyHeatmap = d.dailyHeatmap;
+                    if (d.heatmapStats) root.heatmapStats = d.heatmapStats;
                     if (Array.isArray(d.deepSessions)) root.deepSessions = d.deepSessions;
                     if (Array.isArray(d.limitsStatus)) root.limitsStatus = d.limitsStatus;
                     root.todayMood = d.todayMood !== undefined ? d.todayMood : null;
@@ -391,9 +396,11 @@ PanelWindow {
         // Main Window
         Rectangle {
             id: winBox
-            width: Math.round(Math.max(600, Math.min(980, parent.width - 48)))
-            height: Math.round(Math.max(520, Math.min(780, parent.height - 56)))
+            width: Math.round(root.isMaximized ? Math.max(640, parent.width - 24) : Math.max(760, Math.min(1220, parent.width - 40)))
+            height: Math.round(root.isMaximized ? Math.max(520, parent.height - 28) : Math.max(600, Math.min(860, parent.height - 48)))
             anchors.centerIn: parent
+            Behavior on width { enabled: root.animOn; NumberAnimation { duration: root.d(180); easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: root.animOn; NumberAnimation { duration: root.d(180); easing.type: Easing.OutCubic } }
             radius: root.rad22
             color: root.cPanelBg
             border.width: 1
@@ -414,7 +421,7 @@ PanelWindow {
             Loader {
                 id: mangaLoader
                 anchors.fill: parent
-                active: root.overlayVisible && Theme.uiIsManga && !Theme.uiPerfMode
+                active: root.overlayVisible && root.sty.isManga && !Theme.uiPerfMode
                 asynchronous: true
                 sourceComponent: Component {
                     MangaEditChrome_UI {
@@ -443,8 +450,10 @@ PanelWindow {
                     WindowControls_UI {
                         styleModuleId: "activitypulse"
                         styleModuleTitle: "ActivityPulse"
+                        isMaximized: root.isMaximized
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
+                        onMaximizeToggled: root.isMaximized = !root.isMaximized
                     }
 
                     Column {

@@ -23,14 +23,27 @@ Item {
     property int buttonSize: 15
     property int buttonSpacing: 7
 
+    property var st: styleModuleId !== "" ? Theme.resolveStyle(styleModuleId) : null
+    onStyleModuleIdChanged: st = styleModuleId !== "" ? Theme.resolveStyle(styleModuleId) : null
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (wcRoot.styleModuleId !== "" && (id === "" || id === wcRoot.styleModuleId)) {
+                wcRoot.st = Theme.resolveStyle(wcRoot.styleModuleId);
+            }
+        }
+    }
+
     readonly property bool controlsVisible: showWindowControls && !Theme.isWindowControlsHidden(windowClass, windowTitle)
     readonly property bool styleTriggerVisible: showStyleTrigger && styleModuleId !== "" && styleModuleId !== "devx-settings"
     readonly property bool anyVisible: controlsVisible || styleTriggerVisible
     readonly property bool groupHovered: groupHover.hovered
-    readonly property int dotRadius: Theme.uiIsManga ? Math.max(3, Math.round(buttonSize * 0.28)) : Math.round(buttonSize * 0.5)
+    readonly property bool effIsManga: st ? st.isManga : Theme.uiIsManga
+    readonly property bool effIsDark: st ? st.isDark : Theme.uiIsDark
+    readonly property int dotRadius: effIsManga ? Math.max(3, Math.round(buttonSize * 0.28)) : Math.round(buttonSize * 0.5)
     readonly property int glyphPx: Math.max(9, Math.round(buttonSize * 0.66))
-    readonly property bool animOk: !Theme.uiPerfMode && !Theme.uiReduceMotion && Theme.uiAllowAnims
-    readonly property color cHoverBorder: Theme.uiIsDark ? "#FFFFFF" : "#111216"
+    readonly property bool animOk: !Theme.uiPerfMode && !Theme.uiReduceMotion && (st ? st.allowAnims : Theme.uiAllowAnims)
+    readonly property color cHoverBorder: effIsDark ? "#FFFFFF" : "#111216"
 
     readonly property var buttonDefs: [
         { "kind": "close", "color": "#FF3B5C" },

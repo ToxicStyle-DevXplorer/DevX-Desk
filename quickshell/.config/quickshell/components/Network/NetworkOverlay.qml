@@ -629,9 +629,12 @@ PanelWindow {
         // Main panel (без clip: true + транзиентный layer.enabled на анимации)
         Rectangle {
             id: winBox
-            width: Math.round(Math.max(700, Math.min(880, parent.width - 48)))
-            height: Math.round(Math.max(580, Math.min(840, parent.height - 52)))
+            property bool isMaximized: false
+            width: Math.round(isMaximized ? Math.max(700, parent.width - 24) : Math.max(780, Math.min(1140, parent.width - 40)))
+            height: Math.round(isMaximized ? Math.max(560, parent.height - 28) : Math.max(620, Math.min(860, parent.height - 48)))
             anchors.centerIn: parent
+            Behavior on width { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             radius: root.rad22
             color: root.cPanelBg
             border.width: 1
@@ -652,7 +655,7 @@ PanelWindow {
             Loader {
                 id: mangaLoader
                 anchors.fill: parent
-                active: root.overlayVisible && Theme.uiIsManga
+                active: root.overlayVisible && root.sty.isManga && !Theme.uiPerfMode
                 asynchronous: true
                 sourceComponent: Component {
                     MangaEditChrome_UI {
@@ -680,8 +683,10 @@ PanelWindow {
                     WindowControls_UI {
                         styleModuleId: "network"
                         styleModuleTitle: "Network & Bluetooth"
+                        isMaximized: winBox.isMaximized
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
+                        onMaximizeToggled: winBox.isMaximized = !winBox.isMaximized
                     }
 
                     ColumnLayout {

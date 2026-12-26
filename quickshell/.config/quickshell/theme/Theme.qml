@@ -9,6 +9,16 @@ QtObject {
     // =========================================================================
     // 1. БАЗОВАЯ ПАЛИТРА MATUGEN (colors.json) — ЧИСТАЯ, ДЛЯ ВСЕХ ОКНОВ ПРОЕКТА
     // =========================================================================
+    property bool _colorsLoaded: false
+    property color _rawBgBase: "#060608"
+    property color _rawBgCard: "#0E0E12"
+    property color _rawBgElevated: "#17171E"
+    property color _rawBorderDefault: "#25252E"
+    property color _rawTextPrimary: "#F3F3F6"
+    property color _rawTextSecondary: "#8B8B98"
+    property color _rawAccentPrimary: "#E11D48"
+    property color _rawMatrixOff: "#1E1E26"
+
     property color bgBase: "#060608"
     property color bgCard: "#0E0E12"
     property color bgElevated: "#17171E"
@@ -19,15 +29,15 @@ QtObject {
     property color accentPrimary: "#E11D48"
     property color matrixOff: "#1E1E26"
 
-    Behavior on bgBase { ColorAnimation { duration: root.animNormal } }
-    Behavior on bgCard { ColorAnimation { duration: root.animNormal } }
-    Behavior on bgElevated { ColorAnimation { duration: root.animNormal } }
-    Behavior on borderDefault { ColorAnimation { duration: root.animNormal } }
-    Behavior on borderActive { ColorAnimation { duration: root.animNormal } }
-    Behavior on textPrimary { ColorAnimation { duration: root.animNormal } }
-    Behavior on textSecondary { ColorAnimation { duration: root.animNormal } }
-    Behavior on accentPrimary { ColorAnimation { duration: root.animNormal } }
-    Behavior on matrixOff { ColorAnimation { duration: root.animNormal } }
+    Behavior on bgBase { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
+    Behavior on bgCard { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
+    Behavior on bgElevated { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
+    Behavior on borderDefault { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
+    Behavior on borderActive { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
+    Behavior on textPrimary { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
+    Behavior on textSecondary { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
+    Behavior on accentPrimary { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
+    Behavior on matrixOff { enabled: root._colorsLoaded && !root.uiPerfMode; ColorAnimation { duration: root.animNormal } }
 
     readonly property string fontDisplay: "JetBrainsMono Nerd Font"
     readonly property string fontMono: "JetBrainsMono Nerd Font"
@@ -298,6 +308,8 @@ QtObject {
     property int _globalStyleRev: 0
     readonly property var _resolvedStyleCache: Object.create(null)
     property bool _hasPendingOverrideSave: false
+    property bool _uiCfgLoaded: false
+    property string _pendingOverridePayload: ""
     property string _lastWrittenUiJson: ""
     property string _lastLoadedUiJson: ""
     property string _lastLoadedColorsJson: ""
@@ -368,24 +380,24 @@ QtObject {
         const useMatugenDark = sty.id === "system" && isDark && !dynCol;
 
         const baseAcc = (accMode === "system" || (accMode === "preset" && sty.id === "system"))
-            ? root.accentPrimary
+            ? root._rawAccentPrimary
             : (accMode === "custom" ? custAcc : Qt.color(sty.accent));
 
         let acc = baseAcc;
         const h = Math.max(0, baseAcc.hslHue);
         const s = baseAcc.hslSaturation;
         const l = baseAcc.hslLightness;
-        if (dynCol) acc = Qt.hsla(h, Math.min(s, 0.72), isDark ? 0.76 : 0.40, 1.0);
+        if (dynCol) acc = Qt.hsla(h, Math.min(s, 0.72), isDark ? 0.76 : 0.42, 1.0);
         else if (!isDark && l > 0.48) acc = Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0);
         else if (sty.id === "system" && accMode !== "custom") acc = baseAcc;
         else if (isDark && l < 0.35) acc = Qt.hsla(h, s, 0.58, 1.0);
 
         let bg, card, text, textDim;
         if (useMatugenDark) {
-            bg = root.bgBase;
-            card = root.bgCard;
-            text = root.textPrimary;
-            textDim = root.textSecondary;
+            bg = root._rawBgBase;
+            card = root._rawBgCard;
+            text = root._rawTextPrimary;
+            textDim = root._rawTextSecondary;
         } else if (dynCol) {
             bg = isDark ? Qt.hsla(h, 0.20, 0.075, 1) : Qt.hsla(h, 0.38, 0.965, 1);
             card = isDark ? Qt.hsla(h, 0.22, 0.145, 1) : Qt.hsla(h, 0.34, 0.915, 1);
@@ -400,12 +412,12 @@ QtObject {
         }
 
         const elevated = useMatugenDark
-            ? root.bgElevated
+            ? root._rawBgElevated
             : (isDark ? Qt.lighter(card, 1.16) : Qt.darker(card, 1.045));
         const onAccent = root._onColor(acc);
         const trackBg = isDark ? Qt.rgba(1, 1, 1, 0.055) : Qt.rgba(0, 0, 0, 0.052);
-        const matrixOff = useMatugenDark ? root.matrixOff : Qt.alpha(text, isDark ? 0.15 : 0.12);
-        const border = useMatugenDark ? root.borderDefault : Qt.alpha(text, isDark ? 0.13 : 0.11);
+        const matrixOff = useMatugenDark ? root._rawMatrixOff : Qt.alpha(text, isDark ? 0.15 : 0.12);
+        const border = useMatugenDark ? root._rawBorderDefault : Qt.alpha(text, isDark ? 0.13 : 0.11);
         const borderSubtle = Qt.alpha(text, 0.07);
         const borderActive = Qt.alpha(acc, isDark ? 0.62 : 0.68);
         const specTop = isDark ? Qt.rgba(1, 1, 1, isGlass ? 0.16 : 0.09) : Qt.rgba(1, 1, 1, 0.88);
@@ -496,7 +508,11 @@ QtObject {
     }
 
     function _writeOverridesToDiskNow(): void {
-        if (root.overrideSaveProc.running) {
+        if (!root._uiCfgLoaded || root.overrideSaveProc.running) {
+            root.overrideSaveTimer.restart();
+            return;
+        }
+        if (!root._rawUiCfg || Object.keys(root._rawUiCfg).length === 0) {
             root.overrideSaveTimer.restart();
             return;
         }
@@ -504,12 +520,11 @@ QtObject {
         const payload = JSON.stringify(root._rawUiCfg);
         root._lastWrittenUiJson = payload;
         root._lastLoadedUiJson = payload;
-        root._selfWriteUntilMs = Date.now() + 450;
+        root._selfWriteUntilMs = Date.now() + 650;
+        root._pendingOverridePayload = payload;
         root.overrideSaveProc.stdinEnabled = true;
         root.overrideSaveProc.command = [root.settingsHelperPath, "--save-file-stdin", root.uiCfgPath];
         root.overrideSaveProc.running = true;
-        root.overrideSaveProc.write(payload);
-        root.overrideSaveProc.stdinEnabled = false;
     }
 
     function flushComponentOverrideSave(): void {
@@ -557,7 +572,19 @@ QtObject {
         }
     }
 
-    property Process overrideSaveProc: Process {}
+    property Process overrideSaveProc: Process {
+        onStarted: {
+            if (root._pendingOverridePayload !== "") {
+                write(root._pendingOverridePayload);
+                root._pendingOverridePayload = "";
+            }
+            stdinEnabled = false;
+        }
+        onExited: {
+            root._pendingOverridePayload = "";
+            if (root._hasPendingOverrideSave) root.overrideSaveTimer.restart();
+        }
+    }
 
     property Timer overrideSaveTimer: Timer {
         interval: 200
@@ -610,6 +637,9 @@ QtObject {
         blockLoading: false
         watchChanges: true
         onFileChanged: root.reloadDebounce.restart()
+        onLoadFailed: {
+            root._colorsLoaded = true;
+        }
         onLoaded: {
             let raw = (text() || "").trim();
             if (!raw || raw === root._lastLoadedColorsJson) return;
@@ -617,15 +647,16 @@ QtObject {
             try {
                 let c = JSON.parse(raw);
                 let changed = false;
-                if (c.bgBase && !Qt.colorEqual(root.bgBase, c.bgBase)) { root.bgBase = c.bgBase; changed = true; }
-                if (c.bgCard && !Qt.colorEqual(root.bgCard, c.bgCard)) { root.bgCard = c.bgCard; changed = true; }
-                if (c.bgElevated && !Qt.colorEqual(root.bgElevated, c.bgElevated)) { root.bgElevated = c.bgElevated; changed = true; }
-                if (c.borderDefault && !Qt.colorEqual(root.borderDefault, c.borderDefault)) { root.borderDefault = c.borderDefault; changed = true; }
+                if (c.bgBase && !Qt.colorEqual(root._rawBgBase, c.bgBase)) { root._rawBgBase = c.bgBase; root.bgBase = c.bgBase; changed = true; }
+                if (c.bgCard && !Qt.colorEqual(root._rawBgCard, c.bgCard)) { root._rawBgCard = c.bgCard; root.bgCard = c.bgCard; changed = true; }
+                if (c.bgElevated && !Qt.colorEqual(root._rawBgElevated, c.bgElevated)) { root._rawBgElevated = c.bgElevated; root.bgElevated = c.bgElevated; changed = true; }
+                if (c.borderDefault && !Qt.colorEqual(root._rawBorderDefault, c.borderDefault)) { root._rawBorderDefault = c.borderDefault; root.borderDefault = c.borderDefault; changed = true; }
                 if (c.borderActive && !Qt.colorEqual(root.borderActive, c.borderActive)) { root.borderActive = c.borderActive; changed = true; }
-                if (c.textPrimary && !Qt.colorEqual(root.textPrimary, c.textPrimary)) { root.textPrimary = c.textPrimary; changed = true; }
-                if (c.textSecondary && !Qt.colorEqual(root.textSecondary, c.textSecondary)) { root.textSecondary = c.textSecondary; changed = true; }
-                if (c.accentPrimary && !Qt.colorEqual(root.accentPrimary, c.accentPrimary)) { root.accentPrimary = c.accentPrimary; changed = true; }
-                if (c.matrixOff && !Qt.colorEqual(root.matrixOff, c.matrixOff)) { root.matrixOff = c.matrixOff; changed = true; }
+                if (c.textPrimary && !Qt.colorEqual(root._rawTextPrimary, c.textPrimary)) { root._rawTextPrimary = c.textPrimary; root.textPrimary = c.textPrimary; changed = true; }
+                if (c.textSecondary && !Qt.colorEqual(root._rawTextSecondary, c.textSecondary)) { root._rawTextSecondary = c.textSecondary; root.textSecondary = c.textSecondary; changed = true; }
+                if (c.accentPrimary && !Qt.colorEqual(root._rawAccentPrimary, c.accentPrimary)) { root._rawAccentPrimary = c.accentPrimary; root.accentPrimary = c.accentPrimary; changed = true; }
+                if (c.matrixOff && !Qt.colorEqual(root._rawMatrixOff, c.matrixOff)) { root._rawMatrixOff = c.matrixOff; root.matrixOff = c.matrixOff; changed = true; }
+                root._colorsLoaded = true;
                 if (changed) root._invalidateAllStyles();
             } catch (e) {
                 console.error("[Theme] Failed to read colors.json:", e);
@@ -641,7 +672,11 @@ QtObject {
             if (Date.now() < root._selfWriteUntilMs) return;
             root.uiCfgDebounce.restart();
         }
+        onLoadFailed: {
+            root._uiCfgLoaded = true;
+        }
         onLoaded: {
+            root._uiCfgLoaded = true;
             let raw = (text() || "").trim();
             if (!raw) return;
             if (raw === root._lastLoadedUiJson || raw === root._lastWrittenUiJson) {

@@ -656,9 +656,12 @@ PanelWindow {
         // Main Window
         Rectangle {
             id: winBox
-            width: Math.round(Math.max(620, Math.min(820, parent.width - 44)))
-            height: Math.round(Math.max(560, Math.min(760, parent.height - 48)))
+            property bool isMaximized: false
+            width: Math.round(isMaximized ? Math.max(640, parent.width - 24) : Math.max(760, Math.min(1140, parent.width - 40)))
+            height: Math.round(isMaximized ? Math.max(520, parent.height - 28) : Math.max(600, Math.min(840, parent.height - 48)))
             anchors.centerIn: parent
+            Behavior on width { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             radius: root.rad22
             color: root.cPanelBg
             border.width: 1
@@ -725,7 +728,7 @@ PanelWindow {
             Loader {
                 id: mangaLoader
                 anchors.fill: parent
-                active: root.overlayVisible && Theme.uiIsManga && !Theme.uiPerfMode
+                active: root.overlayVisible && root.sty.isManga && !Theme.uiPerfMode
                 asynchronous: true
                 sourceComponent: Component {
                     MangaEditChrome_UI {
@@ -753,8 +756,10 @@ PanelWindow {
                     WindowControls_UI {
                         styleModuleId: "medialab"
                         styleModuleTitle: "MediaLab"
+                        isMaximized: winBox.isMaximized
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
+                        onMaximizeToggled: winBox.isMaximized = !winBox.isMaximized
                     }
 
                     ColumnLayout {

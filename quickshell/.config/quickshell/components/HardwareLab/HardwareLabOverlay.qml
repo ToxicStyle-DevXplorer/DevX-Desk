@@ -422,9 +422,12 @@ PanelWindow {
 
         Rectangle {
             id: panelCard
-            width: Math.round(Math.max(520, Math.min(860, parent.width - 44)))
-            height: Math.round(Math.max(540, Math.min(760, parent.height - 48)))
+            property bool isMaximized: false
+            width: Math.round(isMaximized ? Math.max(640, parent.width - 24) : Math.max(760, Math.min(1140, parent.width - 40)))
+            height: Math.round(isMaximized ? Math.max(520, parent.height - 28) : Math.max(580, Math.min(840, parent.height - 48)))
             anchors.centerIn: parent
+            Behavior on width { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: !Theme.uiPerfMode && !Theme.uiReduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             radius: root.rad22
             color: root.cPanelBg
             border.width: 1; border.color: root.cBorder
@@ -434,7 +437,7 @@ PanelWindow {
             Loader {
                 id: mangaLoader
                 anchors.fill: parent
-                active: root.overlayVisible && Theme.uiIsManga
+                active: root.overlayVisible && root.sty.isManga && !Theme.uiPerfMode
                 asynchronous: true
                 sourceComponent: Component {
                     MangaEditChrome_UI {
@@ -457,8 +460,10 @@ PanelWindow {
                     WindowControls_UI {
                         styleModuleId: "hardware-lab"
                         styleModuleTitle: "Hardware Lab"
+                        isMaximized: panelCard.isMaximized
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
+                        onMaximizeToggled: panelCard.isMaximized = !panelCard.isMaximized
                     }
                     Column {
                         spacing: 1
