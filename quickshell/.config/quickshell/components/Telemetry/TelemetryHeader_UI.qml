@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../theme"
 import "../../services"
+import "../Shared"
 
 Rectangle {
     id: hdrRoot
@@ -231,6 +232,13 @@ Rectangle {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: hdrRoot.dash.triggerRefresh()
             }
+        }
+
+        StyleTriggerBtn_UI {
+            Layout.alignment: Qt.AlignVCenter
+            moduleId: "devx-telemetry"
+            moduleTitle: "Telemetry"
+            btnSize: 28
         }
 
         Rectangle {

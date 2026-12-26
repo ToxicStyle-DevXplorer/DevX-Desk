@@ -93,9 +93,10 @@ Rectangle {
         }
 
         // =====================================================================
-        // TAB BAR: 1 Triggers | 2 Display | 3 Timer | 4 ☕ Coffee
+        // TAB BAR: 1 Triggers | 2 Display | 3 Timer | 4 ☕ Coffee (GPU sliding pill)
         // =====================================================================
         Rectangle {
+            id: tabBarTrack
             Layout.fillWidth: true
             Layout.preferredHeight: 36
             radius: panelRoot.power.rad10
@@ -103,12 +104,46 @@ Rectangle {
             border.width: 1
             border.color: panelRoot.power.cHairline
 
+            readonly property Item activeTabItem: tabBtnRep.count > panelRoot.power.centerTab ? tabBtnRep.itemAt(panelRoot.power.centerTab) : null
+            readonly property bool coffeeActiveTab: panelRoot.power.centerTab === 3 && panelRoot.power.keepAwake
+
+            // Smooth GPU sliding capsule behind active tab (transform: Translate + OutBack 0.72)
+            Rectangle {
+                id: tabSlidePill
+                visible: tabBarTrack.activeTabItem !== null
+                x: 3
+                y: 3
+                width: tabBarTrack.activeTabItem ? Math.round(tabBarTrack.activeTabItem.width) : 0
+                height: tabBarTrack.height - 6
+                radius: panelRoot.power.rad8
+                color: tabBarTrack.coffeeActiveTab ? panelRoot.power.cWarning16 : panelRoot.power.cAccent14
+                border.width: 1
+                border.color: tabBarTrack.coffeeActiveTab
+                              ? Qt.alpha(panelRoot.power.cWarning, 0.55)
+                              : Qt.alpha(panelRoot.power.cAccent, 0.45)
+
+                transform: Translate {
+                    x: tabBarTrack.activeTabItem ? Math.round(tabBarTrack.activeTabItem.x) : 0
+                    Behavior on x {
+                        enabled: panelRoot.power.iosAnimOn
+                        NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 0.72 }
+                    }
+                }
+                Behavior on width {
+                    enabled: panelRoot.power.iosAnimOn
+                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                }
+                Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                Behavior on border.color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+            }
+
             RowLayout {
                 anchors.fill: parent
                 anchors.margins: 3
                 spacing: 4
 
                 Repeater {
+                    id: tabBtnRep
                     model: panelRoot.tabMeta
 
                     delegate: Rectangle {
@@ -118,15 +153,17 @@ Rectangle {
                         readonly property bool hasAct: panelRoot.tabHasActive(modelData.idx)
 
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 1
                         Layout.fillHeight: true
                         radius: panelRoot.power.rad8
-                        color: sel
-                               ? (modelData.idx === 3 && hasAct ? panelRoot.power.cWarning16 : panelRoot.power.cAccent14)
-                               : (tabMa.containsMouse ? panelRoot.power.cHoverTint : "transparent")
-                        border.width: sel ? 1 : 0
-                        border.color: (modelData.idx === 3 && hasAct)
-                                      ? Qt.alpha(panelRoot.power.cWarning, 0.55)
-                                      : Qt.alpha(panelRoot.power.cAccent, 0.45)
+                        color: (!sel && tabMa.containsMouse) ? panelRoot.power.cHoverTint : "transparent"
+                        scale: tabMa.pressed ? 0.94 : ((panelRoot.power.iosAnimOn && tabMa.containsMouse && !sel) ? 1.02 : 1.0)
+
+                        Behavior on scale {
+                            enabled: panelRoot.power.iosAnimOn
+                            NumberAnimation { duration: tabMa.pressed ? 90 : 220; easing.type: tabMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                        }
+                        Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                         Row {
                             anchors.centerIn: parent
@@ -143,6 +180,7 @@ Rectangle {
                                           ? panelRoot.power.cWarning
                                           : panelRoot.power.cAccent)
                                        : panelRoot.power.cTextDim
+                                Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
                             }
 
                             Rectangle {
@@ -255,14 +293,18 @@ Rectangle {
                 spacing: 8
 
                 Text {
-                    text: "IDLE " + (panelRoot.power.idleEnabled
-                          ? (panelRoot.power.fmtDur(panelRoot.power.effScreenOff) + "/" + panelRoot.power.fmtDur(panelRoot.power.lockSec))
-                          : "OFF")
+                    text: "IDLE " + (!panelRoot.power.idleEnabled
+                          ? "OFF"
+                          : ((panelRoot.power.keepAwake && panelRoot.power.coffeeInhibitRunning && (panelRoot.power.coffeeBlockScreen || panelRoot.power.coffeeBlockLock))
+                             ? "INHIBITED"
+                             : (panelRoot.power.fmtDur(panelRoot.power.effScreenOff) + "/" + panelRoot.power.fmtDur(panelRoot.power.lockSec))))
                     textFormat: Text.PlainText
                     font.family: panelRoot.power.fontMono
                     font.pixelSize: 10
-                    font.weight: Font.Medium
-                    color: panelRoot.power.cTextDim
+                    font.weight: (panelRoot.power.keepAwake && panelRoot.power.coffeeInhibitRunning) ? Font.Bold : Font.Medium
+                    color: (panelRoot.power.keepAwake && panelRoot.power.coffeeInhibitRunning && (panelRoot.power.coffeeBlockScreen || panelRoot.power.coffeeBlockLock))
+                           ? panelRoot.power.cWarning
+                           : panelRoot.power.cTextDim
 
                     MouseArea {
                         anchors.fill: parent
@@ -320,7 +362,7 @@ Rectangle {
                 }
             }
 
-            // Quick Toggle Chips Row: CPU Profile | Hypr Eco | Click Guard | Coffee Quick
+            // Quick Toggle Chips Row: 4 equal-width medium (30px) buttons
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
@@ -328,7 +370,8 @@ Rectangle {
                 // CPU Profile
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 30
                     radius: panelRoot.power.rad8
                     color: cpuMa.containsMouse ? panelRoot.power.cHoverTint : panelRoot.power.cTileBg
                     border.width: 1
@@ -337,6 +380,13 @@ Rectangle {
                                   : (SystemState.powerProfile === "power-saver"
                                      ? Qt.alpha(panelRoot.power.cSuccess, 0.5)
                                      : panelRoot.power.cHairline)
+                    scale: cpuMa.pressed ? 0.94 : ((panelRoot.power.iosAnimOn && cpuMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: panelRoot.power.iosAnimOn
+                        NumberAnimation { duration: cpuMa.pressed ? 90 : 220; easing.type: cpuMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     Text {
                         anchors.centerIn: parent
@@ -348,6 +398,7 @@ Rectangle {
                         font.weight: Font.Bold
                         color: SystemState.powerProfile === "performance" ? panelRoot.power.cDanger
                              : (SystemState.powerProfile === "power-saver" ? panelRoot.power.cSuccess : panelRoot.power.cText)
+                        Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
                     }
 
                     MouseArea {
@@ -362,7 +413,8 @@ Rectangle {
                 // Hypr Eco
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 30
                     radius: panelRoot.power.rad8
                     color: panelRoot.power.hyprEcoMode
                            ? panelRoot.power.cSuccess16
@@ -371,6 +423,13 @@ Rectangle {
                     border.color: panelRoot.power.hyprEcoMode
                                   ? Qt.alpha(panelRoot.power.cSuccess, 0.55)
                                   : panelRoot.power.cHairline
+                    scale: ecoMa.pressed ? 0.94 : ((panelRoot.power.iosAnimOn && ecoMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: panelRoot.power.iosAnimOn
+                        NumberAnimation { duration: ecoMa.pressed ? 90 : 220; easing.type: ecoMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     Text {
                         anchors.centerIn: parent
@@ -380,6 +439,7 @@ Rectangle {
                         font.pixelSize: 10
                         font.weight: Font.Bold
                         color: panelRoot.power.hyprEcoMode ? panelRoot.power.cSuccess : panelRoot.power.cTextDim
+                        Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
                     }
 
                     MouseArea {
@@ -394,7 +454,8 @@ Rectangle {
                 // Click Guard
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 30
                     radius: panelRoot.power.rad8
                     color: panelRoot.power.requireConfirm
                            ? panelRoot.power.cAccent14
@@ -403,6 +464,13 @@ Rectangle {
                     border.color: panelRoot.power.requireConfirm
                                   ? Qt.alpha(panelRoot.power.cAccent, 0.45)
                                   : panelRoot.power.cHairline
+                    scale: guardMa.pressed ? 0.94 : ((panelRoot.power.iosAnimOn && guardMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: panelRoot.power.iosAnimOn
+                        NumberAnimation { duration: guardMa.pressed ? 90 : 220; easing.type: guardMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     Text {
                         anchors.centerIn: parent
@@ -412,6 +480,7 @@ Rectangle {
                         font.pixelSize: 10
                         font.weight: Font.Bold
                         color: panelRoot.power.requireConfirm ? panelRoot.power.cAccent : panelRoot.power.cTextDim
+                        Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
                     }
 
                     MouseArea {
@@ -422,7 +491,7 @@ Rectangle {
                         onClicked: {
                             panelRoot.power.confirmSec = panelRoot.power.confirmSec > 0 ? 0 : 4;
                             panelRoot.power.requireConfirm = panelRoot.power.confirmSec > 0;
-                            panelRoot.power.savePowerCfg();
+                            panelRoot.power.savePowerCfgNow();
                             panelRoot.power.flashStatus(panelRoot.power.requireConfirm ? "Click Guard on" : "Click Guard off");
                         }
                     }
@@ -431,7 +500,8 @@ Rectangle {
                 // Quick Coffee Toggle
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 30
                     radius: panelRoot.power.rad8
                     color: panelRoot.power.keepAwake
                            ? panelRoot.power.cWarning16
@@ -440,6 +510,13 @@ Rectangle {
                     border.color: panelRoot.power.keepAwake
                                   ? Qt.alpha(panelRoot.power.cWarning, 0.55)
                                   : panelRoot.power.cHairline
+                    scale: cofQuickMa.pressed ? 0.94 : ((panelRoot.power.iosAnimOn && cofQuickMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: panelRoot.power.iosAnimOn
+                        NumberAnimation { duration: cofQuickMa.pressed ? 90 : 220; easing.type: cofQuickMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     Text {
                         anchors.centerIn: parent
@@ -449,6 +526,7 @@ Rectangle {
                         font.pixelSize: 10
                         font.weight: Font.Bold
                         color: panelRoot.power.keepAwake ? panelRoot.power.cWarning : panelRoot.power.cTextDim
+                        Behavior on color { enabled: panelRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
                     }
 
                     MouseArea {

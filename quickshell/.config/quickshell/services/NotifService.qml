@@ -28,8 +28,8 @@ QtObject {
             while (popups.count > 0) {
                 let item = popups.get(0);
                 let n = root._liveNotifs[item.notifId];
-                if (n) n.dismiss();
                 popups.remove(0);
+                if (n) n.dismiss();
             }
         }
     }
@@ -102,10 +102,11 @@ QtObject {
 
             root.popups.insert(0, item);
             while (root.popups.count > 4) {
-                let old = root.popups.get(root.popups.count - 1);
+                let lastIdx = root.popups.count - 1;
+                let old = root.popups.get(lastIdx);
                 let oldObj = root._liveNotifs[old.notifId];
+                root.popups.remove(lastIdx);
                 if (oldObj) oldObj.dismiss();
-                root.popups.remove(root.popups.count - 1);
             }
 
             root.lastAppName = app;
@@ -142,7 +143,7 @@ QtObject {
     function removePopupOnly(id) {
         for (let i = 0; i < popups.count; i++) {
             if (popups.get(i).notifId === id) {
-                popups.remove(i);
+                if (i >= 0 && i < popups.count) popups.remove(i);
                 break;
             }
         }
@@ -153,8 +154,8 @@ QtObject {
             let item = popups.get(i);
             if (item.notifId === id) {
                 let n = root._liveNotifs[item.notifId];
-                if (n) n.dismiss();
                 popups.remove(i);
+                if (n) n.dismiss();
                 break;
             }
         }
@@ -165,8 +166,8 @@ QtObject {
         while (popups.count > 0) {
             let item = popups.get(0);
             let n = root._liveNotifs[item.notifId];
-            if (n) n.dismiss();
             popups.remove(0);
+            if (n) n.dismiss();
         }
     }
 }

@@ -1,14 +1,13 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
-import Quickshell
-import Quickshell.Io
 import "../../../theme"
-import "../../../services"
-import ".."
 
 RowLayout {
+    id: topRow
     required property var mediaRoot
+    readonly property var sty: mediaRoot.sty
     Layout.fillWidth: true
     spacing: 8
 
@@ -16,46 +15,49 @@ RowLayout {
     Item {
         Layout.preferredWidth: 44
         Layout.preferredHeight: 44
-        scale: coreMouse.pressed ? 0.90 : (coreMouse.containsMouse ? 1.05 : 1.0)
-        Behavior on scale { NumberAnimation { duration: mediaRoot.animFast; easing.type: Easing.OutBack } }
+        scale: coreMouse.pressed ? 0.90 : (coreHover.hovered ? 1.05 : 1.0)
+        Behavior on scale { enabled: topRow.sty.allowAnims; NumberAnimation { duration: topRow.mediaRoot.animFast; easing.type: Easing.OutBack } }
 
-        // Пульсирующая басовая волна
+        // Пульсирующая басовая волна (статичный цвет + GPU opacity/scale)
         Rectangle {
             anchors.centerIn: parent
             width: 44
             height: 44
             radius: 22
-            color: Qt.alpha(Theme.uiAccent, mediaRoot.isPlaying ? (0.04 + mediaRoot.bassEnergy * 0.12) : 0.0)
+            color: Qt.alpha(topRow.sty.accent, 0.14)
             border.width: 1
-            border.color: Theme.uiAccent
-            opacity: mediaRoot.isPlaying ? (0.18 + mediaRoot.bassEnergy * 0.52) : 0.0
-            scale: mediaRoot.isPlaying ? (0.86 + mediaRoot.bassEnergy * 0.22) : 0.80
-            Behavior on scale { NumberAnimation { duration: 85; easing.type: Easing.OutQuad } }
-            Behavior on opacity { NumberAnimation { duration: 120 } }
+            border.color: topRow.sty.accent
+            visible: opacity > 0.01
+            opacity: topRow.mediaRoot.isPlaying ? (0.18 + topRow.mediaRoot.bassEnergy * 0.52) : 0.0
+            scale: topRow.mediaRoot.isPlaying ? (0.86 + topRow.mediaRoot.bassEnergy * 0.22) : 0.80
+            Behavior on scale { enabled: topRow.sty.allowAnims; NumberAnimation { duration: 85; easing.type: Easing.OutQuad } }
+            Behavior on opacity { enabled: topRow.sty.allowAnims; NumberAnimation { duration: 120 } }
         }
 
         // Внешняя орбита с маркерами (вращается по часовой)
         Item {
             anchors.fill: parent
             RotationAnimator on rotation {
-                running: (mediaRoot.isPlaying && mediaRoot.isCurrentTab) && Theme.uiAllowAnims
+                running: topRow.mediaRoot.isPlaying && topRow.mediaRoot.isCurrentTab && topRow.sty.allowAnims
                 from: 0; to: 360; duration: 7500; loops: Animation.Infinite
             }
 
             Repeater {
                 model: 6
                 delegate: Item {
+                    required property int index
                     anchors.fill: parent
                     rotation: index * 60
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
                         anchors.topMargin: 1.5
-                        width: mediaRoot.isPlaying ? 3.5 : 2.0
+                        width: 2.8
                         height: 1.5
                         radius: 0.75
-                        color: mediaRoot.isPlaying ? Theme.uiAccent : Theme.uiMatrixOff
-                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                        scale: topRow.mediaRoot.isPlaying ? 1.25 : 0.72
+                        color: topRow.mediaRoot.isPlaying ? topRow.sty.accent : topRow.sty.matrixOff
+                        Behavior on scale { enabled: topRow.sty.allowAnims; NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
                     }
                 }
             }
@@ -66,13 +68,14 @@ RowLayout {
             anchors.fill: parent
             anchors.margins: 4
             RotationAnimator on rotation {
-                running: (mediaRoot.isPlaying && mediaRoot.isCurrentTab) && Theme.uiAllowAnims
+                running: topRow.mediaRoot.isPlaying && topRow.mediaRoot.isCurrentTab && topRow.sty.allowAnims
                 from: 360; to: 0; duration: 5200; loops: Animation.Infinite
             }
 
             Repeater {
                 model: 4
                 delegate: Item {
+                    required property int index
                     anchors.fill: parent
                     rotation: index * 90 + 45
                     Rectangle {
@@ -81,8 +84,8 @@ RowLayout {
                         width: 1.6
                         height: 1.6
                         radius: 0.8
-                        color: Theme.uiTextDim
-                        opacity: mediaRoot.isPlaying ? 0.75 : 0.25
+                        color: topRow.sty.textDim
+                        opacity: topRow.mediaRoot.isPlaying ? 0.75 : 0.25
                     }
                 }
             }
@@ -96,33 +99,33 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.uiMatrixOff
+                strokeColor: topRow.sty.matrixOff
                 fillColor: "transparent"
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
             }
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.uiAccent
+                strokeColor: topRow.sty.accent
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 PathAngleArc {
                     centerX: 22; centerY: 22; radiusX: 17; radiusY: 17
-                    startAngle: -90; sweepAngle: mediaRoot.playbackProgress * 360
+                    startAngle: -90; sweepAngle: topRow.mediaRoot.playbackProgress * 360
                 }
             }
         }
 
-        // Центральная капсула с живым 5-полосным спектром
+        // Центральная капсула с живым 5-полосным спектром (статичная model: 5 + GPU Scale)
         Rectangle {
             width: 28
             height: 28
             radius: 14
             anchors.centerIn: parent
-            color: Theme.uiCard
+            color: topRow.sty.card
             border.width: 1
-            border.color: mediaRoot.isPlaying ? Theme.uiAccent : Theme.uiBorder
-            Behavior on border.color { ColorAnimation { duration: mediaRoot.animSmooth } }
+            border.color: topRow.mediaRoot.isPlaying ? topRow.sty.accent : topRow.sty.border
+            Behavior on border.color { enabled: topRow.sty.allowAnims; ColorAnimation { duration: topRow.mediaRoot.animSmooth } }
 
             Row {
                 anchors.centerIn: parent
@@ -130,33 +133,39 @@ RowLayout {
                 height: 14
 
                 Repeater {
-                    model: [
-                        mediaRoot.highEnergy * 0.85,
-                        mediaRoot.midEnergy,
-                        mediaRoot.bassEnergy,
-                        mediaRoot.midEnergy * 0.95,
-                        mediaRoot.highEnergy * 0.80
-                    ]
+                    model: 5
                     delegate: Rectangle {
+                        id: specBar
+                        required property int index
+                        readonly property real bandVal: index === 0 ? topRow.mediaRoot.highEnergy * 0.85
+                                                      : (index === 1 ? topRow.mediaRoot.midEnergy
+                                                      : (index === 2 ? topRow.mediaRoot.bassEnergy
+                                                      : (index === 3 ? topRow.mediaRoot.midEnergy * 0.95
+                                                      : topRow.mediaRoot.highEnergy * 0.80)))
                         anchors.verticalCenter: parent.verticalCenter
                         width: 2.0
-                        height: mediaRoot.isPlaying
-                                ? Math.max(3.5, 14 * Math.min(1.0, modelData))
-                                : (index === 2 ? 7 : 3.5)
+                        height: 14
                         radius: 1.0
-                        color: index === 2 ? Theme.uiText : Theme.uiAccent
-                        Behavior on height { NumberAnimation { duration: 75; easing.type: Easing.OutQuad } }
+                        color: index === 2 ? topRow.sty.text : topRow.sty.accent
+                        transform: Scale {
+                            origin.y: 7
+                            yScale: topRow.mediaRoot.isPlaying
+                                    ? Math.max(0.25, Math.min(1.0, specBar.bandVal))
+                                    : (specBar.index === 2 ? 0.5 : 0.25)
+                            Behavior on yScale { enabled: topRow.sty.allowAnims; NumberAnimation { duration: 75; easing.type: Easing.OutQuad } }
+                        }
                     }
                 }
             }
         }
 
+        HoverHandler { id: coreHover; enabled: topRow.mediaRoot.isCurrentTab }
         MouseArea {
             id: coreMouse
             anchors.fill: parent
-            hoverEnabled: true
+            hoverEnabled: false
             cursorShape: Qt.PointingHandCursor
-            onClicked: mediaRoot.togglePlaySmooth()
+            onClicked: topRow.mediaRoot.togglePlaySmooth()
         }
     }
 
@@ -170,9 +179,14 @@ RowLayout {
         property real slideAlpha: 1.0
 
         Connections {
-            target: mediaRoot
-            function onTrackTitleChanged() {
-                trackSwitchAnim.restart();
+            target: topRow.mediaRoot
+            function onTrackTitleChanged(): void {
+                if (topRow.sty.allowAnims) {
+                    trackSwitchAnim.restart();
+                } else {
+                    metaBox.slideOffset = 0;
+                    metaBox.slideAlpha = 1.0;
+                }
             }
         }
 
@@ -189,66 +203,74 @@ RowLayout {
             transform: Translate { x: metaBox.slideOffset }
 
             Text {
-                visible: mediaRoot.isPlaying
+                visible: topRow.mediaRoot.isPlaying && !Theme.uiPerfMode
                 anchors.fill: parent
                 anchors.leftMargin: 0.7
                 anchors.topMargin: -0.5
                 elide: Text.ElideRight
-                text: mediaRoot.trackTitle
-                font.family: Theme.uiFontMono
+                text: topRow.mediaRoot.trackTitle
+                textFormat: Text.PlainText
+                font.family: topRow.sty.fontMono
                 font.pixelSize: 11
                 font.bold: true
-                color: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 0.34)
+                color: Qt.alpha(topRow.sty.accent, 0.34)
             }
             Text {
                 id: titleCore
                 anchors.fill: parent
                 elide: Text.ElideRight
-                text: mediaRoot.trackTitle
-                font.family: Theme.uiFontMono
+                text: topRow.mediaRoot.trackTitle
+                textFormat: Text.PlainText
+                font.family: topRow.sty.fontMono
                 font.pixelSize: 11
                 font.bold: true
-                color: Theme.uiText
+                color: topRow.sty.text
             }
         }
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: mediaRoot.gridGap
+            spacing: topRow.mediaRoot.gridGap
             opacity: metaBox.slideAlpha
             transform: Translate { x: metaBox.slideOffset * 0.6 }
 
             Text {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: mediaRoot.trackArtist
-                font.family: Theme.uiFontMono
+                text: topRow.mediaRoot.trackArtist
+                textFormat: Text.PlainText
+                font.family: topRow.sty.fontMono
                 font.pixelSize: 8
-                color: Theme.uiTextDim
+                color: topRow.sty.textDim
             }
 
             Rectangle {
-                visible: mediaRoot.currentPlayerName !== ""
-                height: 15
-                width: plTxt.implicitWidth + 8
-                radius: Theme.uiRad(4)
-                color: Theme.uiCard
+                visible: topRow.mediaRoot.currentPlayerName !== ""
+                Layout.preferredHeight: 15
+                Layout.preferredWidth: plTxt.implicitWidth + 8
+                radius: topRow.sty.rad(4)
+                color: topRow.sty.card
                 border.width: 1
-                border.color: mediaRoot.availablePlayers.length > 1 ? Theme.uiAccent : Theme.uiBorder
+                border.color: topRow.mediaRoot.availablePlayers.length > 1 ? topRow.sty.accent : topRow.sty.border
 
                 Text {
                     id: plTxt
                     anchors.centerIn: parent
-                    text: mediaRoot.currentPlayerName.split(".")[0].toUpperCase()
-                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                    color: Theme.uiAccent
+                    text: topRow.mediaRoot.currentPlayerName.split(".")[0].toUpperCase()
+                    textFormat: Text.PlainText
+                    font.family: topRow.sty.fontMono; font.pixelSize: 7; font.bold: true
+                    color: topRow.sty.accent
                 }
 
-                WheelHandler { onWheel: mediaRoot.cyclePlayer() }
+                WheelHandler {
+                    enabled: topRow.mediaRoot.isCurrentTab
+                    onWheel: topRow.mediaRoot.cyclePlayer()
+                }
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: mediaRoot.cyclePlayer()
+                    onClicked: topRow.mediaRoot.cyclePlayer()
                 }
             }
         }
@@ -261,64 +283,70 @@ RowLayout {
         Rectangle {
             Layout.preferredHeight: 16
             Layout.preferredWidth: 50
-            radius: Theme.uiRad(5)
-            color: mediaRoot.activeDrawer === "lyrics" ? Theme.uiAccent : Theme.uiCard
+            radius: topRow.sty.rad(5)
+            color: topRow.mediaRoot.activeDrawer === "lyrics" ? topRow.sty.accent : topRow.sty.card
             border.width: 1
-            border.color: (mediaRoot.activeDrawer === "lyrics" || mediaRoot.lyricLines.length > 0) ? Theme.uiAccent : Theme.uiBorder
+            border.color: (topRow.mediaRoot.activeDrawer === "lyrics" || topRow.mediaRoot.lyricLines.length > 0) ? topRow.sty.accent : topRow.sty.border
             scale: lyricsBtnMa.pressed ? 0.94 : 1.0
 
-            Behavior on color { ColorAnimation { duration: mediaRoot.animFast } }
-            Behavior on scale { NumberAnimation { duration: mediaRoot.animFast; easing.type: Easing.OutQuint } }
+            Behavior on color { enabled: topRow.sty.allowAnims; ColorAnimation { duration: topRow.mediaRoot.animFast } }
+            Behavior on scale { enabled: topRow.sty.allowAnims; NumberAnimation { duration: topRow.mediaRoot.animFast; easing.type: Easing.OutQuint } }
 
             Row {
                 anchors.centerIn: parent
                 spacing: 3
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: mediaRoot.lyricLines.length > 0 || mediaRoot.lyricsProc.running
+                    visible: topRow.mediaRoot.lyricLines.length > 0 || topRow.mediaRoot.lyricsProc.running
                     width: 4; height: 4; radius: 2
-                    color: mediaRoot.activeDrawer === "lyrics"
-                           ? Theme.uiOnAccent
-                           : (mediaRoot.lyricsProc.running ? "#F59E0B" : "#22C55E")
+                    color: topRow.mediaRoot.activeDrawer === "lyrics"
+                           ? topRow.sty.onAccent
+                           : (topRow.mediaRoot.lyricsProc.running ? topRow.sty.warningSolid : topRow.sty.successSolid)
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "LYRICS"
-                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                    color: mediaRoot.activeDrawer === "lyrics" ? Theme.uiOnAccent : (mediaRoot.lyricLines.length > 0 ? Theme.uiAccent : Theme.uiTextDim)
+                    textFormat: Text.PlainText
+                    font.family: topRow.sty.fontMono; font.pixelSize: 7; font.bold: true
+                    color: topRow.mediaRoot.activeDrawer === "lyrics" ? topRow.sty.onAccent : (topRow.mediaRoot.lyricLines.length > 0 ? topRow.sty.accent : topRow.sty.textDim)
                 }
             }
             MouseArea {
                 id: lyricsBtnMa
                 anchors.fill: parent
+                hoverEnabled: false
                 cursorShape: Qt.PointingHandCursor
-                onClicked: mediaRoot.activeDrawer = (mediaRoot.activeDrawer === "lyrics" ? "" : "lyrics")
+                onClicked: topRow.mediaRoot.activeDrawer = (topRow.mediaRoot.activeDrawer === "lyrics" ? "" : "lyrics")
             }
         }
 
         Rectangle {
             Layout.preferredHeight: 16
             Layout.preferredWidth: 50
-            radius: Theme.uiRad(5)
-            color: mediaRoot.speedIdx > 0 ? Theme.uiAccent : Theme.uiCard
+            radius: topRow.sty.rad(5)
+            color: topRow.mediaRoot.speedIdx > 0 ? topRow.sty.accent : topRow.sty.card
             border.width: 1
-            border.color: mediaRoot.speedIdx > 0 ? Theme.uiAccent : Theme.uiBorder
+            border.color: topRow.mediaRoot.speedIdx > 0 ? topRow.sty.accent : topRow.sty.border
             scale: speedBtnMa.pressed ? 0.94 : 1.0
 
-            Behavior on color { ColorAnimation { duration: mediaRoot.animFast } }
-            Behavior on scale { NumberAnimation { duration: mediaRoot.animFast; easing.type: Easing.OutQuint } }
+            Behavior on color { enabled: topRow.sty.allowAnims; ColorAnimation { duration: topRow.mediaRoot.animFast } }
+            Behavior on scale { enabled: topRow.sty.allowAnims; NumberAnimation { duration: topRow.mediaRoot.animFast; easing.type: Easing.OutQuint } }
 
             Text {
-                anchors.centerIn: parent
-                text: mediaRoot.playbackRate + "x"
-                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                color: mediaRoot.speedIdx > 0 ? Theme.uiOnAccent : Theme.uiText
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: topRow.mediaRoot.playbackRate + "x"
+                textFormat: Text.PlainText
+                font.family: topRow.sty.fontMono; font.pixelSize: 7; font.bold: true
+                color: topRow.mediaRoot.speedIdx > 0 ? topRow.sty.onAccent : topRow.sty.text
             }
             MouseArea {
                 id: speedBtnMa
                 anchors.fill: parent
+                hoverEnabled: false
                 cursorShape: Qt.PointingHandCursor
-                onClicked: mediaRoot.cycleSpeed()
+                onClicked: topRow.mediaRoot.cycleSpeed()
             }
         }
     }

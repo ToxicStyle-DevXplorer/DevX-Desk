@@ -1,14 +1,13 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
-import Quickshell
-import Quickshell.Io
 import "../../../theme"
-import "../../../services"
-import ".."
 
 RowLayout {
+    id: weatherTop
     required property var weatherRoot
+    readonly property var sty: weatherRoot.sty
     Layout.fillWidth: true
     spacing: 8
 
@@ -17,38 +16,40 @@ RowLayout {
         id: weatherLogoEmblem
         Layout.preferredWidth: 44
         Layout.preferredHeight: 44
-        scale: reactorMouse.pressed ? 0.90 : (reactorMouse.containsMouse ? 1.05 : 1.0)
-        Behavior on scale { NumberAnimation { duration: weatherRoot.animFast; easing.type: Easing.OutBack } }
+        scale: reactorMouse.pressed ? 0.90 : (reactorHover.hovered ? 1.05 : 1.0)
+        Behavior on scale { enabled: weatherTop.sty.allowAnims; NumberAnimation { duration: weatherTop.weatherRoot.animFast; easing.type: Easing.OutBack } }
 
-        readonly property color reactorAccent: weatherRoot.dustSmogAlert
-                                             ? "#F43F5E"
-                                             : (weatherRoot.isNightTime ? "#93C5FD" : (weatherRoot.weatherCode === 0 ? "#FBBF24" : Theme.uiAccent))
+        readonly property color reactorAccent: weatherTop.weatherRoot.dustSmogAlert
+                                             ? weatherTop.sty.dangerSolid
+                                             : (weatherTop.weatherRoot.isNightTime ? weatherTop.sty.info : (weatherTop.weatherRoot.weatherCode === 0 ? weatherTop.sty.warning : weatherTop.sty.accent))
 
         // Внешняя орбита с 6 маркерами
         Item {
             anchors.fill: parent
             RotationAnimator on rotation {
-                running: (weatherRoot.isCurrentTab) && Theme.uiAllowAnims
+                running: weatherTop.weatherRoot.isCurrentTab && weatherTop.sty.allowAnims
                 from: 0; to: 360
-                duration: weatherRoot.isRefreshing ? 1800 : 18000
+                duration: weatherTop.weatherRoot.isRefreshing ? 1800 : 18000
                 loops: Animation.Infinite
             }
 
             Repeater {
                 model: 6
                 delegate: Item {
+                    required property int index
                     anchors.fill: parent
                     rotation: index * 60
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
                         anchors.topMargin: 1.5
-                        width: (reactorMouse.containsMouse || weatherRoot.isRefreshing) ? 3.2 : 2.0
+                        width: 2.6
                         height: 1.5
                         radius: 0.75
-                        color: (reactorMouse.containsMouse || weatherRoot.isRefreshing) ? weatherLogoEmblem.reactorAccent : Theme.uiMatrixOff
-                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
-                        Behavior on color { ColorAnimation { duration: weatherRoot.animFast } }
+                        scale: (reactorHover.hovered || weatherTop.weatherRoot.isRefreshing) ? 1.2 : 0.8
+                        color: (reactorHover.hovered || weatherTop.weatherRoot.isRefreshing) ? weatherLogoEmblem.reactorAccent : weatherTop.sty.matrixOff
+                        Behavior on scale { enabled: weatherTop.sty.allowAnims; NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                        Behavior on color { enabled: weatherTop.sty.allowAnims; ColorAnimation { duration: weatherTop.weatherRoot.animFast } }
                     }
                 }
             }
@@ -59,15 +60,16 @@ RowLayout {
             anchors.fill: parent
             anchors.margins: 4
             RotationAnimator on rotation {
-                running: (weatherRoot.isCurrentTab) && Theme.uiAllowAnims
+                running: weatherTop.weatherRoot.isCurrentTab && weatherTop.sty.allowAnims
                 from: 360; to: 0
-                duration: weatherRoot.isRefreshing ? 1300 : 13000
+                duration: weatherTop.weatherRoot.isRefreshing ? 1300 : 13000
                 loops: Animation.Infinite
             }
 
             Repeater {
                 model: 4
                 delegate: Item {
+                    required property int index
                     anchors.fill: parent
                     rotation: index * 90 + 45
                     Rectangle {
@@ -76,7 +78,7 @@ RowLayout {
                         width: 1.5
                         height: 1.5
                         radius: 0.75
-                        color: Theme.uiTextDim
+                        color: weatherTop.sty.textDim
                         opacity: 0.55
                     }
                 }
@@ -91,7 +93,7 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.uiMatrixOff
+                strokeColor: weatherTop.sty.matrixOff
                 fillColor: "transparent"
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
             }
@@ -103,7 +105,7 @@ RowLayout {
                 capStyle: ShapePath.RoundCap
                 PathAngleArc {
                     centerX: 22; centerY: 22; radiusX: 17; radiusY: 17
-                    startAngle: -90; sweepAngle: Math.max(10, weatherRoot.daylightProgress * 360)
+                    startAngle: -90; sweepAngle: Math.max(10, weatherTop.weatherRoot.daylightProgress * 360)
                 }
             }
         }
@@ -114,40 +116,44 @@ RowLayout {
             height: 28
             radius: 14
             anchors.centerIn: parent
-            color: Theme.uiCard
+            color: weatherTop.sty.card
             border.width: 1
-            border.color: (reactorMouse.containsMouse || weatherRoot.isRefreshing) ? weatherLogoEmblem.reactorAccent : Theme.uiBorder
-            Behavior on border.color { ColorAnimation { duration: weatherRoot.animFast } }
+            border.color: (reactorHover.hovered || weatherTop.weatherRoot.isRefreshing) ? weatherLogoEmblem.reactorAccent : weatherTop.sty.border
+            Behavior on border.color { enabled: weatherTop.sty.allowAnims; ColorAnimation { duration: weatherTop.weatherRoot.animFast } }
 
             Text {
-                anchors.centerIn: parent
-                rotation: weatherRoot.logoSpinAngle
-                text: weatherRoot.isNightTime ? weatherRoot.moonPhase.icon : (weatherRoot.weatherCode === 0 ? "󰖙" : (weatherRoot.rainChanceNow >= 40 ? "󰖗" : "󰖕"))
-                font.family: Theme.uiFontMono
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                rotation: weatherTop.weatherRoot.logoSpinAngle
+                text: weatherTop.weatherRoot.isNightTime ? weatherTop.weatherRoot.moonPhase.icon : (weatherTop.weatherRoot.weatherCode === 0 ? "󰖙" : (weatherTop.weatherRoot.rainChanceNow >= 40 ? "󰖗" : "󰖕"))
+                textFormat: Text.PlainText
+                font.family: weatherTop.sty.fontMono
                 font.pixelSize: 15
                 color: weatherLogoEmblem.reactorAccent
-                Behavior on color { ColorAnimation { duration: weatherRoot.animSmooth } }
+                Behavior on color { enabled: weatherTop.sty.allowAnims; ColorAnimation { duration: weatherTop.weatherRoot.animSmooth } }
 
                 RotationAnimator on rotation {
-                    running: (weatherRoot.isRefreshing && weatherRoot.isCurrentTab) && Theme.uiAllowAnims
+                    running: weatherTop.weatherRoot.isRefreshing && weatherTop.weatherRoot.isCurrentTab && weatherTop.sty.allowAnims
                     from: 0; to: 360; duration: 750; loops: Animation.Infinite
                 }
             }
         }
 
+        HoverHandler { id: reactorHover; enabled: weatherTop.weatherRoot.isCurrentTab }
         WheelHandler {
-            onWheel: weatherRoot.cycleProvider()
+            enabled: weatherTop.weatherRoot.isCurrentTab
+            onWheel: weatherTop.weatherRoot.cycleProvider()
         }
-
         MouseArea {
             id: reactorMouse
             anchors.fill: parent
-            hoverEnabled: true
+            hoverEnabled: false
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: (mouse) => {
-                if (mouse.button === Qt.RightButton) weatherRoot.cycleProvider();
-                else weatherRoot.refreshAllWeather();
+                if (mouse.button === Qt.RightButton) weatherTop.weatherRoot.cycleProvider();
+                else weatherTop.weatherRoot.refreshAllWeather();
             }
         }
     }
@@ -162,9 +168,10 @@ RowLayout {
         property real slideAlpha: 1.0
 
         Connections {
-            target: weatherRoot
-            function onTempNowChanged() {
-                weatherUpdateAnim.restart();
+            target: weatherTop.weatherRoot
+            function onTempNowChanged(): void {
+                if (weatherTop.sty.allowAnims) weatherUpdateAnim.restart();
+                else { weatherMetaBox.slideOffset = 0; weatherMetaBox.slideAlpha = 1.0; }
             }
         }
 
@@ -179,90 +186,99 @@ RowLayout {
             spacing: 5
 
             Text {
-                text: weatherRoot.cityName.toUpperCase()
-                font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
-                color: Theme.uiTextDim
+                text: weatherTop.weatherRoot.cityName.toUpperCase()
+                textFormat: Text.PlainText
+                font.family: weatherTop.sty.fontMono; font.pixelSize: 9; font.bold: true
+                color: weatherTop.sty.textDim
                 elide: Text.ElideRight
             }
 
-            // Бейдж воздуха показывается только при повышенном AQI (> 80)
             Rectangle {
-                visible: weatherRoot.showAirAlert
-                height: 14
-                width: aqiLbl.implicitWidth + 6
-                radius: Theme.uiRad(4)
-                color: Qt.rgba(weatherRoot.aqiColor.r, weatherRoot.aqiColor.g, weatherRoot.aqiColor.b, 0.16)
+                visible: weatherTop.weatherRoot.showAirAlert
+                Layout.preferredHeight: 14
+                Layout.preferredWidth: aqiLbl.implicitWidth + 6
+                radius: weatherTop.sty.rad(4)
+                color: Qt.alpha(weatherTop.weatherRoot.aqiColor, 0.16)
                 border.width: 1
-                border.color: weatherRoot.aqiColor
+                border.color: weatherTop.weatherRoot.aqiColor
                 Text {
                     id: aqiLbl
                     anchors.centerIn: parent
-                    text: "AQI " + weatherRoot.aqiUs
-                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                    color: weatherRoot.aqiColor
+                    text: "AQI " + weatherTop.weatherRoot.aqiUs
+                    textFormat: Text.PlainText
+                    font.family: weatherTop.sty.fontMono; font.pixelSize: 7; font.bold: true
+                    color: weatherTop.weatherRoot.aqiColor
                 }
             }
 
             Text {
-                visible: weatherRoot.isOfflineCache
+                visible: weatherTop.weatherRoot.isOfflineCache
                 text: "󰖪"
-                font.family: Theme.uiFontMono; font.pixelSize: 8
-                color: "#F59E0B"
+                textFormat: Text.PlainText
+                font.family: weatherTop.sty.fontMono; font.pixelSize: 8
+                color: weatherTop.sty.warning
             }
 
             Item { Layout.fillWidth: true }
         }
 
-        RowLayout {
+        Item {
             Layout.fillWidth: true
-            spacing: 6
+            Layout.preferredHeight: 22
             opacity: weatherMetaBox.slideAlpha
             transform: Translate { x: weatherMetaBox.slideOffset }
 
-            Text {
-                text: weatherRoot.tempNow + "°C"
-                font.family: Theme.uiFontMono
-                font.pixelSize: 18
-                font.bold: true
-                color: Theme.uiText
-            }
-
-            // Интерактивный чип состояния: клик раскрывает 12H спарклайн и астрономию
-            Rectangle {
-                height: 17
-                width: condChipTxt.implicitWidth + 10
-                radius: Theme.uiRad(5)
-                color: weatherRoot.showHourlyChart
-                       ? Theme.uiAccent
-                       : (condHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
-                border.width: 1
-                border.color: (weatherRoot.showHourlyChart || condHover.hovered) ? Theme.uiAccent : Theme.uiBorder
-                scale: condMa.pressed ? 0.94 : 1.0
-
-                Behavior on color { ColorAnimation { duration: weatherRoot.animFast } }
-                Behavior on border.color { ColorAnimation { duration: weatherRoot.animFast } }
-                Behavior on scale { NumberAnimation { duration: weatherRoot.animFast; easing.type: Easing.OutQuint } }
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
 
                 Text {
-                    id: condChipTxt
-                    anchors.centerIn: parent
-                    text: (weatherRoot.rainChanceNow >= 20 ? (weatherRoot.condText + " " + weatherRoot.rainChanceNow + "%") : weatherRoot.condText)
-                          + (weatherRoot.showHourlyChart ? " ▴" : " ▾")
-                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                    color: weatherRoot.showHourlyChart ? Theme.uiOnAccent : Theme.uiTextDim
-                    Behavior on color { ColorAnimation { duration: weatherRoot.animFast } }
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: weatherTop.weatherRoot.tempNow + "°C"
+                    textFormat: Text.PlainText
+                    font.family: weatherTop.sty.fontMono
+                    font.pixelSize: 18
+                    font.bold: true
+                    color: weatherTop.sty.text
                 }
 
-                HoverHandler { id: condHover }
-                MouseArea {
-                    id: condMa
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: weatherRoot.showHourlyChart = !weatherRoot.showHourlyChart
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 17
+                    width: condChipTxt.implicitWidth + 10
+                    radius: weatherTop.sty.rad(5)
+                    color: weatherTop.weatherRoot.showHourlyChart
+                           ? weatherTop.sty.accent
+                           : (condHover.hovered ? Qt.alpha(weatherTop.sty.accent, 0.14) : weatherTop.sty.card)
+                    border.width: 1
+                    border.color: (weatherTop.weatherRoot.showHourlyChart || condHover.hovered) ? weatherTop.sty.accent : weatherTop.sty.border
+                    scale: condMa.pressed ? 0.94 : 1.0
+
+                    Behavior on color { enabled: weatherTop.sty.allowAnims; ColorAnimation { duration: weatherTop.weatherRoot.animFast } }
+                    Behavior on border.color { enabled: weatherTop.sty.allowAnims; ColorAnimation { duration: weatherTop.weatherRoot.animFast } }
+                    Behavior on scale { enabled: weatherTop.sty.allowAnims; NumberAnimation { duration: weatherTop.weatherRoot.animFast; easing.type: Easing.OutQuint } }
+
+                    Text {
+                        id: condChipTxt
+                        anchors.centerIn: parent
+                        text: (weatherTop.weatherRoot.rainChanceNow >= 20 ? (weatherTop.weatherRoot.condText + " " + weatherTop.weatherRoot.rainChanceNow + "%") : weatherTop.weatherRoot.condText)
+                              + (weatherTop.weatherRoot.showHourlyChart ? " ▴" : " ▾")
+                        textFormat: Text.PlainText
+                        font.family: weatherTop.sty.fontMono; font.pixelSize: 7; font.bold: true
+                        color: weatherTop.weatherRoot.showHourlyChart ? weatherTop.sty.onAccent : weatherTop.sty.textDim
+                        Behavior on color { enabled: weatherTop.sty.allowAnims; ColorAnimation { duration: weatherTop.weatherRoot.animFast } }
+                    }
+
+                    HoverHandler { id: condHover; enabled: weatherTop.weatherRoot.isCurrentTab }
+                    MouseArea {
+                        id: condMa
+                        anchors.fill: parent
+                        hoverEnabled: false
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: weatherTop.weatherRoot.showHourlyChart = !weatherTop.weatherRoot.showHourlyChart
+                    }
                 }
             }
-
-            Item { Layout.fillWidth: true }
         }
     }
 
@@ -270,27 +286,31 @@ RowLayout {
     Row {
         spacing: 4
         Repeater {
-            model: weatherRoot.forecast3DaysModel
+            model: weatherTop.weatherRoot.forecast3DaysModel
             delegate: Rectangle {
+                id: dayCard
+                required property string day
+                required property int hi
+                required property string icon
                 width: 34
                 height: 44
-                radius: Theme.uiRad(7)
-                color: dayHover.hovered ? Qt.alpha(Theme.uiAccent, 0.10) : Theme.uiCard
+                radius: weatherTop.sty.rad(7)
+                color: dayHover.hovered ? Qt.alpha(weatherTop.sty.accent, 0.10) : weatherTop.sty.card
                 border.width: 1
-                border.color: dayHover.hovered ? Theme.uiAccent : Theme.uiBorder
+                border.color: dayHover.hovered ? weatherTop.sty.accent : weatherTop.sty.border
 
-                Behavior on color { ColorAnimation { duration: weatherRoot.animFast } }
-                Behavior on border.color { ColorAnimation { duration: weatherRoot.animFast } }
+                Behavior on color { enabled: weatherTop.sty.allowAnims; ColorAnimation { duration: weatherTop.weatherRoot.animFast } }
+                Behavior on border.color { enabled: weatherTop.sty.allowAnims; ColorAnimation { duration: weatherTop.weatherRoot.animFast } }
 
                 Column {
                     anchors.centerIn: parent
                     spacing: 1
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: model.day; font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true; color: Theme.uiTextDim }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: model.icon; font.family: Theme.uiFontMono; font.pixelSize: 10; color: Theme.uiAccent }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: model.hi + "°"; font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiText }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: dayCard.day; textFormat: Text.PlainText; font.family: weatherTop.sty.fontMono; font.pixelSize: 7; font.bold: true; color: weatherTop.sty.textDim }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: dayCard.icon; textFormat: Text.PlainText; font.family: weatherTop.sty.fontMono; font.pixelSize: 10; color: weatherTop.sty.accent }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: dayCard.hi + "°"; textFormat: Text.PlainText; font.family: weatherTop.sty.fontMono; font.pixelSize: 8; font.bold: true; color: weatherTop.sty.text }
                 }
 
-                HoverHandler { id: dayHover }
+                HoverHandler { id: dayHover; enabled: weatherTop.weatherRoot.isCurrentTab }
             }
         }
     }

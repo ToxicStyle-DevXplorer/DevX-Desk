@@ -19,49 +19,56 @@ PanelWindow {
     readonly property string backendScript: homeDir + "/.config/quickshell/scripts/music_backend.py"
     readonly property string fastHelperBin: homeDir + "/.config/quickshell/scripts/music_fast_helper"
 
-    readonly property bool isDark: Theme.uiIsDark
+    property var st: Theme.resolveStyle("devx-musicplayer")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "devx-musicplayer") root.st = Theme.resolveStyle("devx-musicplayer");
+        }
+    }
+    readonly property bool isDark: st.isDark
     readonly property bool perfMode: Theme.uiPerfMode
     readonly property bool reduceMotion: Theme.uiReduceMotion
     readonly property bool animWindow: Theme.uiAnimWindow
     readonly property bool animHover: Theme.uiAnimHover
-    readonly property real fontScale: Theme.uiFontScale
-    readonly property real durMul: Theme.uiDurMul
-    readonly property int easeStd: Theme.uiEaseStd
-    readonly property int easeEmph: Theme.uiEaseEmph
-    readonly property real overshoot: Theme.uiOvershoot
-    readonly property bool hoverFx: Theme.uiAnimHover && !Theme.uiPerfMode && Theme.uiDurMul > 0.01
-    readonly property bool fxHeavy: Theme.uiFxEnabled
-    readonly property bool allowAnims: Theme.uiAllowAnims
+    readonly property real fontScale: st.fontScale
+    readonly property real durMul: st.durMul
+    readonly property int easeStd: st.easeStd
+    readonly property int easeEmph: st.easeEmph
+    readonly property real overshoot: st.overshoot
+    readonly property bool hoverFx: Theme.uiAnimHover && !Theme.uiPerfMode && st.durMul > 0.01
+    readonly property bool fxHeavy: st.fxEnabled
+    readonly property bool allowAnims: st.allowAnims
     readonly property real densK: 1.0
     readonly property string selKind: Theme.uiSelStyle
-    readonly property string fontUi: Theme.uiFontDisplay
-    readonly property string fontMono: Theme.uiFontMono
+    readonly property string fontUi: st.fontDisplay
+    readonly property string fontMono: st.fontMono
 
-    // Единая палитра Theme (100% совпадение с AudioMixer, Network, DevPorts, Settings)
-    readonly property color cBg: Theme.uiBg
-    readonly property color cSurface: Theme.uiCard
-    readonly property color cElevated: Theme.uiElevated
-    readonly property color cText: Theme.uiText
-    readonly property color cTextDim: Theme.uiTextDim
-    readonly property color accent: Theme.uiAccent
-    readonly property color onAccent: Theme.uiOnAccent
-    readonly property color cDanger: Theme.uiDanger
-    readonly property color cSuccess: Theme.uiSuccess
-    readonly property color cCyan: Theme.uiInfo
-    readonly property color cCrimson: Theme.uiIsDark ? "#ff2a6d" : "#e11d48"
-    readonly property color cGold: Theme.uiWarning
-    readonly property color cMangaBorder: Theme.uiBorder
+    // Единая палитра Theme + персональный оверрайд devx-musicplayer
+    readonly property color cBg: st.bg
+    readonly property color cSurface: st.card
+    readonly property color cElevated: st.elevated
+    readonly property color cText: st.text
+    readonly property color cTextDim: st.textDim
+    readonly property color accent: st.accent
+    readonly property color onAccent: st.onAccent
+    readonly property color cDanger: st.danger
+    readonly property color cSuccess: st.success
+    readonly property color cCyan: st.info
+    readonly property color cCrimson: st.isDark ? "#ff2a6d" : "#e11d48"
+    readonly property color cGold: st.warning
+    readonly property color cMangaBorder: st.border
 
     // Кэшированные поверхности и прозрачности
     readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.38 : 0.20)
-    readonly property color cStageBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.92, Theme.uiAlpha))
+    readonly property color cStageBg: Qt.alpha(cBg, st.solid ? 1.0 : Math.max(0.92, st.alpha))
     readonly property color cDockBg: cSurface
-    readonly property color cDrawerBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : 0.97)
-    readonly property color cSettingsBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : 0.97)
+    readonly property color cDrawerBg: Qt.alpha(cBg, st.solid ? 1.0 : 0.97)
+    readonly property color cSettingsBg: Qt.alpha(cBg, st.solid ? 1.0 : 0.97)
     readonly property color cDimmerBg: Qt.alpha("#000000", isDark ? 0.42 : 0.20)
     readonly property color cWashLeft: Qt.alpha(accent, isDark ? 0.07 : 0.05)
     readonly property color cWashRight: Qt.alpha(accent, isDark ? 0.05 : 0.03)
-    readonly property color cDivider: Theme.uiBorderSubtle
+    readonly property color cDivider: st.borderSubtle
     readonly property color cBubbleShadow: isDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.rgba(0.06, 0.07, 0.10, 0.28)
 
     readonly property color cAccent10: Qt.alpha(accent, 0.10)
@@ -122,17 +129,17 @@ PanelWindow {
     readonly property color cOnAccent82: Qt.alpha(onAccent, 0.82)
     readonly property color cOnAccent85: Qt.alpha(onAccent, 0.85)
 
-    // Кэшированные радиусы и целочисленные шрифты из Theme
-    readonly property int rad5: Theme.uiRad(5)
-    readonly property int rad6: Theme.uiRad(6)
-    readonly property int rad8: Theme.uiRad(8)
-    readonly property int rad10: Theme.uiRad(10)
-    readonly property int rad12: Theme.uiRad(12)
-    readonly property int rad14: Theme.uiRad(14)
-    readonly property int rad16: Theme.uiRad(16)
-    readonly property int rad18: Theme.uiRad(18)
-    readonly property int rad22: Theme.uiRad(20)
-    readonly property int rad24: Theme.uiRad(14)
+    // Кэшированные радиусы и целочисленные шрифты из Theme + оверрайд
+    readonly property int rad5: st.rad(5)
+    readonly property int rad6: st.rad(6)
+    readonly property int rad8: st.rad(8)
+    readonly property int rad10: st.rad(10)
+    readonly property int rad12: st.rad(12)
+    readonly property int rad14: st.rad(14)
+    readonly property int rad16: st.rad(16)
+    readonly property int rad18: st.rad(18)
+    readonly property int rad22: st.rad(20)
+    readonly property int rad24: st.rad(14)
 
     readonly property int fs8: fs(8)
     readonly property int fs9: fs(9)
@@ -142,9 +149,9 @@ PanelWindow {
     readonly property int fs15: fs(14)
     readonly property int fs16: fs(16)
 
-    function r(n: real): int { return Theme.uiRad(n) }
-    function fs(n: real): int { return Math.max(8, Math.round(n * Theme.uiFontScale)) }
-    function dur(ms: int): int { return Theme.uiPerfMode ? 0 : Theme.uiDur(ms) }
+    function r(n: real): int { return st.rad(n) }
+    function fs(n: real): int { return st.fs(n) }
+    function dur(ms: int): int { return Theme.uiPerfMode ? 0 : st.dur(ms) }
 
     // =====================================================================
     // ===  СОСТОЯНИЕ ПЛЕЕРА (ПЕРСИСТЕНТНОСТЬ В music_state.json)          ===
@@ -1144,11 +1151,11 @@ PanelWindow {
             }
         }
 
-        // Centered Unified Overlay Window Frame
+        // Full-Screen Adaptive Overlay Window Frame (20px outer margins, native 1:1 Text.QtRendering)
         Rectangle {
             id: winBox
-            width: Math.round(Math.max(840, Math.min(1260, parent.width - 56)))
-            height: Math.round(Math.max(540, Math.min(780, parent.height - 64)))
+            width: Math.round(Math.max(840, parent.width - 40))
+            height: Math.round(Math.max(540, parent.height - 40))
             anchors.centerIn: parent
             radius: root.rad22
             color: root.cStageBg
@@ -1257,6 +1264,8 @@ PanelWindow {
                     spacing: 10
 
                     WindowControls_UI {
+                        windowClass: "devx-musicplayer"
+                        windowTitle: "Music Player"
                         onCloseRequested: root.closePlayer()
                         onMinimizeRequested: root.closePlayer()
                     }

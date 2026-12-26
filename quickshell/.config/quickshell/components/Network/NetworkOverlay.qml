@@ -27,27 +27,34 @@ PanelWindow {
         { idx: 2, title: "QR Share" }
     ]
 
-    // Theme tokens
-    readonly property bool isDark: Theme.uiIsDark
-    readonly property color cBg: Theme.uiBg
-    readonly property color cCard: Theme.uiCard
-    readonly property color cElevated: Theme.uiElevated
-    readonly property color cText: Theme.uiText
-    readonly property color cTextDim: Theme.uiTextDim
-    readonly property color cAccent: Theme.uiAccent
-    readonly property color cOnAccent: Theme.uiOnAccent
-    readonly property color cBorder: Theme.uiBorder
-    readonly property color cBorderActive: Theme.uiBorderActive
-    readonly property color cDanger: Theme.uiDanger
-    readonly property color cSuccess: Theme.uiSuccess
-    readonly property color cWarning: Theme.uiWarning
-    readonly property color cInfo: Theme.uiInfo
-    readonly property string fDisplay: Theme.uiFontDisplay
-    readonly property string fMono: Theme.uiFontMono
+    // Theme tokens (with per-component override)
+    property var sty: Theme.resolveStyle("network")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "network") root.sty = Theme.resolveStyle("network");
+        }
+    }
+    readonly property bool isDark: sty.isDark
+    readonly property color cBg: sty.bg
+    readonly property color cCard: sty.card
+    readonly property color cElevated: sty.elevated
+    readonly property color cText: sty.text
+    readonly property color cTextDim: sty.textDim
+    readonly property color cAccent: sty.accent
+    readonly property color cOnAccent: sty.onAccent
+    readonly property color cBorder: sty.border
+    readonly property color cBorderActive: sty.borderActive
+    readonly property color cDanger: sty.danger
+    readonly property color cSuccess: sty.success
+    readonly property color cWarning: sty.warning
+    readonly property color cInfo: sty.info
+    readonly property string fDisplay: sty.fontDisplay
+    readonly property string fMono: sty.fontMono
 
     // Кэшированные полупрозрачные цвета, радиусы и шрифты
     readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.48 : 0.24)
-    readonly property color cPanelBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.84, Theme.uiAlpha))
+    readonly property color cPanelBg: Qt.alpha(cBg, sty.solid ? 1.0 : Math.max(0.84, sty.alpha))
     readonly property color cAccent14: Qt.alpha(cAccent, 0.14)
     readonly property color cAccent40: Qt.alpha(cAccent, 0.40)
     readonly property color cDanger14: Qt.alpha(cDanger, 0.14)
@@ -73,9 +80,9 @@ PanelWindow {
     readonly property int fs15: fs(15)
     readonly property int fs16: fs(16)
 
-    function r(n: real): int { return Theme.uiRad(n); }
-    function d(ms: int): int { return Theme.uiDur(ms); }
-    function fs(n: real): int { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
+    function r(n: real): int { return sty.rad(n); }
+    function d(ms: int): int { return sty.dur(ms); }
+    function fs(n: real): int { return sty.fs(n); }
 
     // Network state
     property bool nmcliOk: true
@@ -609,6 +616,8 @@ PanelWindow {
                     spacing: 10
 
                     WindowControls_UI {
+                        styleModuleId: "network"
+                        styleModuleTitle: "Network"
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
                     }

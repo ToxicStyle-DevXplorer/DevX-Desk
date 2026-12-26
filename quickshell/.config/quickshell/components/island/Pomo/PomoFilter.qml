@@ -1,14 +1,14 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "../../../theme"
 import "../../../services"
-import ".."
 
 Item {
     id: root
+    property var sty: Theme.resolveStyle("island")
     property alias visibleTodosModel: visibleTodosModel
     property string filterId: "pomo"
     property string icon: activeMode === "STOPWATCH" ? "󰔛" : (activeMode === "BREATH" ? "󰌪" : (timerRunning ? "󱦟" : "󰔟"))
@@ -22,8 +22,8 @@ Item {
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: Theme.uiDur(150)
-    readonly property int animSmooth: Theme.uiDur(280)
+    readonly property int animFast: root.sty.dur(150)
+    readonly property int animSmooth: root.sty.dur(280)
 
     // --- Флаг фокуса ввода для Wayland (MainIsland.qml) ---
     property bool hasActiveInput: false
@@ -57,6 +57,7 @@ Item {
     property int timerLeft: 1500
     property double _timerEndMs: 0
     property int completedSessions: 0
+    readonly property bool isBreak: timerTotal <= 300
     readonly property real timerProgress: timerTotal > 0 ? Math.max(0, Math.min(1, (timerTotal - timerLeft) / timerTotal)) : 0
 
     // --- 2. Секундомер (десятые доли секунды без дрейфа) ---
@@ -68,6 +69,7 @@ Item {
     // --- 3. Дыхательный тренажёр (Box Breathing 4-4-4-4) ---
     property bool breathRunning: false
     readonly property var breathPhases: ["INHALE", "HOLD", "EXHALE", "WAIT"]
+    readonly property int breathSecTotal: 4
     property int breathPhaseIdx: 0
     property int breathSecLeft: 4
     readonly property real breathProgress: {
@@ -76,17 +78,18 @@ Item {
         if (breathPhaseIdx === 2) return (breathSecLeft - 1) / 4.0;
         return 0.0;
     }
-    readonly property color breathColor: (breathPhaseIdx === 0 || breathPhaseIdx === 1) ? "#38BDF8" : "#22C55E"
+    readonly property color breathColor: (breathPhaseIdx === 0 || breathPhaseIdx === 1) ? root.sty.info : root.sty.successSolid
 
     // --- Акцент активного режима ---
     readonly property color modeAccent: activeMode === "BREATH"
                                       ? breathColor
-                                      : (activeMode === "STOPWATCH" ? "#38BDF8" : Theme.uiAccent)
+                                      : (activeMode === "STOPWATCH" ? root.sty.info : root.sty.accent)
 
     // --- Угол переворота колбы ---
     property real hourglassFlipAngle: 0.0
 
     Behavior on hourglassFlipAngle {
+        enabled: root.sty.allowAnims
         NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
     }
 
@@ -97,7 +100,7 @@ Item {
     property bool stateLoaded: false
     property bool _dirtyState: false
 
-    function syncVisibleTodos() {
+    function syncVisibleTodos(): void {
         let count = Math.min(3, todoList.length);
         while (visibleTodosModel.count > count) {
             visibleTodosModel.remove(visibleTodosModel.count - 1);
@@ -112,14 +115,14 @@ Item {
         }
     }
 
-    function fmtMMSS(sec) {
+    function fmtMMSS(sec: int): string {
         let s = Math.max(0, Math.floor(sec || 0));
         let m = Math.floor(s / 60);
         let r = s % 60;
         return (m < 10 ? "0" + m : m) + ":" + (r < 10 ? "0" + r : r);
     }
 
-    function fmtStopwatch(ds) {
+    function fmtStopwatch(ds: int): string {
         let totalSec = Math.floor(ds / 10);
         let d = ds % 10;
         let m = Math.floor(totalSec / 60);
@@ -127,11 +130,11 @@ Item {
         return (m < 10 ? "0" + m : m) + ":" + (s < 10 ? "0" + s : s) + "." + d;
     }
 
-    function triggerHourglassFlip() {
+    function triggerHourglassFlip(): void {
         hourglassFlipAngle = (hourglassFlipAngle >= 180) ? 0 : 180;
     }
 
-    function setPomoPreset(minutes) {
+    function setPomoPreset(minutes: int): void {
         let clamped = Math.max(1, Math.min(120, minutes));
         timerRunning = false;
         _timerEndMs = 0;
@@ -140,7 +143,7 @@ Item {
         triggerHourglassFlip();
     }
 
-    function scrubPomoRatio(ratio) {
+    function scrubPomoRatio(ratio: real): void {
         if (activeMode !== "POMO" || timerTotal <= 0) return;
         let clampedRatio = Math.max(0, Math.min(1, ratio));
         let nextLeft = Math.round(timerTotal * (1.0 - clampedRatio));
@@ -155,7 +158,7 @@ Item {
         }
     }
 
-    function togglePrimaryRun() {
+    function togglePrimaryRun(): void {
         if (activeMode === "POMO") {
             if (!timerRunning) {
                 if (timerLeft <= 0) {
@@ -187,7 +190,7 @@ Item {
         }
     }
 
-    function resetPrimary() {
+    function resetPrimary(): void {
         if (activeMode === "POMO") {
             timerRunning = false;
             _timerEndMs = 0;
@@ -206,12 +209,12 @@ Item {
         }
     }
 
-    function scheduleSave() {
+    function scheduleSave(): void {
         _dirtyState = true;
         saveDebounceTimer.restart();
     }
 
-    function flushStateToDisk() {
+    function flushStateToDisk(): void {
         if (!root.stateLoaded || !root._dirtyState) return;
         root._dirtyState = false;
         pomoStateFile.setText(JSON.stringify({
@@ -221,7 +224,7 @@ Item {
         }));
     }
 
-    function addTodo(text) {
+    function addTodo(text: string): void {
         let clean = (text || "").trim();
         if (clean === "") return;
         let next = todoList.slice();
@@ -231,7 +234,7 @@ Item {
         scheduleSave();
     }
 
-    function toggleTodo(idx) {
+    function toggleTodo(idx: int): void {
         if (idx < 0 || idx >= todoList.length) return;
         let next = todoList.slice();
         let nextDone = !next[idx].done;
@@ -243,7 +246,7 @@ Item {
         scheduleSave();
     }
 
-    function removeTodo(idx) {
+    function removeTodo(idx: int): void {
         if (idx < 0 || idx >= todoList.length) return;
         let next = todoList.slice();
         next.splice(idx, 1);
@@ -252,25 +255,31 @@ Item {
         scheduleSave();
     }
 
-    function clearDoneTodos() {
+    function clearDoneTodos(): void {
         let next = todoList.filter(item => !item.done);
         if (next.length === todoList.length) return;
         todoList = next;
         syncVisibleTodos();
         scheduleSave();
-        root.requestBurst("󰃢", "DONE CLEARED", Theme.uiAccent, 2000, "");
+        root.requestBurst("󰃢", "DONE CLEARED", root.sty.accent, 2000, "");
     }
 
-    function onMiddleAction() {
+    function onMiddleAction(): void {
         togglePrimaryRun();
     }
 
-    Component.onDestruction: flushStateToDisk()
+    Component.onDestruction: {
+        pomoBreathTimer.stop();
+        swTimer.stop();
+        saveDebounceTimer.stop();
+        flushStateToDisk();
+    }
 
     // =========================================================================
-    // ТАЙМЕРЫ ПОМОДОРО, ДЫХАНИЯ И СЕКУНДОМЕРА
+    // ТАЙМЕРЫ ПОМОДОРО, ДЫХАНИЯ И СЕКУНДОМЕРА (0% CPU КОГДА ОСТАНОВЛЕНЫ)
     // =========================================================================
     Timer {
+        id: pomoBreathTimer
         interval: 1000
         running: root.timerRunning || root.breathRunning
         repeat: true
@@ -286,7 +295,7 @@ Item {
                     root.completedSessions += 1;
                     root.triggerHourglassFlip();
                     root.scheduleSave();
-                    root.requestBurst("󰔟", "SESSION DONE!", "#22C55E", 4500, "");
+                    root.requestBurst("󰔟", "SESSION DONE!", root.sty.successSolid, 4500, "");
                     SystemState.showHwOsd("󰔟", "POMODORO", "SESSION COMPLETE!", false);
                 }
             }
@@ -302,6 +311,7 @@ Item {
     }
 
     Timer {
+        id: swTimer
         interval: 100
         running: root.swRunning
         repeat: true
@@ -316,9 +326,6 @@ Item {
         onTriggered: root.flushStateToDisk()
     }
 
-    // =========================================================================
-    // НАТИВНОЕ ЧТЕНИЕ И СОХРАНЕНИЕ БЕЗ СПАВНА PYTHON (~/.cache/devx-pomo.json)
-    // =========================================================================
     FileView {
         id: pomoStateFile
         path: Quickshell.env("HOME") + "/.cache/devx-pomo.json"
@@ -337,13 +344,11 @@ Item {
             root.stateLoaded = true;
         }
 
-        onLoadFailed: {
-            root.stateLoaded = true;
-        }
+        onLoadFailed: root.stateLoaded = true
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (ТАЙМЕР / СЕКУНДОМЕР + СЧЁТЧИК СЕССИЙ)
+    // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
         spacing: root.gridGap
@@ -353,36 +358,39 @@ Item {
             text: root.activeMode === "STOPWATCH"
                   ? root.fmtStopwatch(root.swDeciseconds)
                   : (root.activeMode === "BREATH" ? (root.breathPhases[root.breathPhaseIdx] + " " + root.breathSecLeft + "s") : root.fmtMMSS(root.timerLeft))
-            font.family: Theme.uiFontMono
+            textFormat: Text.PlainText
+            font.family: root.sty.fontMono
             font.pixelSize: 10
             font.bold: true
-            color: root.isAnyRunning ? Theme.uiAccent : Theme.uiText
-            Behavior on color { ColorAnimation { duration: root.animFast } }
+            font.features: ({ "tnum": 1 })
+            color: root.isAnyRunning ? root.sty.accent : root.sty.text
+            Behavior on color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animFast } }
         }
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             height: 14
             width: sesTxt.implicitWidth + 6
-            radius: Theme.uiRad(4)
-            color: Theme.uiCard
+            radius: root.sty.rad(4)
+            color: root.sty.card
             border.width: 1
-            border.color: Theme.uiBorder
+            border.color: root.sty.border
 
             Text {
                 id: sesTxt
                 anchors.centerIn: parent
                 text: "󰄬 " + root.completedSessions
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: root.sty.fontMono
                 font.pixelSize: 7
                 font.bold: true
-                color: Theme.uiTextDim
+                color: root.sty.textDim
             }
         }
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (LIQUID ПЕРЕХОДЫ + ПЕСОЧНЫЕ ЧАСЫ + ПЛАЗМЕННЫЙ ФИЛАМЕНТ)
+    // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
@@ -404,61 +412,53 @@ Item {
             anchors.margins: root.gridGap
             spacing: root.gridGap
 
-            // =================================================================
-            // РЯД 1: ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМОВ С LIQUID-ПЕРЕТЕКАНИЕМ ПЛАШКИ
-            // =================================================================
             PomoModeBar {
                 pomoRoot: root
             }
 
-            // =================================================================
-            // РЯД 2: ОРБИТАЛЬНЫЕ ПЕСОЧНЫЕ ЧАСЫ + ДИСПЛЕЙ ВРЕМЕНИ + КНОПКИ
-            // =================================================================
             PomoTimerStage {
                 pomoRoot: root
             }
 
-            // =================================================================
-            // РЯД 3: МАГНИТНЫЙ ПЛАЗМЕННЫЙ ФИЛАМЕНТ И GLYPH-ГОРИЗОНТ (КАК В MEDIA)
-            // =================================================================
             PomoWaveformBar {
                 pomoRoot: root
             }
 
-            // =================================================================
-            // РЯД 4: КНОПКИ TODO ЗАДАЧ, ЗАМЕТОК И СЧЁТЧИК СЕССИЙ (ИСХОДНЫЕ ЦВЕТА)
-            // =================================================================
+            // РЯД 4: КНОПКИ TODO ЗАДАЧ, ЗАМЕТОК И СЧЁТЧИК СЕССИЙ
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 5
 
                 Rectangle {
+                    id: tasksBtn
                     Layout.preferredHeight: 20
                     Layout.preferredWidth: todoBtnTxt.implicitWidth + 10
-                    radius: Theme.uiRad(5)
+                    radius: root.sty.rad(5)
                     readonly property bool isOpen: root.activeDrawer === "tasks"
-                    color: isOpen ? Theme.uiAccent : (tasksHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
+                    color: isOpen ? root.sty.accent : (tasksHover.hovered ? Qt.alpha(root.sty.accent, 0.14) : root.sty.card)
                     border.width: 1
-                    border.color: (isOpen || tasksHover.hovered) ? Theme.uiAccent : Theme.uiBorder
+                    border.color: (isOpen || tasksHover.hovered) ? root.sty.accent : root.sty.border
                     scale: tasksMa.pressed ? 0.93 : 1.0
 
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                    Behavior on color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { enabled: root.sty.allowAnims; NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         id: todoBtnTxt
                         anchors.centerIn: parent
                         text: "󰄲 TASKS (" + root.todoList.length + ")"
-                        font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                        color: parent.isOpen ? Theme.uiOnAccent : Theme.uiText
-                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        textFormat: Text.PlainText
+                        font.family: root.sty.fontMono; font.pixelSize: 7; font.bold: true
+                        color: tasksBtn.isOpen ? root.sty.onAccent : root.sty.text
+                        Behavior on color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animFast } }
                     }
 
-                    HoverHandler { id: tasksHover }
+                    HoverHandler { id: tasksHover; enabled: root.isCurrentTab }
                     MouseArea {
                         id: tasksMa
                         anchors.fill: parent
+                        hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.hasActiveInput = false;
@@ -468,32 +468,35 @@ Item {
                 }
 
                 Rectangle {
+                    id: notesBtn
                     Layout.preferredHeight: 20
                     Layout.preferredWidth: noteBtnTxt.implicitWidth + 10
-                    radius: Theme.uiRad(5)
+                    radius: root.sty.rad(5)
                     readonly property bool isOpen: root.activeDrawer === "notes"
-                    color: isOpen ? Theme.uiAccent : (notesHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
+                    color: isOpen ? root.sty.accent : (notesHover.hovered ? Qt.alpha(root.sty.accent, 0.14) : root.sty.card)
                     border.width: 1
-                    border.color: (isOpen || notesHover.hovered) ? Theme.uiAccent : Theme.uiBorder
+                    border.color: (isOpen || notesHover.hovered) ? root.sty.accent : root.sty.border
                     scale: notesMa.pressed ? 0.93 : 1.0
 
-                    Behavior on color { ColorAnimation { duration: root.animFast } }
-                    Behavior on border.color { ColorAnimation { duration: root.animFast } }
-                    Behavior on scale { NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
+                    Behavior on color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animFast } }
+                    Behavior on border.color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animFast } }
+                    Behavior on scale { enabled: root.sty.allowAnims; NumberAnimation { duration: root.animFast; easing.type: Easing.OutQuint } }
 
                     Text {
                         id: noteBtnTxt
                         anchors.centerIn: parent
                         text: "󰎚 SCRATCHPAD"
-                        font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                        color: parent.isOpen ? Theme.uiOnAccent : Theme.uiText
-                        Behavior on color { ColorAnimation { duration: root.animFast } }
+                        textFormat: Text.PlainText
+                        font.family: root.sty.fontMono; font.pixelSize: 7; font.bold: true
+                        color: notesBtn.isOpen ? root.sty.onAccent : root.sty.text
+                        Behavior on color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animFast } }
                     }
 
-                    HoverHandler { id: notesHover }
+                    HoverHandler { id: notesHover; enabled: root.isCurrentTab }
                     MouseArea {
                         id: notesMa
                         anchors.fill: parent
+                        hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.hasActiveInput = false;
@@ -506,16 +509,26 @@ Item {
 
                 Text {
                     text: "SESSIONS: " + root.completedSessions
-                    font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
-                    color: Theme.uiAccent
+                    textFormat: Text.PlainText
+                    font.family: root.sty.fontMono; font.pixelSize: 8; font.bold: true
+                    color: root.sty.accent
                 }
             }
 
-            // =================================================================
-            // ВЫДВИЖНОЙ БЛОК: TODO-СПИСОК ИЛИ ЗАМЕТКИ БЕЗ ПЕРЕЗАПИСИ КУРСОРА
-            // =================================================================
-            PomoDrawer {
-                pomoRoot: root
+            // ЛЕНИВЫЙ ДРОВЕР TODO / SCRATCHPAD
+            Loader {
+                Layout.fillWidth: true
+                Layout.preferredHeight: active ? 52 : 0
+                active: root.isCurrentTab && root.activeDrawer !== ""
+                visible: active
+                sourceComponent: pomoDrawerComp
+            }
+
+            Component {
+                id: pomoDrawerComp
+                PomoDrawer {
+                    pomoRoot: root
+                }
             }
         }
     }

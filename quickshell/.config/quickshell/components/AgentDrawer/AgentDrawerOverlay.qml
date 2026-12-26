@@ -25,24 +25,31 @@ PanelWindow {
     readonly property string cfgFilePath: (Quickshell.env("HOME") || "") + "/.config/quickshell/devx-agent.json"
     readonly property string defaultRepoPath: (Quickshell.env("HOME") || "") + "/Projects/DevX-Desk"
 
-    // Cached Theme tokens & alpha colors (avoid per-delegate recalculation)
-    readonly property bool isDark: Theme.uiIsDark
-    readonly property color cBg: Theme.uiBg
-    readonly property color cCard: Theme.uiCard
-    readonly property color cElevated: Theme.uiElevated
-    readonly property color cText: Theme.uiText
-    readonly property color cTextDim: Theme.uiTextDim
-    readonly property color cAccent: Theme.uiAccent
-    readonly property color cOnAccent: Theme.uiOnAccent
-    readonly property color cBorder: Theme.uiBorder
-    readonly property color cDanger: Theme.uiDanger
-    readonly property color cInfo: Theme.uiInfo
+    // Cached Theme tokens & alpha colors (with per-component override)
+    property var sty: Theme.resolveStyle("agent-drawer")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "agent-drawer") root.sty = Theme.resolveStyle("agent-drawer");
+        }
+    }
+    readonly property bool isDark: sty.isDark
+    readonly property color cBg: sty.bg
+    readonly property color cCard: sty.card
+    readonly property color cElevated: sty.elevated
+    readonly property color cText: sty.text
+    readonly property color cTextDim: sty.textDim
+    readonly property color cAccent: sty.accent
+    readonly property color cOnAccent: sty.onAccent
+    readonly property color cBorder: sty.border
+    readonly property color cDanger: sty.danger
+    readonly property color cInfo: sty.info
     readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.36 : 0.16)
     readonly property color cUserEntryBg: Qt.alpha(cAccent, 0.14)
     readonly property color cCodeBg: Qt.alpha("#000000", isDark ? 0.40 : 0.08)
-    readonly property color cDrawerBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.88, Theme.uiAlpha))
-    readonly property string fDisplay: Theme.uiFontDisplay
-    readonly property string fMono: Theme.uiFontMono
+    readonly property color cDrawerBg: Qt.alpha(cBg, sty.solid ? 1.0 : Math.max(0.88, sty.alpha))
+    readonly property string fDisplay: sty.fontDisplay
+    readonly property string fMono: sty.fontMono
 
     // Cached radii & font sizes
     readonly property int rad4: r(4)
@@ -60,9 +67,9 @@ PanelWindow {
         { id: "recent_errors", label: "errors" }
     ]
 
-    function r(n: real): int { return Theme.uiRad(n); }
-    function d(ms: int): int { return Theme.uiPerfMode ? 0 : Theme.uiDur(ms); }
-    function fs(n: real): int { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
+    function r(n: real): int { return sty.rad(n); }
+    function d(ms: int): int { return Theme.uiPerfMode ? 0 : sty.dur(ms); }
+    function fs(n: real): int { return sty.fs(n); }
 
     property string cliCommand: ""
     property string repoPath: defaultRepoPath
@@ -630,7 +637,12 @@ PanelWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    WindowControls_UI { onCloseRequested: root.close(); onMinimizeRequested: root.close() }
+                    WindowControls_UI {
+                        styleModuleId: "agent-drawer"
+                        styleModuleTitle: "Agent Drawer"
+                        onCloseRequested: root.close()
+                        onMinimizeRequested: root.close()
+                    }
                     Text {
                         text: "Agent Drawer"
                         textFormat: Text.PlainText

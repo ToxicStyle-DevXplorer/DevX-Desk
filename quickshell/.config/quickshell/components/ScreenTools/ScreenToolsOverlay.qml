@@ -20,24 +20,31 @@ Item {
     readonly property string homeDir: Quickshell.env("HOME") || ""
     readonly property string helperPath: homeDir + "/.config/quickshell/scripts/screentools_helper"
 
-    readonly property bool isDark: Theme.uiIsDark
-    readonly property color cBg: Theme.uiBg
-    readonly property color cCard: Theme.uiCard
-    readonly property color cElevated: Theme.uiElevated
-    readonly property color cText: Theme.uiText
-    readonly property color cTextDim: Theme.uiTextDim
-    readonly property color cAccent: Theme.uiAccent
-    readonly property color cOnAccent: Theme.uiOnAccent
-    readonly property color cBorder: Theme.uiBorder
-    readonly property color cDanger: Theme.uiDanger
+    property var st: Theme.resolveStyle("devx-screentools")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "devx-screentools") stRoot.st = Theme.resolveStyle("devx-screentools");
+        }
+    }
+    readonly property bool isDark: st.isDark
+    readonly property color cBg: st.bg
+    readonly property color cCard: st.card
+    readonly property color cElevated: st.elevated
+    readonly property color cText: st.text
+    readonly property color cTextDim: st.textDim
+    readonly property color cAccent: st.accent
+    readonly property color cOnAccent: st.onAccent
+    readonly property color cBorder: st.border
+    readonly property color cDanger: st.danger
     readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.45 : 0.22)
-    readonly property color cPanelBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.86, Theme.uiAlpha))
+    readonly property color cPanelBg: Qt.alpha(cBg, st.solid ? 1.0 : Math.max(0.86, st.alpha))
 
-    readonly property string fDisplay: Theme.uiFontDisplay
-    readonly property string fMono: Theme.uiFontMono
+    readonly property string fDisplay: st.fontDisplay
+    readonly property string fMono: st.fontMono
 
-    function r(n: real): int { return Theme.uiRad(n); }
-    function fs(n: real): int { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
+    function r(n: real): int { return st.rad(n); }
+    function fs(n: real): int { return st.fs(n); }
 
     // Cached radii & font sizes
     readonly property int rad6: r(6)
@@ -404,6 +411,8 @@ Item {
                         Layout.fillWidth: true
                         spacing: 10
                         WindowControls_UI {
+                            windowClass: "devx-screentools"
+                            windowTitle: "Screen Tools"
                             onCloseRequested: stRoot.close()
                             onMinimizeRequested: stRoot.close()
                         }

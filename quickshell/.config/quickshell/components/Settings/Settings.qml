@@ -791,7 +791,7 @@ PanelWindow {
 
     // --- Конфиг ---
 
-    function serializeCfg() {
+    function serializeCfg(includeOverrides) {
 
         const o = {}
 
@@ -800,6 +800,12 @@ PanelWindow {
             const k = cfgKeys[i]
 
             o[k] = (k === "customAccent") ? customAccent.toString() : root[k]
+
+        }
+
+        if (includeOverrides !== false && Theme.componentOverrides && typeof Theme.componentOverrides === "object") {
+
+            o.componentOverrides = Theme.componentOverrides
 
         }
 
@@ -815,7 +821,7 @@ PanelWindow {
 
             const k = cfgKeys[i]
 
-            if (d[k] !== undefined && d[k] !== null) root[k] = d[k]
+            if (d[k] !== undefined && d[k] !== null && root[k] !== d[k]) root[k] = d[k]
 
         }
 
@@ -827,142 +833,129 @@ PanelWindow {
 
     }
 
-    readonly property string cfgSnapshot: serializeCfg()
+    readonly property string cfgSnapshot: serializeCfg(false)
 
     onCfgSnapshotChanged: if (cfgLoaded) cfgSaveTimer.restart()
 
 
 
-    // --- Питание: команды ---
-
-    function powerCmd(id) {
-
-        const c = compositor
-
-        switch (id) {
-
-        case "screenoff":
-
-            if (cmdScreenOff !== "") return cmdScreenOff
-
-            return ({ hyprland: "hyprctl dispatch dpms off", niri: "niri msg action power-off-monitors", sway: "swaymsg 'output * power off'" })[c] || "wlopm --off '*'"
-
-        case "screenon":
-
-            if (cmdScreenOn !== "") return cmdScreenOn
-
-            return ({ hyprland: "hyprctl dispatch dpms on", niri: "niri msg action power-on-monitors || true", sway: "swaymsg 'output * power on'" })[c] || "wlopm --on '*'"
-
-        case "lock":
-
-            if (cmdLock !== "") return cmdLock
-
-            return "if command -v hyprlock >/dev/null; then pidof hyprlock >/dev/null || hyprlock; "
-
-                 + "elif command -v swaylock >/dev/null; then swaylock -f; "
-
-                 + "elif command -v gtklock >/dev/null; then gtklock -d; else loginctl lock-session; fi"
-
-        case "suspend":   return "systemctl suspend"
-
-        case "hibernate": return "systemctl hibernate"
-
-        case "reboot":    return "systemctl reboot"
-
-        case "poweroff":  return "systemctl poweroff"
-
-        case "uefi":      return "systemctl reboot --firmware-setup"
-
-        case "logout":
-
-            return ({ hyprland: "hyprctl dispatch exit", niri: "niri msg action quit --skip-confirmation", sway: "swaymsg exit" })[c]
-
-                   || "loginctl terminate-session \"$XDG_SESSION_ID\""
-
+    // --- Питание: безопасный запуск без sh -c ---
+    function _splitCmdArgs(raw) {
+        const s = String(raw || "").trim()
+        if (!s) return []
+        const out = []
+        let cur = "", q = ""
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i]
+            if (q !== "") {
+                if (ch === q) q = ""
+                else cur += ch
+            } else if (ch === "'" || ch === "\"") {
+                q = ch
+            } else if (ch === " " || ch === "\t") {
+                if (cur !== "") { out.push(cur); cur = "" }
+            } else {
+                cur += ch
+            }
         }
+        if (cur !== "") out.push(cur)
+        return out
+    }
 
-        return ""
+    function powerCmdArgs(id) {
+        const c = compositor
+        switch (id) {
+        case "screenoff":
+            if (cmdScreenOff.trim() !== "") return _splitCmdArgs(cmdScreenOff)
+            if (c === "hyprland") return ["hyprctl", "dispatch", "dpms", "off"]
+            if (c === "niri")     return ["niri", "msg", "action", "power-off-monitors"]
+            if (c === "sway")     return ["swaymsg", "output * power off"]
+            return ["wlopm", "--off", "*"]
+        case "screenon":
+            if (cmdScreenOn.trim() !== "") return _splitCmdArgs(cmdScreenOn)
+            if (c === "hyprland") return ["hyprctl", "dispatch", "dpms", "on"]
+            if (c === "niri")     return ["niri", "msg", "action", "power-on-monitors"]
+            if (c === "sway")     return ["swaymsg", "output * power on"]
+            return ["wlopm", "--on", "*"]
+        case "lock":
+            if (cmdLock.trim() !== "") return _splitCmdArgs(cmdLock)
+            return ["loginctl", "lock-session"]
+        case "suspend":   return ["systemctl", "suspend"]
+        case "hibernate": return ["systemctl", "hibernate"]
+        case "reboot":    return ["systemctl", "reboot"]
+        case "poweroff":  return ["systemctl", "poweroff"]
+        case "uefi":      return ["systemctl", "reboot", "--firmware-setup"]
+        case "logout":
+            if (c === "hyprland") return ["hyprctl", "dispatch", "exit"]
+            if (c === "niri")     return ["niri", "msg", "action", "quit", "--skip-confirmation"]
+            if (c === "sway")     return ["swaymsg", "exit"]
+            const sid = Quickshell.env("XDG_SESSION_ID")
+            return sid ? ["loginctl", "terminate-session", sid] : ["loginctl", "terminate-user", Quickshell.env("USER") || ""]
+        }
+        return []
+    }
 
+    property var _delayedPowerArgs: []
+    Timer {
+        id: delayedPowerTimer
+        repeat: false
+        onTriggered: {
+            const args = root._delayedPowerArgs
+            root._delayedPowerArgs = []
+            if (args && args.length > 0) Quickshell.execDetached(args)
+        }
     }
 
     function actionInfo(id) { return findById(powerActions, id, 0) }
 
     function runPower(id) {
-
-        const cmd = powerCmd(id)
-
-        if (!cmd) return
-
+        const args = powerCmdArgs(id)
+        if (!args || args.length === 0) return
         pendingAction = ""; powerMenuOpen = false
-
         if (id === "screenoff") {
-
             root.open = false; screenIsOff = true
-
-            Quickshell.execDetached(["sh", "-c", "sleep 0.6; " + cmd])
-
+            _delayedPowerArgs = args
+            delayedPowerTimer.interval = 600
+            delayedPowerTimer.restart()
             return
-
         }
-
-        if (id === "lock") { root.open = false; Quickshell.execDetached(["sh", "-c", cmd]); return }
-
+        if (id === "lock") { root.open = false; Quickshell.execDetached(args); return }
         if (id === "suspend" && lockSec > 0) {
-
-            Quickshell.execDetached(["sh", "-c", "(" + powerCmd("lock") + ") & sleep 0.8; " + cmd])
-
+            const lockArgs = powerCmdArgs("lock")
+            if (lockArgs.length > 0) Quickshell.execDetached(lockArgs)
+            _delayedPowerArgs = args
+            delayedPowerTimer.interval = 800
+            delayedPowerTimer.restart()
             root.open = false
-
             return
-
         }
-
         root.open = false
-
-        Quickshell.execDetached(["sh", "-c", cmd])
-
+        Quickshell.execDetached(args)
     }
 
     function requestPower(id, forcedSec) {
-
         const a = findById(powerActions, id, -1)
-
         if (!a) return
-
         const sec = forcedSec !== undefined ? forcedSec : confirmSec
-
         if (!a.danger || sec <= 0) { runPower(id); return }
-
         pendingAction = id; pendingTotal = sec; pendingLeft = sec
-
         powerMenuOpen = false
-
         if (!root.open) root.toggle()
-
-        
-
     }
 
     function cancelPending() { pendingAction = "" }
 
     function openPowerMenu() {
-
         if (!root.open) root.toggle()
-
         powerMenuOpen = true
-
         keyScope.forceActiveFocus()
-
     }
 
     function screenOn() {
-
         if (!screenIsOff) return
-
         screenIsOff = false
-
-        Quickshell.execDetached(["sh", "-c", powerCmd("screenon")])
-
+        const args = powerCmdArgs("screenon")
+        if (args.length > 0) Quickshell.execDetached(args)
     }
 
     function startSchedule() {
@@ -1310,6 +1303,15 @@ PanelWindow {
     }
 
 
+
+    function formatKeyCombo(raw) {
+        if (!raw) return "";
+        return String(raw)
+            .replace(/\bbracketleft\b/gi, "[")
+            .replace(/\bbracketright\b/gi, "]")
+            .replace(/\bbackslash\b/gi, "\\")
+            .replace(/\bgrave\b/gi, "`");
+    }
 
     function filteredKeybinds() {
 
@@ -1723,8 +1725,12 @@ PanelWindow {
         id: uiCfgLoadView
         path: root.uiCfgPath
         blockLoading: false
+        property string _lastRaw: ""
         onLoaded: {
-            try { root.applyCfg(JSON.parse(text() || "{}")) } catch (e) {}
+            const raw = (text() || "").trim()
+            if (raw && raw === _lastRaw) { root.cfgLoaded = true; return }
+            _lastRaw = raw
+            try { root.applyCfg(JSON.parse(raw || "{}")) } catch (e) {}
             root.cfgLoaded = true
         }
         onLoadFailed: root.cfgLoaded = true
@@ -1733,13 +1739,15 @@ PanelWindow {
     Process { id: cfgSaveProc }
 
     Timer {
-        id: cfgSaveTimer; interval: 120
+        id: cfgSaveTimer; interval: 180
         onTriggered: {
             if (cfgSaveProc.running) { restart(); return }
+            const payload = root.serializeCfg(true)
+            uiCfgLoadView._lastRaw = payload
             cfgSaveProc.stdinEnabled = true
             cfgSaveProc.command = [root.scriptPath, "--save-file-stdin", root.uiCfgPath]
             cfgSaveProc.running = true
-            cfgSaveProc.write(root.cfgSnapshot)
+            cfgSaveProc.write(payload)
             cfgSaveProc.stdinEnabled = false
         }
     }
@@ -3026,15 +3034,18 @@ PanelWindow {
 
                                             anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16
 
-                                            Text { Layout.fillWidth: true; text: modelData.title; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(13); font.weight: Font.Medium }
+                                            Text { Layout.fillWidth: true; text: modelData.title; textFormat: Text.PlainText; elide: Text.ElideRight; color: root.cText; font.family: root.fontUi; font.pixelSize: root.fs(13); font.weight: Font.Medium }
 
                                             Rectangle {
 
-                                                height: 28; width: kbT.implicitWidth + 20; radius: root.r(12); color: root.glass(root.cBg, 0.7)
+                                                Layout.preferredHeight: 28
+                                                Layout.preferredWidth: Math.ceil(kbT.implicitWidth) + 18
+                                                Layout.minimumWidth: Math.ceil(kbT.implicitWidth) + 18
+                                                radius: root.r(12); color: root.glass(root.cBg, 0.7)
 
                                                 border.width: root.isManga ? 1 : 0; border.color: root.inkBorder
 
-                                                Text { id: kbT; anchors.centerIn: parent; text: modelData.combo; color: root.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(11); font.bold: true }
+                                                Text { id: kbT; anchors.centerIn: parent; text: root.formatKeyCombo(modelData.combo); textFormat: Text.PlainText; color: root.accent; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: root.fs(11); font.bold: true }
 
                                             }
 

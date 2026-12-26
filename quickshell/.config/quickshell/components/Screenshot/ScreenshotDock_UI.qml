@@ -9,6 +9,8 @@ Rectangle {
     id: bottomDock
     required property var host
     property alias noSelFlash: noSelFlash
+    readonly property bool animOn: !Theme.uiPerfMode && !host.uiReduceMotion && host.dur(100) > 0
+    readonly property int activeModeIndex: Math.max(0, host.modeOrder.indexOf(host.mode))
 
     readonly property var modeItems: [
         { "id": "region", "label": "Region", "key": "1", "icon": "\uf125" },
@@ -46,8 +48,9 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 8
 
-        // Mode segmented pill
+        // Mode segmented pill (tactile iOS GPU sliding capsule + spring press, no glass/blur)
         Rectangle {
+            id: modeSegBox
             anchors.verticalCenter: parent.verticalCenter
             height: 38
             width: modesSegRow.implicitWidth + 8
@@ -56,12 +59,38 @@ Rectangle {
             border.width: 1
             border.color: bottomDock.host.borderCard
 
+            // GPU-accelerated sliding capsule (transform: Translate + OutBack)
+            Rectangle {
+                id: modeSlidePill
+                readonly property Item targetChip: modeChipRep.count > 0 ? modeChipRep.itemAt(bottomDock.activeModeIndex) : null
+                visible: targetChip !== null
+                x: 4
+                y: 4
+                height: 30
+                width: targetChip ? Math.round(targetChip.width) : 0
+                radius: Math.max(8, bottomDock.host.pillRadius - 3)
+                color: bottomDock.host.accent
+
+                transform: Translate {
+                    x: modeSlidePill.targetChip ? Math.round(modeSlidePill.targetChip.x) : 0
+                    Behavior on x {
+                        enabled: bottomDock.animOn
+                        NumberAnimation { duration: bottomDock.host.dur(240); easing.type: Easing.OutBack; easing.overshoot: 1.25 }
+                    }
+                }
+                Behavior on width {
+                    enabled: bottomDock.animOn
+                    NumberAnimation { duration: bottomDock.host.dur(220); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                }
+            }
+
             Row {
                 id: modesSegRow
                 anchors.centerIn: parent
                 spacing: 4
 
                 Repeater {
+                    id: modeChipRep
                     model: bottomDock.modeItems
                     delegate: Rectangle {
                         id: modeChip
@@ -72,11 +101,16 @@ Rectangle {
                         width: modeItemRow.implicitWidth + 18
                         radius: Math.max(8, bottomDock.host.pillRadius - 3)
                         color: active
-                               ? bottomDock.host.accent
+                               ? "transparent"
                                : (modeMa.containsMouse ? bottomDock.host.accentSoft : "transparent")
+                        scale: (bottomDock.animOn && modeMa.pressed) ? 0.94 : 1.0
 
+                        Behavior on scale {
+                            enabled: bottomDock.animOn
+                            NumberAnimation { duration: modeMa.pressed ? 70 : bottomDock.host.dur(170); easing.type: modeMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.4 }
+                        }
                         Behavior on color {
-                            enabled: bottomDock.host.dur(130) > 0
+                            enabled: bottomDock.animOn
                             ColorAnimation { duration: bottomDock.host.dur(130) }
                         }
 
@@ -189,9 +223,14 @@ Rectangle {
                    : bottomDock.host.bgSubtle
             border.width: ready ? 0 : 1
             border.color: bottomDock.host.borderCard
+            scale: (bottomDock.animOn && capMa.pressed) ? 0.94 : 1.0
 
+            Behavior on scale {
+                enabled: bottomDock.animOn
+                NumberAnimation { duration: capMa.pressed ? 70 : bottomDock.host.dur(170); easing.type: capMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.4 }
+            }
             Behavior on color {
-                enabled: bottomDock.host.dur(130) > 0
+                enabled: bottomDock.animOn
                 ColorAnimation { duration: bottomDock.host.dur(130) }
             }
 
@@ -240,6 +279,11 @@ Rectangle {
             radius: 19
             color: editMa.containsMouse ? bottomDock.host.accentSoftHover : bottomDock.host.accentSoft
             opacity: bottomDock.host.hasSelection ? 1.0 : 0.45
+            scale: (bottomDock.animOn && editMa.pressed) ? 0.94 : 1.0
+            Behavior on scale {
+                enabled: bottomDock.animOn
+                NumberAnimation { duration: editMa.pressed ? 70 : bottomDock.host.dur(170); easing.type: editMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.4 }
+            }
 
             Row {
                 id: editRow
@@ -284,6 +328,11 @@ Rectangle {
             radius: 19
             color: ocrMa.containsMouse ? bottomDock.host.accentSoftHover : bottomDock.host.accentSoft
             opacity: bottomDock.host.hasSelection ? 1.0 : 0.45
+            scale: (bottomDock.animOn && ocrMa.pressed) ? 0.94 : 1.0
+            Behavior on scale {
+                enabled: bottomDock.animOn
+                NumberAnimation { duration: ocrMa.pressed ? 70 : bottomDock.host.dur(170); easing.type: ocrMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.4 }
+            }
 
             Row {
                 id: ocrRow
@@ -328,6 +377,11 @@ Rectangle {
             color: closeMa.containsMouse ? bottomDock.host.cCloseHoverBg : bottomDock.host.bgSubtle
             border.width: 1
             border.color: closeMa.containsMouse ? "#F43F5E" : bottomDock.host.borderCard
+            scale: (bottomDock.animOn && closeMa.pressed) ? 0.94 : 1.0
+            Behavior on scale {
+                enabled: bottomDock.animOn
+                NumberAnimation { duration: closeMa.pressed ? 70 : bottomDock.host.dur(170); easing.type: closeMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.4 }
+            }
 
             Text {
                 anchors.centerIn: parent

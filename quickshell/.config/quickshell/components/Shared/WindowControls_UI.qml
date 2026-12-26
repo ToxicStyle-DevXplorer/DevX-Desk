@@ -16,11 +16,16 @@ Item {
     property bool showWindowControls: true
     property string windowClass: ""
     property string windowTitle: ""
+    property bool showStyleTrigger: true
+    property string styleModuleId: windowClass
+    property string styleModuleTitle: windowTitle
     property bool isMaximized: false
     property int buttonSize: 15
     property int buttonSpacing: 7
 
     readonly property bool controlsVisible: showWindowControls && !Theme.isWindowControlsHidden(windowClass, windowTitle)
+    readonly property bool styleTriggerVisible: showStyleTrigger && styleModuleId !== "" && styleModuleId !== "devx-settings"
+    readonly property bool anyVisible: controlsVisible || styleTriggerVisible
     readonly property bool groupHovered: groupHover.hovered
     readonly property int dotRadius: Theme.uiIsManga ? Math.max(3, Math.round(buttonSize * 0.28)) : Math.round(buttonSize * 0.5)
     readonly property int glyphPx: Math.max(9, Math.round(buttonSize * 0.66))
@@ -37,83 +42,117 @@ Item {
     signal minimizeRequested()
     signal maximizeToggled()
 
-    visible: controlsVisible
-    implicitWidth: controlsVisible && btnLoader.item ? btnLoader.item.implicitWidth : 0
-    implicitHeight: controlsVisible ? (buttonSize + 8) : 0
+    visible: anyVisible
+    implicitWidth: anyVisible && btnLoader.item ? btnLoader.item.implicitWidth : 0
+    implicitHeight: anyVisible ? Math.max(buttonSize + 8, styleTriggerVisible ? 26 : 0) : 0
 
     HoverHandler {
         id: groupHover
         enabled: wcRoot.controlsVisible
     }
 
-    // Lazy buttons row (0 items created when controlsVisible === false)
+    // Lazy buttons row (0 items created when anyVisible === false)
     Loader {
         id: btnLoader
         anchors.verticalCenter: parent.verticalCenter
-        active: wcRoot.controlsVisible
+        active: wcRoot.anyVisible
         sourceComponent: Row {
-            spacing: wcRoot.buttonSpacing
+            spacing: 0
 
-            Repeater {
-                model: wcRoot.buttonDefs
-                delegate: Rectangle {
-                    id: dotBtn
-                    required property var modelData
+            Row {
+                visible: wcRoot.controlsVisible
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: wcRoot.buttonSpacing
 
-                    readonly property color dotColor: modelData.color
-                    readonly property color cPressed: Qt.darker(dotColor, 1.18)
-                    readonly property color cBorderIdle: Qt.darker(dotColor, 1.32)
-                    readonly property color cIdleFill: Qt.alpha(dotColor, Theme.uiIsDark ? 0.86 : 0.92)
-                    readonly property string glyph: modelData.kind === "close" ? "×"
-                                                  : (modelData.kind === "min" ? "−" : (wcRoot.isMaximized ? "↙" : "+"))
-                    readonly property string tooltipText: modelData.kind === "close" ? "Закрыть"
-                                                        : (modelData.kind === "min" ? "Свернуть"
-                                                           : (wcRoot.isMaximized ? "Уменьшить" : "Развернуть"))
+                Repeater {
+                    model: wcRoot.controlsVisible ? wcRoot.buttonDefs : []
+                    delegate: Rectangle {
+                        id: dotBtn
+                        required property var modelData
 
-                    width: wcRoot.buttonSize
-                    height: wcRoot.buttonSize
-                    radius: wcRoot.dotRadius
-                    color: dotMouse.pressed ? cPressed
-                         : (dotMouse.containsMouse || wcRoot.groupHovered ? dotColor : cIdleFill)
-                    border.width: 1
-                    border.color: dotMouse.containsMouse ? wcRoot.cHoverBorder : cBorderIdle
-                    scale: dotMouse.pressed ? 0.88 : (dotMouse.containsMouse ? 1.14 : 1.0)
+                        readonly property color dotColor: modelData.color
+                        readonly property color cPressed: Qt.darker(dotColor, 1.18)
+                        readonly property color cBorderIdle: Qt.darker(dotColor, 1.32)
+                        readonly property color cIdleFill: Qt.alpha(dotColor, Theme.uiIsDark ? 0.86 : 0.92)
+                        readonly property string glyph: modelData.kind === "close" ? "×"
+                                                      : (modelData.kind === "min" ? "−" : (wcRoot.isMaximized ? "↙" : "+"))
+                        readonly property string tooltipText: modelData.kind === "close" ? "Закрыть"
+                                                            : (modelData.kind === "min" ? "Свернуть"
+                                                               : (wcRoot.isMaximized ? "Уменьшить" : "Развернуть"))
 
-                    Behavior on scale {
-                        enabled: wcRoot.animOk
-                        NumberAnimation { duration: Theme.uiDur(120); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
-                    }
-                    Behavior on color {
-                        enabled: wcRoot.animOk
-                        ColorAnimation { duration: Theme.uiDur(100) }
-                    }
+                        width: wcRoot.buttonSize
+                        height: wcRoot.buttonSize
+                        radius: wcRoot.dotRadius
+                        color: dotMouse.pressed ? cPressed
+                             : (dotMouse.containsMouse || wcRoot.groupHovered ? dotColor : cIdleFill)
+                        border.width: 1
+                        border.color: dotMouse.containsMouse ? wcRoot.cHoverBorder : cBorderIdle
+                        scale: dotMouse.pressed ? 0.88 : (dotMouse.containsMouse ? 1.14 : 1.0)
 
-                    Text {
-                        anchors.fill: parent
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        text: dotBtn.glyph
-                        textFormat: Text.PlainText
-                        visible: wcRoot.groupHovered || dotMouse.containsMouse
-                        color: "#0D0E12"
-                        font.family: Theme.uiFontMono
-                        font.pixelSize: wcRoot.glyphPx
-                        font.bold: true
-                        opacity: dotMouse.containsMouse ? 1.0 : 0.82
-                    }
+                        Behavior on scale {
+                            enabled: wcRoot.animOk
+                            NumberAnimation { duration: Theme.uiDur(120); easing.type: Easing.OutBack; easing.overshoot: 1.5 }
+                        }
+                        Behavior on color {
+                            enabled: wcRoot.animOk
+                            ColorAnimation { duration: Theme.uiDur(100) }
+                        }
 
-                    MouseArea {
-                        id: dotMouse
-                        anchors.fill: parent
-                        anchors.margins: -3
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (dotBtn.modelData.kind === "close") wcRoot.closeRequested();
-                            else if (dotBtn.modelData.kind === "min") wcRoot.minimizeRequested();
-                            else wcRoot.maximizeToggled();
+                        Text {
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: dotBtn.glyph
+                            textFormat: Text.PlainText
+                            visible: wcRoot.groupHovered || dotMouse.containsMouse
+                            color: "#0D0E12"
+                            font.family: Theme.uiFontMono
+                            font.pixelSize: wcRoot.glyphPx
+                            font.bold: true
+                            opacity: dotMouse.containsMouse ? 1.0 : 0.82
+                        }
+
+                        MouseArea {
+                            id: dotMouse
+                            anchors.fill: parent
+                            anchors.margins: -3
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (dotBtn.modelData.kind === "close") wcRoot.closeRequested();
+                                else if (dotBtn.modelData.kind === "min") wcRoot.minimizeRequested();
+                                else wcRoot.maximizeToggled();
+                            }
                         }
                     }
+                }
+            }
+
+            // Аккуратный разделитель между светофором и кнопкой персонального стиля
+            Item {
+                visible: wcRoot.controlsVisible && wcRoot.styleTriggerVisible
+                width: 15
+                height: 26
+                anchors.verticalCenter: parent.verticalCenter
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 1
+                    height: 14
+                    radius: 0.5
+                    color: Theme.uiBorder
+                }
+            }
+
+            // Ленивый StyleTriggerBtn_UI (0 узлов, когда showStyleTrigger выключен или moduleId пуст)
+            Loader {
+                active: wcRoot.styleTriggerVisible
+                visible: active
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: StyleTriggerBtn_UI {
+                    moduleId: wcRoot.styleModuleId
+                    moduleTitle: wcRoot.styleModuleTitle
+                    btnSize: 26
                 }
             }
         }

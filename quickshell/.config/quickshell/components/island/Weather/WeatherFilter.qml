@@ -1,14 +1,14 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "../../../theme"
 import "../../../services"
-import ".."
 
 Item {
     id: root
+    property var sty: Theme.resolveStyle("island")
     property alias forecast3DaysModel: forecast3DaysModel
     property string filterId: "weather"
     property string icon: isNightTime ? moonPhase.icon : "󰖕"
@@ -16,14 +16,15 @@ Item {
     property bool expanded: false
     property bool isCurrentTab: false
     property bool isCompactTab: false
+    property bool hasActiveInput: false
     readonly property bool hasActiveDrawer: showHourlyChart
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
     // --- Единая сетка отступов и таймингов ---
     readonly property int gridGap: 6
-    readonly property int animFast: Theme.uiDur(150)
-    readonly property int animSmooth: Theme.uiDur(280)
+    readonly property int animFast: root.sty.dur(150)
+    readonly property int animSmooth: root.sty.dur(280)
 
     // --- Динамическая высота: 88 компактный -> 140 с 12-часовым графиком ---
     property bool showHourlyChart: false
@@ -37,7 +38,12 @@ Item {
         }
     }
 
-    // --- Настройки координат и провайдера (по умолчанию Ташкент) ---
+    Component.onDestruction: {
+        weatherRefreshTimer.stop();
+        astroTickTimer.stop();
+    }
+
+    // --- Настройки координат и провайдера ---
     property real lat: 41.2995
     property real lon: 69.2401
     property string cityName: SystemState.weatherCity || "Tashkent"
@@ -54,6 +60,7 @@ Item {
     property real logoSpinAngle: 0
 
     Behavior on logoSpinAngle {
+        enabled: root.sty.allowAnims
         NumberAnimation { duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
     }
 
@@ -101,10 +108,13 @@ Item {
         ListElement { day: "FRI"; hi: 9;  lo: 1; icon: "󰖗" }
     }
 
-    // --- Вычисляемые индикаторы ---
-    readonly property color aqiColor: aqiUs <= 50 ? "#22C55E" : (aqiUs <= 100 ? "#F59E0B" : "#F43F5E")
+    // --- Вычисляемые индикаторы (контраст светлой и тёмной темы) ---
+    readonly property color aqiColor: aqiUs <= 50 ? root.sty.success : (aqiUs <= 100 ? root.sty.warning : root.sty.danger)
     readonly property bool dustSmogAlert: aqiUs > 110 || pm25 > 45 || pm10 > 85
     readonly property bool showAirAlert: dustSmogAlert || aqiUs > 80
+
+    readonly property var _dirArrows: ["↓", "↙", "←", "↖", "↑", "↗", "→", "↘"]
+    readonly property var _wdNames: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 
     // --- Расчёт фазы луны ---
     readonly property var moonPhase: {
@@ -127,9 +137,6 @@ Item {
         return { icon: glyph, illum: illum + "%" };
     }
 
-    // =========================================================================
-    // НАТИВНЫЙ ОФФЛАЙН-КЭШ БЕЗ СПАВНА ПРОЦЕССОВ
-    // =========================================================================
     FileView {
         id: weatherCacheFile
         path: Quickshell.env("HOME") + "/.cache/devx-weather.json"
@@ -147,12 +154,8 @@ Item {
         }
     }
 
-    // =========================================================================
-    // УТИЛИТЫ ПАРСИНГА И ПРИМЕНЕНИЯ ДАННЫХ
-    // =========================================================================
-    function degArrow(d) {
-        const dirs = ["↓", "↙", "←", "↖", "↑", "↗", "→", "↘"];
-        return dirs[Math.floor(((Number(d) || 0) + 22.5) / 45) % 8];
+    function degArrow(d): string {
+        return _dirArrows[Math.floor(((Number(d) || 0) + 22.5) / 45) % 8];
     }
 
     function wmoInfo(c) {
@@ -160,30 +163,29 @@ Item {
         if (code === 0) return { cond: "Clear", icon: "󰖙" };
         if (code === 1 || code === 2 || code === 3) return { cond: "Cloudy", icon: "󰖕" };
         if (code === 45 || code === 48) return { cond: "Fog", icon: "󰖑" };
-        if ([51, 53, 55, 61, 63, 65, 80, 81, 82].indexOf(code) !== -1) return { cond: "Rain", icon: "󰖗" };
-        if ([71, 73, 75, 77, 85, 86].indexOf(code) !== -1) return { cond: "Snow", icon: "󰖘" };
-        if ([95, 96, 99].indexOf(code) !== -1) return { cond: "Storm", icon: "󰖓" };
+        if (code === 51 || code === 53 || code === 55 || code === 61 || code === 63 || code === 65 || code === 80 || code === 81 || code === 82) return { cond: "Rain", icon: "󰖗" };
+        if (code === 71 || code === 73 || code === 75 || code === 77 || code === 85 || code === 86) return { cond: "Snow", icon: "󰖘" };
+        if (code === 95 || code === 96 || code === 99) return { cond: "Storm", icon: "󰖓" };
         return { cond: "Fair", icon: "󰖕" };
     }
 
-    function pad2(n) {
+    function pad2(n: int): string {
         return (n < 10 ? "0" : "") + n;
     }
 
-    function formatNowHHMM() {
+    function formatNowHHMM(): string {
         let d = new Date();
         return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
     }
 
-    function weekdayShort(isoDate) {
-        const wdNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+    function weekdayShort(isoDate: string): string {
         let p = String(isoDate || "").split("-");
         if (p.length !== 3) return "---";
         let dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-        return wdNames[dt.getDay()] || "---";
+        return _wdNames[dt.getDay()] || "---";
     }
 
-    function parseIsoLocalMs(isoStr) {
+    function parseIsoLocalMs(isoStr: string): real {
         let parts = String(isoStr || "").split("T");
         if (parts.length !== 2) return 0;
         let d = parts[0].split("-");
@@ -192,7 +194,7 @@ Item {
         return new Date(Number(d[0]), Number(d[1]) - 1, Number(d[2]), Number(t[0]), Number(t[1]), 0).getTime();
     }
 
-    function applyWeatherPayload(d) {
+    function applyWeatherPayload(d): void {
         if (!d) return;
         root._astroTick = Date.now();
         root.isOfflineCache = !!d.offline;
@@ -239,7 +241,7 @@ Item {
         }
     }
 
-    function xhrGetJson(url, timeoutMs, onDone) {
+    function xhrGetJson(url: string, timeoutMs: int, onDone): void {
         let xhr = new XMLHttpRequest();
         let settled = false;
         xhr.timeout = timeoutMs;
@@ -270,7 +272,7 @@ Item {
         xhr.send();
     }
 
-    function fetchOpenMeteoBundle(modelParam, cb) {
+    function fetchOpenMeteoBundle(modelParam: string, cb): void {
         let wUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + root.lat + "&longitude=" + root.lon
             + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
             + "&hourly=temperature_2m,precipitation_probability,dew_point_2m,surface_pressure,uv_index"
@@ -410,7 +412,7 @@ Item {
         xhrGetJson(kpUrl, 4000, function(err, data) { if (!err) kpRes = data; checkDone(); });
     }
 
-    function fetchWttrBundle(cb) {
+    function fetchWttrBundle(cb): void {
         let url = "https://wttr.in/" + root.lat + "," + root.lon + "?format=j1";
         xhrGetJson(url, 6000, function(err, j) {
             if (err || !j || !j.current_condition || !j.weather) {
@@ -484,11 +486,11 @@ Item {
         });
     }
 
-    function onMiddleAction() {
+    function onMiddleAction(): void {
         refreshAllWeather();
     }
 
-    function refreshAllWeather() {
+    function refreshAllWeather(): void {
         if (isRefreshing) return;
         isRefreshing = true;
         logoSpinAngle += 360;
@@ -522,16 +524,16 @@ Item {
         }
     }
 
-    function cycleProvider() {
+    function cycleProvider(): void {
         providerIdx = (providerIdx + 1) % providers.length;
-        root.requestBurst("󰖕", currentProvider.toUpperCase(), Theme.uiAccent, 2000, "");
+        root.requestBurst("󰖕", currentProvider.toUpperCase(), root.sty.accent, 2000, "");
         SystemState.showHwOsd("󰖕", "WEATHER SOURCE", currentProvider.toUpperCase(), false);
         isRefreshing = false;
         refreshAllWeather();
     }
 
-    // Обновление каждые 20 минут
     Timer {
+        id: weatherRefreshTimer
         interval: 1200000
         running: true
         repeat: true
@@ -539,8 +541,8 @@ Item {
         onTriggered: root.refreshAllWeather()
     }
 
-    // Обновление астрономического тика раз в минуту только при активной вкладке
     Timer {
+        id: astroTickTimer
         interval: 60000
         running: root.isCurrentTab
         repeat: true
@@ -548,7 +550,7 @@ Item {
     }
 
     // =========================================================================
-    // КОМПАКТНЫЙ ВИД (ЧИСТАЯ ТЕМПЕРАТУРА + СОСТОЯНИЕ / ДОЖДЬ)
+    // КОМПАКТНЫЙ ВИД
     // =========================================================================
     property Component compactView: Row {
         spacing: 5
@@ -556,10 +558,11 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: root.tempNow + "°"
-            font.family: Theme.uiFontMono
+            textFormat: Text.PlainText
+            font.family: root.sty.fontMono
             font.pixelSize: 10
             font.bold: true
-            color: Theme.uiText
+            color: root.sty.text
         }
 
         Text {
@@ -567,10 +570,11 @@ Item {
             text: root.rainChanceNow >= 20
                   ? ("󰖗 " + root.rainChanceNow + "%")
                   : root.condText
-            font.family: Theme.uiFontMono
+            textFormat: Text.PlainText
+            font.family: root.sty.fontMono
             font.pixelSize: 9
             font.bold: root.rainChanceNow >= 20
-            color: root.rainChanceNow >= 20 ? "#38BDF8" : Theme.uiTextDim
+            color: root.rainChanceNow >= 20 ? root.sty.info : root.sty.textDim
         }
 
         Rectangle {
@@ -579,12 +583,12 @@ Item {
             width: 5
             height: 5
             radius: 2.5
-            color: "#F43F5E"
+            color: root.sty.dangerSolid
         }
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД (МИНИМАЛИСТИЧНЫЙ КЛИМАТ-ХАБ + 12Ч ДРОВЕР ПО КЛИКУ)
+    // РАСКРЫТЫЙ ВИД
     // =========================================================================
     property Component expandedView: Item {
         implicitHeight: mainCol.implicitHeight + (root.gridGap * 2)
@@ -606,58 +610,71 @@ Item {
             anchors.margins: root.gridGap
             spacing: root.gridGap
 
-            // =================================================================
-            // РЯД 1: ОРБИТАЛЬНОЕ ЛОГО (РЕФРЕШ ПО КЛИКУ) + ТЕМПЕРАТУРА + 3 ДНЯ
-            // =================================================================
             WeatherTopRow {
                 weatherRoot: root
             }
 
-            // =================================================================
-            // РЯД 2: 3 ОСНОВНЫЕ ТЕЛЕМЕТРИЧЕСКИЕ КАПСУЛЫ (ВЛАЖНОСТЬ / ВЕТЕР / ДАВЛЕНИЕ)
-            // =================================================================
+            // РЯД 2: 3 ОСНОВНЫЕ ТЕЛЕМЕТРИЧЕСКИЕ КАПСУЛЫ
             RowLayout {
                 Layout.fillWidth: true
                 spacing: root.gridGap
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: Theme.uiRad(6)
-                    color: Theme.uiCard; border.width: 1; border.color: Theme.uiBorder
+                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: root.sty.rad(6)
+                    color: root.sty.card; border.width: 1; border.color: root.sty.border
                     Text {
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: "󰖎 " + root.humidity + "%"
-                        font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiText
+                        textFormat: Text.PlainText
+                        font.family: root.sty.fontMono; font.pixelSize: 8; font.bold: true; color: root.sty.text
                     }
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: Theme.uiRad(6)
-                    color: Theme.uiCard; border.width: 1
-                    border.color: root.windGusts >= 12 ? "#F59E0B" : Theme.uiBorder
-                    Behavior on border.color { ColorAnimation { duration: root.animSmooth } }
+                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: root.sty.rad(6)
+                    color: root.sty.card; border.width: 1
+                    border.color: root.windGusts >= 12 ? root.sty.warningSolid : root.sty.border
+                    Behavior on border.color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animSmooth } }
                     Text {
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: "󰖝 " + root.windSpeed + "m/s " + root.windArrow
-                        font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiText
+                        textFormat: Text.PlainText
+                        font.family: root.sty.fontMono; font.pixelSize: 8; font.bold: true; color: root.sty.text
                     }
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: Theme.uiRad(6)
-                    color: Theme.uiCard; border.width: 1; border.color: Theme.uiBorder
+                    Layout.fillWidth: true; Layout.preferredHeight: 22; radius: root.sty.rad(6)
+                    color: root.sty.card; border.width: 1; border.color: root.sty.border
                     Text {
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: root.pressureMmHg + "mm " + root.pressureTrend
-                        font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiTextDim
+                        textFormat: Text.PlainText
+                        font.family: root.sty.fontMono; font.pixelSize: 8; font.bold: true; color: root.sty.textDim
                     }
                 }
             }
 
-            // =================================================================
-            // ВЫДВИЖНОЙ БЛОК (ПО КЛИКУ НА ЧИП СОСТОЯНИЯ): 12Ч КРИВАЯ + ВОСХОД/ЗАКАТ
-            // =================================================================
-            WeatherHourlyDrawer {
-                weatherRoot: root
+            // ЛЕНИВЫЙ 12Ч ДРОВЕР С ГРАФИКОМ
+            Loader {
+                Layout.fillWidth: true
+                Layout.preferredHeight: active ? 46 : 0
+                active: root.isCurrentTab && root.showHourlyChart
+                visible: active
+                sourceComponent: hourlyDrawerComp
+            }
+
+            Component {
+                id: hourlyDrawerComp
+                WeatherHourlyDrawer {
+                    weatherRoot: root
+                }
             }
         }
     }

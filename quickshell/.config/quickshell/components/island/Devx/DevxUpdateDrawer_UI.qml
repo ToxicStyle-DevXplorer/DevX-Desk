@@ -1,63 +1,44 @@
-// =========================================================================
-// [UI] DEVX ISLAND — OPT-IN GITHUB OTA PATCH & UPDATE DRAWER
-// Shows DevX-Desk patch status (local vs GitHub), latest commit summary,
-// and explicit CHECK / UPDATE buttons for users running this rice
-// =========================================================================
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import "../../../theme"
-import "../../../services"
-import ".."
 
 Rectangle {
     id: updateDrawer
     required property var devxRoot
+    readonly property var sty: devxRoot.sty
 
-    readonly property bool isOpen: devxRoot.activeDrawer === "update"
     readonly property bool hasUpdate: devxRoot.riceUpdatesCount > 0
     readonly property bool isBusy: devxRoot.riceUpdateStatus === "checking" || devxRoot.riceUpdateStatus === "updating"
     readonly property color accentCol: {
-        if (devxRoot.riceUpdateStatus === "error") return "#F43F5E";
-        if (devxRoot.riceUpdateStatus === "updated" || devxRoot.riceUpdateStatus === "up_to_date") return "#22C55E";
-        if (hasUpdate) return "#F59E0B";
-        return Theme.uiAccent;
+        if (devxRoot.riceUpdateStatus === "error") return updateDrawer.sty.dangerSolid;
+        if (devxRoot.riceUpdateStatus === "updated" || devxRoot.riceUpdateStatus === "up_to_date") return updateDrawer.sty.successSolid;
+        if (hasUpdate) return updateDrawer.sty.warningSolid;
+        return updateDrawer.sty.accent;
     }
 
-    Layout.fillWidth: true
-    Layout.preferredHeight: isOpen ? 44 : 0
-    visible: opacity > 0.01
-    enabled: isOpen
-    opacity: isOpen ? 1.0 : 0.0
-    radius: Theme.uiRad(8)
-    color: Theme.uiCard
+    radius: updateDrawer.sty.rad(8)
+    color: updateDrawer.sty.card
     border.width: 1
     border.color: accentCol
     clip: true
 
-    Behavior on opacity { NumberAnimation { duration: devxRoot.animFast; easing.type: Easing.OutCubic } }
-    Behavior on border.color { ColorAnimation { duration: devxRoot.animFast } }
+    Behavior on border.color { enabled: updateDrawer.sty.allowAnims; ColorAnimation { duration: updateDrawer.devxRoot.animFast } }
 
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 8
         anchors.rightMargin: 8
-        spacing: devxRoot.gridGap
-        opacity: updateDrawer.isOpen ? 1.0 : 0.0
-        transform: Translate {
-            y: updateDrawer.isOpen ? 0 : -4
-            Behavior on y { NumberAnimation { duration: devxRoot.animSmooth; easing.type: Easing.OutQuint } }
-        }
-        Behavior on opacity { NumberAnimation { duration: devxRoot.animFast } }
+        spacing: updateDrawer.devxRoot.gridGap
 
-        // Status dot
         Rectangle {
-            width: 7; height: 7; radius: 3.5
+            Layout.preferredWidth: 7
+            Layout.preferredHeight: 7
+            radius: 3.5
             color: updateDrawer.accentCol
-            Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
+            Behavior on color { enabled: updateDrawer.sty.allowAnims; ColorAnimation { duration: updateDrawer.devxRoot.animFast } }
         }
 
-        // Patch info column
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 1
@@ -67,101 +48,110 @@ Rectangle {
                 spacing: 6
                 Text {
                     text: {
-                        if (devxRoot.riceUpdateStatus === "checking") return "CHECKING GITHUB...";
-                        if (devxRoot.riceUpdateStatus === "updating") return "DOWNLOADING & APPLYING PATCH...";
-                        if (devxRoot.riceUpdateStatus === "updated")  return "DEVX-DESK UPDATED OK";
-                        if (devxRoot.riceUpdateStatus === "error")    return "PATCH ERROR";
-                        if (devxRoot.riceUpdatesCount > 0)            return "NEW PATCH AVAILABLE (+" + devxRoot.riceUpdatesCount + ")";
-                        if (devxRoot.riceUpdateStatus === "up_to_date") return "DEVX-DESK UP TO DATE";
+                        if (updateDrawer.devxRoot.riceUpdateStatus === "checking") return "CHECKING GITHUB...";
+                        if (updateDrawer.devxRoot.riceUpdateStatus === "updating") return "DOWNLOADING & APPLYING PATCH...";
+                        if (updateDrawer.devxRoot.riceUpdateStatus === "updated")  return "DEVX-DESK UPDATED OK";
+                        if (updateDrawer.devxRoot.riceUpdateStatus === "error")    return "PATCH ERROR";
+                        if (updateDrawer.devxRoot.riceUpdatesCount > 0)            return "NEW PATCH AVAILABLE (+" + updateDrawer.devxRoot.riceUpdatesCount + ")";
+                        if (updateDrawer.devxRoot.riceUpdateStatus === "up_to_date") return "DEVX-DESK UP TO DATE";
                         return "DEVX-DESK OTA PATCHES";
                     }
-                    font.family: Theme.uiFontMono
+                    textFormat: Text.PlainText
+                    font.family: updateDrawer.sty.fontMono
                     font.pixelSize: 8
                     font.bold: true
                     color: updateDrawer.accentCol
                 }
                 Text {
-                    visible: devxRoot.riceLocalSha !== ""
-                    text: devxRoot.riceLocalSha + (devxRoot.riceUpdatesCount > 0 && devxRoot.riceRemoteSha !== "" ? (" → " + devxRoot.riceRemoteSha) : "")
-                    font.family: Theme.uiFontMono
+                    visible: updateDrawer.devxRoot.riceLocalSha !== ""
+                    text: updateDrawer.devxRoot.riceLocalSha + (updateDrawer.devxRoot.riceUpdatesCount > 0 && updateDrawer.devxRoot.riceRemoteSha !== "" ? (" → " + updateDrawer.devxRoot.riceRemoteSha) : "")
+                    textFormat: Text.PlainText
+                    font.family: updateDrawer.sty.fontMono
                     font.pixelSize: 7
-                    color: Theme.uiTextDim
+                    color: updateDrawer.sty.textDim
                 }
             }
 
             Text {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: devxRoot.riceUpdateError !== ""
-                      ? devxRoot.riceUpdateError
-                      : (devxRoot.riceLatestPatchMsg !== ""
-                         ? devxRoot.riceLatestPatchMsg
+                text: updateDrawer.devxRoot.riceUpdateError !== ""
+                      ? updateDrawer.devxRoot.riceUpdateError
+                      : (updateDrawer.devxRoot.riceLatestPatchMsg !== ""
+                         ? updateDrawer.devxRoot.riceLatestPatchMsg
                          : "github.com/ToxicStyle-DevXplorer/DevX-Desk")
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: updateDrawer.sty.fontMono
                 font.pixelSize: 7
-                color: devxRoot.riceUpdateError !== "" ? "#FCA5A5" : Theme.uiTextDim
+                color: updateDrawer.devxRoot.riceUpdateError !== "" ? updateDrawer.sty.danger : updateDrawer.sty.textDim
             }
         }
 
-        // Opt-in CHECK button
         Rectangle {
             Layout.preferredWidth: 50
             Layout.preferredHeight: 24
-            radius: Theme.uiRad(6)
-            color: chkHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiElevated
+            radius: updateDrawer.sty.rad(6)
+            color: chkHover.hovered ? Qt.alpha(updateDrawer.sty.accent, 0.16) : updateDrawer.sty.elevated
             border.width: 1
-            border.color: chkHover.hovered ? Theme.uiAccent : Theme.uiBorder
+            border.color: chkHover.hovered ? updateDrawer.sty.accent : updateDrawer.sty.border
             opacity: updateDrawer.isBusy ? 0.5 : 1.0
             scale: chkMa.pressed ? 0.92 : 1.0
-            Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
-            Behavior on scale { NumberAnimation { duration: devxRoot.animFast; easing.type: Easing.OutQuint } }
+            Behavior on color { enabled: updateDrawer.sty.allowAnims; ColorAnimation { duration: updateDrawer.devxRoot.animFast } }
+            Behavior on scale { enabled: updateDrawer.sty.allowAnims; NumberAnimation { duration: updateDrawer.devxRoot.animFast; easing.type: Easing.OutQuint } }
 
             Text {
-                anchors.centerIn: parent
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: "󰑓 CHK"
-                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                color: chkHover.hovered ? Theme.uiAccent : Theme.uiText
+                textFormat: Text.PlainText
+                font.family: updateDrawer.sty.fontMono; font.pixelSize: 7; font.bold: true
+                color: chkHover.hovered ? updateDrawer.sty.accent : updateDrawer.sty.text
             }
             HoverHandler { id: chkHover }
             MouseArea {
                 id: chkMa
                 anchors.fill: parent
+                hoverEnabled: false
                 enabled: !updateDrawer.isBusy
                 cursorShape: Qt.PointingHandCursor
-                onClicked: devxRoot.checkRiceUpdates(true)
+                onClicked: updateDrawer.devxRoot.checkRiceUpdates(true)
             }
         }
 
-        // Opt-in APPLY PATCH / UPDATE button
         Rectangle {
             Layout.preferredWidth: 66
             Layout.preferredHeight: 24
-            radius: Theme.uiRad(6)
+            radius: updateDrawer.sty.rad(6)
             color: updateDrawer.isBusy
-                   ? Theme.uiElevated
-                   : (updateDrawer.hasUpdate ? Theme.uiAccent : (updHover.hovered ? Qt.alpha(Theme.uiAccent, 0.20) : Theme.uiElevated))
+                   ? updateDrawer.sty.elevated
+                   : (updateDrawer.hasUpdate ? updateDrawer.sty.accent : (updHover.hovered ? Qt.alpha(updateDrawer.sty.accent, 0.20) : updateDrawer.sty.elevated))
             border.width: 1
-            border.color: updateDrawer.hasUpdate ? Theme.uiAccent : (updHover.hovered ? Theme.uiAccent : Theme.uiBorder)
+            border.color: updateDrawer.hasUpdate ? updateDrawer.sty.accent : (updHover.hovered ? updateDrawer.sty.accent : updateDrawer.sty.border)
             opacity: updateDrawer.isBusy ? 0.55 : 1.0
             scale: updMa.pressed ? 0.92 : 1.0
-            Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
-            Behavior on scale { NumberAnimation { duration: devxRoot.animFast; easing.type: Easing.OutQuint } }
+            Behavior on color { enabled: updateDrawer.sty.allowAnims; ColorAnimation { duration: updateDrawer.devxRoot.animFast } }
+            Behavior on scale { enabled: updateDrawer.sty.allowAnims; NumberAnimation { duration: updateDrawer.devxRoot.animFast; easing.type: Easing.OutQuint } }
 
             Text {
-                anchors.centerIn: parent
-                text: devxRoot.riceUpdateStatus === "updating"
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: updateDrawer.devxRoot.riceUpdateStatus === "updating"
                       ? "SYNC..."
                       : (updateDrawer.hasUpdate ? "󰚰 PATCH" : "󰚰 UPDATE")
-                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                color: (!updateDrawer.isBusy && updateDrawer.hasUpdate) ? Theme.uiOnAccent : (updHover.hovered ? Theme.uiAccent : Theme.uiText)
+                textFormat: Text.PlainText
+                font.family: updateDrawer.sty.fontMono; font.pixelSize: 7; font.bold: true
+                color: (!updateDrawer.isBusy && updateDrawer.hasUpdate) ? updateDrawer.sty.onAccent : (updHover.hovered ? updateDrawer.sty.accent : updateDrawer.sty.text)
             }
             HoverHandler { id: updHover }
             MouseArea {
                 id: updMa
                 anchors.fill: parent
+                hoverEnabled: false
                 enabled: !updateDrawer.isBusy
                 cursorShape: Qt.PointingHandCursor
-                onClicked: devxRoot.applyRiceUpdate()
+                onClicked: updateDrawer.devxRoot.applyRiceUpdate()
             }
         }
     }

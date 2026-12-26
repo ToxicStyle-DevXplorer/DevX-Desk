@@ -47,10 +47,18 @@ Item {
     }
 
     function togglePolicy(key: string): void {
+        power._coffeeUserDirty = true;
         if (key === "screen") power.coffeeBlockScreen = !power.coffeeBlockScreen;
         else if (key === "lock") power.coffeeBlockLock = !power.coffeeBlockLock;
         else power.coffeeBlockLid = !power.coffeeBlockLid;
-        power.savePowerCfg();
+        power.savePowerCfgNow();
+    }
+
+    function durationPresetIdx(mins: int): int {
+        for (let i = 0; i < durationPresets.length; i++) {
+            if (durationPresets[i].mins === mins) return i;
+        }
+        return -1;
     }
 
     ColumnLayout {
@@ -69,6 +77,8 @@ Item {
             border.color: coffeeRoot.power.keepAwake
                           ? Qt.alpha(coffeeRoot.power.cWarning, 0.55)
                           : coffeeRoot.power.cHairline
+            Behavior on color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+            Behavior on border.color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
             ColumnLayout {
                 id: heroCol
@@ -195,14 +205,20 @@ Item {
             }
         }
 
-        // 2. Main Brew / Stop Action Button
+        // 2. Main Brew / Stop Action Button (Level 4: 40px primary CTA)
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
+            Layout.preferredHeight: 40
             radius: coffeeRoot.power.rad8
             color: coffeeRoot.power.keepAwake
                    ? (brewMa.containsMouse ? Qt.darker(coffeeRoot.power.cDanger, 1.08) : coffeeRoot.power.cDanger)
                    : (brewMa.containsMouse ? Qt.lighter(coffeeRoot.power.cAccent, 1.06) : coffeeRoot.power.cAccent)
+            scale: brewMa.pressed ? 0.94 : ((coffeeRoot.power.iosAnimOn && brewMa.containsMouse) ? 1.02 : 1.0)
+            Behavior on scale {
+                enabled: coffeeRoot.power.iosAnimOn
+                NumberAnimation { duration: brewMa.pressed ? 90 : 220; easing.type: brewMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+            }
+            Behavior on color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
             Text {
                 anchors.centerIn: parent
@@ -252,42 +268,86 @@ Item {
                 }
             }
 
-            RowLayout {
+            Rectangle {
+                id: coffeeDurTrack
                 Layout.fillWidth: true
-                spacing: 5
+                Layout.preferredHeight: 36
+                radius: coffeeRoot.power.rad8
+                color: coffeeRoot.power.cTileBg
+                border.width: 1
+                border.color: coffeeRoot.power.cHairline
 
-                Repeater {
-                    model: coffeeRoot.durationPresets
+                readonly property int selIdx: coffeeRoot.power.keepAwake ? coffeeRoot.durationPresetIdx(coffeeRoot.power.keepAwakeMins) : -1
+                readonly property Item activeBtn: (selIdx >= 0 && coffeeDurRep.count > selIdx) ? coffeeDurRep.itemAt(selIdx) : null
 
-                    delegate: Rectangle {
-                        id: durBtn
-                        required property var modelData
-                        readonly property bool sel: coffeeRoot.power.keepAwake && coffeeRoot.power.keepAwakeMins === modelData.mins
+                Rectangle {
+                    visible: coffeeDurTrack.activeBtn !== null
+                    x: 3
+                    y: 3
+                    width: coffeeDurTrack.activeBtn ? Math.round(coffeeDurTrack.activeBtn.width) : 0
+                    height: coffeeDurTrack.height - 6
+                    radius: coffeeRoot.power.rad6
+                    color: coffeeRoot.power.cWarning16
+                    border.width: 1
+                    border.color: coffeeRoot.power.cWarning
 
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        radius: coffeeRoot.power.rad8
-                        color: sel ? coffeeRoot.power.cWarning16
-                             : (durMa.containsMouse ? coffeeRoot.power.cHoverTint : coffeeRoot.power.cTileBg)
-                        border.width: 1
-                        border.color: sel ? coffeeRoot.power.cWarning : coffeeRoot.power.cHairline
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: durBtn.modelData.label
-                            textFormat: Text.PlainText
-                            font.family: coffeeRoot.power.fontMono
-                            font.pixelSize: 11
-                            font.weight: durBtn.sel ? Font.Bold : Font.Medium
-                            color: durBtn.sel ? coffeeRoot.power.cWarning : coffeeRoot.power.cText
+                    transform: Translate {
+                        x: coffeeDurTrack.activeBtn ? Math.round(coffeeDurTrack.activeBtn.x) : 0
+                        Behavior on x {
+                            enabled: coffeeRoot.power.iosAnimOn
+                            NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 0.72 }
                         }
+                    }
+                    Behavior on width {
+                        enabled: coffeeRoot.power.iosAnimOn
+                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                    }
+                }
 
-                        MouseArea {
-                            id: durMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: coffeeRoot.power.setKeepAwake(durBtn.modelData.mins)
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 4
+
+                    Repeater {
+                        id: coffeeDurRep
+                        model: coffeeRoot.durationPresets
+
+                        delegate: Rectangle {
+                            id: durBtn
+                            required property var modelData
+                            readonly property bool sel: coffeeRoot.power.keepAwake && coffeeRoot.power.keepAwakeMins === modelData.mins
+
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            radius: coffeeRoot.power.rad6
+                            color: (!sel && durMa.containsMouse) ? coffeeRoot.power.cHoverTint : "transparent"
+                            scale: durMa.pressed ? 0.94 : ((coffeeRoot.power.iosAnimOn && durMa.containsMouse && !sel) ? 1.02 : 1.0)
+                            Behavior on scale {
+                                enabled: coffeeRoot.power.iosAnimOn
+                                NumberAnimation { duration: durMa.pressed ? 90 : 220; easing.type: durMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                            }
+                            Behavior on color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: durBtn.modelData.label
+                                textFormat: Text.PlainText
+                                font.family: coffeeRoot.power.fontMono
+                                font.pixelSize: 11
+                                font.weight: durBtn.sel ? Font.Bold : Font.Medium
+                                color: durBtn.sel ? coffeeRoot.power.cWarning : coffeeRoot.power.cText
+                                Behavior on color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                            }
+
+                            MouseArea {
+                                id: durMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: coffeeRoot.power.setKeepAwake(durBtn.modelData.mins)
+                            }
                         }
                     }
                 }
@@ -324,6 +384,13 @@ Item {
                          : (polMa.containsMouse ? coffeeRoot.power.cHoverTint : coffeeRoot.power.cTileBg)
                     border.width: 1
                     border.color: isOn ? Qt.alpha(coffeeRoot.power.cAccent, 0.45) : coffeeRoot.power.cHairline
+                    scale: polMa.pressed ? 0.97 : ((coffeeRoot.power.iosAnimOn && polMa.containsMouse) ? 1.01 : 1.0)
+                    Behavior on scale {
+                        enabled: coffeeRoot.power.iosAnimOn
+                        NumberAnimation { duration: polMa.pressed ? 90 : 220; easing.type: polMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -339,6 +406,13 @@ Item {
                             color: polRow.isOn ? coffeeRoot.power.cAccent : "transparent"
                             border.width: 1.5
                             border.color: polRow.isOn ? coffeeRoot.power.cAccent : coffeeRoot.power.cTextDim
+                            scale: polMa.pressed ? 0.88 : 1.0
+                            Behavior on scale {
+                                enabled: coffeeRoot.power.iosAnimOn
+                                NumberAnimation { duration: polMa.pressed ? 90 : 220; easing.type: polMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                            }
+                            Behavior on color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                            Behavior on border.color { enabled: coffeeRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                             Text {
                                 anchors.centerIn: parent

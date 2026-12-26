@@ -233,6 +233,80 @@ std::string get_power_profile() {
     return "balanced";
 }
 
+std::vector<pid_t> find_devx_coffee_pids() {
+    std::vector<pid_t> pids;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator("/proc", ec)) {
+        std::string fname = entry.path().filename().string();
+        if (fname.empty() || fname[0] < '0' || fname[0] > '9') continue;
+        bool all_digits = true;
+        for (char c : fname) {
+            if (c < '0' || c > '9') { all_digits = false; break; }
+        }
+        if (!all_digits) continue;
+        std::string cmdline = read_file_raw(entry.path().string() + "/cmdline");
+        if (cmdline.empty()) continue;
+        if (cmdline.find("systemd-inhibit") != std::string::npos &&
+            cmdline.find("--who=DevX-Coffee") != std::string::npos) {
+            try {
+                pid_t p = static_cast<pid_t>(std::stol(fname));
+                if (p > 1 && p != getpid()) pids.push_back(p);
+            } catch (...) {}
+        }
+    }
+    return pids;
+}
+
+std::vector<pid_t> find_child_pids(const std::unordered_set<pid_t>& parents) {
+    std::vector<pid_t> kids;
+    if (parents.empty()) return kids;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator("/proc", ec)) {
+        std::string fname = entry.path().filename().string();
+        if (fname.empty() || fname[0] < '0' || fname[0] > '9') continue;
+        bool all_digits = true;
+        for (char c : fname) {
+            if (c < '0' || c > '9') { all_digits = false; break; }
+        }
+        if (!all_digits) continue;
+        std::ifstream sf(entry.path().string() + "/status");
+        std::string ln;
+        while (std::getline(sf, ln)) {
+            if (ln.rfind("PPid:", 0) == 0) {
+                try {
+                    pid_t ppid = static_cast<pid_t>(std::stol(trim(std::string_view(ln).substr(5))));
+                    if (parents.count(ppid)) {
+                        pid_t p = static_cast<pid_t>(std::stol(fname));
+                        if (p > 1 && p != getpid()) kids.push_back(p);
+                    }
+                } catch (...) {}
+                break;
+            }
+        }
+    }
+    return kids;
+}
+
+int cmd_coffee_cleanup() {
+    auto pids = find_devx_coffee_pids();
+    if (pids.empty()) return 0;
+    std::unordered_set<pid_t> pset(pids.begin(), pids.end());
+    auto kids = find_child_pids(pset);
+    for (pid_t k : kids) ::kill(k, SIGTERM);
+    for (pid_t p : pids) ::kill(p, SIGTERM);
+
+    for (int i = 0; i < 15; ++i) {
+        if (find_devx_coffee_pids().empty()) return 0;
+        ::usleep(10000);
+    }
+    auto rem = find_devx_coffee_pids();
+    std::unordered_set<pid_t> rset(rem.begin(), rem.end());
+    auto rkids = find_child_pids(rset);
+    for (pid_t k : rkids) ::kill(k, SIGKILL);
+    for (pid_t p : rem) ::kill(p, SIGKILL);
+    return 0;
+}
+
 int cmd_status() {
     std::string home = get_home();
     std::string user;
@@ -322,7 +396,8 @@ int cmd_status() {
         {"hasBattery", has_battery},
         {"batteryPercent", bat_pct},
         {"batteryStatus", bat_status},
-        {"acOnline", ac_online}
+        {"acOnline", ac_online},
+        {"coffeeInhibitorAlive", !find_devx_coffee_pids().empty()}
     };
     std::cout << payload.dump() << '\n';
     return 0;
@@ -635,6 +710,7 @@ int main(int argc, char** argv) {
     if (cmd == "load-cfg") return cmd_load_cfg(argc, argv);
     if (cmd == "save-cfg-stdin") return cmd_save_cfg_stdin(argc, argv);
     if (cmd == "eco") return cmd_eco(argc, argv);
+    if (cmd == "coffee-cleanup") return cmd_coffee_cleanup();
 
     std::cerr << "Unknown command: " << cmd << '\n';
     return 1;

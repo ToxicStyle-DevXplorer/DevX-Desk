@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "../../theme"
 
 Rectangle {
     id: topBar
@@ -421,6 +422,36 @@ Rectangle {
                         }
                     }
                 }
+            }
+        }
+
+        // Персональный стиль Launcher (инлайн без внешнего импорта ../Shared для standalone quickshell -p)
+        Rectangle {
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 28
+            radius: topBar.host.rad10
+            color: launchStyleM.pressed
+                   ? topBar.host.cAccent22
+                   : (launchStyleM.containsMouse ? topBar.host.cAccent16 : topBar.host.cText08)
+            border.width: 1
+            border.color: launchStyleM.containsMouse ? topBar.host.cAccent : topBar.host.cBorder55
+            scale: launchStyleM.pressed ? 0.92 : 1.0
+
+            Text {
+                anchors.centerIn: parent
+                text: "\uf1fc"
+                textFormat: Text.PlainText
+                font.family: topBar.host.fontMono
+                font.pixelSize: 12
+                color: launchStyleM.containsMouse ? topBar.host.cAccent : topBar.host.cSubtext
+            }
+            MouseArea {
+                id: launchStyleM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Theme.openComponentStyle("launcher", "Launcher")
             }
         }
     }

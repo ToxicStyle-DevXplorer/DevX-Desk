@@ -25,14 +25,19 @@ PanelWindow {
     readonly property color cSelFill: Qt.alpha(Theme.uiAccent, 0.16)
     readonly property color cHudBg: Qt.alpha("#111216", 0.90)
 
+    readonly property real dpr: Math.max(1.0, Screen.devicePixelRatio || 1.0)
     readonly property int rx: Math.round(Math.min(x0, x1))
     readonly property int ry: Math.round(Math.min(y0, y1))
     readonly property int dx: Math.round(x1 - x0)
     readonly property int dy: Math.round(y1 - y0)
     readonly property int rw: Math.abs(dx)
     readonly property int rh: Math.abs(dy)
-    readonly property real dist: Math.sqrt(dx * dx + dy * dy)
-    readonly property real angle: Math.atan2(dy, dx) * 180.0 / Math.PI
+    readonly property int pxDx: Math.round((x1 - x0) * dpr)
+    readonly property int pxDy: Math.round((y1 - y0) * dpr)
+    readonly property int pxW: Math.abs(pxDx)
+    readonly property int pxH: Math.abs(pxDy)
+    readonly property real dist: Math.sqrt(pxDx * pxDx + pxDy * pxDy)
+    readonly property real angle: Math.atan2(pxDy, pxDx) * 180.0 / Math.PI
     readonly property bool hasSelection: rw > 0 || rh > 0
 
     visible: active
@@ -61,7 +66,7 @@ PanelWindow {
 
     function commitMeasurement(): void {
         if (hasSelection && !_emittedOnRelease) {
-            measured(rw, rh, dx, dy, angle);
+            measured(pxW, pxH, pxDx, pxDy, angle);
         }
         closeRuler();
     }
@@ -171,8 +176,8 @@ PanelWindow {
                 anchors.centerIn: parent
                 textFormat: Text.PlainText
                 text: rulerWin.hasSelection
-                      ? (rulerWin.rw + " × " + rulerWin.rh + " px  |  dx " + rulerWin.dx + "  dy " + rulerWin.dy + "  |  " + rulerWin.dist.toFixed(1) + " px  " + rulerWin.angle.toFixed(1) + "°")
-                      : ("(" + Math.round(rulerWin.mx) + ", " + Math.round(rulerWin.my) + ") · Drag (Shift snap) · Esc/RMB close")
+                      ? (rulerWin.pxW + " × " + rulerWin.pxH + " px" + (rulerWin.dpr > 1.01 ? (" (" + rulerWin.rw + "×" + rulerWin.rh + " dp)") : "") + "  |  dx " + rulerWin.pxDx + "  dy " + rulerWin.pxDy + "  |  " + rulerWin.dist.toFixed(1) + " px  " + rulerWin.angle.toFixed(1) + "°")
+                      : ("(" + Math.round(rulerWin.mx * rulerWin.dpr) + ", " + Math.round(rulerWin.my * rulerWin.dpr) + ") · Drag (Shift snap) · Esc/RMB close")
                 font.family: Theme.uiFontMono
                 font.pixelSize: 11
                 font.bold: true
@@ -213,7 +218,7 @@ PanelWindow {
                     if (diagCanvas.visible) diagCanvas.requestPaint();
                     if (rulerWin.hasSelection) {
                         rulerWin._emittedOnRelease = true;
-                        rulerWin.measured(rulerWin.rw, rulerWin.rh, rulerWin.dx, rulerWin.dy, rulerWin.angle);
+                        rulerWin.measured(rulerWin.pxW, rulerWin.pxH, rulerWin.pxDx, rulerWin.pxDy, rulerWin.angle);
                     }
                 }
             }

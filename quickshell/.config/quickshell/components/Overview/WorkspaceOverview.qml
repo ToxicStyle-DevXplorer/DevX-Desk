@@ -399,9 +399,21 @@ PanelWindow {
     }
     function applyUiCfg(d: var): void {
         if (!d) return
+        const ov = (d.componentOverrides && d.componentOverrides["overview"] && d.componentOverrides["overview"].enabled === true)
+            ? d.componentOverrides["overview"] : null
         for (let i = 0; i < uiCfgKeys.length; i++) {
             const k = uiCfgKeys[i]
-            if (d[k] !== undefined && d[k] !== null && ovWindow[k] !== d[k]) ovWindow[k] = d[k]
+            const rawVal = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k]
+            if (rawVal !== undefined && rawVal !== null && ovWindow[k] !== rawVal) ovWindow[k] = rawVal
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if ((id === "" || id === "overview") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                ovWindow.applyUiCfg(Theme._rawUiCfg)
+            }
         }
     }
 
@@ -424,6 +436,8 @@ PanelWindow {
     property string draggedAddress: ""
     property string draggedAddrClean: ""
     property var draggedClientData: null
+    property real dragGhostW: 232
+    property real dragGhostH: 128
     property int dragSourceWsId: -1
     property string dragOrigin: ""
     property int hoveredWsId: -1
@@ -581,6 +595,9 @@ PanelWindow {
         draggedAddress = String(client.address || "")
         draggedAddrClean = String(client._addrClean || "")
         draggedClientData = client
+        const regTile = tileRegistry[draggedAddrClean]
+        dragGhostW = (regTile && regTile.width > 40) ? Math.round(regTile.width) : 232
+        dragGhostH = (regTile && regTile.height > 40) ? Math.round(regTile.height) : 128
         dragSourceWsId = sourceWsId
         dragOrigin = origin
         dragCursorX = containerX
@@ -804,8 +821,8 @@ PanelWindow {
         closeOverview()
 
         Qt.callLater(() => {
-            if (addr !== "") Hyprland.dispatch("focuswindow address:" + addr)
-            else if (targetWs > 0) Hyprland.dispatch("workspace " + String(targetWs))
+            if (addr !== "") Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "address:" + addr])
+            else if (targetWs > 0) Quickshell.execDetached(["hyprctl", "dispatch", "workspace", String(targetWs)])
             if (waylandWin && typeof waylandWin.activate === "function") waylandWin.activate()
         })
     }
@@ -813,7 +830,7 @@ PanelWindow {
     function closeWindow(rawAddr: string): void {
         const addr = normalizeAddr(rawAddr)
         if (addr === "") return
-        Hyprland.dispatch("closewindow address:" + addr)
+        Quickshell.execDetached(["hyprctl", "dispatch", "closewindow", "address:" + addr])
         refreshDelayTimer.restart()
     }
 
@@ -830,7 +847,7 @@ PanelWindow {
         if (wsId < 1) return
         ovWindow.instantHide = true
         closeOverview()
-        Qt.callLater(() => Hyprland.dispatch("workspace " + String(wsId)))
+        Qt.callLater(() => Quickshell.execDetached(["hyprctl", "dispatch", "workspace", String(wsId)]))
     }
 
     function moveWindowToWorkspace(rawAddr: string, wsId: int): void {
@@ -849,7 +866,7 @@ PanelWindow {
         clientsList = nextList
         rebuildFilteredState()
 
-        Hyprland.dispatch("movetoworkspacesilent " + String(wsId) + ",address:" + addr)
+        Quickshell.execDetached(["hyprctl", "dispatch", "movetoworkspacesilent", String(wsId) + ",address:" + addr])
         refreshDelayTimer.restart()
     }
 
@@ -977,14 +994,24 @@ PanelWindow {
     // =====================================================================
     // ===  ПРОЦЕССЫ, ТАЙМЕРЫ И ПОКАДРОВЫЙ ТРЕКИНГ СКОРОСТИ WOBBLE  =========
     // =====================================================================
+    Timer {
+        id: uiCfgReloadDebounce
+        interval: 45
+        onTriggered: uiCfgFile.reload()
+    }
+
     FileView {
         id: uiCfgFile
         path: ovWindow.uiCfgPath
         watchChanges: true
         blockLoading: false
-        onFileChanged: reload()
+        property string _lastUiCfgRaw: ""
+        onFileChanged: uiCfgReloadDebounce.restart()
         onLoaded: {
-            try { ovWindow.applyUiCfg(JSON.parse(text().trim() || "{}")) } catch (e) {}
+            const raw = (text() || "").trim()
+            if (!raw || raw === _lastUiCfgRaw) return
+            _lastUiCfgRaw = raw
+            try { ovWindow.applyUiCfg(JSON.parse(raw)) } catch (e) {}
         }
     }
 
@@ -2272,8 +2299,10 @@ PanelWindow {
             }
 
             // Ленивый DragGhost (0 узлов, 0 ScreencopyView и 0 SpringAnimation пока не тащим окно!)
+            // ВАЖНО: без anchors.fill: parent, иначе Loader растягивает DragGhost на весь экран!
             Loader {
-                anchors.fill: parent
+                x: 0
+                y: 0
                 z: 500
                 active: ovWindow.visible && ovWindow.draggedAddress !== "" && ovWindow.draggedClientData !== null
                 sourceComponent: Component {

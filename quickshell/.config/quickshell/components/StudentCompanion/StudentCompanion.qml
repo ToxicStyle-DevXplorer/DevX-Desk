@@ -343,6 +343,8 @@ PanelWindow {
 
     function applyUiCfg(d) {
         if (!d) return;
+        const ov = (d.componentOverrides && d.componentOverrides["devx-student-companion"] && d.componentOverrides["devx-student-companion"].enabled === true)
+            ? d.componentOverrides["devx-student-companion"] : null;
         const keys = [
             "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
             "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle", "switchStyle",
@@ -351,13 +353,23 @@ PanelWindow {
         ];
         for (let i = 0; i < keys.length; i++) {
             const k = keys[i];
-            if (d[k] !== undefined && d[k] !== null) root[k] = d[k];
+            const rawVal = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
+            if (rawVal !== undefined && rawVal !== null && root[k] !== rawVal) root[k] = rawVal;
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if ((id === "" || id === "devx-student-companion") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                root.applyUiCfg(Theme._rawUiCfg);
+            }
         }
     }
 
     Timer {
         id: uiCfgReloadDebounce
-        interval: 40
+        interval: 45
         onTriggered: uiCfgFile.reload()
     }
 
@@ -366,11 +378,14 @@ PanelWindow {
         path: root.uiCfgPath
         blockLoading: false
         watchChanges: true
+        property string _lastUiCfgRaw: ""
         onFileChanged: uiCfgReloadDebounce.restart()
         onLoaded: {
             try {
                 const raw = (text() || "").trim();
-                if (raw !== "") root.applyUiCfg(JSON.parse(raw));
+                if (!raw || raw === _lastUiCfgRaw) return;
+                _lastUiCfgRaw = raw;
+                root.applyUiCfg(JSON.parse(raw));
             } catch (e) {
                 console.warn("[StudentCompanion] devx-ui.json parse error:", e);
             }

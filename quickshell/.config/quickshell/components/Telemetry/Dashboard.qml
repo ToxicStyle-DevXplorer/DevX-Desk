@@ -268,11 +268,23 @@ PanelWindow {
 
     function applyUiCfg(d): void {
         if (!d) return;
+        const ov = (d.componentOverrides && d.componentOverrides["devx-telemetry"] && d.componentOverrides["devx-telemetry"].enabled === true)
+            ? d.componentOverrides["devx-telemetry"] : null;
         for (let i = 0; i < uiCfgKeys.length; i++) {
             const k = uiCfgKeys[i];
-            if (d[k] !== undefined && d[k] !== null) {
-                if (k === "stylePreset" && d[k] === "devx-system") dashWindow[k] = "system";
-                else dashWindow[k] = d[k];
+            const rawVal = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
+            if (rawVal !== undefined && rawVal !== null) {
+                const nextVal = (k === "stylePreset" && rawVal === "devx-system") ? "system" : rawVal;
+                if (dashWindow[k] !== nextVal) dashWindow[k] = nextVal;
+            }
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if ((id === "" || id === "devx-telemetry") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                dashWindow.applyUiCfg(Theme._rawUiCfg);
             }
         }
     }
@@ -808,13 +820,43 @@ PanelWindow {
             }
         }
 
+        property bool keepShellAlive: false
+
+        Connections {
+            target: dashWindow
+            function onIsOpenChanged() {
+                if (dashWindow.isOpen) {
+                    shellUnloadTimer.stop();
+                    dashScope.keepShellAlive = true;
+                } else {
+                    shellUnloadTimer.interval = 450;
+                    shellUnloadTimer.restart();
+                }
+            }
+        }
+
+        Timer {
+            id: shellUnloadTimer
+            interval: 450
+            onTriggered: {
+                if (dashWindow.isOpen) return;
+                if (dashWindow.activeShellOpacity > 0.01) {
+                    interval = 100;
+                    restart();
+                } else {
+                    interval = 450;
+                    dashScope.keepShellAlive = false;
+                }
+            }
+        }
+
         // =====================================================================
         // SPIDER-VERSE ARTBOOK SHELL (ЛЕНИВАЯ ЗАГРУЗКА)
         // =====================================================================
         Loader {
             id: artbookLoader
             anchors.centerIn: parent
-            active: dashWindow.isManga && (dashWindow.isOpen || (dashWindow.artbookItem !== null && dashWindow.artbookItem.opacity > 0.01))
+            active: dashWindow.isManga && (dashWindow.isOpen || dashScope.keepShellAlive)
             sourceComponent: Component {
                 TelemetryArtbookShell_UI {
                     dash: dashWindow
@@ -828,19 +870,18 @@ PanelWindow {
         Loader {
             id: consoleLoader
             anchors.centerIn: parent
-            active: !dashWindow.isManga && (dashWindow.isOpen || (dashWindow.consoleItem !== null && dashWindow.consoleItem.opacity > 0.01))
+            active: !dashWindow.isManga && (dashWindow.isOpen || dashScope.keepShellAlive)
             sourceComponent: Component {
                 Rectangle {
                     id: consoleShell
-                    readonly property real designW: 1020
-                    readonly property real designH: 478
-                    readonly property real fitScale: Math.max(0.45, Math.min((dashScope.width - 32) / designW, (dashScope.height - 32) / designH, dashWindow.winScale))
+                    readonly property real availW: Math.max(960, dashScope.width - 44)
+                    readonly property real availH: Math.max(540, dashScope.height - 44)
 
                     function repaintScope(): void { telemetryCenterWingInst.scopeCanvas.requestPaint(); }
                     function repaintLogo(): void { telemetryHeaderInst.logoCanvas.requestPaint(); }
 
-                    width: designW
-                    height: designH
+                    width: Math.round(availW)
+                    height: Math.round(availH)
                     radius: dashWindow.rad24
                     color: Qt.alpha(dashWindow.cBgBase, dashWindow.panelAlpha)
                     border.width: 1
@@ -849,7 +890,7 @@ PanelWindow {
                     clip: true
 
                     opacity: dashWindow.isOpen ? 1.0 : 0.0
-                    scale: ((dashWindow.animWindow && !dashWindow.isOpen) ? dashWindow.mot.openScale : 1.0) * fitScale
+                    scale: (dashWindow.animWindow && !dashWindow.isOpen) ? dashWindow.mot.openScale : 1.0
                     transformOrigin: Item.Center
 
                     // GPU-слой только на время анимации открытия/закрытия (чёткий текст в покое)

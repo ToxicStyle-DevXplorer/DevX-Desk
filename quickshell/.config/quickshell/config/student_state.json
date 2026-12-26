@@ -2,7 +2,7 @@
   "config": {
     "autoDnd": true,
     "dryRunDnd": false,
-    "graphMode": "constellation",
+    "graphMode": "metro",
     "groupBySubjectFolder": true,
     "obsidianMode": "separate_per_class",
     "pushMode": "overwrite",
@@ -383,7 +383,7 @@
     "showTags": true,
     "showTasks": true,
     "studyStatus": "all",
-    "textFadeThreshold": -2.6
+    "textFadeThreshold": 2.05
   },
   "homeworkList": [],
   "schedule": [

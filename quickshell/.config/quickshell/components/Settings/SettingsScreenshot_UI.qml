@@ -382,6 +382,20 @@ Item {
                                     MouseArea { id: testMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.triggerTestCapture() }
                                 }
                                 Rectangle {
+                                    Layout.preferredHeight: 36; Layout.preferredWidth: Math.ceil(vsRow.implicitWidth) + 24
+                                    radius: page.btnRadius
+                                    color: vsMa.containsMouse ? Qt.alpha(page.accent, 0.24) : (page.isManga ? page.bgCard : page.accentSoft)
+                                    border.width: 1; border.color: vsMa.containsMouse ? page.accent : page.borderCard
+                                    Row {
+                                        id: vsRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Text { anchors.verticalCenter: parent.verticalCenter; text: "\uf1fc"; textFormat: Text.PlainText; font.family: Theme.fontMono; font.pixelSize: page.fs(12); color: page.accent }
+                                        Text { anchors.verticalCenter: parent.verticalCenter; text: "Visual Style"; textFormat: Text.PlainText; font.family: page.fontSansName; font.pixelSize: page.fs(12); font.bold: true; color: page.fg }
+                                    }
+                                    MouseArea { id: vsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Theme.openComponentStyle("screenshot", "Screenshot") }
+                                }
+                                Rectangle {
                                     Layout.preferredHeight: 36; Layout.preferredWidth: rstTxt.implicitWidth + 24
                                     radius: page.btnRadius
                                     color: rstMa.containsMouse ? Qt.alpha(page.accent, 0.24) : (page.isManga ? page.bgCard : page.accentSoft)

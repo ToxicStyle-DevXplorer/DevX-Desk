@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
+import "../../theme"
 
 Rectangle {
     id: transportBar
@@ -391,6 +392,36 @@ Rectangle {
                         }
                     }
                 }
+            }
+        }
+
+        // Персональный стиль Clipboard (инлайн без внешнего импорта ../Shared для standalone quickshell -p)
+        Rectangle {
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 28
+            radius: transportBar.host.rad10
+            color: clipStyleM.pressed
+                   ? transportBar.host.cAccent24
+                   : (clipStyleM.containsMouse ? transportBar.host.cAccent16 : transportBar.host.cHover08)
+            border.width: 1
+            border.color: clipStyleM.containsMouse ? transportBar.host.cAccent : transportBar.host.cBorder60
+            scale: clipStyleM.pressed ? 0.92 : 1.0
+
+            Text {
+                anchors.centerIn: parent
+                text: "\uf1fc"
+                textFormat: Text.PlainText
+                font.family: transportBar.host.fontMono
+                font.pixelSize: 12
+                color: clipStyleM.containsMouse ? transportBar.host.cAccent : transportBar.host.cSubtext
+            }
+            MouseArea {
+                id: clipStyleM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Theme.openComponentStyle("clipboard", "Clipboard")
             }
         }
 

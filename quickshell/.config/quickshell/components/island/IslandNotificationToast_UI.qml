@@ -1,16 +1,15 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
 import "../../theme"
 import "../../services"
 
 Item {
     required property var islandRoot
+    readonly property var sty: islandRoot.sty
     id: liveToastCard
     anchors.fill: parent
-    anchors.topMargin: islandRoot.islandCard.cornerRadius + (islandRoot.liveToastActive ? 8 : 0)
+    anchors.topMargin: islandRoot.islandCard.cornerRadius + 8
     anchors.leftMargin: 12
     anchors.rightMargin: 12
     anchors.bottomMargin: 10
@@ -18,15 +17,18 @@ Item {
     opacity: islandRoot.liveToastActive ? 1.0 : 0.0
     scale: islandRoot.liveToastActive ? 1.0 : 0.95
     transformOrigin: Item.Top
+    transform: Translate {
+        y: liveToastCard.islandRoot.liveToastActive ? 0 : -8
+        Behavior on y { enabled: liveToastCard.sty.allowAnims; NumberAnimation { duration: liveToastCard.islandRoot.animDuration; easing.type: liveToastCard.islandRoot.animEasing } }
+    }
     enabled: islandRoot.liveToastActive
     visible: opacity > 0.02
 
     readonly property bool isUrgent: NotifService.latestUrgency === 2
-    readonly property color toneColor: isUrgent ? Theme.uiDangerSolid : Theme.uiAccent
+    readonly property color toneColor: isUrgent ? liveToastCard.sty.dangerSolid : liveToastCard.sty.accent
 
-    Behavior on opacity { NumberAnimation { duration: Theme.uiDur(islandRoot.liveToastActive ? 180 : 80); easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: islandRoot.animDuration; easing.type: islandRoot.animEasing } }
-    Behavior on anchors.topMargin { NumberAnimation { duration: islandRoot.animDuration; easing.type: islandRoot.animEasing } }
+    Behavior on opacity { enabled: liveToastCard.sty.allowAnims; NumberAnimation { duration: liveToastCard.sty.dur(liveToastCard.islandRoot.liveToastActive ? 180 : 80); easing.type: Easing.OutCubic } }
+    Behavior on scale { enabled: liveToastCard.sty.allowAnims; NumberAnimation { duration: liveToastCard.islandRoot.animDuration; easing.type: liveToastCard.islandRoot.animEasing } }
 
     ColumnLayout {
         anchors.fill: parent
@@ -45,22 +47,25 @@ Item {
                 Rectangle {
                     anchors.centerIn: parent
                     width: 42; height: 42
-                    radius: Theme.uiIconStyle === "square" ? Theme.uiRad(10) : 21
+                    radius: liveToastCard.sty.iconStyle === "square" ? liveToastCard.sty.rad(10) : 21
                     color: liveToastCard.toneColor
-                    opacity: Theme.uiIsDark ? 0.14 : 0.10
+                    opacity: liveToastCard.sty.isDark ? 0.14 : 0.10
                 }
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: Theme.uiIconStyle === "square" ? Theme.uiRad(9) : 19
-                    color: Qt.alpha(liveToastCard.toneColor, Theme.uiIsDark ? 0.18 : 0.13)
+                    radius: liveToastCard.sty.iconStyle === "square" ? liveToastCard.sty.rad(9) : 19
+                    color: Qt.alpha(liveToastCard.toneColor, liveToastCard.sty.isDark ? 0.18 : 0.13)
                     border.width: 1.5
                     border.color: liveToastCard.toneColor
 
                     Text {
-                        anchors.centerIn: parent
-                        text: islandRoot.appGlyph(NotifService.latestAppName + " " + NotifService.latestSummary)
-                        font.family: Theme.uiFontMono
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: liveToastCard.islandRoot.appGlyph(NotifService.latestAppName + " " + NotifService.latestSummary)
+                        textFormat: Text.PlainText
+                        font.family: liveToastCard.sty.fontMono
                         font.pixelSize: 16
                         color: liveToastCard.toneColor
                     }
@@ -78,7 +83,8 @@ Item {
 
                     Text {
                         text: (NotifService.latestAppName || "ALERT").toUpperCase()
-                        font.family: Theme.uiFontMono
+                        textFormat: Text.PlainText
+                        font.family: liveToastCard.sty.fontMono
                         font.pixelSize: 9
                         font.bold: true
                         font.letterSpacing: 0.4
@@ -86,17 +92,18 @@ Item {
                     }
 
                     Rectangle {
-                        height: 14
-                        width: liveBadge.implicitWidth + 10
-                        radius: Theme.uiRad(5)
-                        color: Qt.alpha(liveToastCard.toneColor, Theme.uiIsDark ? 0.22 : 0.14)
+                        Layout.preferredHeight: 14
+                        Layout.preferredWidth: liveBadge.implicitWidth + 10
+                        radius: liveToastCard.sty.rad(5)
+                        color: Qt.alpha(liveToastCard.toneColor, liveToastCard.sty.isDark ? 0.22 : 0.14)
                         border.width: 1
                         border.color: Qt.alpha(liveToastCard.toneColor, 0.35)
                         Text {
                             id: liveBadge
                             anchors.centerIn: parent
                             text: liveToastCard.isUrgent ? "URGENT" : "NEW"
-                            font.family: Theme.uiFontMono
+                            textFormat: Text.PlainText
+                            font.family: liveToastCard.sty.fontMono
                             font.pixelSize: 7
                             font.bold: true
                             color: liveToastCard.toneColor
@@ -107,19 +114,21 @@ Item {
 
                     Text {
                         text: NotifService.latestTime
-                        font.family: Theme.uiFontMono
+                        textFormat: Text.PlainText
+                        font.family: liveToastCard.sty.fontMono
                         font.pixelSize: 8
-                        color: Theme.uiTextDim
+                        color: liveToastCard.sty.textDim
                     }
                 }
 
                 Text {
                     visible: NotifService.latestSummary.length > 0
                     text: NotifService.latestSummary
-                    font.family: Theme.uiFontDisplay
+                    textFormat: Text.PlainText
+                    font.family: liveToastCard.sty.fontDisplay
                     font.pixelSize: 12
                     font.bold: true
-                    color: Theme.uiText
+                    color: liveToastCard.sty.text
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
@@ -127,9 +136,10 @@ Item {
                 Text {
                     visible: NotifService.latestBody.length > 0
                     text: NotifService.latestBody
-                    font.family: Theme.uiFontDisplay
+                    textFormat: Text.PlainText
+                    font.family: liveToastCard.sty.fontDisplay
                     font.pixelSize: 10
-                    color: Theme.uiTextDim
+                    color: liveToastCard.sty.textDim
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -144,34 +154,38 @@ Item {
                 Rectangle {
                     Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
-                    radius: Theme.uiRad(7)
-                    color: closeToastHover.hovered ? Qt.alpha(Theme.uiDangerSolid, 0.16) : Theme.uiCard
+                    radius: liveToastCard.sty.rad(7)
+                    color: closeToastHover.hovered ? Qt.alpha(liveToastCard.sty.dangerSolid, 0.16) : liveToastCard.sty.card
                     border.width: 1
-                    border.color: closeToastHover.hovered ? Theme.uiDangerSolid : Theme.uiBorder
+                    border.color: closeToastHover.hovered ? liveToastCard.sty.dangerSolid : liveToastCard.sty.border
                     scale: closeToastMa.pressed ? 0.90 : 1.0
-                    Behavior on color { ColorAnimation { duration: islandRoot.animFastDuration } }
-                    Behavior on border.color { ColorAnimation { duration: islandRoot.animFastDuration } }
-                    Behavior on scale { NumberAnimation { duration: islandRoot.animFastDuration; easing.type: islandRoot.animEasing } }
+                    Behavior on color { enabled: liveToastCard.sty.allowAnims; ColorAnimation { duration: liveToastCard.islandRoot.animFastDuration } }
+                    Behavior on border.color { enabled: liveToastCard.sty.allowAnims; ColorAnimation { duration: liveToastCard.islandRoot.animFastDuration } }
+                    Behavior on scale { enabled: liveToastCard.sty.allowAnims; NumberAnimation { duration: liveToastCard.islandRoot.animFastDuration; easing.type: liveToastCard.islandRoot.animEasing } }
 
                     Text {
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: "✕"
-                        font.family: Theme.uiFontMono
+                        textFormat: Text.PlainText
+                        font.family: liveToastCard.sty.fontMono
                         font.pixelSize: 9
                         font.bold: true
-                        color: closeToastHover.hovered ? Theme.uiDanger : Theme.uiTextDim
-                        Behavior on color { ColorAnimation { duration: islandRoot.animFastDuration } }
+                        color: closeToastHover.hovered ? liveToastCard.sty.danger : liveToastCard.sty.textDim
+                        Behavior on color { enabled: liveToastCard.sty.allowAnims; ColorAnimation { duration: liveToastCard.islandRoot.animFastDuration } }
                     }
-                    HoverHandler { id: closeToastHover }
+                    HoverHandler { id: closeToastHover; enabled: liveToastCard.islandRoot.liveToastActive }
                     MouseArea {
                         id: closeToastMa
                         anchors.fill: parent
+                        hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            islandRoot.toastReplyOpen = false;
-                            islandRoot.liveToastActive = false;
-                            islandRoot.expanded = false;
-                            if (islandRoot.autoHideStrip) islandRoot.dormantTimer.restart();
+                            liveToastCard.islandRoot.toastReplyOpen = false;
+                            liveToastCard.islandRoot.liveToastActive = false;
+                            liveToastCard.islandRoot.expanded = false;
+                            if (liveToastCard.islandRoot.autoHideStrip) liveToastCard.islandRoot.dormantTimer.restart();
                         }
                     }
                 }
@@ -179,31 +193,35 @@ Item {
                 Rectangle {
                     Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
-                    radius: Theme.uiRad(7)
-                    color: inboxToastHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiCard
+                    radius: liveToastCard.sty.rad(7)
+                    color: inboxToastHover.hovered ? Qt.alpha(liveToastCard.sty.accent, 0.16) : liveToastCard.sty.card
                     border.width: 1
-                    border.color: inboxToastHover.hovered ? Theme.uiAccent : Theme.uiBorder
+                    border.color: inboxToastHover.hovered ? liveToastCard.sty.accent : liveToastCard.sty.border
                     scale: inboxToastMa.pressed ? 0.90 : 1.0
-                    Behavior on color { ColorAnimation { duration: islandRoot.animFastDuration } }
-                    Behavior on border.color { ColorAnimation { duration: islandRoot.animFastDuration } }
-                    Behavior on scale { NumberAnimation { duration: islandRoot.animFastDuration; easing.type: islandRoot.animEasing } }
+                    Behavior on color { enabled: liveToastCard.sty.allowAnims; ColorAnimation { duration: liveToastCard.islandRoot.animFastDuration } }
+                    Behavior on border.color { enabled: liveToastCard.sty.allowAnims; ColorAnimation { duration: liveToastCard.islandRoot.animFastDuration } }
+                    Behavior on scale { enabled: liveToastCard.sty.allowAnims; NumberAnimation { duration: liveToastCard.islandRoot.animFastDuration; easing.type: liveToastCard.islandRoot.animEasing } }
 
                     Text {
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: "󰂚"
-                        font.family: Theme.uiFontMono
+                        textFormat: Text.PlainText
+                        font.family: liveToastCard.sty.fontMono
                         font.pixelSize: 10
-                        color: Theme.uiAccent
+                        color: liveToastCard.sty.accent
                     }
-                    HoverHandler { id: inboxToastHover }
+                    HoverHandler { id: inboxToastHover; enabled: liveToastCard.islandRoot.liveToastActive }
                     MouseArea {
                         id: inboxToastMa
                         anchors.fill: parent
+                        hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            islandRoot.selectMode(6);
-                            islandRoot.toastReplyOpen = false;
-                            islandRoot.liveToastActive = false;
+                            liveToastCard.islandRoot.selectMode(6);
+                            liveToastCard.islandRoot.toastReplyOpen = false;
+                            liveToastCard.islandRoot.liveToastActive = false;
                         }
                     }
                 }
@@ -212,121 +230,140 @@ Item {
                     visible: NotifService.latestHasReply
                     Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
-                    radius: Theme.uiRad(7)
-                    color: islandRoot.toastReplyOpen
-                           ? Theme.uiAccent
-                           : (replyToastHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiCard)
+                    radius: liveToastCard.sty.rad(7)
+                    color: liveToastCard.islandRoot.toastReplyOpen
+                           ? liveToastCard.sty.accent
+                           : (replyToastHover.hovered ? Qt.alpha(liveToastCard.sty.accent, 0.16) : liveToastCard.sty.card)
                     border.width: 1
-                    border.color: Theme.uiAccent
+                    border.color: liveToastCard.sty.accent
                     scale: replyToastMa.pressed ? 0.90 : 1.0
-                    Behavior on color { ColorAnimation { duration: islandRoot.animFastDuration } }
-                    Behavior on scale { NumberAnimation { duration: islandRoot.animFastDuration; easing.type: islandRoot.animEasing } }
+                    Behavior on color { enabled: liveToastCard.sty.allowAnims; ColorAnimation { duration: liveToastCard.islandRoot.animFastDuration } }
+                    Behavior on scale { enabled: liveToastCard.sty.allowAnims; NumberAnimation { duration: liveToastCard.islandRoot.animFastDuration; easing.type: liveToastCard.islandRoot.animEasing } }
 
                     Text {
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: "󰑚"
-                        font.family: Theme.uiFontMono
+                        textFormat: Text.PlainText
+                        font.family: liveToastCard.sty.fontMono
                         font.pixelSize: 10
-                        color: islandRoot.toastReplyOpen ? Theme.uiOnAccent : Theme.uiAccent
+                        color: liveToastCard.islandRoot.toastReplyOpen ? liveToastCard.sty.onAccent : liveToastCard.sty.accent
                     }
-                    HoverHandler { id: replyToastHover }
+                    HoverHandler { id: replyToastHover; enabled: liveToastCard.islandRoot.liveToastActive }
                     MouseArea {
                         id: replyToastMa
                         anchors.fill: parent
+                        hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: islandRoot.toastReplyOpen = !islandRoot.toastReplyOpen
+                        onClicked: liveToastCard.islandRoot.toastReplyOpen = !liveToastCard.islandRoot.toastReplyOpen
                     }
                 }
             }
         }
 
-        Rectangle {
-            visible: islandRoot.toastReplyOpen && NotifService.latestHasReply
+        // Ленивое поле ответа тоста
+        Loader {
             Layout.fillWidth: true
-            Layout.preferredHeight: 26
-            radius: Theme.uiRad(8)
-            color: Theme.uiCard
-            border.width: 1
-            border.color: toastReplyField.activeFocus ? Theme.uiAccent : Theme.uiBorder
-            Behavior on border.color { ColorAnimation { duration: islandRoot.animFastDuration } }
+            Layout.preferredHeight: active ? 26 : 0
+            active: liveToastCard.islandRoot.toastReplyOpen && NotifService.latestHasReply
+            visible: active
+            sourceComponent: toastReplyComp
+        }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 9
-                anchors.rightMargin: 7
-                spacing: 6
+        Component {
+            id: toastReplyComp
+            Rectangle {
+                radius: liveToastCard.sty.rad(8)
+                color: liveToastCard.sty.card
+                border.width: 1
+                border.color: toastReplyField.activeFocus ? liveToastCard.sty.accent : liveToastCard.sty.border
+                Behavior on border.color { enabled: liveToastCard.sty.allowAnims; ColorAnimation { duration: liveToastCard.islandRoot.animFastDuration } }
 
-                TextInput {
-                    id: toastReplyField
-                    Layout.fillWidth: true
-                    font.family: Theme.uiFontDisplay
-                    font.pixelSize: 10
-                    color: Theme.uiText
-                    selectionColor: Theme.uiAccent
-                    selectedTextColor: Theme.uiOnAccent
-                    clip: true
-                    focus: visible
-                    onVisibleChanged: if (visible) forceActiveFocus()
-                    Keys.onReturnPressed: {
-                        NotifService.sendInlineReply(NotifService.latestId, text);
-                        text = "";
-                        islandRoot.toastReplyOpen = false;
-                        islandRoot.liveToastActive = false;
-                        islandRoot.expanded = false;
-                    }
-                    Keys.onEscapePressed: {
-                        islandRoot.toastReplyOpen = false;
-                        islandRoot.liveToastActive = false;
-                        islandRoot.expanded = false;
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: toastReplyField.text.length === 0
-                        text: NotifService.latestReplyPlaceholder
-                        font.family: Theme.uiFontDisplay
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 9
+                    anchors.rightMargin: 7
+                    spacing: 6
+
+                    TextInput {
+                        id: toastReplyField
+                        Layout.fillWidth: true
+                        font.family: liveToastCard.sty.fontDisplay
                         font.pixelSize: 10
-                        color: Theme.uiTextDim
+                        color: liveToastCard.sty.text
+                        selectionColor: liveToastCard.sty.accent
+                        selectedTextColor: liveToastCard.sty.onAccent
+                        clip: true
+                        focus: true
+                        Component.onCompleted: forceActiveFocus()
+                        Keys.onReturnPressed: {
+                            NotifService.sendInlineReply(NotifService.latestId, text);
+                            text = "";
+                            liveToastCard.islandRoot.toastReplyOpen = false;
+                            liveToastCard.islandRoot.liveToastActive = false;
+                            liveToastCard.islandRoot.expanded = false;
+                        }
+                        Keys.onEscapePressed: {
+                            liveToastCard.islandRoot.toastReplyOpen = false;
+                            liveToastCard.islandRoot.liveToastActive = false;
+                            liveToastCard.islandRoot.expanded = false;
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: toastReplyField.text.length === 0
+                            text: NotifService.latestReplyPlaceholder
+                            textFormat: Text.PlainText
+                            font.family: liveToastCard.sty.fontDisplay
+                            font.pixelSize: 10
+                            color: liveToastCard.sty.textDim
+                        }
                     }
-                }
 
-                Text {
-                    text: "↵"
-                    font.family: Theme.uiFontMono
-                    font.pixelSize: 12
-                    font.bold: true
-                    color: Theme.uiAccent
-                    scale: sendReplyMa.pressed ? 0.88 : 1.0
-                    Behavior on scale { NumberAnimation { duration: islandRoot.animFastDuration; easing.type: islandRoot.animEasing } }
+                    Text {
+                        text: "↵"
+                        textFormat: Text.PlainText
+                        font.family: liveToastCard.sty.fontMono
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: liveToastCard.sty.accent
+                        scale: sendReplyMa.pressed ? 0.88 : 1.0
+                        Behavior on scale { enabled: liveToastCard.sty.allowAnims; NumberAnimation { duration: liveToastCard.islandRoot.animFastDuration; easing.type: liveToastCard.islandRoot.animEasing } }
 
-                    MouseArea {
-                        id: sendReplyMa
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            NotifService.sendInlineReply(NotifService.latestId, toastReplyField.text);
-                            toastReplyField.text = "";
-                            islandRoot.toastReplyOpen = false;
-                            islandRoot.liveToastActive = false;
-                            islandRoot.expanded = false;
+                        MouseArea {
+                            id: sendReplyMa
+                            anchors.fill: parent
+                            hoverEnabled: false
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                NotifService.sendInlineReply(NotifService.latestId, toastReplyField.text);
+                                toastReplyField.text = "";
+                                liveToastCard.islandRoot.toastReplyOpen = false;
+                                liveToastCard.islandRoot.liveToastActive = false;
+                                liveToastCard.islandRoot.expanded = false;
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Тонкая полоса таймера уведомления
+        // Тонкая полоса таймера уведомления (GPU Scale)
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 2.5
             radius: 1.25
-            color: Theme.uiTrackBg
+            color: liveToastCard.sty.trackBg
             clip: true
 
             Rectangle {
-                width: parent.width * islandRoot.toastProgress
-                height: parent.height
+                anchors.fill: parent
                 radius: 1.25
                 color: liveToastCard.toneColor
+                transform: Scale {
+                    origin.x: 0
+                    xScale: Math.max(0.0, Math.min(1.0, liveToastCard.islandRoot.toastProgress))
+                }
             }
         }
     }

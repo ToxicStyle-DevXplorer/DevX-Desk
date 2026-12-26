@@ -100,7 +100,7 @@ install_packages() {
         qt6-5compat qt6-declarative qt6-imageformats qt6-multimedia qt6-multimedia-ffmpeg
         qt6-svg qt6-wayland
         # Desktop apps & CLI utilities invoked by keybinds, bar, island & overlays
-        kitty fastfetch fuzzel btop dolphin yazi
+        kitty fastfetch fuzzel btop dolphin yazi zenity
         grim slurp wl-clipboard cliphist swappy imagemagick tesseract tesseract-data-eng tesseract-data-rus
         brightnessctl playerctl libnotify ffmpeg mpv yt-dlp trash-cli
         # Fonts (CJK for Katakana SFX, Nerd icons, Emoji) & GTK/icon theme
@@ -393,9 +393,10 @@ post_setup() {
     log "Setting executable permissions, fonts, PATH & initial theme..."
 
     if [ "$DRY_RUN" -eq 0 ]; then
-        chmod +x "$TARGET_HOME/.local/bin/devx-wall" "$TARGET_HOME/.local/bin/ffpick" "$TARGET_HOME/.local/bin/fflogo-apply" 2>/dev/null || true
+        chmod +x "$TARGET_HOME/.local/bin/devx-wall" "$TARGET_HOME/.local/bin/ffpick" "$TARGET_HOME/.local/bin/fflogo-apply" "$TARGET_HOME/.local/bin/qedit" "$TARGET_HOME/.local/bin/qstudio" 2>/dev/null || true
         chmod +x "$TARGET_HOME/.config/scripts/"* 2>/dev/null || true
         chmod +x "$TARGET_HOME/.config/quickshell/scripts/"*.py 2>/dev/null || true
+        find "$TARGET_HOME/.config/quickshell/scripts" -maxdepth 1 -type f ! -name '*.cpp' ! -name '*.py' -exec chmod +x {} + 2>/dev/null || true
         chmod +x "$TARGET_HOME/.config/quickshell/components/LockScreen/lyrics_sync.py" 2>/dev/null || true
         chmod +x "$TARGET_HOME/.config/quickshell/components/Clipboard/clip_daemon" "$TARGET_HOME/.config/quickshell/components/Clipboard/ocr_helper" "$TARGET_HOME/.config/quickshell/components/Clipboard/ocr_helper.py" 2>/dev/null || true
     fi

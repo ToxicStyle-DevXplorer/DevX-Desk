@@ -1,49 +1,37 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
-import Quickshell
-import Quickshell.Io
 import "../../../theme"
-import "../../../services"
-import ".."
 
 Rectangle {
-    required property var weatherRoot
     id: hourlyDrawerBox
-    Layout.fillWidth: true
-    Layout.preferredHeight: weatherRoot.showHourlyChart ? 46 : 0
-    visible: weatherRoot.showHourlyChart
-    enabled: weatherRoot.showHourlyChart
-    opacity: weatherRoot.showHourlyChart ? 1.0 : 0.0
-    radius: Theme.uiRad(8)
-    color: Theme.uiCard
+    required property var weatherRoot
+    readonly property var sty: weatherRoot.sty
+    radius: hourlyDrawerBox.sty.rad(8)
+    color: hourlyDrawerBox.sty.card
     border.width: 1
-    border.color: Theme.uiBorder
+    border.color: hourlyDrawerBox.sty.border
     clip: true
-
-    Behavior on opacity { NumberAnimation { duration: weatherRoot.animFast; easing.type: Easing.OutCubic } }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 4
         spacing: 2
-        transform: Translate {
-            y: weatherRoot.showHourlyChart ? 0 : 6
-            Behavior on y { NumberAnimation { duration: weatherRoot.animSmooth; easing.type: Easing.OutQuint } }
-        }
 
         // Компактная строка астрономии и качества воздуха внутри дровера
         RowLayout {
             Layout.fillWidth: true
             Text {
-                text: "󰖜 " + weatherRoot.sunriseTime + " · 󰖛 " + weatherRoot.sunsetTime
-                font.family: Theme.uiFontMono; font.pixelSize: 7; color: Theme.uiTextDim
+                text: "󰖜 " + hourlyDrawerBox.weatherRoot.sunriseTime + " · 󰖛 " + hourlyDrawerBox.weatherRoot.sunsetTime
+                textFormat: Text.PlainText
+                font.family: hourlyDrawerBox.sty.fontMono; font.pixelSize: 7; color: hourlyDrawerBox.sty.textDim
             }
             Item { Layout.fillWidth: true }
             Text {
-                text: "AQI " + weatherRoot.aqiUs + " · " + weatherRoot.currentProvider
-                font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                color: weatherRoot.aqiColor
+                text: "AQI " + hourlyDrawerBox.weatherRoot.aqiUs + " · " + hourlyDrawerBox.weatherRoot.currentProvider
+                textFormat: Text.PlainText
+                font.family: hourlyDrawerBox.sty.fontMono; font.pixelSize: 7; font.bold: true
+                color: hourlyDrawerBox.weatherRoot.aqiColor
             }
         }
 
@@ -53,15 +41,16 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             antialiasing: true
-            property var pts: weatherRoot.hourlyPoints
-            onPtsChanged: if (hourlyDrawerBox.visible && weatherRoot.isCurrentTab) requestPaint()
-            onVisibleChanged: if (hourlyDrawerBox.visible && weatherRoot.isCurrentTab) requestPaint()
-            onWidthChanged: if (hourlyDrawerBox.visible && weatherRoot.isCurrentTab) requestPaint()
+            renderStrategy: Canvas.Cooperative
+            property var pts: hourlyDrawerBox.weatherRoot.hourlyPoints
+            onPtsChanged: if (visible) requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
+            onWidthChanged: if (visible) requestPaint()
 
             onPaint: {
+                if (!visible || !pts || pts.length < 2 || width <= 10 || height <= 10) return;
                 let ctx = getContext("2d");
                 ctx.clearRect(0, 0, width, height);
-                if (!pts || pts.length < 2 || width <= 10 || height <= 10) return;
 
                 let minT = 999, maxT = -999;
                 for (let i = 0; i < pts.length; i++) {
@@ -81,8 +70,13 @@ Rectangle {
                     coords.push({ x: x, y: y, hr: pts[j].hr, temp: pts[j].temp, rain: pts[j].rain || 0 });
                 }
 
-                // Чистая одиночная кривая Безье
-                ctx.strokeStyle = Theme.uiAccent;
+                let acc = hourlyDrawerBox.sty.accent;
+                let cardCol = hourlyDrawerBox.sty.card;
+                let textCol = hourlyDrawerBox.sty.text;
+                let dimCol = hourlyDrawerBox.sty.textDim;
+                let rainCol = hourlyDrawerBox.sty.info;
+
+                ctx.strokeStyle = acc;
                 ctx.lineWidth = 1.6;
                 ctx.lineCap = "round";
                 ctx.beginPath();
@@ -98,18 +92,18 @@ Rectangle {
                 for (let m = 0; m < coords.length; m++) {
                     let c = coords[m];
 
-                    ctx.fillStyle = Theme.uiCard;
+                    ctx.fillStyle = cardCol;
                     ctx.beginPath();
                     ctx.arc(c.x, c.y, 2.3, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.lineWidth = 1.3;
-                    ctx.strokeStyle = Theme.uiAccent;
+                    ctx.strokeStyle = acc;
                     ctx.stroke();
 
-                    ctx.fillStyle = Theme.uiText;
+                    ctx.fillStyle = textCol;
                     ctx.fillText(c.temp + "°", c.x, Math.max(7, c.y - 4));
 
-                    ctx.fillStyle = c.rain >= 30 ? "#38BDF8" : Theme.uiTextDim;
+                    ctx.fillStyle = c.rain >= 30 ? rainCol : dimCol;
                     ctx.fillText(c.hr, c.x, height - 1);
                 }
             }

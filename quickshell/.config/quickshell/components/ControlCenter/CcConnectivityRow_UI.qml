@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "../../services"
+import "../Shared"
 
 RowLayout {
     id: connRow
@@ -259,5 +260,12 @@ RowLayout {
                 color: connRow.cc.uiOnAccent
             }
         }
+    }
+
+    StyleTriggerBtn_UI {
+        Layout.alignment: Qt.AlignVCenter
+        moduleId: "control-center"
+        moduleTitle: "Control Center"
+        btnSize: 26
     }
 }

@@ -13,6 +13,7 @@ import "../../services"
 
 Item {
     id: canvasRoot
+    clip: true
 
     required property var editor
 

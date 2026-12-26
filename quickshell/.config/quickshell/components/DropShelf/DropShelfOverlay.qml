@@ -26,30 +26,37 @@ PanelWindow {
         Qt.resolvedUrl("../../scripts/dropshelf_helper").toString().replace(/^file:\/\//, "")
     )
     readonly property string homeDir: Quickshell.env("HOME") || ""
-    readonly property bool animEnabled: !Theme.uiPerfMode && Theme.uiAllowAnims
+    property var sty: Theme.resolveStyle("drop-shelf")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "drop-shelf") root.sty = Theme.resolveStyle("drop-shelf");
+        }
+    }
+    readonly property bool animEnabled: !Theme.uiPerfMode && sty.allowAnims
 
-    // Cached alpha & accent colors (0 per-delegate Qt.alpha / Qt.lighter calls)
-    readonly property color cCardBg: Qt.alpha(Theme.uiCard, Theme.uiAlpha)
-    readonly property color cDropBg: Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.12 : 0.08)
-    readonly property color cAccent10: Qt.alpha(Theme.uiAccent, 0.10)
-    readonly property color cAccent16: Qt.alpha(Theme.uiAccent, 0.16)
-    readonly property color cAccent18: Qt.alpha(Theme.uiAccent, 0.18)
-    readonly property color cAccent22: Qt.alpha(Theme.uiAccent, 0.22)
-    readonly property color cAccentLight: Qt.lighter(Theme.uiAccent, 1.08)
-    readonly property color cInfo22: Qt.alpha(Theme.uiInfo, 0.22)
-    readonly property color cDanger16: Qt.alpha(Theme.uiDanger, Theme.uiIsDark ? 0.16 : 0.10)
-    readonly property color cDanger20: Qt.alpha(Theme.uiDanger, 0.20)
-    readonly property color cDangerBorder: Qt.alpha(Theme.uiDanger, 0.55)
-    readonly property color cRowHoverBg: Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.10 : 0.06)
+    // Cached alpha & accent colors (per-component override via Theme.resolveStyle)
+    readonly property color cCardBg: Qt.alpha(sty.card, sty.alpha)
+    readonly property color cDropBg: Qt.alpha(sty.accent, sty.isDark ? 0.12 : 0.08)
+    readonly property color cAccent10: Qt.alpha(sty.accent, 0.10)
+    readonly property color cAccent16: Qt.alpha(sty.accent, 0.16)
+    readonly property color cAccent18: Qt.alpha(sty.accent, 0.18)
+    readonly property color cAccent22: Qt.alpha(sty.accent, 0.22)
+    readonly property color cAccentLight: Qt.lighter(sty.accent, 1.08)
+    readonly property color cInfo22: Qt.alpha(sty.info, 0.22)
+    readonly property color cDanger16: Qt.alpha(sty.danger, sty.isDark ? 0.16 : 0.10)
+    readonly property color cDanger20: Qt.alpha(sty.danger, 0.20)
+    readonly property color cDangerBorder: Qt.alpha(sty.danger, 0.55)
+    readonly property color cRowHoverBg: Qt.alpha(sty.accent, sty.isDark ? 0.10 : 0.06)
 
     // Cached radii
-    readonly property int rad6: Theme.uiRad(6)
-    readonly property int rad7: Theme.uiRad(7)
-    readonly property int rad8: Theme.uiRad(8)
-    readonly property int rad9: Theme.uiRad(9)
-    readonly property int rad10: Theme.uiRad(10)
-    readonly property int rad12: Theme.uiRad(12)
-    readonly property int rad14: Theme.uiRad(14)
+    readonly property int rad6: sty.rad(6)
+    readonly property int rad7: sty.rad(7)
+    readonly property int rad8: sty.rad(8)
+    readonly property int rad9: sty.rad(9)
+    readonly property int rad10: sty.rad(10)
+    readonly property int rad12: sty.rad(12)
+    readonly property int rad14: sty.rad(14)
 
     readonly property var kindGlyphMap: ({
         "dir": "󰉋",
@@ -767,11 +774,11 @@ PanelWindow {
                 radius: root.rad12
                 color: root.cCardBg
                 border.width: dropArea.containsDrag ? 2 : 1
-                border.color: dropArea.containsDrag ? Theme.uiAccent : (edgeHover.containsMouse ? Theme.uiBorderActive : Theme.uiBorder)
+                border.color: dropArea.containsDrag ? root.sty.accent : (edgeHover.containsMouse ? root.sty.borderActive : root.sty.border)
 
                 Behavior on border.color {
                     enabled: root.animEnabled
-                    ColorAnimation { duration: Theme.uiDur(140) }
+                    ColorAnimation { duration: root.sty.dur(140) }
                 }
 
                 ColumnLayout {
@@ -783,8 +790,8 @@ PanelWindow {
                         Layout.alignment: Qt.AlignHCenter
                         text: "◂"
                         textFormat: Text.PlainText
-                        color: edgeHover.containsMouse || dropArea.containsDrag ? Theme.uiAccent : Theme.uiTextDim
-                        font.family: Theme.uiFontMono
+                        color: edgeHover.containsMouse || dropArea.containsDrag ? root.sty.accent : root.sty.textDim
+                        font.family: root.sty.fontMono
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -799,8 +806,8 @@ PanelWindow {
                             text: "SHELF · " + root.items.length
                             textFormat: Text.PlainText
                             renderType: Text.QtRendering
-                            color: dropArea.containsDrag ? Theme.uiAccent : Theme.uiText
-                            font.family: Theme.uiFontMono
+                            color: dropArea.containsDrag ? root.sty.accent : root.sty.text
+                            font.family: root.sty.fontMono
                             font.pixelSize: 10
                             font.bold: true
                         }
@@ -811,7 +818,7 @@ PanelWindow {
                         Layout.preferredWidth: 6
                         Layout.preferredHeight: 6
                         radius: 3
-                        color: root.missingCount > 0 ? Theme.uiDanger : (root.items.length > 0 ? Theme.uiAccent : Theme.uiTextDim)
+                        color: root.missingCount > 0 ? root.sty.danger : (root.items.length > 0 ? root.sty.accent : root.sty.textDim)
                     }
                 }
 
@@ -834,26 +841,26 @@ PanelWindow {
         radius: root.rad14
         color: root.cCardBg
         border.width: dropArea.containsDrag ? 2 : 1
-        border.color: dropArea.containsDrag ? Theme.uiAccent : Theme.uiBorder
+        border.color: dropArea.containsDrag ? root.sty.accent : root.sty.border
 
         Behavior on border.color {
             enabled: root.animEnabled
-            ColorAnimation { duration: Theme.uiDur(140) }
+            ColorAnimation { duration: root.sty.dur(140) }
         }
 
         // Ленивый MangaEditChrome_UI (только когда полка открыта, развёрнута и включён Manga-режим)
         Loader {
             anchors.fill: parent
-            active: root.overlayVisible && !root.collapsed && Theme.uiIsManga
+            active: root.overlayVisible && !root.collapsed && root.sty.isManga
             asynchronous: true
             sourceComponent: Component {
                 MangaEditChrome_UI {
-                    accent: Theme.uiAccent
+                    accent: root.sty.accent
                     radius: card.radius
-                    isDark: Theme.uiIsDark
+                    isDark: root.sty.isDark
                     perfMode: Theme.uiPerfMode
-                    fxEnabled: Theme.uiAllowAnims && !Theme.uiPerfMode
-                    durMul: Theme.uiDurMul
+                    fxEnabled: root.sty.allowAnims && !Theme.uiPerfMode
+                    durMul: root.sty.durMul
                     tagText: "SHELF // " + root.items.length
                 }
             }
@@ -885,14 +892,16 @@ PanelWindow {
 
                 WindowControls_UI {
                     windowClass: "devx-dropshelf"
+                    styleModuleId: "drop-shelf"
+                    styleModuleTitle: "Drop Shelf"
                     onCloseRequested: root.close()
                 }
 
                 Text {
                     text: "DROP SHELF"
                     textFormat: Text.PlainText
-                    color: Theme.uiText
-                    font.family: Theme.uiFontMono
+                    color: root.sty.text
+                    font.family: root.sty.fontMono
                     font.pixelSize: 12
                     font.bold: true
                     Layout.fillWidth: true

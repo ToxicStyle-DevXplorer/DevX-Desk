@@ -49,8 +49,8 @@ Rectangle {
                 anchors.fill: parent
                 source: loupeCard.visible ? "file:///tmp/devx-shot-freeze.png" : ""
                 smooth: false
-                cache: true
-                asynchronous: false
+                cache: false
+                asynchronous: true
                 fillMode: Image.Stretch
                 sourceClipRect: Qt.rect(loupeCard.clipX, loupeCard.clipY, 9, 9)
             }

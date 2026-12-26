@@ -17,24 +17,31 @@ PanelWindow {
         Qt.resolvedUrl("../../scripts/hardware_helper").toString().replace(/^file:\/\//, "")
     )
 
-    readonly property bool isDark: Theme.uiIsDark
-    readonly property color cBg: Theme.uiBg
-    readonly property color cCard: Theme.uiCard
-    readonly property color cElevated: Theme.uiElevated
-    readonly property color cText: Theme.uiText
-    readonly property color cTextDim: Theme.uiTextDim
-    readonly property color cAccent: Theme.uiAccent
-    readonly property color cOnAccent: Theme.uiOnAccent
-    readonly property color cBorder: Theme.uiBorder
-    readonly property color cDanger: Theme.uiDanger
-    readonly property color cSuccess: Theme.uiSuccess
-    readonly property color cWarning: Theme.uiWarning
-    readonly property string fDisplay: Theme.uiFontDisplay
-    readonly property string fMono: Theme.uiFontMono
+    property var sty: Theme.resolveStyle("hardware-lab")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "hardware-lab") root.sty = Theme.resolveStyle("hardware-lab");
+        }
+    }
+    readonly property bool isDark: sty.isDark
+    readonly property color cBg: sty.bg
+    readonly property color cCard: sty.card
+    readonly property color cElevated: sty.elevated
+    readonly property color cText: sty.text
+    readonly property color cTextDim: sty.textDim
+    readonly property color cAccent: sty.accent
+    readonly property color cOnAccent: sty.onAccent
+    readonly property color cBorder: sty.border
+    readonly property color cDanger: sty.danger
+    readonly property color cSuccess: sty.success
+    readonly property color cWarning: sty.warning
+    readonly property string fDisplay: sty.fontDisplay
+    readonly property string fMono: sty.fontMono
 
     // Кэшированные полупрозрачные цвета, радиусы и шрифты
     readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.48 : 0.24)
-    readonly property color cPanelBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.86, Theme.uiAlpha))
+    readonly property color cPanelBg: Qt.alpha(cBg, sty.solid ? 1.0 : Math.max(0.86, sty.alpha))
     readonly property color cWarningTint: Qt.alpha(cWarning, 0.16)
     readonly property color cTermBg: Qt.alpha("#000000", isDark ? 0.35 : 0.06)
     readonly property color cBatTrackBg: Qt.alpha(cText, 0.12)
@@ -51,8 +58,9 @@ PanelWindow {
     readonly property var batKindIcons: ({ "mouse": "󰍽", "keyboard": "󰌌", "audio": "󰋋" })
     readonly property int maxLogLines: 600
 
-    function r(n: real): int { return Theme.uiRad(n); }
-    function fs(n: real): int { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
+    function r(n: real): int { return sty.rad(n); }
+    function fs(n: real): int { return sty.fs(n); }
+    function dur(ms: int): int { return sty.dur(ms); }
 
     property var ports: []
     property bool inUucp: true
@@ -423,7 +431,12 @@ PanelWindow {
                 // Header
                 RowLayout {
                     Layout.fillWidth: true; spacing: 10
-                    WindowControls_UI { onCloseRequested: root.close(); onMinimizeRequested: root.close() }
+                    WindowControls_UI {
+                        styleModuleId: "hardware-lab"
+                        styleModuleTitle: "Hardware Lab"
+                        onCloseRequested: root.close()
+                        onMinimizeRequested: root.close()
+                    }
                     Column {
                         spacing: 1
                         Text {

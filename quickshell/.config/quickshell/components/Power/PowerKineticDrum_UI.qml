@@ -27,6 +27,22 @@ Item {
     readonly property bool isDestructiveSel: !!(power.selectedAction && power.selectedAction.destructive)
     readonly property color reticleColor: isDestructiveSel ? power.cDanger : power.cAccent
 
+    // Hidden exact pixel-width probe for active action word (handles letterSpacing & Font.Black accurately)
+    Text {
+        id: activeTitleProbe
+        visible: false
+        text: drumRoot.power.selectedAction ? drumRoot.power.selectedAction.title : ""
+        textFormat: Text.PlainText
+        font.family: drumRoot.power.fontDrum
+        font.pixelSize: drumRoot.baseFontPx
+        font.weight: Font.Black
+        font.letterSpacing: 1.5
+    }
+
+    // Adaptive width of active highlight band (18px left pad + 24px num + 16px gap + word + 24px right pad)
+    readonly property int maxBandW: Math.max(220, Math.round(drumRoot.width - drumRoot.leftGutter - rightMetaRow.implicitWidth - 52))
+    readonly property int adaptiveBandW: Math.min(maxBandW, Math.max(160, Math.ceil(18 + 24 + 16 + activeTitleProbe.implicitWidth + 24)))
+
     // Top-left DevX session badge (compact pill)
     Row {
         id: topLeftMeta
@@ -86,10 +102,11 @@ Item {
         height: drumRoot.slotH
         z: 20
 
-        // Subtle DevX highlight band behind focused drum item
+        // Adaptive DevX highlight band behind focused drum item (smoothly resizes to active word)
         Rectangle {
+            id: highlightBand
             x: drumRoot.leftGutter - 18
-            width: Math.min(drumRoot.width - drumRoot.leftGutter + 10, 480)
+            width: drumRoot.adaptiveBandW
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.topMargin: 6
@@ -97,21 +114,27 @@ Item {
             radius: drumRoot.power.rad10
             color: drumRoot.isDestructiveSel ? drumRoot.power.cDanger16 : drumRoot.power.cAccent14
             border.width: 1
-            border.color: Qt.alpha(drumRoot.reticleColor, 0.32)
+            border.color: Qt.alpha(drumRoot.reticleColor, 0.36)
 
+            Behavior on width {
+                enabled: drumRoot.power.iosAnimOn
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
             Behavior on color {
-                enabled: drumRoot.power.animMs > 0
-                ColorAnimation { duration: drumRoot.power.animMs; easing.type: Easing.OutCubic }
+                enabled: drumRoot.power.iosAnimOn
+                ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
+            }
+            Behavior on border.color {
+                enabled: drumRoot.power.iosAnimOn
+                ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
             }
         }
 
-        // Left bracket [
+        // Left bracket [ (aligned cleanly to highlightBand left edge)
         Item {
-            x: drumRoot.leftGutter - 18
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.topMargin: 6
-            anchors.bottomMargin: 6
+            x: highlightBand.x
+            anchors.top: highlightBand.top
+            anchors.bottom: highlightBand.bottom
             width: 12
 
             Rectangle {
@@ -121,6 +144,7 @@ Item {
                 width: 2
                 radius: 1
                 color: drumRoot.reticleColor
+                Behavior on color { enabled: drumRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
             }
             Rectangle {
                 anchors.left: parent.left
@@ -129,6 +153,7 @@ Item {
                 height: 2
                 radius: 1
                 color: drumRoot.reticleColor
+                Behavior on color { enabled: drumRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
             }
             Rectangle {
                 anchors.left: parent.left
@@ -136,6 +161,35 @@ Item {
                 width: 10
                 height: 2
                 radius: 1
+                color: drumRoot.reticleColor
+                Behavior on color { enabled: drumRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+            }
+        }
+
+        // Compact hotkey badge gliding smoothly right outside the adaptive highlight band
+        Rectangle {
+            id: focusedHotkeyBadge
+            visible: drumRoot.power.selectedAction !== null
+            anchors.left: highlightBand.right
+            anchors.leftMargin: 12
+            anchors.verticalCenter: highlightBand.verticalCenter
+            height: 22
+            width: Math.ceil(focusedHkTxt.implicitWidth) + 12
+            radius: drumRoot.power.rad6
+            color: drumRoot.power.cTileBg
+            border.width: 1
+            border.color: Qt.alpha(drumRoot.reticleColor, 0.40)
+
+            Behavior on border.color { enabled: drumRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+
+            Text {
+                id: focusedHkTxt
+                anchors.centerIn: parent
+                text: drumRoot.power.selectedAction ? drumRoot.power.selectedAction.hotkey : ""
+                textFormat: Text.PlainText
+                font.family: drumRoot.power.fontMono
+                font.pixelSize: 11
+                font.weight: Font.Bold
                 color: drumRoot.reticleColor
             }
         }
@@ -154,6 +208,7 @@ Item {
 
         // Index pill & action prompt aligned on right side of reticle
         Row {
+            id: rightMetaRow
             anchors.right: parent.right
             anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
@@ -212,16 +267,14 @@ Item {
             }
         }
 
-        // Click Guard 2px progress line along bottom of reticle
+        // Click Guard 2px progress line along bottom of adaptive highlight band
         Rectangle {
             visible: drumRoot.power.isConfirming
-            anchors.left: parent.left
-            anchors.leftMargin: drumRoot.leftGutter - 18
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 6
+            x: highlightBand.x
+            anchors.bottom: highlightBand.bottom
             height: 2
             radius: 1
-            width: Math.round(Math.max(0, Math.min(drumRoot.width - drumRoot.leftGutter + 10, 480) * drumRoot.power.confirmProgress))
+            width: Math.round(highlightBand.width * drumRoot.power.confirmProgress)
             color: drumRoot.power.cDanger
         }
     }
@@ -351,37 +404,16 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
 
                     Behavior on color {
-                        enabled: drumRoot.power.animMs > 0
-                        ColorAnimation { duration: drumRoot.power.animMs; easing.type: Easing.OutCubic }
-                    }
-                }
-
-                // Compact hotkey badge on focused row
-                Rectangle {
-                    visible: drumDel.isCurrent
-                    height: 22
-                    width: hkTxt.implicitWidth + 12
-                    radius: drumRoot.power.rad6
-                    color: drumRoot.power.cTileBg
-                    border.width: 1
-                    border.color: drumRoot.power.cHairline
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Text {
-                        id: hkTxt
-                        anchors.centerIn: parent
-                        text: drumDel.modelData.hotkey
-                        textFormat: Text.PlainText
-                        font.family: drumRoot.power.fontMono
-                        font.pixelSize: 11
-                        font.weight: Font.Bold
-                        color: drumRoot.power.cTextDim
+                        enabled: drumRoot.power.iosAnimOn
+                        ColorAnimation { duration: 150; easing.type: Easing.OutCubic }
                     }
                 }
             }
 
             MouseArea {
+                id: drumItemMa
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     if (drumDel.isCurrent) {

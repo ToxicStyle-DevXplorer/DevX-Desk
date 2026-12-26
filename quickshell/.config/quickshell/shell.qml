@@ -1,4 +1,3 @@
-import "components/LockScreen"
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -230,13 +229,18 @@ ShellRoot {
         id: youtubeLoader
         active: false
         sourceComponent: YouTubeOverlay {}
+        readonly property bool hasBackgroundJob: item !== null && (item.inlineHasMedia || item.isDownloading || Boolean(item.mpvState && item.mpvState.running))
+        onHasBackgroundJobChanged: {
+            if (!hasBackgroundJob && (!item || !item.overlayVisible))
+                ytUnloadTimer.restart();
+        }
         Connections {
             target: youtubeLoader.item
             ignoreUnknownSignals: true
             function onOverlayVisibleChanged() {
                 if (youtubeLoader.item && youtubeLoader.item.overlayVisible) {
                     ytUnloadTimer.stop();
-                } else {
+                } else if (!youtubeLoader.hasBackgroundJob) {
                     ytUnloadTimer.restart();
                 }
             }
@@ -244,7 +248,7 @@ ShellRoot {
         Timer {
             id: ytUnloadTimer
             interval: 550
-            onTriggered: if (!youtubeLoader.item || !youtubeLoader.item.overlayVisible) youtubeLoader.active = false
+            onTriggered: if (!youtubeLoader.item || (!youtubeLoader.item.overlayVisible && !youtubeLoader.hasBackgroundJob)) youtubeLoader.active = false
         }
     }
 
@@ -312,14 +316,19 @@ ShellRoot {
         id: wallpaperLoader
         active: false
         sourceComponent: WallpaperPicker {}
+        readonly property bool hasWsBindings: item !== null && item.wsWallpaperMap !== undefined && Object.keys(item.wsWallpaperMap || {}).length > 0
         Component.onCompleted: if (SystemState.wallpaperPickerOpen) active = true
+        onHasWsBindingsChanged: {
+            if (!hasWsBindings && !SystemState.wallpaperPickerOpen)
+                wallUnloadTimer.start();
+        }
         Connections {
             target: SystemState
             function onWallpaperPickerOpenChanged() {
                 if (SystemState.wallpaperPickerOpen) {
                     wallUnloadTimer.stop();
                     wallpaperLoader.active = true;
-                } else {
+                } else if (!wallpaperLoader.hasWsBindings) {
                     wallUnloadTimer.start();
                 }
             }
@@ -327,7 +336,7 @@ ShellRoot {
         Timer {
             id: wallUnloadTimer
             interval: 450
-            onTriggered: if (!SystemState.wallpaperPickerOpen) wallpaperLoader.active = false
+            onTriggered: if (!SystemState.wallpaperPickerOpen && !wallpaperLoader.hasWsBindings) wallpaperLoader.active = false
         }
     }
 
@@ -335,14 +344,19 @@ ShellRoot {
         id: dashLoader
         active: false
         sourceComponent: Dashboard {}
+        readonly property bool hasBackgroundJob: item !== null && Boolean(item.fanBoostActive)
         Component.onCompleted: if (SystemState.dashboardOpen) active = true
+        onHasBackgroundJobChanged: {
+            if (!hasBackgroundJob && !SystemState.dashboardOpen)
+                dashUnloadTimer.start();
+        }
         Connections {
             target: SystemState
             function onDashboardOpenChanged() {
                 if (SystemState.dashboardOpen) {
                     dashUnloadTimer.stop();
                     dashLoader.active = true;
-                } else {
+                } else if (!dashLoader.hasBackgroundJob) {
                     dashUnloadTimer.start();
                 }
             }
@@ -350,7 +364,7 @@ ShellRoot {
         Timer {
             id: dashUnloadTimer
             interval: 450
-            onTriggered: if (!SystemState.dashboardOpen) dashLoader.active = false
+            onTriggered: if (!SystemState.dashboardOpen && !dashLoader.hasBackgroundJob) dashLoader.active = false
         }
     }
 
@@ -699,6 +713,40 @@ ShellRoot {
         id: dropShelfUnloadTimer
         interval: 550
         onTriggered: if (!dropShelfLoader.item || (!dropShelfLoader.item.overlayVisible && !dropShelfLoader.item.busy)) dropShelfLoader.active = false
+    }
+
+    // --- 9. Per-Component Visual Style Overlay (ленивая загрузка, 0% CPU/VRAM в покое) ---
+    Loader {
+        id: componentStyleOverlayLoader
+        property bool keepAlive: false
+        active: Theme.styleEditorOpen || keepAlive
+        sourceComponent: ComponentStyleOverlay_UI {}
+    }
+    Connections {
+        target: Theme
+        function onStyleEditorOpenChanged() {
+            if (Theme.styleEditorOpen) {
+                componentStyleUnloadTimer.stop();
+                componentStyleOverlayLoader.keepAlive = true;
+            } else {
+                componentStyleUnloadTimer.interval = 450;
+                componentStyleUnloadTimer.restart();
+            }
+        }
+    }
+    Timer {
+        id: componentStyleUnloadTimer
+        interval: 450
+        onTriggered: {
+            if (Theme.styleEditorOpen) return;
+            if (componentStyleOverlayLoader.item && componentStyleOverlayLoader.item.windowOpacity > 0.01) {
+                interval = 100;
+                restart();
+            } else {
+                interval = 450;
+                componentStyleOverlayLoader.keepAlive = false;
+            }
+        }
     }
 }
 

@@ -245,11 +245,23 @@ PanelWindow {
 
     function applyCfg(d: var): void {
         if (!d) return;
+        const ov = (d.componentOverrides && d.componentOverrides["control-center"] && d.componentOverrides["control-center"].enabled === true)
+            ? d.componentOverrides["control-center"] : null;
         const keys = cfgKeys;
         for (let i = 0; i < keys.length; i++) {
             const k = keys[i];
-            if (d[k] !== undefined && d[k] !== null && ccWindow[k] !== d[k]) {
-                ccWindow[k] = d[k];
+            const rawVal = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
+            if (rawVal !== undefined && rawVal !== null && ccWindow[k] !== rawVal) {
+                ccWindow[k] = rawVal;
+            }
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if ((id === "" || id === "control-center") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                ccWindow.applyCfg(Theme._rawUiCfg);
             }
         }
     }
@@ -263,14 +275,24 @@ PanelWindow {
         function reloadStyle(): void { ccWindow.reloadStyleConfig(); }
     }
 
+    Timer {
+        id: cfgReloadDebounce
+        interval: 45
+        onTriggered: cfgFileView.reload()
+    }
+
     FileView {
         id: cfgFileView
         path: ccWindow.uiCfgPath
         blockLoading: false
         watchChanges: true
-        onFileChanged: reload()
+        property string _lastUiCfgRaw: ""
+        onFileChanged: cfgReloadDebounce.restart()
         onLoaded: {
-            try { ccWindow.applyCfg(JSON.parse(text() || "{}")); } catch (e) {}
+            const raw = (text() || "").trim();
+            if (!raw || raw === _lastUiCfgRaw) return;
+            _lastUiCfgRaw = raw;
+            try { ccWindow.applyCfg(JSON.parse(raw)); } catch (e) {}
         }
     }
 

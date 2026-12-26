@@ -238,6 +238,8 @@ WlSessionLockSurface {
 
     function applyCfg(d) {
         if (!d) return;
+        const ov = (d.componentOverrides && d.componentOverrides["lock-screen"] && d.componentOverrides["lock-screen"].enabled === true)
+            ? d.componentOverrides["lock-screen"] : null;
         const keys = [
             "stylePreset", "lockStyle", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
             "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle",
@@ -246,7 +248,8 @@ WlSessionLockSurface {
         ];
         for (let i = 0; i < keys.length; i++) {
             const k = keys[i];
-            if (d[k] !== undefined && d[k] !== null) root[k] = d[k];
+            const rawVal = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
+            if (rawVal !== undefined && rawVal !== null && root[k] !== rawVal) root[k] = rawVal;
         }
     }
 
@@ -255,9 +258,13 @@ WlSessionLockSurface {
         path: root.uiCfgPath
         blockLoading: true
         watchChanges: true
+        property string _lastUiCfgRaw: ""
         onFileChanged: reload()
         onLoaded: {
-            try { root.applyCfg(JSON.parse(text() || "{}")); } catch (e) {}
+            const raw = (text() || "").trim();
+            if (!raw || raw === _lastUiCfgRaw) return;
+            _lastUiCfgRaw = raw;
+            try { root.applyCfg(JSON.parse(raw)); } catch (e) {}
         }
     }
 
@@ -432,12 +439,9 @@ WlSessionLockSurface {
         id: cavaProc
         running: !root.auth.leaving && !(root.perfMode && root.lockStyle === "bios" && !root.mediaActive)
         command: [
-            "sh", "-c",
-            "command -v cava >/dev/null 2>&1 || exit 0; " +
-            "CFG=/tmp/devx-lock-cava-$$.conf; " +
-            "trap 'rm -f \"$CFG\"' EXIT INT TERM; " +
-            "printf '[general]\\nframerate = " + (root.perfMode ? "30" : "60") + "\\nbars = 48\\n[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\nbar_delimiter = 59\\n' > \"$CFG\"; " +
-            "exec cava -p \"$CFG\""
+            Quickshell.env("HOME") + "/.config/quickshell/scripts/music_fast_helper",
+            "--cava-run",
+            root.perfMode ? "30" : "60"
         ]
         stdout: SplitParser {
             onRead: (line) => {

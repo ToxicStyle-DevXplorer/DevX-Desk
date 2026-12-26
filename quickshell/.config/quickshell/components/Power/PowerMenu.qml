@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "../../theme"
 import "../../services"
+import "../Shared"
 
 PanelWindow {
     id: powerWindow
@@ -35,28 +36,33 @@ PanelWindow {
     color: "transparent"
 
     // =========================================================================
-    // DEVX LIVE THEME TOKENS (zero hardcoded palettes, zero Qt.fontFamilies())
+    // DEVX LIVE THEME TOKENS (per-component override via Theme.resolveStyle)
     // =========================================================================
-    readonly property bool isDark: Theme.uiIsDark
-    readonly property color cBg: Theme.uiBg
-    readonly property color cCard: Theme.uiCard
-    readonly property color cElevated: Theme.uiElevated
-    readonly property color cText: Theme.uiText
-    readonly property color cTextDim: Theme.uiTextDim
-    readonly property color cAccent: (!isDark && Theme.uiAccent.hslLightness > 0.48)
-                                     ? Qt.darker(Theme.uiAccent, 1.45)
-                                     : Theme.uiAccent
-    readonly property color cOnAccent: Theme.uiOnAccent
-    readonly property color cBorder: Theme.uiBorder
-    readonly property color cBorderActive: Theme.uiBorderActive
-    readonly property color cDanger: Theme.uiDanger
-    readonly property color cSuccess: Theme.uiSuccess
-    readonly property color cWarning: Theme.uiWarning
-    readonly property color cInfo: Theme.uiInfo
+    property var st: Theme.resolveStyle("devx-power-console")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "devx-power-console") powerWindow.st = Theme.resolveStyle("devx-power-console");
+        }
+    }
+    readonly property bool isDark: st.isDark
+    readonly property color cBg: st.bg
+    readonly property color cCard: st.card
+    readonly property color cElevated: st.elevated
+    readonly property color cText: st.text
+    readonly property color cTextDim: st.textDim
+    readonly property color cAccent: st.accent
+    readonly property color cOnAccent: st.onAccent
+    readonly property color cBorder: st.border
+    readonly property color cBorderActive: st.borderActive
+    readonly property color cDanger: st.danger
+    readonly property color cSuccess: st.success
+    readonly property color cWarning: st.warning
+    readonly property color cInfo: st.info
 
     // Cached alpha & geometry tokens
     readonly property color cBackdrop: Qt.alpha(cBg, peekMode ? 0.05 : (hyprEcoMode ? 0.94 : (isDark ? 0.78 : 0.80)))
-    readonly property color cPanelBg: Qt.alpha(cCard, hyprEcoMode ? 0.96 : (isDark ? 0.88 : 0.92))
+    readonly property color cPanelBg: Qt.alpha(cCard, hyprEcoMode ? 0.96 : Math.max(0.75, st.alpha))
     readonly property color cTileBg: Qt.alpha(cElevated, isDark ? 0.62 : 0.72)
     readonly property color cAccent14: Qt.alpha(cAccent, isDark ? 0.16 : 0.13)
     readonly property color cAccent22: Qt.alpha(cAccent, isDark ? 0.24 : 0.19)
@@ -66,18 +72,23 @@ PanelWindow {
     readonly property color cHairline: Qt.alpha(cBorder, isDark ? 0.55 : 0.75)
     readonly property color cHoverTint: Qt.alpha(cText, isDark ? 0.07 : 0.05)
 
-    readonly property int rad6: Theme.uiRad(6)
-    readonly property int rad8: Theme.uiRad(8)
-    readonly property int rad10: Theme.uiRad(10)
-    readonly property int radOuter: Theme.uiRadOuter
+    readonly property int rad6: st.rad(6)
+    readonly property int rad8: st.rad(8)
+    readonly property int rad10: st.rad(10)
+    readonly property int radOuter: st.radOuter
 
-    readonly property int animMs: (Theme.uiAllowAnims && !Theme.uiPerfMode) ? 135 : 0
+    readonly property int animMs: (st.allowAnims && !Theme.uiPerfMode && !Theme.uiReduceMotion) ? st.dur(135) : 0
+    readonly property bool iosAnimOn: !Theme.uiPerfMode && !Theme.uiReduceMotion && st.allowAnims
+    readonly property int pressDownMs: iosAnimOn ? 90 : 0
+    readonly property int pressUpMs: iosAnimOn ? 220 : 0
+    readonly property int slideMs: iosAnimOn ? 240 : 0
+    readonly property int colorMs: iosAnimOn ? 150 : 0
     readonly property int safeInset: Math.round(Math.max(18, Math.min(28, width * 0.018)))
 
-    readonly property string fontDrum: Theme.uiFontDisplay
-    readonly property string fontSans: Theme.uiFontDisplay
-    readonly property string fontMono: Theme.uiFontMono
-    readonly property string fontIcon: Theme.uiFontMono
+    readonly property string fontDrum: st.fontDisplay
+    readonly property string fontSans: st.fontDisplay
+    readonly property string fontMono: st.fontMono
+    readonly property string fontIcon: st.fontMono
 
     // Battery helper (never named "onBattery" to avoid Qt signal-handler clash)
     readonly property bool isOnBattery: SystemState.hasBattery && SystemState.batteryStatus.toLowerCase() === "discharging"
@@ -156,8 +167,11 @@ PanelWindow {
         return parts.join(":");
     }
     readonly property bool coffeeShouldInhibit: keepAwake && coffeeInhibitWhat !== ""
-    readonly property bool coffeeInhibitRunning: coffeeInhibitProc.running
+    readonly property bool coffeeInhibitRunning: coffeeInhibitProc.running || (_externalCoffeeAlive && coffeeShouldInhibit)
     property string _activeInhibitWhat: ""
+    property bool _coffeeRestartPending: false
+    property bool _coffeeUserDirty: false
+    property bool _externalCoffeeAlive: false
     property string _pendingSaveJson: ""
 
     // =========================================================================
@@ -384,15 +398,9 @@ PanelWindow {
         Quickshell.execDetached(["sh", "-c", powerCmd("screenon")]);
     }
 
-    function syncCoffeeInhibitor(): void {
-        if (!coffeeShouldInhibit) {
-            if (coffeeInhibitProc.running) coffeeInhibitProc.running = false;
-            _activeInhibitWhat = "";
-            return;
-        }
+    function _startCoffeeInhibitProc(): void {
+        if (!coffeeShouldInhibit) return;
         let what = coffeeInhibitWhat;
-        if (coffeeInhibitProc.running && _activeInhibitWhat === what) return;
-        if (coffeeInhibitProc.running) coffeeInhibitProc.running = false;
         _activeInhibitWhat = what;
         coffeeInhibitProc.command = [
             "systemd-inhibit",
@@ -405,28 +413,61 @@ PanelWindow {
         coffeeInhibitProc.running = true;
     }
 
-    onCoffeeShouldInhibitChanged: syncCoffeeInhibitor()
-    onCoffeeInhibitWhatChanged: if (coffeeShouldInhibit) syncCoffeeInhibitor()
+    function syncCoffeeInhibitor(): void {
+        if (!coffeeShouldInhibit) {
+            _coffeeRestartPending = false;
+            _activeInhibitWhat = "";
+            if (coffeeInhibitProc.running) coffeeInhibitProc.running = false;
+            if (!coffeeCleanupProc.running) coffeeCleanupProc.running = true;
+            return;
+        }
+        let what = coffeeInhibitWhat;
+        if (coffeeInhibitProc.running && _activeInhibitWhat === what) {
+            _coffeeRestartPending = false;
+            return;
+        }
+        _coffeeRestartPending = true;
+        if (coffeeInhibitProc.running) {
+            coffeeInhibitProc.running = false;
+        } else if (!coffeeCleanupProc.running) {
+            coffeeCleanupProc.running = true;
+        }
+    }
+
+    onCoffeeInhibitWhatChanged: {
+        if (keepAwake && coffeeInhibitWhat === "") {
+            setKeepAwake(-1);
+            flashStatus("Coffee off (no scopes)");
+            return;
+        }
+        if (keepAwake) syncCoffeeInhibitor();
+    }
 
     function setKeepAwake(mins: int): void {
+        _coffeeUserDirty = true;
+        nowMs = Date.now();
         if (mins < 0) {
             keepAwake = false;
             keepAwakeUntil = 0;
             keepAwakeMins = -1;
             flashStatus("Coffee Mode off");
-        } else if (mins === 0) {
-            keepAwake = true;
-            keepAwakeUntil = 0;
-            keepAwakeMins = 0;
-            flashStatus("☕ Coffee Mode on (∞)");
         } else {
+            if (!coffeeBlockScreen && !coffeeBlockLock && !coffeeBlockLid) {
+                coffeeBlockScreen = true;
+            }
             keepAwake = true;
-            keepAwakeUntil = Date.now() + mins * 60000;
-            keepAwakeMins = mins;
-            flashStatus("☕ Coffee " + fmtDur(mins * 60));
+            if (mins === 0) {
+                keepAwakeUntil = 0;
+                keepAwakeMins = 0;
+                flashStatus("☕ Coffee Mode on (∞)");
+            } else {
+                keepAwakeUntil = nowMs + mins * 60000;
+                keepAwakeMins = mins;
+                flashStatus("☕ Coffee " + fmtDur(mins * 60));
+            }
         }
         syncCoffeeInhibitor();
-        savePowerCfg();
+        savePowerCfgNow();
     }
 
     function toggleCoffeeQuick(): void {
@@ -461,8 +502,13 @@ PanelWindow {
 
     function applyPowerCfg(d: var): void {
         if (!d) return;
+        const coffeeKeys = {
+            "keepAwake": true, "keepAwakeUntil": true, "keepAwakeMins": true,
+            "coffeeBlockScreen": true, "coffeeBlockLock": true, "coffeeBlockLid": true
+        };
         for (let i = 0; i < powerCfgKeys.length; i++) {
             let k = powerCfgKeys[i];
+            if (_coffeeUserDirty && coffeeKeys[k]) continue;
             if (d[k] !== undefined && d[k] !== null) {
                 if (k === "watchedProcesses") {
                     if (Array.isArray(d[k])) powerWindow.watchedProcesses = d[k].slice();
@@ -481,35 +527,66 @@ PanelWindow {
         syncCoffeeInhibitor();
     }
 
+    function _writePowerCfgImmediate(): void {
+        let obj = {};
+        for (let i = 0; i < powerWindow.powerCfgKeys.length; i++) {
+            let k = powerWindow.powerCfgKeys[i];
+            obj[k] = powerWindow[k];
+        }
+        powerWindow._pendingSaveJson = JSON.stringify(obj);
+        if (saveCfgProc.running) {
+            saveCfgTimer.restart();
+            return;
+        }
+        saveCfgProc.stdinEnabled = true;
+        saveCfgProc.command = [powerWindow.helperBin, "save-cfg-stdin", powerWindow.powerCfgPath];
+        saveCfgProc.running = true;
+        saveCfgProc.write(powerWindow._pendingSaveJson);
+        saveCfgProc.stdinEnabled = false;
+    }
+
     function savePowerCfg(): void {
         if (!powerCfgLoaded) return;
         saveCfgTimer.restart();
     }
 
+    function savePowerCfgNow(): void {
+        if (!powerCfgLoaded) return;
+        saveCfgTimer.stop();
+        _writePowerCfgImmediate();
+    }
+
     Timer {
         id: saveCfgTimer
-        interval: 250
+        interval: 220
         repeat: false
-        onTriggered: {
-            let obj = {};
-            for (let i = 0; i < powerWindow.powerCfgKeys.length; i++) {
-                let k = powerWindow.powerCfgKeys[i];
-                obj[k] = powerWindow[k];
-            }
-            powerWindow._pendingSaveJson = JSON.stringify(obj);
-            if (saveCfgProc.running) saveCfgProc.running = false;
-            saveCfgProc.stdinEnabled = true;
-            saveCfgProc.command = [powerWindow.helperBin, "save-cfg-stdin", powerWindow.powerCfgPath];
-            saveCfgProc.running = true;
-            saveCfgProc.write(powerWindow._pendingSaveJson);
-            saveCfgProc.stdinEnabled = false;
-        }
+        onTriggered: powerWindow._writePowerCfgImmediate()
     }
 
     Process { id: saveCfgProc }
 
     Process {
+        id: coffeeCleanupProc
+        command: [powerWindow.helperBin, "coffee-cleanup"]
+        onExited: {
+            powerWindow._externalCoffeeAlive = false;
+            if (powerWindow._coffeeRestartPending && powerWindow.coffeeShouldInhibit) {
+                powerWindow._coffeeRestartPending = false;
+                powerWindow._startCoffeeInhibitProc();
+            }
+        }
+    }
+
+    Process {
         id: coffeeInhibitProc
+        onExited: {
+            powerWindow._activeInhibitWhat = "";
+            if (powerWindow._coffeeRestartPending && powerWindow.coffeeShouldInhibit) {
+                if (!coffeeCleanupProc.running) coffeeCleanupProc.running = true;
+            } else if (!powerWindow.coffeeShouldInhibit) {
+                if (!coffeeCleanupProc.running) coffeeCleanupProc.running = true;
+            }
+        }
     }
 
     Process {
@@ -520,15 +597,19 @@ PanelWindow {
             onStreamFinished: {
                 try { powerWindow.applyPowerCfg(JSON.parse(text.trim() || "{}")); } catch (e) {}
                 powerWindow.powerCfgLoaded = true;
+                if (powerWindow._coffeeUserDirty) {
+                    powerWindow.savePowerCfgNow();
+                }
             }
         }
     }
 
     Component.onDestruction: {
+        saveCfgTimer.stop();
         if (coffeeInhibitProc.running) coffeeInhibitProc.running = false;
+        if (!keepAwake) Quickshell.execDetached([helperBin, "coffee-cleanup"]);
         if (statusProc.running) statusProc.running = false;
         if (watcherProbeProc.running) watcherProbeProc.running = false;
-        if (saveCfgProc.running) saveCfgProc.running = false;
     }
 
     // =========================================================================
@@ -587,6 +668,16 @@ PanelWindow {
                     if (data.hasBattery !== undefined) SystemState.hasBattery = !!data.hasBattery;
                     if (data.batteryPercent !== undefined && data.batteryPercent >= 0) SystemState.batteryPercent = data.batteryPercent;
                     if (data.batteryStatus) SystemState.batteryStatus = data.batteryStatus;
+                    if (data.coffeeInhibitorAlive !== undefined) {
+                        powerWindow._externalCoffeeAlive = !!data.coffeeInhibitorAlive;
+                        if (powerWindow.powerCfgLoaded) {
+                            if (!powerWindow.coffeeShouldInhibit && powerWindow._externalCoffeeAlive) {
+                                if (!coffeeCleanupProc.running) coffeeCleanupProc.running = true;
+                            } else if (powerWindow.coffeeShouldInhibit && !powerWindow.coffeeInhibitProc.running && !powerWindow._coffeeRestartPending) {
+                                powerWindow.syncCoffeeInhibitor();
+                            }
+                        }
+                    }
                 } catch (e) {}
             }
         }
@@ -641,7 +732,7 @@ PanelWindow {
             keepAwakeUntil = 0;
             keepAwakeMins = -1;
             syncCoffeeInhibitor();
-            savePowerCfg();
+            savePowerCfgNow();
             flashStatus("Coffee Mode finished");
         }
     }
@@ -1066,6 +1157,11 @@ PanelWindow {
                     radius: powerWindow.rad8
                     color: powerWindow.cDanger
                     anchors.verticalCenter: parent.verticalCenter
+                    scale: graceMa.pressed ? 0.94 : ((powerWindow.iosAnimOn && graceMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: powerWindow.iosAnimOn
+                        NumberAnimation { duration: graceMa.pressed ? 90 : 220; easing.type: graceMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
 
                     Text {
                         id: graceBannerTxt
@@ -1080,7 +1176,9 @@ PanelWindow {
                     }
 
                     MouseArea {
+                        id: graceMa
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: powerWindow.cancelGraceCountdown()
                     }
@@ -1119,6 +1217,11 @@ PanelWindow {
                     border.width: 1
                     border.color: Qt.alpha(powerWindow.cWarning, 0.55)
                     anchors.verticalCenter: parent.verticalCenter
+                    scale: coffeePillMa.pressed ? 0.94 : ((powerWindow.iosAnimOn && coffeePillMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: powerWindow.iosAnimOn
+                        NumberAnimation { duration: coffeePillMa.pressed ? 90 : 220; easing.type: coffeePillMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
 
                     Text {
                         id: coffeePillTxt
@@ -1134,7 +1237,9 @@ PanelWindow {
                     }
 
                     MouseArea {
+                        id: coffeePillMa
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: powerWindow.switchCenterTab(3)
                     }
@@ -1166,6 +1271,15 @@ PanelWindow {
                     }
                 }
 
+                // Per-component visual style trigger
+                StyleTriggerBtn_UI {
+                    visible: !powerWindow.peekMode
+                    anchors.verticalCenter: parent.verticalCenter
+                    moduleId: "devx-power-console"
+                    moduleTitle: "Power Console"
+                    btnSize: 26
+                }
+
                 // Peek (blur bypass) pill button
                 Rectangle {
                     width: 26
@@ -1175,6 +1289,13 @@ PanelWindow {
                     border.width: 1
                     border.color: (powerWindow.peekMode || eyeMa.containsMouse) ? powerWindow.cAccent : powerWindow.cHairline
                     anchors.verticalCenter: parent.verticalCenter
+                    scale: eyeMa.pressed ? 0.94 : ((powerWindow.iosAnimOn && eyeMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: powerWindow.iosAnimOn
+                        NumberAnimation { duration: eyeMa.pressed ? 90 : 220; easing.type: eyeMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: powerWindow.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: powerWindow.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     Text {
                         anchors.centerIn: parent
@@ -1205,6 +1326,13 @@ PanelWindow {
                     border.width: 1
                     border.color: closeMa.containsMouse ? powerWindow.cDanger : powerWindow.cHairline
                     anchors.verticalCenter: parent.verticalCenter
+                    scale: closeMa.pressed ? 0.94 : ((powerWindow.iosAnimOn && closeMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: powerWindow.iosAnimOn
+                        NumberAnimation { duration: closeMa.pressed ? 90 : 220; easing.type: closeMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: powerWindow.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: powerWindow.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     Text {
                         anchors.centerIn: parent

@@ -46,11 +46,11 @@ PanelWindow {
         subOpenTimer.stop();
     }
 
-    // Precision Wayland input mask: only right 4px sensor + revealed strip + active submenu catch events
+    // Precision Wayland input mask using non-transformed hitboxes (Region ignores Translate animations!)
     mask: Region {
         Region { item: rightEdgeSensor }
-        Region { item: dockStrip }
-        Region { item: subMenuLoader }
+        Region { item: dockHitBox }
+        Region { item: subMenuHitBox }
     }
 
     // Open delay (>200ms hover on 4px right edge)
@@ -89,12 +89,31 @@ PanelWindow {
         }
     }
 
+    // Non-transformed Wayland input hitboxes (1-to-1 with visible dock strip + edge bridge & submenu)
+    Item {
+        id: dockHitBox
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: parent.right
+        width: dockWin.effectiveRevealed ? (dockStrip.width + dockStrip.anchors.rightMargin + 2) : 0
+        height: dockWin.effectiveRevealed ? dockStrip.height : 0
+        z: 1
+    }
+
+    Item {
+        id: subMenuHitBox
+        x: subMenuLoader.x
+        y: subMenuLoader.y
+        width: subMenuLoader.active ? (subMenuLoader.width + 12) : 0
+        height: subMenuLoader.active ? subMenuLoader.height : 0
+        z: 1
+    }
+
     // 4px Right-Edge Trigger Sensor (vertically centered, zero conflict with Bar/Island/ShortcutsDock)
     Item {
         id: rightEdgeSensor
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: 5
+        width: 6
         height: 280
         z: 5
 
@@ -254,6 +273,7 @@ PanelWindow {
                         MouseArea {
                             id: stM
                             anchors.fill: parent
+                            z: 5
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onEntered: {

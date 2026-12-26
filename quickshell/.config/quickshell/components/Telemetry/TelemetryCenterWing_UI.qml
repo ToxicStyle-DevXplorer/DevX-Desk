@@ -11,7 +11,7 @@ ColumnLayout {
     required property var dash
     Layout.fillWidth: true
     Layout.minimumWidth: 380
-    Layout.preferredWidth: 426
+    Layout.preferredWidth: 460
     Layout.fillHeight: true
     spacing: 8
 

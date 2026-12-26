@@ -8,7 +8,8 @@ import "../../services"
 ColumnLayout {
     id: rightWing
     required property var dash
-    Layout.preferredWidth: 284
+    Layout.fillWidth: true
+    Layout.preferredWidth: 300
     Layout.minimumWidth: 268
     Layout.fillHeight: true
     spacing: 7

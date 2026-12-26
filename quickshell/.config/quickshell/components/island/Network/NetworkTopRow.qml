@@ -1,14 +1,14 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
-import Quickshell
-import Quickshell.Io
 import "../../../theme"
 import "../../../services"
-import ".."
 
 RowLayout {
+    id: netTop
     required property var netRoot
+    readonly property var sty: netRoot.sty
     Layout.fillWidth: true
     spacing: 8
 
@@ -17,41 +17,43 @@ RowLayout {
         id: netLogoEmblem
         Layout.preferredWidth: 44
         Layout.preferredHeight: 44
-        scale: netReactorMouse.pressed ? 0.90 : (netReactorMouse.containsMouse ? 1.05 : 1.0)
-        Behavior on scale { NumberAnimation { duration: netRoot.animFast; easing.type: Easing.OutBack } }
+        scale: netReactorMouse.pressed ? 0.90 : (netReactorHover.hovered ? 1.05 : 1.0)
+        Behavior on scale { enabled: netTop.sty.allowAnims; NumberAnimation { duration: netTop.netRoot.animFast; easing.type: Easing.OutBack } }
 
-        readonly property color reactorAccent: (!netRoot.internetOnline || netRoot.captivePortalDetected)
-                                             ? "#F43F5E"
-                                             : (netRoot.airplaneMode ? "#F59E0B" : (netRoot.vpnActive ? "#A855F7" : (netRoot.usbTetherActive ? "#06B6D4" : Theme.uiAccent)))
-        readonly property real arcRatio: netRoot.airplaneMode
+        readonly property color reactorAccent: (!netTop.netRoot.internetOnline || netTop.netRoot.captivePortalDetected)
+                                             ? netTop.sty.dangerSolid
+                                             : (netTop.netRoot.airplaneMode ? netTop.sty.warningSolid : (netTop.netRoot.vpnActive ? (netTop.sty.isDark ? "#A855F7" : "#7C3AED") : (netTop.netRoot.usbTetherActive ? netTop.sty.info : netTop.sty.accent)))
+        readonly property real arcRatio: netTop.netRoot.airplaneMode
                                        ? 0.0
-                                       : (netRoot.ethActive || netRoot.usbTetherActive ? Math.max(0.18, netRoot.channelLoadRatio) : Math.max(0.08, netRoot.signalPct / 100.0))
+                                       : (netTop.netRoot.ethActive || netTop.netRoot.usbTetherActive ? Math.max(0.18, netTop.netRoot.channelLoadRatio) : Math.max(0.08, netTop.netRoot.signalPct / 100.0))
 
         // Внешняя орбита с 6 маркерами
         Item {
             anchors.fill: parent
             RotationAnimator on rotation {
-                running: (netRoot.isCurrentTab && !netRoot.airplaneMode) && Theme.uiAllowAnims
+                running: netTop.netRoot.isCurrentTab && !netTop.netRoot.airplaneMode && netTop.sty.allowAnims
                 from: 0; to: 360
-                duration: netRoot.hasActiveTraffic ? 2400 : 18000
+                duration: netTop.netRoot.hasActiveTraffic ? 2400 : 18000
                 loops: Animation.Infinite
             }
 
             Repeater {
                 model: 6
                 delegate: Item {
+                    required property int index
                     anchors.fill: parent
                     rotation: index * 60
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
                         anchors.topMargin: 1.5
-                        width: (netReactorMouse.containsMouse || netRoot.hasActiveTraffic) ? 3.2 : 2.0
+                        width: 2.6
                         height: 1.5
                         radius: 0.75
-                        color: (netReactorMouse.containsMouse || netRoot.hasActiveTraffic) ? netLogoEmblem.reactorAccent : Theme.uiMatrixOff
-                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
-                        Behavior on color { ColorAnimation { duration: netRoot.animFast } }
+                        scale: (netReactorHover.hovered || netTop.netRoot.hasActiveTraffic) ? 1.2 : 0.8
+                        color: (netReactorHover.hovered || netTop.netRoot.hasActiveTraffic) ? netLogoEmblem.reactorAccent : netTop.sty.matrixOff
+                        Behavior on scale { enabled: netTop.sty.allowAnims; NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
+                        Behavior on color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animFast } }
                     }
                 }
             }
@@ -62,15 +64,16 @@ RowLayout {
             anchors.fill: parent
             anchors.margins: 4
             RotationAnimator on rotation {
-                running: (netRoot.isCurrentTab && !netRoot.airplaneMode) && Theme.uiAllowAnims
+                running: netTop.netRoot.isCurrentTab && !netTop.netRoot.airplaneMode && netTop.sty.allowAnims
                 from: 360; to: 0
-                duration: netRoot.hasActiveTraffic ? 1700 : 13000
+                duration: netTop.netRoot.hasActiveTraffic ? 1700 : 13000
                 loops: Animation.Infinite
             }
 
             Repeater {
                 model: 4
                 delegate: Item {
+                    required property int index
                     anchors.fill: parent
                     rotation: index * 90 + 45
                     Rectangle {
@@ -79,7 +82,7 @@ RowLayout {
                         width: 1.5
                         height: 1.5
                         radius: 0.75
-                        color: Theme.uiTextDim
+                        color: netTop.sty.textDim
                         opacity: 0.55
                     }
                 }
@@ -94,7 +97,7 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.uiMatrixOff
+                strokeColor: netTop.sty.matrixOff
                 fillColor: "transparent"
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 17; radiusY: 17; startAngle: -90; sweepAngle: 360 }
             }
@@ -117,33 +120,37 @@ RowLayout {
             height: 28
             radius: 14
             anchors.centerIn: parent
-            color: Theme.uiCard
+            color: netTop.sty.card
             border.width: 1
-            border.color: !netRoot.internetOnline ? "#F43F5E" : (netReactorMouse.containsMouse ? netLogoEmblem.reactorAccent : Theme.uiBorder)
-            Behavior on border.color { ColorAnimation { duration: netRoot.animFast } }
+            border.color: !netTop.netRoot.internetOnline ? netTop.sty.dangerSolid : (netReactorHover.hovered ? netLogoEmblem.reactorAccent : netTop.sty.border)
+            Behavior on border.color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animFast } }
 
             Text {
-                anchors.centerIn: parent
-                rotation: netRoot.logoSpinAngle
-                text: netRoot.airplaneMode ? "󰀝" : (netRoot.usbTetherActive ? "󰕓" : (netRoot.ethActive ? "󰈀" : (SystemState.wifiEnabled ? "󰤨" : "󰤭")))
-                font.family: Theme.uiFontMono
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                rotation: netTop.netRoot.logoSpinAngle
+                text: netTop.netRoot.airplaneMode ? "󰀝" : (netTop.netRoot.usbTetherActive ? "󰕓" : (netTop.netRoot.ethActive ? "󰈀" : (SystemState.wifiEnabled ? "󰤨" : "󰤭")))
+                textFormat: Text.PlainText
+                font.family: netTop.sty.fontMono
                 font.pixelSize: 15
                 color: netLogoEmblem.reactorAccent
-                Behavior on color { ColorAnimation { duration: netRoot.animSmooth } }
+                Behavior on color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animSmooth } }
             }
         }
 
+        HoverHandler { id: netReactorHover; enabled: netTop.netRoot.isCurrentTab }
         MouseArea {
             id: netReactorMouse
             anchors.fill: parent
-            hoverEnabled: true
+            hoverEnabled: false
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: (mouse) => {
-                if (mouse.button === Qt.RightButton) netRoot.toggleAirplaneMode();
-                else netRoot.refreshAllNet(true);
+                if (mouse.button === Qt.RightButton) netTop.netRoot.toggleAirplaneMode();
+                else netTop.netRoot.refreshAllNet(true);
             }
-            onPressAndHold: netRoot.runAutoHeal()
+            onPressAndHold: netTop.netRoot.runAutoHeal()
         }
     }
 
@@ -157,9 +164,10 @@ RowLayout {
         property real slideAlpha: 1.0
 
         Connections {
-            target: netRoot
-            function onInternetOnlineChanged() {
-                netUpdateAnim.restart();
+            target: netTop.netRoot
+            function onInternetOnlineChanged(): void {
+                if (netTop.sty.allowAnims) netUpdateAnim.restart();
+                else { netMetaBox.slideOffset = 0; netMetaBox.slideAlpha = 1.0; }
             }
         }
 
@@ -174,53 +182,61 @@ RowLayout {
             spacing: 5
 
             Text {
-                text: netRoot.airplaneMode ? "AIRPLANE" : (netRoot.activeIface.toUpperCase() + " · " + (netRoot.ethActive ? netRoot.ethLinkSpeed : netRoot.wifiBand))
-                font.family: Theme.uiFontMono; font.pixelSize: 9; font.bold: true
-                color: Theme.uiTextDim
+                text: netTop.netRoot.airplaneMode ? "AIRPLANE" : (netTop.netRoot.activeIface.toUpperCase() + " · " + (netTop.netRoot.ethActive ? netTop.netRoot.ethLinkSpeed : netTop.netRoot.wifiBand))
+                textFormat: Text.PlainText
+                font.family: netTop.sty.fontMono; font.pixelSize: 9; font.bold: true
+                color: netTop.sty.textDim
                 elide: Text.ElideRight
             }
 
-            // Бейдж тревоги показывается только при Captive Portal или Offline
             Rectangle {
-                visible: netRoot.captivePortalDetected || !netRoot.internetOnline
-                height: 14
-                width: alertNetTxt.implicitWidth + 6
-                radius: Theme.uiRad(4)
-                color: Qt.rgba(0.96, 0.25, 0.37, 0.18)
+                visible: netTop.netRoot.captivePortalDetected || !netTop.netRoot.internetOnline
+                Layout.preferredHeight: 14
+                Layout.preferredWidth: alertNetTxt.implicitWidth + 6
+                radius: netTop.sty.rad(4)
+                color: Qt.alpha(netTop.sty.dangerSolid, 0.18)
                 border.width: 1
-                border.color: "#F43F5E"
+                border.color: netTop.sty.dangerSolid
                 Text {
                     id: alertNetTxt
                     anchors.centerIn: parent
-                    text: netRoot.captivePortalDetected ? "PORTAL" : "OFFLINE"
-                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                    color: "#FCA5A5"
+                    text: netTop.netRoot.captivePortalDetected ? "PORTAL" : "OFFLINE"
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 7; font.bold: true
+                    color: netTop.sty.danger
                 }
             }
 
             Item { Layout.fillWidth: true }
         }
 
-        RowLayout {
+        Item {
             Layout.fillWidth: true
-            spacing: 6
+            Layout.preferredHeight: 22
             opacity: netMetaBox.slideAlpha
             transform: Translate { x: netMetaBox.slideOffset }
 
-            Text {
-                text: netRoot.airplaneMode ? "OFF" : (netRoot.internetOnline ? (netRoot.pingMs + "ms") : "LOSS")
-                font.family: Theme.uiFontMono; font.pixelSize: 17; font.bold: true
-                color: Theme.uiText
-            }
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
 
-            Text {
-                visible: !netRoot.airplaneMode
-                text: "↓" + netRoot.rxRateText + " ↑" + netRoot.txRateText
-                font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
-                color: netRoot.hasActiveTraffic ? "#38BDF8" : Theme.uiTextDim
-            }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: netTop.netRoot.airplaneMode ? "OFF" : (netTop.netRoot.internetOnline ? (netTop.netRoot.pingMs + "ms") : "LOSS")
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 17; font.bold: true
+                    color: netTop.sty.text
+                }
 
-            Item { Layout.fillWidth: true }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !netTop.netRoot.airplaneMode
+                    text: "↓" + netTop.netRoot.rxRateText + " ↑" + netTop.netRoot.txRateText
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 8; font.bold: true
+                    color: netTop.netRoot.hasActiveTraffic ? netTop.sty.info : netTop.sty.textDim
+                }
+            }
         }
     }
 
@@ -228,21 +244,21 @@ RowLayout {
     Row {
         spacing: 4
 
-        // WI-FI / USB (ЛКМ = вкл/выкл, ПКМ = список сетей)
         Rectangle {
+            id: wifiBtn
             height: 44
             width: 74
-            radius: Theme.uiRad(7)
-            property color btnAccent: netRoot.usbTetherActive ? "#06B6D4" : Theme.uiAccent
-            property bool isActive: SystemState.wifiEnabled || netRoot.usbTetherActive
-            color: isActive ? btnAccent : (wifiHover.hovered ? Qt.alpha(btnAccent, 0.14) : Theme.uiCard)
+            radius: netTop.sty.rad(7)
+            readonly property color btnAccent: netTop.netRoot.usbTetherActive ? netTop.sty.info : netTop.sty.accent
+            readonly property bool isActive: SystemState.wifiEnabled || netTop.netRoot.usbTetherActive
+            color: isActive ? btnAccent : (wifiHover.hovered ? Qt.alpha(btnAccent, 0.14) : netTop.sty.card)
             border.width: 1
-            border.color: isActive ? btnAccent : (wifiHover.hovered ? btnAccent : Theme.uiBorder)
+            border.color: isActive ? btnAccent : (wifiHover.hovered ? btnAccent : netTop.sty.border)
             scale: wifiMa.pressed ? 0.94 : 1.0
 
-            Behavior on color { ColorAnimation { duration: netRoot.animFast } }
-            Behavior on border.color { ColorAnimation { duration: netRoot.animFast } }
-            Behavior on scale { NumberAnimation { duration: netRoot.animFast; easing.type: Easing.OutQuint } }
+            Behavior on color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animFast } }
+            Behavior on border.color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animFast } }
+            Behavior on scale { enabled: netTop.sty.allowAnims; NumberAnimation { duration: netTop.netRoot.animFast; easing.type: Easing.OutQuint } }
 
             Column {
                 anchors.centerIn: parent
@@ -250,31 +266,34 @@ RowLayout {
                 spacing: 2
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: netRoot.usbTetherActive ? "󰕓 USB" : (SystemState.wifiEnabled ? "󰤨 WI-FI" : "󰤭 OFF")
-                    font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true
-                    color: parent.parent.isActive ? Theme.uiOnAccent : Theme.uiText
+                    text: netTop.netRoot.usbTetherActive ? "󰕓 USB" : (SystemState.wifiEnabled ? "󰤨 WI-FI" : "󰤭 OFF")
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 8; font.bold: true
+                    color: wifiBtn.isActive ? netTop.sty.onAccent : netTop.sty.text
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    text: netRoot.usbTetherActive ? netRoot.usbIfaceName : (SystemState.wifiEnabled ? netRoot.ssidName : "DISABLED")
-                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                    color: parent.parent.isActive ? Theme.uiOnAccent : Theme.uiTextDim
+                    text: netTop.netRoot.usbTetherActive ? netTop.netRoot.usbIfaceName : (SystemState.wifiEnabled ? netTop.netRoot.ssidName : "DISABLED")
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 7; font.bold: true
+                    color: wifiBtn.isActive ? netTop.sty.onAccent : netTop.sty.textDim
                 }
             }
 
-            HoverHandler { id: wifiHover }
+            HoverHandler { id: wifiHover; enabled: netTop.netRoot.isCurrentTab }
             MouseArea {
                 id: wifiMa
                 anchors.fill: parent
+                hoverEnabled: false
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
                 onClicked: (mouse) => {
                     if (mouse.button === Qt.RightButton) {
-                        netRoot.activeDrawer = (netRoot.activeDrawer === "wifi" ? "" : "wifi");
-                        if (netRoot.activeDrawer === "wifi" && !netRoot.wifiScanProc.running) netRoot.wifiScanProc.running = true;
+                        netTop.netRoot.activeDrawer = (netTop.netRoot.activeDrawer === "wifi" ? "" : "wifi");
+                        if (netTop.netRoot.activeDrawer === "wifi" && !netTop.netRoot.wifiScanProc.running) netTop.netRoot.wifiScanProc.running = true;
                     } else {
                         SystemState.toggleWifi();
                     }
@@ -282,19 +301,18 @@ RowLayout {
             }
         }
 
-        // BLUETOOTH
         Rectangle {
             height: 44
             width: 42
-            radius: Theme.uiRad(7)
-            color: SystemState.btEnabled ? Theme.uiAccent : (btHover.hovered ? Qt.alpha(Theme.uiAccent, 0.14) : Theme.uiCard)
+            radius: netTop.sty.rad(7)
+            color: SystemState.btEnabled ? netTop.sty.accent : (btHover.hovered ? Qt.alpha(netTop.sty.accent, 0.14) : netTop.sty.card)
             border.width: 1
-            border.color: SystemState.btEnabled ? Theme.uiAccent : (btHover.hovered ? Theme.uiAccent : Theme.uiBorder)
+            border.color: SystemState.btEnabled ? netTop.sty.accent : (btHover.hovered ? netTop.sty.accent : netTop.sty.border)
             scale: btMa.pressed ? 0.94 : 1.0
 
-            Behavior on color { ColorAnimation { duration: netRoot.animFast } }
-            Behavior on border.color { ColorAnimation { duration: netRoot.animFast } }
-            Behavior on scale { NumberAnimation { duration: netRoot.animFast; easing.type: Easing.OutQuint } }
+            Behavior on color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animFast } }
+            Behavior on border.color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animFast } }
+            Behavior on scale { enabled: netTop.sty.allowAnims; NumberAnimation { duration: netTop.netRoot.animFast; easing.type: Easing.OutQuint } }
 
             Column {
                 anchors.centerIn: parent
@@ -302,63 +320,69 @@ RowLayout {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: SystemState.btEnabled ? "󰂯" : "󰂲"
-                    font.family: Theme.uiFontMono; font.pixelSize: 12
-                    color: SystemState.btEnabled ? Theme.uiOnAccent : Theme.uiText
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 12
+                    color: SystemState.btEnabled ? netTop.sty.onAccent : netTop.sty.text
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: SystemState.btEnabled ? "BT ON" : "BT"
-                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                    color: SystemState.btEnabled ? Theme.uiOnAccent : Theme.uiTextDim
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 7; font.bold: true
+                    color: SystemState.btEnabled ? netTop.sty.onAccent : netTop.sty.textDim
                 }
             }
 
-            HoverHandler { id: btHover }
+            HoverHandler { id: btHover; enabled: netTop.netRoot.isCurrentTab }
             MouseArea {
                 id: btMa
                 anchors.fill: parent
+                hoverEnabled: false
                 cursorShape: Qt.PointingHandCursor
                 onClicked: SystemState.toggleBluetooth()
             }
         }
 
-        // VPN
         Rectangle {
             height: 44
             width: 50
-            radius: Theme.uiRad(7)
-            color: netRoot.vpnActive ? "#A855F7" : (vpnHover.hovered ? Qt.alpha("#A855F7", 0.14) : Theme.uiCard)
+            radius: netTop.sty.rad(7)
+            readonly property color vpnCol: netTop.sty.isDark ? "#A855F7" : "#7C3AED"
+            color: netTop.netRoot.vpnActive ? vpnCol : (vpnHover.hovered ? Qt.alpha(vpnCol, 0.14) : netTop.sty.card)
             border.width: 1
-            border.color: netRoot.vpnActive ? "#C084FC" : (vpnHover.hovered ? "#A855F7" : Theme.uiBorder)
+            border.color: netTop.netRoot.vpnActive ? vpnCol : (vpnHover.hovered ? vpnCol : netTop.sty.border)
             scale: vpnMa.pressed ? 0.94 : 1.0
 
-            Behavior on color { ColorAnimation { duration: netRoot.animFast } }
-            Behavior on border.color { ColorAnimation { duration: netRoot.animFast } }
-            Behavior on scale { NumberAnimation { duration: netRoot.animFast; easing.type: Easing.OutQuint } }
+            Behavior on color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animFast } }
+            Behavior on border.color { enabled: netTop.sty.allowAnims; ColorAnimation { duration: netTop.netRoot.animFast } }
+            Behavior on scale { enabled: netTop.sty.allowAnims; NumberAnimation { duration: netTop.netRoot.animFast; easing.type: Easing.OutQuint } }
 
             Column {
                 anchors.centerIn: parent
                 spacing: 2
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: netRoot.vpnActive ? "󰖂" : "󰦞"
-                    font.family: Theme.uiFontMono; font.pixelSize: 12
-                    color: netRoot.vpnActive ? "#FFFFFF" : Theme.uiText
+                    text: netTop.netRoot.vpnActive ? "󰖂" : "󰦞"
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 12
+                    color: netTop.netRoot.vpnActive ? "#FFFFFF" : netTop.sty.text
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: netRoot.vpnActive ? (netRoot.wanCountry + "·VPN") : "VPN"
-                    font.family: Theme.uiFontMono; font.pixelSize: 7; font.bold: true
-                    color: netRoot.vpnActive ? "#FFFFFF" : Theme.uiTextDim
+                    text: netTop.netRoot.vpnActive ? (netTop.netRoot.wanCountry + "·VPN") : "VPN"
+                    textFormat: Text.PlainText
+                    font.family: netTop.sty.fontMono; font.pixelSize: 7; font.bold: true
+                    color: netTop.netRoot.vpnActive ? "#FFFFFF" : netTop.sty.textDim
                 }
             }
 
-            HoverHandler { id: vpnHover }
+            HoverHandler { id: vpnHover; enabled: netTop.netRoot.isCurrentTab }
             MouseArea {
                 id: vpnMa
                 anchors.fill: parent
+                hoverEnabled: false
                 cursorShape: Qt.PointingHandCursor
-                onClicked: netRoot.toggleVpn()
+                onClicked: netTop.netRoot.toggleVpn()
             }
         }
     }

@@ -8,7 +8,8 @@ import "../../services"
 Rectangle {
     id: leftWing
     required property var dash
-    Layout.preferredWidth: 274
+    Layout.fillWidth: true
+    Layout.preferredWidth: 300
     Layout.minimumWidth: 260
     Layout.fillHeight: true
     radius: dash.r(18)

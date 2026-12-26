@@ -20,29 +20,36 @@ PanelWindow {
     )
     readonly property var emptyArr: []
 
-    // Cached Theme tokens & alpha colors (zero Qt.alpha calls inside delegates/VolBar)
-    readonly property bool isDark: Theme.uiIsDark
-    readonly property color cBg: Theme.uiBg
-    readonly property color cCard: Theme.uiCard
-    readonly property color cElevated: Theme.uiElevated
-    readonly property color cText: Theme.uiText
-    readonly property color cTextDim: Theme.uiTextDim
-    readonly property color cAccent: Theme.uiAccent
-    readonly property color cOnAccent: Theme.uiOnAccent
-    readonly property color cBorder: Theme.uiBorder
-    readonly property color cDanger: Theme.uiDanger
-    readonly property color cSuccess: Theme.uiSuccess
-    readonly property color cWarning: Theme.uiWarning
-    readonly property color cInfo: Theme.uiInfo
+    // Cached Theme tokens & alpha colors (with per-component override)
+    property var sty: Theme.resolveStyle("audio-mixer")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "audio-mixer") root.sty = Theme.resolveStyle("audio-mixer");
+        }
+    }
+    readonly property bool isDark: sty.isDark
+    readonly property color cBg: sty.bg
+    readonly property color cCard: sty.card
+    readonly property color cElevated: sty.elevated
+    readonly property color cText: sty.text
+    readonly property color cTextDim: sty.textDim
+    readonly property color cAccent: sty.accent
+    readonly property color cOnAccent: sty.onAccent
+    readonly property color cBorder: sty.border
+    readonly property color cDanger: sty.danger
+    readonly property color cSuccess: sty.success
+    readonly property color cWarning: sty.warning
+    readonly property color cInfo: sty.info
     readonly property color cBackdrop: Qt.alpha("#000000", isDark ? 0.48 : 0.24)
-    readonly property color cDrawerBg: Qt.alpha(cBg, Theme.uiSolid ? 1.0 : Math.max(0.84, Theme.uiAlpha))
+    readonly property color cDrawerBg: Qt.alpha(cBg, sty.solid ? 1.0 : Math.max(0.84, sty.alpha))
     readonly property color cTrackBg: Qt.alpha(cText, isDark ? 0.14 : 0.12)
     readonly property color cUnityTick: Qt.alpha(cText, 0.35)
     readonly property color cAccentTint: Qt.alpha(cAccent, 0.14)
     readonly property color cSuccessTint: Qt.alpha(cSuccess, 0.14)
     readonly property color cPeakOff: Qt.alpha(cText, 0.10)
-    readonly property string fDisplay: Theme.uiFontDisplay
-    readonly property string fMono: Theme.uiFontMono
+    readonly property string fDisplay: sty.fontDisplay
+    readonly property string fMono: sty.fontMono
 
     // Cached radii & font sizes
     readonly property int rad6: r(6)
@@ -56,9 +63,9 @@ PanelWindow {
     readonly property int fs12: fs(12)
     readonly property int fs16: fs(16)
 
-    function r(n: real): int { return Theme.uiRad(n); }
-    function d(ms: int): int { return Theme.uiPerfMode ? 0 : Theme.uiDur(ms); }
-    function fs(n: real): int { return Math.max(9, Math.round(n * Theme.uiFontScale)); }
+    function r(n: real): int { return sty.rad(n); }
+    function d(ms: int): int { return Theme.uiPerfMode ? 0 : sty.dur(ms); }
+    function fs(n: real): int { return sty.fs(n); }
     function pctText(vol: real): string { return Math.round((vol || 0) * 100) + "%"; }
 
     property var cards: []
@@ -436,6 +443,8 @@ PanelWindow {
                     spacing: 10
 
                     WindowControls_UI {
+                        styleModuleId: "audio-mixer"
+                        styleModuleTitle: "Audio Mixer"
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
                     }

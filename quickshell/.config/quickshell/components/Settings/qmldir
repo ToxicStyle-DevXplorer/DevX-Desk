@@ -1,0 +1,12 @@
+ComponentStyleOverlay_UI 1.0 ComponentStyleOverlay_UI.qml
+HalftonePattern 1.0 HalftonePattern.qml
+Settings 1.0 Settings.qml
+SettingsAppearance_UI 1.0 SettingsAppearance_UI.qml
+SettingsKit_UI 1.0 SettingsKit_UI.qml
+SettingsLockScreen_UI 1.0 SettingsLockScreen_UI.qml
+SettingsMotion_UI 1.0 SettingsMotion_UI.qml
+SettingsScreenshot_UI 1.0 SettingsScreenshot_UI.qml
+SettingsWidgets_UI 1.0 SettingsWidgets_UI.qml
+SScrollBar 1.0 SScrollBar.qml
+WCard 1.0 WCard.qml
+WDock 1.0 WDock.qml

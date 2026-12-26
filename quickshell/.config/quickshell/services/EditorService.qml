@@ -551,8 +551,7 @@ Singleton {
         let ctx = tabObj.archiveContext;
         archiveSyncProc.pendingStdin = JSON.stringify({ password: ctx.password || "" });
         archiveSyncProc.command = [
-            "python3",
-            homeDir + "/.config/quickshell/scripts/studio_archive.py",
+            homeDir + "/.config/quickshell/scripts/studio_archive_helper",
             "--update-entry-stdin",
             ctx.archivePath,
             ctx.innerPath,
@@ -567,8 +566,7 @@ Singleton {
         let ctx = tabObj.archiveContext;
         archiveSyncProc.pendingStdin = "";
         archiveSyncProc.command = [
-            "python3",
-            homeDir + "/.config/quickshell/scripts/studio_archive.py",
+            homeDir + "/.config/quickshell/scripts/studio_archive_helper",
             "--save-copy",
             tabObj.path,
             ctx.archivePath,
@@ -871,6 +869,28 @@ Singleton {
         activeFileView.setText(t.content);
     }
 
+    readonly property string _pkexecStagePath: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/devx-editor-pkexec-stage.tmp"
+
+    property FileView pkexecStageFile: FileView {
+        path: ""
+        blockLoading: false
+        onSaved: {
+            root.pkexecStageFile.path = "";
+            root.pkexecSaveProc.command = [
+                "pkexec", "cp", "--no-preserve=ownership,mode",
+                root._pkexecStagePath, root._pendingSavePath
+            ];
+            root.pkexecSaveProc.running = false;
+            root.pkexecSaveProc.running = true;
+        }
+        onSaveFailed: (err) => {
+            root.pkexecStageFile.path = "";
+            root.isSaving = false;
+            root._selfSaveGuard = false;
+            root.setStatus("Ошибка подготовки буфера pkexec (" + err + ")", true);
+        }
+    }
+
     function saveActiveWithPkexec() {
         if (!activeTab || !activeTab.path) return;
         let targetPath = activeTab.path;
@@ -879,17 +899,13 @@ Singleton {
         _selfSaveGuard = true;
         _pendingSavePath = targetPath;
         _pendingSaveContent = contentStr;
-        pkexecSaveProc.command = [
-            "sh", "-c",
-            "printf '%s' \"$2\" | pkexec tee \"$1\" >/dev/null",
-            "sh", targetPath, contentStr
-        ];
-        pkexecSaveProc.running = false;
-        pkexecSaveProc.running = true;
+        pkexecStageFile.path = root._pkexecStagePath;
+        pkexecStageFile.setText(contentStr);
     }
 
     property Process pkexecSaveProc: Process {
         onExited: (exitCode, exitStatus) => {
+            Quickshell.execDetached(["rm", "-f", root._pkexecStagePath]);
             root.isSaving = false;
             root.selfSaveGuardTimer.restart();
             if (exitCode === 0) {

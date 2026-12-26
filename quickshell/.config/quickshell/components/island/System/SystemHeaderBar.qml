@@ -1,14 +1,14 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
-import Quickshell
-import Quickshell.Io
 import "../../../theme"
 import "../../../services"
-import ".."
 
 RowLayout {
+    id: headerRow
     required property var sysRoot
+    readonly property var sty: sysRoot.sty
     Layout.fillWidth: true
     Layout.preferredHeight: sysRoot.baseExpandedHeight - (sysRoot.gridGap * 2)
     spacing: 8
@@ -22,7 +22,7 @@ RowLayout {
         Layout.preferredHeight: 44
         Layout.alignment: Qt.AlignVCenter
 
-        readonly property color ringColor: sysRoot.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
+        readonly property color ringColor: headerRow.sysRoot.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
         readonly property real loadRatio: Math.max(0.04, Math.min(1.0, SystemState.cpuUsage / 100.0))
 
         // Векторный реактор на GPU (Shape.CurveRenderer вместо Canvas)
@@ -33,7 +33,7 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 2.0
-                strokeColor: Theme.uiMatrixOff
+                strokeColor: headerRow.sty.matrixOff
                 fillColor: "transparent"
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 19.5; radiusY: 19.5; startAngle: -90; sweepAngle: 360 }
             }
@@ -48,8 +48,8 @@ RowLayout {
 
             ShapePath {
                 strokeWidth: 1.0
-                strokeColor: Theme.uiBorder
-                fillColor: Theme.uiTrackBg
+                strokeColor: headerRow.sty.border
+                fillColor: headerRow.sty.trackBg
                 PathAngleArc { centerX: 22; centerY: 22; radiusX: 13.5; radiusY: 13.5; startAngle: 0; sweepAngle: 360 }
             }
         }
@@ -62,9 +62,9 @@ RowLayout {
             RotationAnimator on rotation {
                 from: 0
                 to: 360
-                duration: (sysRoot.fastTelemetryProc.running || sysRoot.fanBoostActive || SystemState.cpuUsage >= 75) ? 1600 : 7500
+                duration: (headerRow.sysRoot.fastTelemetryProc.running || headerRow.sysRoot.fanBoostActive || SystemState.cpuUsage >= 75) ? 1600 : 7500
                 loops: Animation.Infinite
-                running: (sysRoot.isCurrentTab) && Theme.uiAllowAnims
+                running: headerRow.sysRoot.isCurrentTab && headerRow.sty.allowAnims
             }
 
             Rectangle {
@@ -81,7 +81,7 @@ RowLayout {
                 width: 2.5
                 height: 2.5
                 radius: 1.25
-                color: Theme.uiTextDim
+                color: headerRow.sty.textDim
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 1
@@ -91,30 +91,32 @@ RowLayout {
         // Центральный глиф с импульсным поворотом на клик
         Text {
             anchors.centerIn: parent
-            text: sysRoot.icon
-            font.family: Theme.uiFontMono
+            text: headerRow.sysRoot.icon
+            textFormat: Text.PlainText
+            font.family: headerRow.sty.fontMono
             font.pixelSize: 16
-            color: reactorHover.hovered ? Theme.uiText : reactorLogo.ringColor
-            rotation: sysRoot.logoSpinAngle
+            color: reactorHover.hovered ? headerRow.sty.text : reactorLogo.ringColor
+            rotation: headerRow.sysRoot.logoSpinAngle
             scale: reactorMouse.pressed ? 0.88 : (reactorHover.hovered ? 1.06 : 1.0)
 
-            Behavior on scale { NumberAnimation { duration: sysRoot.animFast } }
-            Behavior on color { ColorAnimation { duration: sysRoot.animFast } }
+            Behavior on scale { enabled: headerRow.sty.allowAnims; NumberAnimation { duration: headerRow.sysRoot.animFast } }
+            Behavior on color { enabled: headerRow.sty.allowAnims; ColorAnimation { duration: headerRow.sysRoot.animFast } }
         }
 
-        HoverHandler { id: reactorHover }
+        HoverHandler { id: reactorHover; enabled: headerRow.sysRoot.isCurrentTab }
 
         MouseArea {
             id: reactorMouse
             anchors.fill: parent
+            hoverEnabled: false
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onClicked: (mouse) => {
-                if (mouse.button === Qt.LeftButton) sysRoot.triggerManualRefresh();
-                else if (mouse.button === Qt.RightButton) sysRoot.cyclePowerProfile();
-                else if (mouse.button === Qt.MiddleButton) sysRoot.launchMonitorTool();
+                if (mouse.button === Qt.LeftButton) headerRow.sysRoot.triggerManualRefresh();
+                else if (mouse.button === Qt.RightButton) headerRow.sysRoot.cyclePowerProfile();
+                else if (mouse.button === Qt.MiddleButton) headerRow.sysRoot.launchMonitorTool();
             }
-            onPressAndHold: sysRoot.copyFastfetchSummary()
+            onPressAndHold: headerRow.sysRoot.copyFastfetchSummary()
         }
     }
 
@@ -133,48 +135,54 @@ RowLayout {
 
             Text {
                 text: "CPU " + SystemState.cpuUsage + "%"
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 10
                 font.bold: true
-                color: sysRoot.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
+                color: headerRow.sysRoot.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
             }
 
             Text {
                 text: SystemState.cpuTemp + "°C"
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 10
                 font.bold: true
-                color: sysRoot.thermalColor(SystemState.cpuTemp)
+                color: headerRow.sysRoot.thermalColor(SystemState.cpuTemp)
             }
 
             Text {
                 text: "·"
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 10
-                color: Theme.uiTextDim
+                color: headerRow.sty.textDim
             }
 
             Text {
                 text: "RAM " + SystemState.ramPercent + "%"
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 10
                 font.bold: true
-                color: "#38BDF8"
+                color: headerRow.sty.info
             }
 
             Text {
                 text: "·"
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 10
-                color: Theme.uiTextDim
+                color: headerRow.sty.textDim
             }
 
             Text {
                 text: "BAT " + SystemState.batteryPercent + "%"
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 10
                 font.bold: true
-                color: sysRoot.isCharging ? "#22C55E" : (SystemState.batteryPercent < sysRoot.lowAlertPct ? "#F43F5E" : Theme.uiText)
+                color: headerRow.sysRoot.isCharging ? headerRow.sty.successSolid : (SystemState.batteryPercent < headerRow.sysRoot.lowAlertPct ? headerRow.sty.dangerSolid : headerRow.sty.text)
             }
 
             Item { Layout.fillWidth: true }
@@ -186,88 +194,99 @@ RowLayout {
             spacing: 6
 
             Text {
-                text: sysRoot.powerWattsText + " · " + sysRoot.batTimeLeft
-                font.family: Theme.uiFontMono
+                text: headerRow.sysRoot.powerWattsText + " · " + headerRow.sysRoot.batTimeLeft
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 9
-                color: Theme.uiTextDim
+                color: headerRow.sty.textDim
             }
 
             Text {
                 text: "·"
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 9
-                color: Theme.uiTextDim
+                color: headerRow.sty.textDim
             }
 
             Text {
-                text: (sysRoot.kernelRebootNeeded ? "REBOOT " : "") + sysRoot.kernelShort
-                font.family: Theme.uiFontMono
+                text: (headerRow.sysRoot.kernelRebootNeeded ? "REBOOT " : "") + headerRow.sysRoot.kernelShort
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 9
-                font.bold: sysRoot.kernelRebootNeeded
-                color: sysRoot.kernelRebootNeeded ? "#F59E0B" : Theme.uiTextDim
+                font.bold: headerRow.sysRoot.kernelRebootNeeded
+                color: headerRow.sysRoot.kernelRebootNeeded ? headerRow.sty.warningSolid : headerRow.sty.textDim
             }
 
             Text {
-                visible: sysRoot.pkgUpdatesCount > 0 && sysRoot.failedUnits.length === 0 && sysRoot.lastUsbDev === ""
-                text: "· UPD " + sysRoot.pkgUpdatesCount
-                font.family: Theme.uiFontMono
+                visible: headerRow.sysRoot.pkgUpdatesCount > 0 && headerRow.sysRoot.failedUnits.length === 0 && headerRow.sysRoot.lastUsbDev === ""
+                text: "· UPD " + headerRow.sysRoot.pkgUpdatesCount
+                textFormat: Text.PlainText
+                font.family: headerRow.sty.fontMono
                 font.pixelSize: 9
-                color: sysRoot.pkgUpdatesCount > 40 ? "#38BDF8" : Theme.uiTextDim
+                color: headerRow.sysRoot.pkgUpdatesCount > 40 ? headerRow.sty.info : headerRow.sty.textDim
             }
 
             // Критический индикатор упавшего юнита systemd
             Rectangle {
-                visible: sysRoot.failedUnits.length > 0
-                enabled: sysRoot.failedUnits.length > 0
+                visible: headerRow.sysRoot.failedUnits.length > 0
+                enabled: headerRow.sysRoot.failedUnits.length > 0
                 radius: 3
-                implicitWidth: fixTxt.implicitWidth + 8
-                implicitHeight: 15
-                color: Qt.rgba(0.96, 0.25, 0.37, 0.18)
+                Layout.preferredWidth: fixTxt.implicitWidth + 8
+                Layout.preferredHeight: 15
+                color: Qt.alpha(headerRow.sty.dangerSolid, 0.18)
                 border.width: 1
-                border.color: "#F43F5E"
+                border.color: headerRow.sty.dangerSolid
 
                 Text {
                     id: fixTxt
                     anchors.centerIn: parent
-                    text: "FIX " + sysRoot.failedUnits[0]
-                    font.family: Theme.uiFontMono
+                    text: headerRow.sysRoot.failedUnits.length > 0 ? ("FIX " + headerRow.sysRoot.failedUnits[0]) : ""
+                    textFormat: Text.PlainText
+                    font.family: headerRow.sty.fontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: "#F43F5E"
+                    color: headerRow.sty.dangerSolid
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: sysRoot.restartFailedUnit(sysRoot.failedUnits[0])
+                    onClicked: {
+                        if (headerRow.sysRoot.failedUnits.length > 0)
+                            headerRow.sysRoot.restartFailedUnit(headerRow.sysRoot.failedUnits[0]);
+                    }
                 }
             }
 
             // Индикатор подключённого USB накопителя
             Rectangle {
-                visible: sysRoot.lastUsbDev !== ""
-                enabled: sysRoot.lastUsbDev !== ""
+                visible: headerRow.sysRoot.lastUsbDev !== ""
+                enabled: headerRow.sysRoot.lastUsbDev !== ""
                 radius: 3
-                implicitWidth: usbChipTxt.implicitWidth + 8
-                implicitHeight: 15
-                color: Qt.rgba(0.22, 0.74, 0.97, 0.16)
+                Layout.preferredWidth: usbChipTxt.implicitWidth + 8
+                Layout.preferredHeight: 15
+                color: Qt.alpha(headerRow.sty.info, 0.16)
                 border.width: 1
-                border.color: "#38BDF8"
+                border.color: headerRow.sty.info
 
                 Text {
                     id: usbChipTxt
                     anchors.centerIn: parent
-                    text: "MOUNT " + sysRoot.lastUsbLabel
-                    font.family: Theme.uiFontMono
+                    text: "MOUNT " + headerRow.sysRoot.lastUsbLabel
+                    textFormat: Text.PlainText
+                    font.family: headerRow.sty.fontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: "#38BDF8"
+                    color: headerRow.sty.info
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: sysRoot.mountLastUsb()
+                    onClicked: headerRow.sysRoot.mountLastUsb()
                 }
             }
 
@@ -276,7 +295,7 @@ RowLayout {
     }
 
     // -------------------------------------------------------------
-    // 3. ПРАВАЯ ГРУППА: БЫСТРЫЕ ТУМБЛЕРЫ + КНОПКИ ДРОВЕРОВ (Row без смещения хитбоксов)
+    // 3. ПРАВАЯ ГРУППА: БЫСТРЫЕ ТУМБЛЕРЫ + КНОПКИ ДРОВЕРОВ
     // -------------------------------------------------------------
     Column {
         Layout.alignment: Qt.AlignVCenter
@@ -288,55 +307,63 @@ RowLayout {
             spacing: 4
 
             Rectangle {
+                id: saveBtn
                 radius: 3
                 width: Math.max(42, saveBtnTxt.implicitWidth + 10)
                 height: 20
-                color: sysRoot.conservationMode ? "#22C55E" : (saveHover.hovered ? Qt.rgba(0.13, 0.77, 0.37, 0.22) : Theme.uiCard)
+                color: headerRow.sysRoot.conservationMode ? headerRow.sty.successSolid : (saveHover.hovered ? Qt.alpha(headerRow.sty.successSolid, 0.22) : headerRow.sty.card)
                 border.width: 1
-                border.color: sysRoot.conservationMode ? "#22C55E" : Theme.uiBorder
-                Behavior on color { ColorAnimation { duration: sysRoot.animFast } }
+                border.color: headerRow.sysRoot.conservationMode ? headerRow.sty.successSolid : headerRow.sty.border
+                Behavior on color { enabled: headerRow.sty.allowAnims; ColorAnimation { duration: headerRow.sysRoot.animFast } }
 
                 Text {
                     id: saveBtnTxt
                     anchors.centerIn: parent
-                    text: sysRoot.conservationMode ? ("SAVE " + sysRoot.saveThresholdPct + "%") : "100%"
-                    font.family: Theme.uiFontMono
+                    text: headerRow.sysRoot.conservationMode ? ("SAVE " + headerRow.sysRoot.saveThresholdPct + "%") : "100%"
+                    textFormat: Text.PlainText
+                    font.family: headerRow.sty.fontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: sysRoot.conservationMode ? Theme.uiOnAccent : Theme.uiText
+                    color: headerRow.sysRoot.conservationMode ? headerRow.sty.onAccent : headerRow.sty.text
                 }
-                HoverHandler { id: saveHover }
+                HoverHandler { id: saveHover; enabled: headerRow.sysRoot.isCurrentTab }
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: sysRoot.toggleConservationMode()
+                    onClicked: headerRow.sysRoot.toggleConservationMode()
                 }
             }
 
             Rectangle {
-                readonly property color pCol: sysRoot.powerProfile === "power-saver" ? "#38BDF8" : (sysRoot.powerProfile === "performance" ? "#F43F5E" : Theme.uiAccent)
+                id: profBtn
+                readonly property color pCol: headerRow.sysRoot.powerProfile === "power-saver"
+                                              ? headerRow.sty.info
+                                              : (headerRow.sysRoot.powerProfile === "performance" ? headerRow.sty.dangerSolid : headerRow.sty.accent)
                 radius: 3
                 width: Math.max(38, profBtnTxt.implicitWidth + 10)
                 height: 20
-                color: profHover.hovered ? pCol : Qt.rgba(pCol.r, pCol.g, pCol.b, 0.15)
+                color: profHover.hovered ? profBtn.pCol : Qt.alpha(profBtn.pCol, 0.15)
                 border.width: 1
-                border.color: pCol
-                Behavior on color { ColorAnimation { duration: sysRoot.animFast } }
+                border.color: profBtn.pCol
+                Behavior on color { enabled: headerRow.sty.allowAnims; ColorAnimation { duration: headerRow.sysRoot.animFast } }
 
                 Text {
                     id: profBtnTxt
                     anchors.centerIn: parent
-                    text: sysRoot.powerProfile === "power-saver" ? "SAVER" : (sysRoot.powerProfile === "performance" ? "PERF" : "BAL")
-                    font.family: Theme.uiFontMono
+                    text: headerRow.sysRoot.powerProfile === "power-saver" ? "SAVER" : (headerRow.sysRoot.powerProfile === "performance" ? "PERF" : "BAL")
+                    textFormat: Text.PlainText
+                    font.family: headerRow.sty.fontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: profHover.hovered ? Theme.uiOnAccent : parent.pCol
+                    color: profHover.hovered ? headerRow.sty.onAccent : profBtn.pCol
                 }
-                HoverHandler { id: profHover }
+                HoverHandler { id: profHover; enabled: headerRow.sysRoot.isCurrentTab }
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: sysRoot.cyclePowerProfile()
+                    onClicked: headerRow.sysRoot.cyclePowerProfile()
                 }
             }
         }
@@ -347,56 +374,62 @@ RowLayout {
             spacing: 4
 
             Rectangle {
-                readonly property bool active: sysRoot.activeDrawer === "scope"
+                id: scopeChip
+                readonly property bool active: headerRow.sysRoot.activeDrawer === "scope"
                 radius: 3
                 width: Math.max(42, scopeChipTxt.implicitWidth + 10)
                 height: 20
-                color: active ? Theme.uiAccent : (scopeChipHover.hovered ? Qt.alpha(Theme.uiText, 0.09) : Theme.uiCard)
+                color: scopeChip.active ? headerRow.sty.accent : (scopeChipHover.hovered ? Qt.alpha(headerRow.sty.text, 0.09) : headerRow.sty.card)
                 border.width: 1
-                border.color: active ? Theme.uiAccent : Theme.uiBorder
-                Behavior on color { ColorAnimation { duration: sysRoot.animFast } }
+                border.color: scopeChip.active ? headerRow.sty.accent : headerRow.sty.border
+                Behavior on color { enabled: headerRow.sty.allowAnims; ColorAnimation { duration: headerRow.sysRoot.animFast } }
 
                 Text {
                     id: scopeChipTxt
                     anchors.centerIn: parent
                     text: "SCOPE"
-                    font.family: Theme.uiFontMono
+                    textFormat: Text.PlainText
+                    font.family: headerRow.sty.fontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: parent.active ? Theme.uiOnAccent : Theme.uiTextDim
+                    color: scopeChip.active ? headerRow.sty.onAccent : headerRow.sty.textDim
                 }
-                HoverHandler { id: scopeChipHover }
+                HoverHandler { id: scopeChipHover; enabled: headerRow.sysRoot.isCurrentTab }
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: sysRoot.toggleDrawer("scope")
+                    onClicked: headerRow.sysRoot.toggleDrawer("scope")
                 }
             }
 
             Rectangle {
-                readonly property bool active: sysRoot.activeDrawer === "tools"
+                id: toolsChip
+                readonly property bool active: headerRow.sysRoot.activeDrawer === "tools"
                 radius: 3
                 width: Math.max(42, toolsChipTxt.implicitWidth + 10)
                 height: 20
-                color: active ? Theme.uiAccent : (sysRoot.fanBoostActive ? Qt.rgba(0.22, 0.74, 0.97, 0.2) : (toolsChipHover.hovered ? Qt.alpha(Theme.uiText, 0.09) : Theme.uiCard))
+                color: toolsChip.active ? headerRow.sty.accent : (headerRow.sysRoot.fanBoostActive ? Qt.alpha(headerRow.sty.info, 0.2) : (toolsChipHover.hovered ? Qt.alpha(headerRow.sty.text, 0.09) : headerRow.sty.card))
                 border.width: 1
-                border.color: active ? Theme.uiAccent : (sysRoot.fanBoostActive ? "#38BDF8" : Theme.uiBorder)
-                Behavior on color { ColorAnimation { duration: sysRoot.animFast } }
+                border.color: toolsChip.active ? headerRow.sty.accent : (headerRow.sysRoot.fanBoostActive ? headerRow.sty.info : headerRow.sty.border)
+                Behavior on color { enabled: headerRow.sty.allowAnims; ColorAnimation { duration: headerRow.sysRoot.animFast } }
 
                 Text {
                     id: toolsChipTxt
                     anchors.centerIn: parent
-                    text: sysRoot.fanBoostActive ? ("MAX " + sysRoot.fanBoostLeftSec + "s") : "TOOLS"
-                    font.family: Theme.uiFontMono
+                    text: headerRow.sysRoot.fanBoostActive ? ("MAX " + headerRow.sysRoot.fanBoostLeftSec + "s") : "TOOLS"
+                    textFormat: Text.PlainText
+                    font.family: headerRow.sty.fontMono
                     font.pixelSize: 8
                     font.bold: true
-                    color: parent.active ? Theme.uiOnAccent : (sysRoot.fanBoostActive ? "#38BDF8" : Theme.uiTextDim)
+                    color: toolsChip.active ? headerRow.sty.onAccent : (headerRow.sysRoot.fanBoostActive ? headerRow.sty.info : headerRow.sty.textDim)
                 }
-                HoverHandler { id: toolsChipHover }
+                HoverHandler { id: toolsChipHover; enabled: headerRow.sysRoot.isCurrentTab }
                 MouseArea {
                     anchors.fill: parent
+                    hoverEnabled: false
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: sysRoot.toggleDrawer("tools")
+                    onClicked: headerRow.sysRoot.toggleDrawer("tools")
                 }
             }
         }

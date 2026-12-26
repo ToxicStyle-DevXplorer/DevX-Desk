@@ -641,14 +641,32 @@ PanelWindow {
     function applyUiCfg(d) {
         if (!d)
             return;
+        const ov = (d.componentOverrides && d.componentOverrides["devx-youtube"] && d.componentOverrides["devx-youtube"].enabled === true)
+            ? d.componentOverrides["devx-youtube"] : null;
         for (let i = 0; i < uiCfgKeys.length; i++) {
             const k = uiCfgKeys[i];
-            if (d[k] !== undefined && d[k] !== null) {
-                const val = (k === "stylePreset" && d[k] === "devx-system") ? "system" : d[k];
+            const rawVal = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
+            if (rawVal !== undefined && rawVal !== null) {
+                const val = (k === "stylePreset" && rawVal === "devx-system") ? "system" : rawVal;
                 if (root[k] !== val)
                     root[k] = val;
             }
         }
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if ((id === "" || id === "devx-youtube") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                root.applyUiCfg(Theme._rawUiCfg);
+            }
+        }
+    }
+
+    Timer {
+        id: uiCfgReloadDebounce
+        interval: 45
+        onTriggered: uiCfgFile.reload()
     }
 
     FileView {
@@ -656,10 +674,14 @@ PanelWindow {
         path: root.uiCfgPath
         blockLoading: false
         watchChanges: true
-        onFileChanged: reload()
+        property string _lastUiCfgRaw: ""
+        onFileChanged: uiCfgReloadDebounce.restart()
         onLoaded: {
+            const raw = (text() || "").trim();
+            if (!raw || raw === _lastUiCfgRaw) return;
+            _lastUiCfgRaw = raw;
             try {
-                root.applyUiCfg(JSON.parse(text().trim() || "{}"));
+                root.applyUiCfg(JSON.parse(raw));
             } catch (e) {}
         }
     }
@@ -2181,6 +2203,12 @@ PanelWindow {
                             root.expanded = false;
                             root.showPreview = !root.showPreview;
                         }
+                    }
+                    StyleTriggerBtn_UI {
+                        Layout.alignment: Qt.AlignVCenter
+                        moduleId: "devx-youtube"
+                        moduleTitle: "YouTube / Denpa"
+                        btnSize: 28
                     }
                     DenpaChip {
                     rootRef: root

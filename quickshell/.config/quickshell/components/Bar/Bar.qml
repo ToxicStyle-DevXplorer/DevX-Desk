@@ -201,11 +201,22 @@ Scope {
 
     function applyCfg(d: var): void {
         if (!d) return;
+        const ov = (d.componentOverrides && d.componentOverrides["bar"] && d.componentOverrides["bar"].enabled === true)
+            ? d.componentOverrides["bar"] : null;
         for (let i = 0; i < cfgKeys.length; i++) {
             const k = cfgKeys[i];
-            const v = d[k];
+            const v = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
             if (v !== undefined && v !== null && barRoot[k] !== v) {
                 barRoot[k] = v;
+            }
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if ((id === "" || id === "bar") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                barRoot.applyCfg(Theme._rawUiCfg);
             }
         }
     }
@@ -219,15 +230,25 @@ Scope {
         function reloadStyle(): void { barRoot.reloadStyleConfig(); }
     }
 
+    Timer {
+        id: cfgReloadDebounce
+        interval: 45
+        onTriggered: cfgFileView.reload()
+    }
+
     FileView {
         id: cfgFileView
         path: barRoot.uiCfgPath
         blockLoading: false
         watchChanges: true
-        onFileChanged: reload()
+        property string _lastUiCfgRaw: ""
+        onFileChanged: cfgReloadDebounce.restart()
         onLoaded: {
+            const raw = (text() || "").trim();
+            if (!raw || raw === _lastUiCfgRaw) return;
+            _lastUiCfgRaw = raw;
             try {
-                barRoot.applyCfg(JSON.parse(text() || "{}"));
+                barRoot.applyCfg(JSON.parse(raw));
             } catch (e) {}
         }
     }

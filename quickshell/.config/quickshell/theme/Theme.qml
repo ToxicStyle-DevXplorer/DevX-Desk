@@ -69,61 +69,80 @@ QtObject {
     property int _nowHour: new Date().getHours()
 
     readonly property var _stylePresets: [
-        { id: "system",   accent: "",        r: 0.48, op: 0.95, font: "sans-serif",             icon: "manga",    sel: "manga",     sw: "manga",  anim: "manga",   border: 1, dyn: false,
+        { id: "system",   name: "DevX System",  sub: "Soft Editorial Manga",      accent: "",        r: 0.48, op: 0.95, font: "sans-serif",             icon: "manga",    sel: "manga",     sw: "manga",  anim: "manga",   border: 1, dyn: false,
           dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
           light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
-        { id: "oneui",    accent: "#3e91ff", r: 1.0,  op: 0.96, font: "SamsungOne",             icon: "circle",   sel: "tint",      sw: "oneui",  anim: "oneui",   border: 0, dyn: false,
+        { id: "oneui",    name: "One UI 8",     sub: "Samsung Galaxy",            accent: "#3e91ff", r: 1.0,  op: 0.96, font: "SamsungOne",             icon: "circle",   sel: "tint",      sw: "oneui",  anim: "oneui",   border: 0, dyn: false,
           dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
           light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
-        { id: "material", accent: "#6750a4", r: 1.2,  op: 0.97, font: "Google Sans",            icon: "plain",    sel: "fill",      sw: "m3",     anim: "m3",      border: 0, dyn: true,
+        { id: "material", name: "Material You", sub: "Android 16 · M3 Expressive", accent: "#6750a4", r: 1.2,  op: 0.97, font: "Google Sans",            icon: "plain",    sel: "fill",      sw: "m3",     anim: "m3",      border: 0, dyn: true,
           dark:  { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" },
           light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
-        { id: "coloros",  accent: "#1cb36b", r: 1.1,  op: 0.95, font: "OPPO Sans",              icon: "squircle", sel: "tint",      sw: "oneui",  anim: "coloros", border: 0, dyn: false,
+        { id: "coloros",  name: "ColorOS 17",   sub: "OPPO · Aqua Dynamics",      accent: "#1cb36b", r: 1.1,  op: 0.95, font: "OPPO Sans",              icon: "squircle", sel: "tint",      sw: "oneui",  anim: "coloros", border: 0, dyn: false,
           dark:  { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" },
           light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
-        { id: "hyperos",  accent: "#3482ff", r: 1.05, op: 0.95, font: "MiSans",                 icon: "squircle", sel: "fill",      sw: "ios",    anim: "hyperos", border: 0, dyn: false,
+        { id: "hyperos",  name: "HyperOS 3",    sub: "Xiaomi",                    accent: "#3482ff", r: 1.05, op: 0.95, font: "MiSans",                 icon: "squircle", sel: "fill",      sw: "ios",    anim: "hyperos", border: 0, dyn: false,
           dark:  { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" },
           light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        { id: "ios",      accent: "#0a84ff", r: 1.1,  op: 0.80, font: "SF Pro Display",         icon: "squircle", sel: "fill",      sw: "ios",    anim: "ios",     border: 1, dyn: false,
+        { id: "ios",      name: "iOS 26",       sub: "Liquid Glass",              accent: "#0a84ff", r: 1.1,  op: 0.80, font: "SF Pro Display",         icon: "squircle", sel: "fill",      sw: "ios",    anim: "ios",     border: 1, dyn: false,
           dark:  { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" },
           light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
-        { id: "nothing",  accent: "#d71921", r: 0.7,  op: 1.0,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   sw: "m3",     anim: "minimal", border: 1, dyn: false,
+        { id: "nothing",  name: "Nothing OS 3", sub: "Monochrome · Dot",          accent: "#d71921", r: 0.7,  op: 1.0,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   sw: "m3",     anim: "minimal", border: 1, dyn: false,
           dark:  { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" },
           light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
-        { id: "fluent",   accent: "#4cc2ff", r: 0.32, op: 0.93, font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", sw: "fluent", anim: "fluent",  border: 1, dyn: false,
+        { id: "fluent",   name: "Windows 11",   sub: "Fluent · Mica",             accent: "#4cc2ff", r: 0.32, op: 0.93, font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", sw: "fluent", anim: "fluent",  border: 1, dyn: false,
           dark:  { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" },
           light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        { id: "macos",    accent: "#0a84ff", r: 0.55, op: 0.86, font: "SF Pro Text",            icon: "squircle", sel: "fill",      sw: "ios",    anim: "macos",   border: 1, dyn: false,
+        { id: "macos",    name: "macOS Tahoe",  sub: "Apple · Glass",             accent: "#0a84ff", r: 0.55, op: 0.86, font: "SF Pro Text",            icon: "squircle", sel: "fill",      sw: "ios",    anim: "macos",   border: 1, dyn: false,
           dark:  { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" },
           light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
-        { id: "gnome",    accent: "#3584e4", r: 0.55, op: 1.0,  font: "Adwaita Sans",           icon: "plain",    sel: "tint",      sw: "ios",    anim: "gnome",   border: 0, dyn: false,
+        { id: "gnome",    name: "GNOME 49",     sub: "libadwaita",                accent: "#3584e4", r: 0.55, op: 1.0,  font: "Adwaita Sans",           icon: "plain",    sel: "tint",      sw: "ios",    anim: "gnome",   border: 0, dyn: false,
           dark:  { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" },
           light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
-        { id: "kde",      accent: "#3daee9", r: 0.25, op: 0.96, font: "Noto Sans",              icon: "plain",    sel: "fill",      sw: "fluent", anim: "kde",     border: 1, dyn: false,
+        { id: "kde",      name: "KDE Plasma 6", sub: "Breeze",                    accent: "#3daee9", r: 0.25, op: 0.96, font: "Noto Sans",              icon: "plain",    sel: "fill",      sw: "fluent", anim: "kde",     border: 1, dyn: false,
           dark:  { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" },
           light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
-        { id: "lite",     accent: "#22c55e", r: 0.35, op: 1.0,  font: "sans-serif",             icon: "square",   sel: "tint",      sw: "fluent", anim: "off",     border: 1, dyn: false,
+        { id: "lite",     name: "Lite",         sub: "Max FPS · any PC",          accent: "#22c55e", r: 0.35, op: 1.0,  font: "sans-serif",             icon: "square",   sel: "tint",      sw: "fluent", anim: "off",     border: 1, dyn: false,
           dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
           light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
     ]
 
     readonly property var _animProfiles: [
-        { id: "manga",   mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.08, tab: "slideX",  openScale: 0.96, openY: 0 },
-        { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
-        { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.70, tab: "slideX",  openScale: 0.86, openY: 0 },
-        { id: "coloros", mul: 1.20, std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.90, tab: "zoom",    openScale: 0.88, openY: 0 },
-        { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.00, tab: "slideUp", openScale: 0.90, openY: 0 },
-        { id: "ios",     mul: 1.10, std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.30, tab: "slideX",  openScale: 0.96, openY: 40 },
-        { id: "fluent",  mul: 0.80, std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.00, tab: "slideUp", openScale: 0.98, openY: 24 },
-        { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.60, tab: "fade",    openScale: 0.97, openY: 0 },
-        { id: "gnome",   mul: 0.90, std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.00, tab: "slideX",  openScale: 0.95, openY: 0 },
-        { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00, tab: "fade",    openScale: 0.96, openY: 0 },
-        { id: "playful", mul: 1.30, std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.40, tab: "zoom",    openScale: 0.70, openY: 0 },
-        { id: "minimal", mul: 0.60, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00, tab: "fade",    openScale: 1.00, openY: 0 },
-        { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.00, tab: "none",    openScale: 1.00, openY: 0 }
+        { id: "manga",   name: "Soft Velocity", sub: "Airy editorial snap",  mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.08, tab: "slideX",  openScale: 0.96, openY: 0 },
+        { id: "oneui",   name: "One UI",        sub: "Smooth, soft bounce",  mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
+        { id: "m3",      name: "M3 Expressive", sub: "Spring physics",       mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.70, tab: "slideX",  openScale: 0.86, openY: 0 },
+        { id: "coloros", name: "ColorOS Fluid", sub: "Soft zoom & inertia",  mul: 1.20, std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.90, tab: "zoom",    openScale: 0.88, openY: 0 },
+        { id: "hyperos", name: "HyperOS",       sub: "Fast start, long tail", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.00, tab: "slideUp", openScale: 0.90, openY: 0 },
+        { id: "ios",     name: "iOS Spring",    sub: "Fluid like iPhone",    mul: 1.10, std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.30, tab: "slideX",  openScale: 0.96, openY: 40 },
+        { id: "fluent",  name: "Fluent",        sub: "Crisp & responsive",   mul: 0.80, std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.00, tab: "slideUp", openScale: 0.98, openY: 24 },
+        { id: "macos",   name: "macOS",         sub: "Calm fades",           mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.60, tab: "fade",    openScale: 0.97, openY: 0 },
+        { id: "gnome",   name: "GNOME",         sub: "Ease-out cubic",       mul: 0.90, std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.00, tab: "slideX",  openScale: 0.95, openY: 0 },
+        { id: "kde",     name: "KDE",           sub: "Quick & simple",       mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00, tab: "fade",    openScale: 0.96, openY: 0 },
+        { id: "playful", name: "Playful",       sub: "Big jelly bounce",     mul: 1.30, std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.40, tab: "zoom",    openScale: 0.70, openY: 0 },
+        { id: "minimal", name: "Minimal",       sub: "Short fades only",     mul: 0.60, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00, tab: "fade",    openScale: 1.00, openY: 0 },
+        { id: "off",     name: "Off",           sub: "Instant, zero cost",   mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.00, tab: "none",    openScale: 1.00, openY: 0 }
     ]
 
+    readonly property var uiAccentSwatches: [
+        "#3e91ff", "#0a84ff", "#6750a4", "#8b5cf6", "#ec4899", "#ef4444", "#f97316",
+        "#f59e0b", "#eab308", "#84cc16", "#1cb36b", "#14b8a6", "#06b6d4", "#64748b"
+    ]
+
+    readonly property var _presetMap: {
+        const m = Object.create(null);
+        for (let i = 0; i < _stylePresets.length; i++) m[_stylePresets[i].id] = _stylePresets[i];
+        return m;
+    }
+
+    readonly property var _animMap: {
+        const m = Object.create(null);
+        for (let i = 0; i < _animProfiles.length; i++) m[_animProfiles[i].id] = _animProfiles[i];
+        return m;
+    }
+
     function _findById(list, id, fallbackIdx) {
+        if (list === _stylePresets) return _presetMap[id] || _stylePresets[fallbackIdx];
+        if (list === _animProfiles) return _animMap[id] || _animProfiles[fallbackIdx];
         for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
         return list[fallbackIdx];
     }
@@ -134,7 +153,7 @@ QtObject {
     }
 
     function _onColor(c) {
-        const col = Qt.lighter(c, 1.0);
+        const col = (typeof c === "string") ? Qt.color(c) : c;
         return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.56 ? "#111216" : "#FAFAFC";
     }
 
@@ -269,7 +288,284 @@ QtObject {
     }
 
     // =========================================================================
-    // 3. ЧТЕНИЕ ФАЙЛОВ КОНФИГУРАЦИИ (FileView с watchChanges)
+    // 2.5. PER-COMPONENT VISUAL STYLE OVERRIDES (O(1) CACHE + TARGETED SIGNAL)
+    // =========================================================================
+    signal componentOverrideChanged(string moduleId)
+
+    property var componentOverrides: ({})
+    property var _rawUiCfg: ({})
+    property int overridesRev: 0
+    property int _globalStyleRev: 0
+    readonly property var _resolvedStyleCache: Object.create(null)
+    property bool _hasPendingOverrideSave: false
+    property string _lastWrittenUiJson: ""
+    property string _lastLoadedUiJson: ""
+    property string _lastLoadedColorsJson: ""
+    property double _selfWriteUntilMs: 0
+
+    property string styleEditorModuleId: ""
+    property string styleEditorTitle: ""
+    property bool styleEditorOpen: false
+
+    readonly property string settingsHelperPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/settings_helper"
+
+    function _clearStyleCache(moduleId) {
+        if (!moduleId || moduleId === "") {
+            const ks = Object.keys(root._resolvedStyleCache);
+            for (let i = 0; i < ks.length; i++) delete root._resolvedStyleCache[ks[i]];
+        } else {
+            delete root._resolvedStyleCache[moduleId];
+        }
+    }
+
+    function _invalidateAllStyles() {
+        root._clearStyleCache("");
+        root._globalStyleRev = root._globalStyleRev + 1;
+        root.componentOverrideChanged("");
+    }
+
+    function overrideFor(moduleId: string): var {
+        if (!moduleId || !root.componentOverrides || typeof root.componentOverrides !== "object") return null;
+        const ov = root.componentOverrides[moduleId];
+        return (ov && typeof ov === "object" && ov.enabled === true) ? ov : null;
+    }
+
+    function rawOverrideFor(moduleId: string): var {
+        if (!moduleId || !root.componentOverrides || typeof root.componentOverrides !== "object") return null;
+        const ov = root.componentOverrides[moduleId];
+        return (ov && typeof ov === "object") ? ov : null;
+    }
+
+    function resolveStyle(moduleId: string): var {
+        // Reactive dependency ONLY on global theme changes (NOT single-module edits)
+        const _g = root._globalStyleRev;
+        const key = moduleId || "";
+        const cached = root._resolvedStyleCache[key];
+        if (cached !== undefined) return cached;
+
+        const ov = root.overrideFor(key);
+
+        const sPreset = (ov && typeof ov.stylePreset === "string") ? ov.stylePreset : root.uiStylePreset;
+        const cMode = (ov && typeof ov.colorMode === "string") ? ov.colorMode : root.uiColorMode;
+        const aFrom = (ov && typeof ov.autoDarkFrom === "number") ? ov.autoDarkFrom : root.uiAutoDarkFrom;
+        const aTo = (ov && typeof ov.autoDarkTo === "number") ? ov.autoDarkTo : root.uiAutoDarkTo;
+        const accMode = (ov && typeof ov.accentMode === "string") ? ov.accentMode : root.uiAccentMode;
+        const custAcc = (ov && typeof ov.customAccent === "string" && ov.customAccent.length > 0) ? Qt.color(ov.customAccent) : root.uiCustomAccent;
+        const dynCol = (ov && typeof ov.dynamicColor === "boolean") ? ov.dynamicColor : root.uiDynamicColor;
+        const radOvr = (ov && typeof ov.radiusOverride === "number") ? ov.radiusOverride : root.uiRadiusOverride;
+        const opOvr = (ov && typeof ov.opacityOverride === "number") ? ov.opacityOverride : root.uiOpacityOverride;
+        const fScale = (ov && typeof ov.fontScale === "number") ? ov.fontScale : root.uiFontScale;
+        const aProf = (ov && typeof ov.animProfile === "string") ? ov.animProfile : root.uiAnimProfile;
+        const aSpd = (ov && typeof ov.animSpeed === "number") ? ov.animSpeed : root.uiAnimSpeed;
+        const ovMul = (ov && typeof ov.overshootMul === "number") ? ov.overshootMul : root.uiOvershootMul;
+
+        const sty = root._presetMap[sPreset] || root._stylePresets[0];
+        const motId = root.uiReduceMotion ? "minimal" : (aProf === "auto" ? sty.anim : aProf);
+        const mot = root._animMap[motId] || root._animProfiles[0];
+        const isDark = cMode === "dark" || (cMode === "auto" && root._inRange(root._nowHour, aFrom, aTo));
+        const isManga = sty.id === "system" || (!ov && root.uiIsManga);
+        const isGlass = sty.id === "ios" || sty.id === "macos" || sty.id === "fluent";
+        const useMatugenDark = sty.id === "system" && isDark && !dynCol;
+
+        const baseAcc = (accMode === "system" || (accMode === "preset" && sty.id === "system"))
+            ? root.accentPrimary
+            : (accMode === "custom" ? custAcc : Qt.color(sty.accent));
+
+        let acc = baseAcc;
+        const h = Math.max(0, baseAcc.hslHue);
+        const s = baseAcc.hslSaturation;
+        const l = baseAcc.hslLightness;
+        if (dynCol) acc = Qt.hsla(h, Math.min(s, 0.72), isDark ? 0.76 : 0.40, 1.0);
+        else if (!isDark && l > 0.48) acc = Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0);
+        else if (sty.id === "system" && accMode !== "custom") acc = baseAcc;
+        else if (isDark && l < 0.35) acc = Qt.hsla(h, s, 0.58, 1.0);
+
+        let bg, card, text, textDim;
+        if (useMatugenDark) {
+            bg = root.bgBase;
+            card = root.bgCard;
+            text = root.textPrimary;
+            textDim = root.textSecondary;
+        } else if (dynCol) {
+            bg = isDark ? Qt.hsla(h, 0.20, 0.075, 1) : Qt.hsla(h, 0.38, 0.965, 1);
+            card = isDark ? Qt.hsla(h, 0.22, 0.145, 1) : Qt.hsla(h, 0.34, 0.915, 1);
+            text = isDark ? Qt.hsla(h, 0.22, 0.93, 1) : Qt.hsla(h, 0.28, 0.12, 1);
+            textDim = isDark ? Qt.hsla(h, 0.12, 0.70, 1) : Qt.hsla(h, 0.14, 0.40, 1);
+        } else {
+            const pal = isDark ? sty.dark : sty.light;
+            bg = Qt.color(pal.bg);
+            card = Qt.color(pal.surface);
+            text = Qt.color(pal.text);
+            textDim = Qt.color(pal.dim);
+        }
+
+        const elevated = useMatugenDark
+            ? root.bgElevated
+            : (isDark ? Qt.lighter(card, 1.16) : Qt.darker(card, 1.045));
+        const onAccent = root._onColor(acc);
+        const trackBg = isDark ? Qt.rgba(1, 1, 1, 0.055) : Qt.rgba(0, 0, 0, 0.052);
+        const matrixOff = useMatugenDark ? root.matrixOff : Qt.alpha(text, isDark ? 0.15 : 0.12);
+        const border = useMatugenDark ? root.borderDefault : Qt.alpha(text, isDark ? 0.13 : 0.11);
+        const borderSubtle = Qt.alpha(text, 0.07);
+        const borderActive = Qt.alpha(acc, isDark ? 0.62 : 0.68);
+        const specTop = isDark ? Qt.rgba(1, 1, 1, isGlass ? 0.16 : 0.09) : Qt.rgba(1, 1, 1, 0.88);
+        const specBottom = isDark ? Qt.rgba(0, 0, 0, 0.42) : Qt.rgba(0, 0, 0, 0.07);
+
+        const rMul = radOvr >= 0 ? radOvr : sty.r;
+        const solid = root.uiSolidSurfaces || root.uiPerfMode;
+        const alpha = solid ? 1.0 : Math.max(0.12, Math.min(1.0, opOvr >= 0 ? opOvr : sty.op));
+        const fontDisplay = root.uiFontOverride !== "" ? root.uiFontOverride : (sty.id === "system" ? root.fontDisplay : sty.font);
+        const durMul = mot.mul * aSpd * (root.uiPerfMode ? 0.55 : 1.0);
+        const allowAnims = !root.uiPerfMode && !root.uiReduceMotion && durMul > 0.01;
+        const radFactor = Math.max(0.38, Math.min(1.25, rMul * 1.15));
+
+        const resolved = {
+            hasOverride: ov !== null,
+            styleId: sty.id,
+            isDark: isDark,
+            isManga: isManga,
+            isGlass: isGlass,
+            selStyle: (!ov && root.uiSelStyle !== "preset") ? root.uiSelStyle : sty.sel,
+            iconStyle: (!ov && root.uiIconStyle !== "preset") ? root.uiIconStyle : sty.icon,
+            switchStyle: (!ov && root.uiSwitchStyle !== "preset") ? root.uiSwitchStyle : sty.sw,
+            bg: bg,
+            card: card,
+            elevated: elevated,
+            trackBg: trackBg,
+            text: text,
+            textDim: textDim,
+            accent: acc,
+            onAccent: onAccent,
+            matrixOff: matrixOff,
+            border: border,
+            borderSubtle: borderSubtle,
+            borderActive: borderActive,
+            specTop: specTop,
+            specBottom: specBottom,
+            danger: isDark ? "#FB7185" : "#DC2626",
+            dangerSolid: isDark ? "#F43F5E" : "#E11D48",
+            success: isDark ? "#34D399" : "#15803D",
+            successSolid: isDark ? "#22C55E" : "#16A34A",
+            warning: isDark ? "#FBBF24" : "#B45309",
+            warningSolid: isDark ? "#F59E0B" : "#D97706",
+            info: isDark ? "#38BDF8" : "#0284C7",
+            rMul: rMul,
+            solid: solid,
+            alpha: alpha,
+            panelAlpha: alpha,
+            fontScale: fScale,
+            fontDisplay: fontDisplay,
+            fontMono: root.fontMono,
+            durMul: durMul,
+            easeStd: mot.std,
+            easeEmph: root.uiPerfMode ? mot.std : mot.emph,
+            overshoot: Math.max(0.0, mot.ov * ovMul),
+            openScale: mot.openScale,
+            openY: mot.openY,
+            allowAnims: allowAnims,
+            fxEnabled: allowAnims,
+            radOuter: Math.max(10, Math.min(24, Math.round(20 * Math.max(0.45, Math.min(1.22, rMul))))),
+            radInner: Math.max(2, Math.round(8 * radFactor)),
+            rad: function(base) { return Math.max(2, Math.round(base * radFactor)); },
+            dur: function(ms) { return (root.uiReduceMotion || durMul <= 0.01) ? 0 : Math.max(16, Math.round(ms * durMul)); },
+            fs: function(px) { return Math.max(8, Math.round(px * fScale)); }
+        };
+        root._resolvedStyleCache[key] = resolved;
+        return resolved;
+    }
+
+    function openComponentStyle(moduleId: string, title: string): void {
+        if (!moduleId || moduleId === "") return;
+        root.styleEditorModuleId = moduleId;
+        root.styleEditorTitle = (title && title !== "") ? title : moduleId;
+        root.styleEditorOpen = true;
+    }
+
+    function closeComponentStyle(): void {
+        root.flushComponentOverrideSave();
+        root.styleEditorOpen = false;
+    }
+
+    function _cloneObj(src) {
+        const out = {};
+        if (src && typeof src === "object") {
+            const ks = Object.keys(src);
+            for (let i = 0; i < ks.length; i++) out[ks[i]] = src[ks[i]];
+        }
+        return out;
+    }
+
+    function _writeOverridesToDiskNow(): void {
+        if (root.overrideSaveProc.running) {
+            root.overrideSaveTimer.restart();
+            return;
+        }
+        root._hasPendingOverrideSave = false;
+        const payload = JSON.stringify(root._rawUiCfg);
+        root._lastWrittenUiJson = payload;
+        root._lastLoadedUiJson = payload;
+        root._selfWriteUntilMs = Date.now() + 450;
+        root.overrideSaveProc.stdinEnabled = true;
+        root.overrideSaveProc.command = [root.settingsHelperPath, "--save-file-stdin", root.uiCfgPath];
+        root.overrideSaveProc.running = true;
+        root.overrideSaveProc.write(payload);
+        root.overrideSaveProc.stdinEnabled = false;
+    }
+
+    function flushComponentOverrideSave(): void {
+        if (root._hasPendingOverrideSave || root.overrideSaveTimer.running) {
+            root.overrideSaveTimer.stop();
+            root._writeOverridesToDiskNow();
+        }
+    }
+
+    function saveComponentOverride(moduleId: string, patchObj: var): void {
+        if (!moduleId || !patchObj || typeof patchObj !== "object") return;
+        const nextMap = root._cloneObj(root.componentOverrides);
+        const cur = root._cloneObj(nextMap[moduleId]);
+        const ks = Object.keys(patchObj);
+        for (let i = 0; i < ks.length; i++) {
+            const k = ks[i];
+            const v = patchObj[k];
+            cur[k] = (k === "customAccent" && v !== undefined && v !== null) ? String(v) : v;
+        }
+        nextMap[moduleId] = cur;
+        root.componentOverrides = nextMap;
+        const merged = root._cloneObj(root._rawUiCfg);
+        merged.componentOverrides = nextMap;
+        root._rawUiCfg = merged;
+        // Targeted invalidation: ONLY this moduleId recomputes (0 cascade across other modules)
+        root._clearStyleCache(moduleId);
+        root.componentOverrideChanged(moduleId);
+        root._hasPendingOverrideSave = true;
+        root.overrideSaveTimer.restart();
+    }
+
+    function resetComponentOverride(moduleId: string): void {
+        if (!moduleId) return;
+        const nextMap = root._cloneObj(root.componentOverrides);
+        if (nextMap[moduleId] !== undefined) {
+            delete nextMap[moduleId];
+            root.componentOverrides = nextMap;
+            const merged = root._cloneObj(root._rawUiCfg);
+            merged.componentOverrides = nextMap;
+            root._rawUiCfg = merged;
+            root._clearStyleCache(moduleId);
+            root.componentOverrideChanged(moduleId);
+            root._hasPendingOverrideSave = true;
+            root.overrideSaveTimer.restart();
+        }
+    }
+
+    property Process overrideSaveProc: Process {}
+
+    property Timer overrideSaveTimer: Timer {
+        interval: 200
+        onTriggered: root._writeOverridesToDiskNow()
+    }
+
+    // =========================================================================
+    // 3. ЧТЕНИЕ ФАЙЛОВ КОНФИГУРАЦИИ (FileView с watchChanges + self-write guard)
     // =========================================================================
     readonly property string colorsPath: Quickshell.env("HOME") + "/.config/quickshell/config/colors.json"
     readonly property string uiCfgPath: Quickshell.env("HOME") + "/.config/quickshell/devx-ui.json"
@@ -280,35 +576,57 @@ QtObject {
     }
 
     property Timer uiCfgDebounce: Timer {
-        interval: 40
+        interval: 45
         onTriggered: root.uiCfgFile.reload()
     }
 
     property Timer hourSyncTimer: Timer {
         interval: 60000
         repeat: true
-        running: root.uiColorMode === "auto"
-        onTriggered: root._nowHour = new Date().getHours()
+        running: {
+            const _g = root._globalStyleRev;
+            if (root.uiColorMode === "auto") return true;
+            const ovs = root.componentOverrides;
+            if (ovs && typeof ovs === "object") {
+                const ks = Object.keys(ovs);
+                for (let i = 0; i < ks.length; i++) {
+                    const o = ovs[ks[i]];
+                    if (o && o.enabled === true && o.colorMode === "auto") return true;
+                }
+            }
+            return false;
+        }
+        onTriggered: {
+            const h = new Date().getHours();
+            if (root._nowHour !== h) {
+                root._nowHour = h;
+                root._invalidateAllStyles();
+            }
+        }
     }
 
     property FileView colorsFile: FileView {
         path: root.colorsPath
+        blockLoading: false
         watchChanges: true
         onFileChanged: root.reloadDebounce.restart()
         onLoaded: {
-            let raw = text();
-            if (!raw || raw.trim() === "") return;
+            let raw = (text() || "").trim();
+            if (!raw || raw === root._lastLoadedColorsJson) return;
+            root._lastLoadedColorsJson = raw;
             try {
                 let c = JSON.parse(raw);
-                if (c.bgBase) root.bgBase = c.bgBase;
-                if (c.bgCard) root.bgCard = c.bgCard;
-                if (c.bgElevated) root.bgElevated = c.bgElevated;
-                if (c.borderDefault) root.borderDefault = c.borderDefault;
-                if (c.borderActive) root.borderActive = c.borderActive;
-                if (c.textPrimary) root.textPrimary = c.textPrimary;
-                if (c.textSecondary) root.textSecondary = c.textSecondary;
-                if (c.accentPrimary) root.accentPrimary = c.accentPrimary;
-                if (c.matrixOff) root.matrixOff = c.matrixOff;
+                let changed = false;
+                if (c.bgBase && !Qt.colorEqual(root.bgBase, c.bgBase)) { root.bgBase = c.bgBase; changed = true; }
+                if (c.bgCard && !Qt.colorEqual(root.bgCard, c.bgCard)) { root.bgCard = c.bgCard; changed = true; }
+                if (c.bgElevated && !Qt.colorEqual(root.bgElevated, c.bgElevated)) { root.bgElevated = c.bgElevated; changed = true; }
+                if (c.borderDefault && !Qt.colorEqual(root.borderDefault, c.borderDefault)) { root.borderDefault = c.borderDefault; changed = true; }
+                if (c.borderActive && !Qt.colorEqual(root.borderActive, c.borderActive)) { root.borderActive = c.borderActive; changed = true; }
+                if (c.textPrimary && !Qt.colorEqual(root.textPrimary, c.textPrimary)) { root.textPrimary = c.textPrimary; changed = true; }
+                if (c.textSecondary && !Qt.colorEqual(root.textSecondary, c.textSecondary)) { root.textSecondary = c.textSecondary; changed = true; }
+                if (c.accentPrimary && !Qt.colorEqual(root.accentPrimary, c.accentPrimary)) { root.accentPrimary = c.accentPrimary; changed = true; }
+                if (c.matrixOff && !Qt.colorEqual(root.matrixOff, c.matrixOff)) { root.matrixOff = c.matrixOff; changed = true; }
+                if (changed) root._invalidateAllStyles();
             } catch (e) {
                 console.error("[Theme] Failed to read colors.json:", e);
             }
@@ -317,39 +635,83 @@ QtObject {
 
     property FileView uiCfgFile: FileView {
         path: root.uiCfgPath
+        blockLoading: false
         watchChanges: true
-        onFileChanged: root.uiCfgDebounce.restart()
+        onFileChanged: {
+            if (Date.now() < root._selfWriteUntilMs) return;
+            root.uiCfgDebounce.restart();
+        }
         onLoaded: {
-            let raw = text();
-            if (!raw || raw.trim() === "") return;
+            let raw = (text() || "").trim();
+            if (!raw) return;
+            if (raw === root._lastLoadedUiJson || raw === root._lastWrittenUiJson) {
+                root._lastLoadedUiJson = raw;
+                return;
+            }
+            root._lastLoadedUiJson = raw;
             try {
                 let cfg = JSON.parse(raw);
-                if (typeof cfg.stylePreset === "string") root.uiStylePreset = cfg.stylePreset;
-                if (typeof cfg.colorMode === "string") root.uiColorMode = cfg.colorMode;
-                if (typeof cfg.autoDarkFrom === "number") root.uiAutoDarkFrom = cfg.autoDarkFrom;
-                if (typeof cfg.autoDarkTo === "number") root.uiAutoDarkTo = cfg.autoDarkTo;
-                if (typeof cfg.accentMode === "string") root.uiAccentMode = cfg.accentMode;
-                if (typeof cfg.customAccent === "string" && cfg.customAccent.length > 0) root.uiCustomAccent = cfg.customAccent;
-                if (typeof cfg.dynamicColor === "boolean") root.uiDynamicColor = cfg.dynamicColor;
-                if (typeof cfg.radiusOverride === "number") root.uiRadiusOverride = cfg.radiusOverride;
-                if (typeof cfg.opacityOverride === "number") root.uiOpacityOverride = cfg.opacityOverride;
-                if (typeof cfg.fontScale === "number") root.uiFontScale = cfg.fontScale;
-                if (typeof cfg.iconStyle === "string") root.uiIconStyleCfg = cfg.iconStyle;
-                if (typeof cfg.selStyle === "string") root.uiSelStyleCfg = cfg.selStyle;
-                if (typeof cfg.switchStyle === "string") root.uiSwitchStyleCfg = cfg.switchStyle;
-                if (typeof cfg.fontOverride === "string") root.uiFontOverride = cfg.fontOverride;
-                if (typeof cfg.solidSurfaces === "boolean") root.uiSolidSurfaces = cfg.solidSurfaces;
-                if (typeof cfg.animProfile === "string") root.uiAnimProfile = cfg.animProfile;
-                if (typeof cfg.animSpeed === "number") root.uiAnimSpeed = cfg.animSpeed;
-                if (typeof cfg.overshootMul === "number") root.uiOvershootMul = cfg.overshootMul;
-                if (typeof cfg.reduceMotion === "boolean") root.uiReduceMotion = cfg.reduceMotion;
-                if (typeof cfg.animWindow === "boolean") root.uiAnimWindow = cfg.animWindow;
-                if (typeof cfg.animTabs === "boolean") root.uiAnimTabs = cfg.animTabs;
-                if (typeof cfg.animHover === "boolean") root.uiAnimHover = cfg.animHover;
-                if (typeof cfg.tabAnimOverride === "string") root.uiTabAnimOverride = cfg.tabAnimOverride;
-                if (typeof cfg.perfMode === "boolean") root.uiPerfMode = cfg.perfMode;
-                if (typeof cfg.lockStyle === "string" && cfg.lockStyle.length > 0) root.uiLockStyle = cfg.lockStyle;
+                root._rawUiCfg = cfg;
+                let globalChanged = false;
+                function setStr(prop, val) { if (typeof val === "string" && root[prop] !== val) { root[prop] = val; globalChanged = true; } }
+                function setNum(prop, val) { if (typeof val === "number" && root[prop] !== val) { root[prop] = val; globalChanged = true; } }
+                function setBool(prop, val) { if (typeof val === "boolean" && root[prop] !== val) { root[prop] = val; globalChanged = true; } }
+
+                setStr("uiStylePreset", cfg.stylePreset);
+                setStr("uiColorMode", cfg.colorMode);
+                setNum("uiAutoDarkFrom", cfg.autoDarkFrom);
+                setNum("uiAutoDarkTo", cfg.autoDarkTo);
+                setStr("uiAccentMode", cfg.accentMode);
+                if (typeof cfg.customAccent === "string" && cfg.customAccent.length > 0 && !Qt.colorEqual(root.uiCustomAccent, cfg.customAccent)) {
+                    root.uiCustomAccent = cfg.customAccent;
+                    globalChanged = true;
+                }
+                setBool("uiDynamicColor", cfg.dynamicColor);
+                setNum("uiRadiusOverride", cfg.radiusOverride);
+                setNum("uiOpacityOverride", cfg.opacityOverride);
+                setNum("uiFontScale", cfg.fontScale);
+                setStr("uiIconStyleCfg", cfg.iconStyle);
+                setStr("uiSelStyleCfg", cfg.selStyle);
+                setStr("uiSwitchStyleCfg", cfg.switchStyle);
+                setStr("uiFontOverride", cfg.fontOverride);
+                setBool("uiSolidSurfaces", cfg.solidSurfaces);
+                setStr("uiAnimProfile", cfg.animProfile);
+                setNum("uiAnimSpeed", cfg.animSpeed);
+                setNum("uiOvershootMul", cfg.overshootMul);
+                setBool("uiReduceMotion", cfg.reduceMotion);
+                setBool("uiAnimWindow", cfg.animWindow);
+                setBool("uiAnimTabs", cfg.animTabs);
+                setBool("uiAnimHover", cfg.animHover);
+                setStr("uiTabAnimOverride", cfg.tabAnimOverride);
+                setBool("uiPerfMode", cfg.perfMode);
+                if (typeof cfg.lockStyle === "string" && cfg.lockStyle.length > 0 && root.uiLockStyle !== cfg.lockStyle) {
+                    root.uiLockStyle = cfg.lockStyle;
+                }
                 if (Array.isArray(cfg.hiddenWindowControlsClasses)) root.uiHiddenWindowControlsClasses = cfg.hiddenWindowControlsClasses;
+
+                const prevOvs = (root.componentOverrides && typeof root.componentOverrides === "object") ? root.componentOverrides : ({});
+                const nextOvs = (cfg.componentOverrides && typeof cfg.componentOverrides === "object" && !Array.isArray(cfg.componentOverrides))
+                    ? cfg.componentOverrides : ({});
+                root.componentOverrides = nextOvs;
+
+                if (globalChanged) {
+                    root.overridesRev = root.overridesRev + 1;
+                    root._invalidateAllStyles();
+                } else {
+                    const seen = Object.create(null);
+                    const pk = Object.keys(prevOvs);
+                    for (let i = 0; i < pk.length; i++) seen[pk[i]] = true;
+                    const nk = Object.keys(nextOvs);
+                    for (let i = 0; i < nk.length; i++) seen[nk[i]] = true;
+                    const allIds = Object.keys(seen);
+                    for (let i = 0; i < allIds.length; i++) {
+                        const mid = allIds[i];
+                        if (JSON.stringify(prevOvs[mid] || null) !== JSON.stringify(nextOvs[mid] || null)) {
+                            root._clearStyleCache(mid);
+                            root.componentOverrideChanged(mid);
+                        }
+                    }
+                }
             } catch (e) {
                 console.error("[Theme] Failed to read devx-ui.json:", e);
             }

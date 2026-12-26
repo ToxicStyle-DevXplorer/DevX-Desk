@@ -1344,6 +1344,16 @@ ColumnLayout {
                         gr.handleNodeClick(hit, pressBtn, pressMods);
                     }
                 }
+                onCanceled: {
+                    if (gr.draggingNode && gr.layoutModel && gr.layoutModel.byId[gr.draggedNodeId]) {
+                        gr.layoutModel.byId[gr.draggedNodeId].pinned = false;
+                    }
+                    gr.draggingNode = false;
+                    gr.draggedNodeId = "";
+                    pressedActive = false;
+                    movedEnough = false;
+                    cursorShape = Qt.ArrowCursor;
+                }
                 onExited: {
                     if (gr.hoveredNodeId !== "" && !pressedActive) {
                         gr.hoveredNodeId = "";

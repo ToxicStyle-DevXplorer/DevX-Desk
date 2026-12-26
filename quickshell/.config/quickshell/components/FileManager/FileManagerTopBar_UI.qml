@@ -53,6 +53,8 @@ RowLayout {
         showWindowControls: topBarRoot.host.showWindowControls
         windowClass: "devx-filemanager"
         windowTitle: "File Manager"
+        styleModuleId: "file-manager"
+        styleModuleTitle: "File Manager"
         isMaximized: topBarRoot.host.winMaximized
         onMinimizeRequested: topBarRoot.host.open = false
         onMaximizeToggled: topBarRoot.host.toggleWinMaximize()

@@ -34,53 +34,58 @@ Scope {
     property bool dockAutoHide: false
     property real dockTransparency: -1              // -1 = default (~10%), 0.0 (opaque) .. 1.0 (fully transparent backing)
 
+    property var sty: Theme.resolveStyle("shortcuts")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "shortcuts") dockRoot.sty = Theme.resolveStyle("shortcuts");
+        }
+    }
     readonly property bool dockOff: dockLaunchAnim === "dock_off"
-    readonly property bool animOk: !Theme.uiPerfMode && !Theme.uiReduceMotion
-    readonly property real effectiveDockTransparency: dockTransparency >= 0 ? Math.max(0.0, Math.min(1.0, dockTransparency)) : 0.10
+    readonly property bool animOk: !Theme.uiPerfMode && !Theme.uiReduceMotion && sty.allowAnims
+    readonly property real effectiveDockTransparency: dockTransparency >= 0 ? Math.max(0.0, Math.min(1.0, dockTransparency)) : (1.0 - sty.alpha)
     readonly property real dockBgAlpha: Math.max(0.0, Math.min(1.0, 1.0 - effectiveDockTransparency))
 
-    // --- Cached Visual Tokens (computed once per Theme / dockBgAlpha change, shared by all tiles) ---
-    readonly property int dockRadius: Math.max(6, Theme.uiRad(13))
-    readonly property int tileRadius: Math.max(4, Math.min(14, Theme.uiRad(10)))
-    readonly property int tipRadius: Math.max(3, Theme.uiRad(5))
+    // --- Cached Visual Tokens (per-component override via Theme.resolveStyle("shortcuts")) ---
+    readonly property int dockRadius: Math.max(6, sty.rad(13))
+    readonly property int tileRadius: Math.max(4, Math.min(14, sty.rad(10)))
+    readonly property int tipRadius: Math.max(3, sty.rad(5))
 
-    readonly property color dockShadowColor: Theme.uiIsDark
+    readonly property color dockShadowColor: sty.isDark
         ? Qt.rgba(0, 0, 0, 0.72 * dockBgAlpha)
-        : Qt.alpha(Theme.uiText, 0.16 * dockBgAlpha)
+        : Qt.alpha(sty.text, 0.16 * dockBgAlpha)
     readonly property color dockBgColor: dockBgAlpha <= 0.01
         ? "transparent"
-        : (Theme.uiIsDark
-           ? Qt.alpha("#090A0E", dockBgAlpha)
-           : Qt.alpha(Theme.uiBg, dockBgAlpha))
-    readonly property color dockBorderColor: Theme.uiIsDark
-        ? Qt.alpha(Theme.uiAccent, 0.42 * dockBgAlpha)
-        : Qt.alpha(Theme.uiText, 0.24 * dockBgAlpha)
-    readonly property color dockBorderPulseColor: Qt.alpha(Theme.uiAccent, Math.max(0.45, dockBgAlpha))
-    readonly property color tipBgColor: Theme.uiIsDark ? "#0A0B0F" : Theme.uiCard
+        : Qt.alpha(sty.bg, dockBgAlpha)
+    readonly property color dockBorderColor: sty.isDark
+        ? Qt.alpha(sty.accent, 0.42 * dockBgAlpha)
+        : Qt.alpha(sty.text, 0.24 * dockBgAlpha)
+    readonly property color dockBorderPulseColor: Qt.alpha(sty.accent, Math.max(0.45, dockBgAlpha))
+    readonly property color tipBgColor: sty.isDark ? sty.bg : sty.card
 
-    readonly property color tileShadowColor: Theme.uiIsDark
+    readonly property color tileShadowColor: sty.isDark
         ? Qt.rgba(0, 0, 0, 0.58 * Math.max(0.35, dockBgAlpha))
-        : Qt.alpha(Theme.uiText, 0.14)
-    readonly property color tileCardBaseColor: Qt.alpha(Theme.uiCard, dockBgAlpha <= 0.05 ? 0.72 : 0.95)
-    readonly property color tileCardHoverColor: Theme.uiIsDark
-        ? Qt.lighter(Theme.uiCard, 1.26)
-        : Qt.alpha(Theme.uiAccent, 0.14)
-    readonly property color tileCardFocusColor: Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.22 : 0.16)
-    readonly property color tileBorderNormalColor: Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.16)
-    readonly property color tileBorderFocusColor: Qt.alpha(Theme.uiAccent, 0.80)
-    readonly property color tileBorderMinColor: Qt.alpha(Theme.uiWarning, 0.65)
-    readonly property color tileStaticGlowFill: Qt.alpha(Theme.uiAccent, 0.14)
-    readonly property color tileStaticGlowBorder: Qt.alpha(Theme.uiAccent, 0.75)
-    readonly property color tileFallbackFill: Qt.alpha(Theme.uiAccent, 0.18)
-    readonly property color tileFallbackBorder: Qt.alpha(Theme.uiAccent, 0.52)
+        : Qt.alpha(sty.text, 0.14)
+    readonly property color tileCardBaseColor: Qt.alpha(sty.card, dockBgAlpha <= 0.05 ? 0.72 : 0.95)
+    readonly property color tileCardHoverColor: sty.isDark
+        ? Qt.lighter(sty.card, 1.26)
+        : Qt.alpha(sty.accent, 0.14)
+    readonly property color tileCardFocusColor: Qt.alpha(sty.accent, sty.isDark ? 0.22 : 0.16)
+    readonly property color tileBorderNormalColor: sty.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.16)
+    readonly property color tileBorderFocusColor: Qt.alpha(sty.accent, 0.80)
+    readonly property color tileBorderMinColor: Qt.alpha(sty.warning, 0.65)
+    readonly property color tileStaticGlowFill: Qt.alpha(sty.accent, 0.14)
+    readonly property color tileStaticGlowBorder: Qt.alpha(sty.accent, 0.75)
+    readonly property color tileFallbackFill: Qt.alpha(sty.accent, 0.18)
+    readonly property color tileFallbackBorder: Qt.alpha(sty.accent, 0.52)
 
-    readonly property color indicatorTextDim78: Qt.alpha(Theme.uiText, 0.78)
-    readonly property color indicatorTextDim72: Qt.alpha(Theme.uiText, 0.72)
-    readonly property color indicatorFocusGlow: Qt.alpha(Theme.uiAccent, 0.45)
+    readonly property color indicatorTextDim78: Qt.alpha(sty.text, 0.78)
+    readonly property color indicatorTextDim72: Qt.alpha(sty.text, 0.72)
+    readonly property color indicatorFocusGlow: Qt.alpha(sty.accent, 0.45)
 
-    readonly property color emptyCardNormalColor: Qt.alpha(Theme.uiCard, dockBgAlpha <= 0.05 ? 0.72 : 0.90)
-    readonly property color emptyCardHoverColor: Qt.alpha(Theme.uiAccent, Theme.uiIsDark ? 0.22 : 0.16)
-    readonly property color emptyBorderNormalColor: Qt.alpha(Theme.uiText, 0.22)
+    readonly property color emptyCardNormalColor: Qt.alpha(sty.card, dockBgAlpha <= 0.05 ? 0.72 : 0.90)
+    readonly property color emptyCardHoverColor: Qt.alpha(sty.accent, sty.isDark ? 0.22 : 0.16)
+    readonly property color emptyBorderNormalColor: Qt.alpha(sty.text, 0.22)
 
     // --- Context Menu State ---
     property bool ctxMenuOpen: false
@@ -487,7 +492,7 @@ Scope {
         if (!addr) return;
         let origWs = windowLastWsMap[addr] || activeWorkspaceId || 1;
         minimizedOriginMap[addr] = origWs;
-        Hyprland.dispatch("movetoworkspacesilent special:minimized,address:" + addr);
+        Quickshell.execDetached(["hyprctl", "dispatch", "movetoworkspacesilent", "special:minimized,address:" + addr]);
         refreshClientsDebounce.restart();
     }
 
@@ -495,7 +500,7 @@ Scope {
         if (!app) return;
         let addr = app.windowAddress || app.minimizedAddress;
         if (!addr) return;
-        Hyprland.dispatch("closewindow address:" + addr);
+        Quickshell.execDetached(["hyprctl", "dispatch", "closewindow", "address:" + addr]);
         refreshClientsDebounce.restart();
     }
 
@@ -511,7 +516,7 @@ Scope {
                 let idx = app.windowAddresses.indexOf(activeWindowAddr);
                 targetAddr = app.windowAddresses[(idx + 1) % app.windowAddresses.length];
             }
-            Hyprland.dispatch("focuswindow address:" + targetAddr);
+            Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "address:" + targetAddr]);
             return;
         }
         if (app.minimized && app.minimizedAddress) {
@@ -891,7 +896,7 @@ Scope {
 
                 Behavior on anchors.bottomMargin {
                     enabled: dockRoot.animOk
-                    NumberAnimation { duration: Theme.uiDur(220); easing.type: Theme.uiEaseStd }
+                    NumberAnimation { duration: dockRoot.sty.dur(220); easing.type: dockRoot.sty.easeStd }
                 }
 
                 HoverHandler {
@@ -919,7 +924,7 @@ Scope {
 
                     Behavior on width {
                         enabled: dockRoot.animOk
-                        NumberAnimation { duration: Theme.uiDur(140); easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: dockRoot.sty.dur(140); easing.type: Easing.OutCubic }
                     }
 
                     // Crisp manga offset hard shadow (fades cleanly to 0 at 100% transparency)
@@ -955,7 +960,7 @@ Scope {
                                 orientation: Gradient.Horizontal
                                 GradientStop { position: 0.0; color: "transparent" }
                                 GradientStop { position: 0.16; color: "#FF2A6D" }
-                                GradientStop { position: 0.50; color: Theme.uiAccent }
+                                GradientStop { position: 0.50; color: dockRoot.sty.accent }
                                 GradientStop { position: 0.84; color: "#05D9E8" }
                                 GradientStop { position: 1.0; color: "transparent" }
                             }

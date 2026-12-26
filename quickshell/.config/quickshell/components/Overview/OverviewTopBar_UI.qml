@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "../Shared"
 
 RowLayout {
     id: topBarRoot
@@ -416,6 +417,13 @@ RowLayout {
             cursorShape: Qt.PointingHandCursor
             onClicked: topBarRoot.host.openAppearanceSettings()
         }
+    }
+
+    StyleTriggerBtn_UI {
+        Layout.alignment: Qt.AlignVCenter
+        moduleId: "overview"
+        moduleTitle: "Overview"
+        btnSize: 28
     }
 
     // Кнопка закрытия

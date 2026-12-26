@@ -13,8 +13,8 @@ Item {
         ? host.draggedClientData._accent : host.cYamanote
     readonly property bool hasPreview: !host.perfMode && ghostToplevel !== null
 
-    width: 232
-    height: hasPreview ? 128 : 66
+    width: Math.max(120, Math.round(host.dragGhostW))
+    height: Math.max(hasPreview ? 76 : 56, Math.round(host.dragGhostH))
     z: 500
 
     readonly property bool wobbleActive: visible && host.fxHeavy
@@ -51,8 +51,8 @@ Item {
         Scale {
             origin.x: dragGhost.width / 2
             origin.y: dragGhost.height / 2
-            xScale: dragGhost.animScaleX
-            yScale: dragGhost.animScaleY
+            xScale: 1.04 * dragGhost.animScaleX
+            yScale: 1.04 * dragGhost.animScaleY
         }
     ]
 
@@ -150,7 +150,7 @@ Item {
                     captureSource: dragGhost.visible ? dragGhost.ghostToplevel : null
                     live: false
                     paintCursor: false
-                    constraintSize: Qt.size(216, 76)
+                    constraintSize: Qt.size(Math.max(100, dragGhost.width - 16), Math.max(52, dragGhost.height - 52))
                 }
             }
         }

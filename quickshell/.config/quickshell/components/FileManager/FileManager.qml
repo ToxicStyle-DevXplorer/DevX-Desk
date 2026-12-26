@@ -229,20 +229,43 @@ PanelWindow {
     }
     function applyUiCfg(d) {
         if (!d) return
+        const ov = (d.componentOverrides && d.componentOverrides["file-manager"] && d.componentOverrides["file-manager"].enabled === true)
+            ? d.componentOverrides["file-manager"] : null
         for (let i = 0; i < uiCfgKeys.length; i++) {
             const k = uiCfgKeys[i]
-            if (d[k] !== undefined && d[k] !== null && root[k] !== d[k]) root[k] = d[k]
+            const rawVal = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k]
+            if (rawVal !== undefined && rawVal !== null && root[k] !== rawVal) root[k] = rawVal
         }
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id) {
+            if ((id === "" || id === "file-manager") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                root.applyUiCfg(Theme._rawUiCfg)
+            }
+        }
+    }
+
+    Timer {
+        id: uiCfgReloadDebounce
+        interval: 45
+        onTriggered: uiCfgFile.reload()
     }
 
     FileView {
         id: uiCfgFile
         path: root.uiCfgPath
+        blockLoading: false
         watchChanges: true
-        onFileChanged: reload()
+        property string _lastUiCfgRaw: ""
+        onFileChanged: uiCfgReloadDebounce.restart()
         onLoaded: {
+            const raw = (text() || "").trim()
+            if (!raw || raw === _lastUiCfgRaw) return
+            _lastUiCfgRaw = raw
             try {
-                root.applyUiCfg(JSON.parse(text().trim() || "{}"))
+                root.applyUiCfg(JSON.parse(raw))
             } catch (e) {}
         }
     }

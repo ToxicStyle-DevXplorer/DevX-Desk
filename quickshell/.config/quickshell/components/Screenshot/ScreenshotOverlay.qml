@@ -159,24 +159,43 @@ Item {
         return Math.max(0, Math.round(ms / spd));
     }
 
+    function applyUiObj(u): void {
+        if (!u || typeof u !== "object") return;
+        const ovs = u.componentOverrides;
+        const ov = (ovs && ovs["screenshot"] && ovs["screenshot"].enabled === true)
+            ? ovs["screenshot"]
+            : ((ovs && ovs["devx-screenshot"] && ovs["devx-screenshot"].enabled === true)
+                ? ovs["devx-screenshot"] : null);
+        const pick = (k) => (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : u[k];
+        if (pick("stylePreset") !== undefined && root.uiStylePreset !== String(pick("stylePreset"))) root.uiStylePreset = String(pick("stylePreset"));
+        if (pick("colorMode") !== undefined && root.uiColorMode !== String(pick("colorMode"))) root.uiColorMode = String(pick("colorMode"));
+        if (pick("autoDarkFrom") !== undefined && root.uiAutoDarkFrom !== Number(pick("autoDarkFrom"))) root.uiAutoDarkFrom = Number(pick("autoDarkFrom"));
+        if (pick("autoDarkTo") !== undefined && root.uiAutoDarkTo !== Number(pick("autoDarkTo"))) root.uiAutoDarkTo = Number(pick("autoDarkTo"));
+        if (pick("accentMode") !== undefined && root.uiAccentMode !== String(pick("accentMode"))) root.uiAccentMode = String(pick("accentMode"));
+        if (pick("customAccent") !== undefined && !Qt.colorEqual(root.uiCustomAccent, pick("customAccent"))) root.uiCustomAccent = pick("customAccent");
+        if (pick("dynamicColor") !== undefined && root.uiDynamicColor !== Boolean(pick("dynamicColor"))) root.uiDynamicColor = Boolean(pick("dynamicColor"));
+        if (pick("radiusOverride") !== undefined && root.uiRadiusOverride !== Number(pick("radiusOverride"))) root.uiRadiusOverride = Number(pick("radiusOverride"));
+        if (pick("opacityOverride") !== undefined && root.uiOpacityOverride !== Number(pick("opacityOverride"))) root.uiOpacityOverride = Number(pick("opacityOverride"));
+        if (pick("fontScale") !== undefined && root.uiFontScale !== Number(pick("fontScale"))) root.uiFontScale = Number(pick("fontScale"));
+        if (pick("solidSurfaces") !== undefined && root.uiSolidSurfaces !== Boolean(pick("solidSurfaces"))) root.uiSolidSurfaces = Boolean(pick("solidSurfaces"));
+        if (pick("animSpeed") !== undefined && root.uiAnimSpeed !== Number(pick("animSpeed"))) root.uiAnimSpeed = Number(pick("animSpeed"));
+        if (pick("reduceMotion") !== undefined && root.uiReduceMotion !== Boolean(pick("reduceMotion"))) root.uiReduceMotion = Boolean(pick("reduceMotion"));
+    }
+
     function applyUiJson(raw: string): void {
         if (!raw || raw.trim() === "") return;
         try {
-            let u = JSON.parse(raw);
-            if (u.stylePreset !== undefined) root.uiStylePreset = String(u.stylePreset);
-            if (u.colorMode !== undefined) root.uiColorMode = String(u.colorMode);
-            if (u.autoDarkFrom !== undefined) root.uiAutoDarkFrom = Number(u.autoDarkFrom);
-            if (u.autoDarkTo !== undefined) root.uiAutoDarkTo = Number(u.autoDarkTo);
-            if (u.accentMode !== undefined) root.uiAccentMode = String(u.accentMode);
-            if (u.customAccent !== undefined) root.uiCustomAccent = u.customAccent;
-            if (u.dynamicColor !== undefined) root.uiDynamicColor = Boolean(u.dynamicColor);
-            if (u.radiusOverride !== undefined) root.uiRadiusOverride = Number(u.radiusOverride);
-            if (u.opacityOverride !== undefined) root.uiOpacityOverride = Number(u.opacityOverride);
-            if (u.fontScale !== undefined) root.uiFontScale = Number(u.fontScale);
-            if (u.solidSurfaces !== undefined) root.uiSolidSurfaces = Boolean(u.solidSurfaces);
-            if (u.animSpeed !== undefined) root.uiAnimSpeed = Number(u.animSpeed);
-            if (u.reduceMotion !== undefined) root.uiReduceMotion = Boolean(u.reduceMotion);
+            root.applyUiObj(JSON.parse(raw));
         } catch (e) {}
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if ((id === "" || id === "screenshot" || id === "devx-screenshot") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                root.applyUiObj(Theme._rawUiCfg);
+            }
+        }
     }
 
     function applyShotJson(raw: string): void {
@@ -207,13 +226,25 @@ Item {
     readonly property string cfgFilePath: homeDir + "/.config/quickshell/screenshot.json"
     readonly property string uiCfgFilePath: homeDir + "/.config/quickshell/devx-ui.json"
 
+    Timer {
+        id: uiCfgReloadDebounce
+        interval: 45
+        onTriggered: uiCfgView.reload()
+    }
+
     FileView {
         id: uiCfgView
         path: root.uiCfgFilePath
         blockLoading: false
         watchChanges: true
-        onFileChanged: reload()
-        onLoaded: root.applyUiJson(text())
+        property string _lastUiCfgRaw: ""
+        onFileChanged: uiCfgReloadDebounce.restart()
+        onLoaded: {
+            const raw = (text() || "").trim();
+            if (!raw || raw === _lastUiCfgRaw) return;
+            _lastUiCfgRaw = raw;
+            root.applyUiJson(raw);
+        }
     }
 
     FileView {
@@ -323,6 +354,7 @@ Item {
     property bool actionRunning: false
     property string pendingAction: ""
     property real flashOpacity: 0.0
+    property bool _readyForSecondary: false
 
     Process {
         id: actionProc
@@ -454,10 +486,11 @@ Item {
         }
     }
 
-    // Lazy 1x1 pixel color probe (loaded only when loupe or color mode is active)
+    // Lazy 1x1 pixel color probe (deferred past first frame; loaded only when pointer/color mode needs it)
     Loader {
         id: pixelProbeLoader
-        active: !root.actionRunning && (root.mode === "color" || root.showLoupe)
+        active: root._readyForSecondary && !root.actionRunning
+                && (root.mode === "color" || (root.showLoupe && root.pointerInside && root.dragAction === "none"))
         sourceComponent: Canvas {
             id: probeCanvas
             width: root.imgWidth
@@ -519,7 +552,10 @@ Item {
         return "none";
     }
 
-    Component.onCompleted: root.forceActiveFocus()
+    Component.onCompleted: {
+        root.forceActiveFocus();
+        Qt.callLater(() => { root._readyForSecondary = true; });
+    }
 
     Component.onDestruction: {
         shutterAnim.stop();
@@ -563,14 +599,14 @@ Item {
         }
     }
 
-    // 1. Замороженный снимок экрана
+    // 1. Замороженный снимок экрана (asynchronous: true — мгновенный первый кадр без фриза)
     Image {
         id: freezeBg
         anchors.fill: parent
         source: "file:///tmp/devx-shot-freeze.png"
         fillMode: Image.Stretch
-        cache: true
-        asynchronous: false
+        cache: false
+        asynchronous: true
     }
 
     // 2. Затемнение вокруг выделенной области (кэшированный cBackdropDim)
@@ -639,8 +675,12 @@ Item {
         }
     }
 
-    // 4. Рамка выделения + маркеры + плашка размеров
-    ScreenshotSelection_UX { host: root }
+    // 4. Рамка выделения + маркеры + плашка размеров (ленивый Loader: 0 узлов до выделения)
+    Loader {
+        anchors.fill: parent
+        active: !root.actionRunning && root.hasSelection && root.selW > 1 && root.selH > 1
+        sourceComponent: ScreenshotSelection_UX { host: root }
+    }
 
     // 5. Интерактивная область мыши
     MouseArea {
@@ -790,8 +830,12 @@ Item {
         }
     }
 
-    // 6. GPU-лупа 9x9
-    ScreenshotLoupe_UX { host: root }
+    // 6. GPU-лупа 9x9 (ленивый Loader: 0 узлов на холодном старте до наведения/Color-режима)
+    Loader {
+        active: root._readyForSecondary && !root.actionRunning && root.showLoupe && root.pointerInside
+                && root.dragAction === "none" && (root.mode === "color" || (root.mode === "region" && !root.hasSelection))
+        sourceComponent: ScreenshotLoupe_UX { host: root }
+    }
 
     // 7. Верхняя карточка + быстрые опции
     ScreenshotTopCard_UI { id: topHeaderCard; host: root }

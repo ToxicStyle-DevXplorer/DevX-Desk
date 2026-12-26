@@ -176,7 +176,7 @@ flowchart TD
 ### Синглтон `quickshell/.config/quickshell/theme/Theme.qml` (360L + `theme/qmldir`)
 
 - **Слой 1 (Matugen, `config/colors.json`):** 9 цветовых свойств (`bgBase`, `bgCard`, `bgElevated`, `borderDefault`, `borderActive`, `textPrimary`, `textSecondary`, `accentPrimary`, `matrixOff`) с `ColorAnimation { duration: 260 }` и `FileView` (`watchChanges: true`, `reloadDebounce` `60ms`).
-- **Слой 2 (`devx-ui.json`):** 26 `ui*` свойств настройки стиля и анимаций (`watchChanges: true`, `uiCfgDebounce` `40ms`).
+- **Слой 2 (`devx-ui.json`):** 26 `ui*` свойств настройки стиля и анимаций (`watchChanges: true`, `uiCfgDebounce` `40ms`) + полное покрытие per-component `componentOverrides` (`Theme.resolveStyle(moduleId)`, `StyleTriggerBtn_UI`, ленивое окно `ComponentStyleOverlay_UI` / `devx-component-style`) во всех 27 основных компонентах (`Telemetry`, `Wallpaper`, `YouTube`, `StudentCompanion`, `Screenshot`, `Studios`, `ScreenTools`, `Power`, `Player`, `Launcher`, `CodeEditor`, `FileManager`, `Clipboard`, `AgentDrawer`, `DevPorts`, `DropShelf`, `HardwareLab`, `Overview`, `ControlCenter`, `AudioMixer`, `Blueteeth`, `Network`, `DeviceBridge`, `shortcuts`, `Bar`, `island`, `LockScreen`).
 - **12 пресетов `_stylePresets` (`:71-108`):** `system`, `oneui`, `material`, `coloros`, `hyperos`, `ios`, `nothing`, `fluent`, `macos`, `gnome`, `kde`, `lite`. *(13-й пресет `tui` существует только локально в `StudentCompanion.qml:117-120`.)*
 - **13 профилей анимации `_animProfiles` (`:110-124`):** `manga`, `oneui`, `m3`, `coloros`, `hyperos`, `ios`, `fluent`, `macos`, `gnome`, `kde`, `playful`, `minimal`, `off`.
 - **Light/Dark/Auto и контраст:** `hourSyncTimer` (`60000ms`, активен только при `uiColorMode === "auto"`). Светлота `uiAccent` (`:160-170`) зажимается в Light Mode (`l > 0.68 → 0.50` для `system`, `l > 0.62 → 0.46` для остальных) и Dark Mode (`l < 0.35 → 0.58`); при `uiDynamicColor` строятся HSL-поверхности от `_uiBaseAccent`.
@@ -312,7 +312,7 @@ auth    required                    pam_faillock.so     authsucc
 | **Wallpaper** | `components/Wallpaper/` (`WallpaperPicker.qml`, 5 `Wallpaper*_UI/_UX.qml`, 6) | Lazy `Loader` (`450ms`) | — (через `devx toggleWall`) | `SUPER+W` | `devx-wall`, `wall_analyzer.py`, `matugen`, `mpvpaper`/`awww`/`swww`/`swaybg`/`hyprpaper` | `~/.cache/devx-current-wall`, `~/.cache/devx-wall-{index,ws}.json` |
 | **Widgets** | `components/Widgets/` (`DesktopWidgets.qml`, `CustomWidgetRenderer.qml`, 6 `MaterialYou/`, 22 `OneUI/`, 31) | Eager (`WlrLayer.Bottom`) | `widgets`: `reload`, `toggleEdit` | `StudioDock`, `Settings` | `widgets_devices.py`, `lyrics_reader.py`, `astro_fetch.py`, `playerctl`, `nvidia-smi`, Open-Meteo, GitHub API, NASA | `widgets.json`, `reminders.json`, `screentime.json`, `/tmp/devx_{gh,weather}*` |
 | **YouTube** | `components/YouTube/` (`YouTubeOverlay.qml`, `DenpaReader.qml`, `DenpaExtensions.qml`, 10) | Lazy `Loader` (`550ms`) | `youtube`: `toggle`, `open`, `close` | `SUPER+Y` | `yt_helper.py`, `yt-dlp`, `mpv`, `QtMultimedia`, Suwayomi, Jellyfin | `denpa-state.json`, `denpa-anime.json`, `denpa-jellyfin.json`, `~/.local/state/devx-denpa/` |
-| **island** | `components/island/` (`MainIsland.qml`, 6 подпапок `Devx`/`Media`/`Network`/`Pomo`/`System`/`Weather`, 32) | Eager | `island`: `toggle`, `open`, `wake`, `setAutoHide`, `next`, `prev`, `action`, `close` | `SUPER+I`, `SUPER+ALT+*` | `playerctl`, `cava`, `wpctl`, `nmcli`, `ip`, `git`, `gh`, `checkupdates`, `/proc/*` | `island.json`, `~/.cache/devx-{clock,pomo,weather}.json` |
+| **island** | `components/island/` (`MainIsland.qml`, 6 подпапок `Devx`/`Media`/`Network`/`Pomo`/`System`/`Weather`, 32) | Eager (ленивые `Loader` всех 9 вкладок, тоста, всех дроверов и `compactView`; `0%` CPU/процессов в свёрнутом состоянии) | `island`: `toggle`, `open`, `wake`, `setAutoHide`, `next`, `prev`, `action`, `close` | `SUPER+I`, `SUPER+ALT+*` | `island_helper` (единый C++20: Media/MPRIS/lyrics/torrents, Devx git/OTA/ports, Network `/proc`/nmcli/iw/QR/actions, System sensors/slow/updates/actions), `telemetry_helper`, `music_fast_helper --cava-run`, `/proc/*` | `island.json`, `~/.cache/devx-{clock,pomo,weather}.json` |
 | **shortcuts** | `components/shortcuts/` (`ShortcutsDock.qml`, 3 `Shortcuts*_UI/_UX.qml`, 4) | Eager (`dock_off` размонтирует) | `shortcuts`: `reload`, `toggleAutoHide`, `setLaunchAnim` | клик / `special:minimized` | `Hyprland`, `hyprctl` | `shortcuts.json`, читает `devx-ui.json` |
 
 ### Ключевые подсистемы
@@ -1055,17 +1055,17 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 ### 13.3 Архив устаревших файлов (`quickshell/.config/quickshell/History/`)
 
 Старые Python-скрипты, полностью заменённые нативными C++20 бинарниками и более не имеющие активных ссылок в QML/Hyprland, перенесены в `quickshell/.config/quickshell/History/` (сохраняются для справки контрактов):
-- `History/scripts/`: `agent_helper.py`, `audio_cards_helper.py`, `blueteeth_helper.py`, `device_bridge_helper.py`, `devports_helper.py`, `dropshelf_helper.py`, `file_manager.py`, `hardware_helper.py`, `lyrics_reader.py`, `network_helper.py`, `power_status.py`, `screentools_helper.py`, `settings_manager.py`, `student_companion.py`, `studio_data.py`, `studio_render.py`, `wall_analyzer.py`, `widgets_devices.py`, `yt_helper.py`.
+- `History/scripts/`: `agent_helper.py`, `audio_cards_helper.py`, `blueteeth_helper.py`, `device_bridge_helper.py`, `devports_helper.py`, `dropshelf_helper.py`, `file_manager.py`, `hardware_helper.py`, `lyrics_reader.py`, `network_helper.py`, `power_status.py`, `screentools_helper.py`, `settings_manager.py`, `student_companion.py`, `studio_archive.py`, `studio_data.py`, `studio_render.py`, `wall_analyzer.py`, `widgets_devices.py`, `yt_helper.py`.
 - `History/components/Clipboard/`: `clip_daemon.py` (автозапуск в `hypr/.config/hypr/hyprland.lua` переведён на нативный `clip_daemon --watch`).
 - **Оставлен активным:** `components/Clipboard/ocr_helper.py` — используется бинарником `ocr_helper` как фолбэк для Python ML-библиотек LaTeX (`rapid_latex_ocr` / `pix2tex`).
 
 ### 13.4 Дорожная карта (Next Steps / Roadmap)
 
 1. **Оставшиеся QML-компоненты на оптимизацию (60–144 FPS + при необходимости C++20):**
-   `island`, `LockScreen`, `Notifications`, `Status` (точечно уже исправлены ошибки `qs log` в `PomoModeBar`, `FeedsFilter_UI`, `AgentDrawerOverlay`).
-2. **Аудит и выборочная миграция оставшихся Python-скриптов в `scripts/`:**
-   `astro_fetch.py`, `studio_archive.py` (оставлен только для `EditorService.qml`), `studio_peek.py` (`music_backend.py` уже разгружен до `--daemon`/LRCLIB/export), плюс удаление мёртвых `bridge.py` и `ui.py`.
-3. **Централизация Style Engine:** убрать дублирование `stylePresets` / `animProfiles` / чтения `devx-ui.json` из оставшихся 8 компонентов (`Bar`, `ControlCenter`, `Clipboard`, `Launcher`, `Fastfetch`, `FileManager`, `Overview`, `Blueteeth`) в единый синглтон `Theme` (по образцу переведённого `Player`).
+   `LockScreen` (13 активных файлов + `lyrics_sync.py`), а также фоновый аудит `services/*` (`SystemState`, `StatsService`, `Config`). (`island` — все 32 файла завершены в Фазе 1, полностью на `island_helper` + `telemetry_helper` + `music_fast_helper`, без `sh`/`python3`.)
+2. **Оставшиеся активные Python-скрипты в `scripts/`:**
+   `astro_fetch.py`, `studio_peek.py`, `archive_safety.py`, `music_backend.py` (разгружен до `--daemon`/LRCLIB/export). Мёртвые `ui.py`, `bridge.py`, `emoji.py`, `ui_style.json`, `LockScreen.qml`, `SessionLock_Core.qml` удалены; `studio_archive.py` перенесён в `History/scripts/` после перевода `EditorService.qml` на `studio_archive_helper`.
+3. **Централизация Style Engine и Git-гигиена:** убрать оставшиеся дубли чтения `devx-ui.json` в единый синглтон `Theme`, вывести 6 tracked runtime/PII файлов (`config/{editor,student,studio}_state.json`, `github_user.txt`, `reminders.json`, `widgets.json`) и ~170 МБ `.mp4` из git.
 4. **Обслуживание окружения:** пересборка `noctalia-qs` под текущую системную версию Qt `6.12.1` (устранит стартовое предупреждение о сборке против Qt `6.11.2`).
 
 ---

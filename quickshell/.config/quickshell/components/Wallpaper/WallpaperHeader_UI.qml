@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "../../theme"
+import "../Shared"
 
 RowLayout {
     id: topBarRow
@@ -51,7 +52,7 @@ RowLayout {
         readonly property int naturalWidth: allBtn.width + 8 + dotsRow.implicitWidth + 16
         readonly property int maxAllowedWidth: Math.max(
             110,
-            topBarRow.width - titlePill.width - favPill.width - searchPill.width - rndPill.width - closePill.width - 56
+            topBarRow.width - titlePill.width - favPill.width - searchPill.width - rndPill.width - closePill.width - 92
         )
 
         Layout.preferredWidth: Math.min(naturalWidth, maxAllowedWidth)
@@ -296,6 +297,13 @@ RowLayout {
             cursorShape: Qt.PointingHandCursor
             onClicked: topBarRow.wall.applyRandomWallpaper()
         }
+    }
+
+    StyleTriggerBtn_UI {
+        Layout.alignment: Qt.AlignVCenter
+        moduleId: "devx-wallpaper-picker"
+        moduleTitle: "Wallpapers"
+        btnSize: 28
     }
 
     Rectangle {

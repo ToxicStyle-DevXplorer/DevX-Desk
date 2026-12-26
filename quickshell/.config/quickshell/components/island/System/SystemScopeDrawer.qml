@@ -1,28 +1,25 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
-import Quickshell
-import Quickshell.Io
 import "../../../theme"
 import "../../../services"
-import ".."
 
 Rectangle {
+    id: scopeRoot
     required property var sysRoot
-    visible: sysRoot.activeDrawer === "scope"
-    enabled: sysRoot.activeDrawer === "scope"
-    Layout.fillWidth: true
-    Layout.preferredHeight: 76
-    radius: Theme.uiRad(4)
-    color: Qt.rgba(0.03, 0.05, 0.08, 0.55)
+    readonly property var sty: sysRoot.sty
+    readonly property var scopeTabs: ["WAVE", "PROCS", "DISKS", "POWER"]
+
+    radius: scopeRoot.sty.rad(4)
+    color: scopeRoot.sty.card
     border.width: 1
-    border.color: Theme.uiBorder
+    border.color: scopeRoot.sty.border
     clip: true
 
     WheelHandler {
         onWheel: (event) => {
             let dir = event.angleDelta.y > 0 ? -1 : 1;
-            sysRoot.scopeTab = (sysRoot.scopeTab + dir + 4) % 4;
+            scopeRoot.sysRoot.scopeTab = (scopeRoot.sysRoot.scopeTab + dir + 4) % 4;
         }
     }
 
@@ -38,29 +35,36 @@ Rectangle {
             spacing: 4
 
             Repeater {
-                model: ["WAVE", "PROCS", "DISKS", "POWER"]
+                model: scopeRoot.scopeTabs
                 delegate: Rectangle {
+                    id: tabChip
+                    required property string modelData
+                    required property int index
+                    readonly property bool selected: scopeRoot.sysRoot.scopeTab === tabChip.index
+
                     radius: 2
-                    implicitWidth: tabTxt.implicitWidth + 8
-                    implicitHeight: 14
-                    color: sysRoot.scopeTab === index ? Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 0.22) : "transparent"
-                    border.width: sysRoot.scopeTab === index ? 1 : 0
-                    border.color: Qt.rgba(Theme.uiAccent.r, Theme.uiAccent.g, Theme.uiAccent.b, 0.45)
+                    Layout.preferredWidth: tabTxt.implicitWidth + 8
+                    Layout.preferredHeight: 14
+                    color: tabChip.selected ? Qt.alpha(scopeRoot.sty.accent, 0.22) : "transparent"
+                    border.width: tabChip.selected ? 1 : 0
+                    border.color: Qt.alpha(scopeRoot.sty.accent, 0.45)
 
                     Text {
                         id: tabTxt
                         anchors.centerIn: parent
-                        text: modelData
-                        font.family: Theme.uiFontMono
+                        text: tabChip.modelData
+                        textFormat: Text.PlainText
+                        font.family: scopeRoot.sty.fontMono
                         font.pixelSize: 8
-                        font.bold: sysRoot.scopeTab === index
-                        color: sysRoot.scopeTab === index ? Theme.uiAccent : Theme.uiTextDim
+                        font.bold: tabChip.selected
+                        color: tabChip.selected ? scopeRoot.sty.accent : scopeRoot.sty.textDim
                     }
 
                     MouseArea {
                         anchors.fill: parent
+                        hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: sysRoot.scopeTab = index
+                        onClicked: scopeRoot.sysRoot.scopeTab = tabChip.index
                     }
                 }
             }
@@ -68,35 +72,39 @@ Rectangle {
             Item { Layout.fillWidth: true }
 
             Text {
-                visible: sysRoot.scopeTab === 0
-                text: sysRoot.cpuFreqGhz + " · ZRAM " + sysRoot.zramText
-                font.family: Theme.uiFontMono
+                visible: scopeRoot.sysRoot.scopeTab === 0
+                text: scopeRoot.sysRoot.cpuFreqGhz + " · ZRAM " + scopeRoot.sysRoot.zramText
+                textFormat: Text.PlainText
+                font.family: scopeRoot.sty.fontMono
                 font.pixelSize: 8
-                color: Theme.uiTextDim
+                color: scopeRoot.sty.textDim
             }
 
             Text {
-                visible: sysRoot.scopeTab === 1
+                visible: scopeRoot.sysRoot.scopeTab === 1
                 text: "TOP-3 RAM"
-                font.family: Theme.uiFontMono
+                textFormat: Text.PlainText
+                font.family: scopeRoot.sty.fontMono
                 font.pixelSize: 8
-                color: "#38BDF8"
+                color: scopeRoot.sty.info
             }
 
             Text {
-                visible: sysRoot.scopeTab === 2
-                text: "R:" + sysRoot.diskReadRate + " W:" + sysRoot.diskWriteRate + (sysRoot.nvmeTemp >= 0 ? (" · NVMe " + sysRoot.nvmeTemp + "°") : "")
-                font.family: Theme.uiFontMono
+                visible: scopeRoot.sysRoot.scopeTab === 2
+                text: "R:" + scopeRoot.sysRoot.diskReadRate + " W:" + scopeRoot.sysRoot.diskWriteRate + (scopeRoot.sysRoot.nvmeTemp >= 0 ? (" · NVMe " + scopeRoot.sysRoot.nvmeTemp + "°") : "")
+                textFormat: Text.PlainText
+                font.family: scopeRoot.sty.fontMono
                 font.pixelSize: 8
-                color: Theme.uiTextDim
+                color: scopeRoot.sty.textDim
             }
 
             Text {
-                visible: sysRoot.scopeTab === 3
-                text: "HEALTH " + (sysRoot.batHealthPct >= 0 ? (sysRoot.batHealthPct + "%") : "N/A") + (sysRoot.batCycles >= 0 ? (" · " + sysRoot.batCycles + " CYC") : "")
-                font.family: Theme.uiFontMono
+                visible: scopeRoot.sysRoot.scopeTab === 3
+                text: "HEALTH " + (scopeRoot.sysRoot.batHealthPct >= 0 ? (scopeRoot.sysRoot.batHealthPct + "%") : "N/A") + (scopeRoot.sysRoot.batCycles >= 0 ? (" · " + scopeRoot.sysRoot.batCycles + " CYC") : "")
+                textFormat: Text.PlainText
+                font.family: scopeRoot.sty.fontMono
                 font.pixelSize: 8
-                color: sysRoot.batHealthPct >= 80 ? "#22C55E" : Theme.uiTextDim
+                color: scopeRoot.sysRoot.batHealthPct >= 80 ? scopeRoot.sty.successSolid : scopeRoot.sty.textDim
             }
         }
 
@@ -109,22 +117,30 @@ Rectangle {
             Canvas {
                 id: dualScopeCanvas
                 anchors.fill: parent
-                visible: sysRoot.scopeTab === 0
+                visible: scopeRoot.sysRoot.scopeTab === 0
+                renderStrategy: Canvas.Cooperative
                 antialiasing: true
 
-                readonly property color cpuCol: sysRoot.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
-                readonly property color ramCol: "#38BDF8"
+                readonly property color cpuCol: scopeRoot.sysRoot.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
+                readonly property color ramCol: scopeRoot.sty.info
 
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
+                function _repaintIfVisible() {
+                    if (visible && width > 4 && height > 4 && scopeRoot.sysRoot.isCurrentTab && scopeRoot.sysRoot.activeDrawer === "scope") {
+                        requestPaint();
+                    }
+                }
+
+                onWidthChanged: _repaintIfVisible()
+                onHeightChanged: _repaintIfVisible()
+                onVisibleChanged: _repaintIfVisible()
 
                 Connections {
-                    target: sysRoot
-                    function onCpuHistoryChanged() { if (sysRoot.isCurrentTab && sysRoot.activeDrawer === "scope" && sysRoot.scopeTab === 0) dualScopeCanvas.requestPaint(); }
-                    function onRamHistoryChanged() { if (sysRoot.isCurrentTab && sysRoot.activeDrawer === "scope" && sysRoot.scopeTab === 0) dualScopeCanvas.requestPaint(); }
-                    function onScopeTabChanged() { if (sysRoot.isCurrentTab && sysRoot.activeDrawer === "scope" && sysRoot.scopeTab === 0) dualScopeCanvas.requestPaint(); }
-                    function onActiveDrawerChanged() { if (sysRoot.isCurrentTab && sysRoot.activeDrawer === "scope" && sysRoot.scopeTab === 0) dualScopeCanvas.requestPaint(); }
-                    function onIsCurrentTabChanged() { if (sysRoot.isCurrentTab && sysRoot.activeDrawer === "scope" && sysRoot.scopeTab === 0) dualScopeCanvas.requestPaint(); }
+                    target: scopeRoot.sysRoot
+                    function onCpuHistoryChanged() { dualScopeCanvas._repaintIfVisible(); }
+                    function onRamHistoryChanged() { dualScopeCanvas._repaintIfVisible(); }
+                    function onScopeTabChanged() { dualScopeCanvas._repaintIfVisible(); }
+                    function onActiveDrawerChanged() { dualScopeCanvas._repaintIfVisible(); }
+                    function onIsCurrentTabChanged() { dualScopeCanvas._repaintIfVisible(); }
                 }
 
                 onPaint: {
@@ -134,7 +150,7 @@ Rectangle {
                     var ctx = getContext("2d");
                     ctx.clearRect(0, 0, w, h);
 
-                    ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+                    ctx.strokeStyle = scopeRoot.sty.borderSubtle;
                     ctx.lineWidth = 1;
                     var midY = Math.round(h * 0.5) + 0.5;
                     ctx.beginPath();
@@ -149,8 +165,8 @@ Rectangle {
 
                         ctx.beginPath();
                         ctx.moveTo(0, h);
-                        for (var i = 0; i < count; i++) {
-                            var val = Math.max(0, Math.min(100, pts[i] || 0));
+                        for (let i = 0; i < count; i++) {
+                            let val = Math.max(0, Math.min(100, pts[i] || 0));
                             ctx.lineTo(i * stepX, h - (val / 100.0) * (h - 4) - 2);
                         }
                         ctx.lineTo(w, h);
@@ -159,12 +175,12 @@ Rectangle {
                         ctx.fill();
 
                         ctx.beginPath();
-                        var lastX = 0;
-                        var lastY = h;
-                        for (var j = 0; j < count; j++) {
-                            var v = Math.max(0, Math.min(100, pts[j] || 0));
-                            var x = j * stepX;
-                            var y = h - (v / 100.0) * (h - 4) - 2;
+                        let lastX = 0;
+                        let lastY = h;
+                        for (let j = 0; j < count; j++) {
+                            let v = Math.max(0, Math.min(100, pts[j] || 0));
+                            let x = j * stepX;
+                            let y = h - (v / 100.0) * (h - 4) - 2;
                             if (j === 0) ctx.moveTo(x, y);
                             else ctx.lineTo(x, y);
                             lastX = x;
@@ -181,45 +197,51 @@ Rectangle {
                         ctx.fill();
                     }
 
-                    drawTrace(sysRoot.ramHistory, ramCol, 1.3, 0.10);
-                    drawTrace(sysRoot.cpuHistory, cpuCol, 1.7, 0.16);
+                    drawTrace(scopeRoot.sysRoot.ramHistory, ramCol, 1.3, 0.10);
+                    drawTrace(scopeRoot.sysRoot.cpuHistory, cpuCol, 1.7, 0.16);
                 }
             }
 
             // Вкладка 1: Top-3 процесса по RAM
             RowLayout {
                 anchors.fill: parent
-                visible: sysRoot.scopeTab === 1
+                visible: scopeRoot.sysRoot.scopeTab === 1
                 spacing: 6
 
                 Repeater {
-                    model: sysRoot.topRamProcs
+                    model: scopeRoot.sysRoot.topRamProcs
                     delegate: Rectangle {
+                        id: procCard
+                        required property var modelData
+                        required property int index
+
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: 3
-                        color: Theme.uiTrackBg
+                        color: scopeRoot.sty.trackBg
 
                         Column {
                             anchors.centerIn: parent
                             spacing: 2
                             width: parent.width - 8
                             Text {
-                                text: modelData.name
-                                font.family: Theme.uiFontMono
+                                text: procCard.modelData.name || ""
+                                textFormat: Text.PlainText
+                                font.family: scopeRoot.sty.fontMono
                                 font.pixelSize: 9
-                                font.bold: index === 0
-                                color: Theme.uiText
+                                font.bold: procCard.index === 0
+                                color: scopeRoot.sty.text
                                 elide: Text.ElideRight
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                             }
                             Text {
-                                text: modelData.mem
-                                font.family: Theme.uiFontMono
+                                text: procCard.modelData.mem || ""
+                                textFormat: Text.PlainText
+                                font.family: scopeRoot.sty.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
-                                color: index === 0 ? "#38BDF8" : Theme.uiAccent
+                                color: procCard.index === 0 ? scopeRoot.sty.info : scopeRoot.sty.accent
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                             }
@@ -228,11 +250,12 @@ Rectangle {
                 }
 
                 Text {
-                    visible: sysRoot.topRamProcs.length === 0
+                    visible: scopeRoot.sysRoot.topRamProcs.length === 0
                     text: "SCANNING PROCESSES..."
-                    font.family: Theme.uiFontMono
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: Theme.uiTextDim
+                    color: scopeRoot.sty.textDim
                     Layout.alignment: Qt.AlignCenter
                 }
             }
@@ -240,39 +263,44 @@ Rectangle {
             // Вкладка 2: Диски / и /home
             RowLayout {
                 anchors.fill: parent
-                visible: sysRoot.scopeTab === 2
+                visible: scopeRoot.sysRoot.scopeTab === 2
                 spacing: 8
 
                 Text {
                     text: "DISK USED " + SystemState.diskPercent + "%"
-                    font.family: Theme.uiFontMono
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
                     font.bold: true
-                    color: SystemState.diskPercent >= 90 ? "#F43F5E" : Theme.uiText
+                    color: SystemState.diskPercent >= 90 ? scopeRoot.sty.dangerSolid : scopeRoot.sty.text
                 }
                 Text {
                     text: "·"
-                    font.family: Theme.uiFontMono
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: Theme.uiTextDim
+                    color: scopeRoot.sty.textDim
                 }
                 Text {
-                    text: "/ FREE " + sysRoot.rootSpace
-                    font.family: Theme.uiFontMono
+                    text: "/ FREE " + scopeRoot.sysRoot.rootSpace
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: Theme.uiAccent
+                    color: scopeRoot.sty.accent
                 }
                 Text {
                     text: "·"
-                    font.family: Theme.uiFontMono
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: Theme.uiTextDim
+                    color: scopeRoot.sty.textDim
                 }
                 Text {
-                    text: "/home FREE " + sysRoot.homeSpace
-                    font.family: Theme.uiFontMono
+                    text: "/home FREE " + scopeRoot.sysRoot.homeSpace
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: "#38BDF8"
+                    color: scopeRoot.sty.info
                 }
                 Item { Layout.fillWidth: true }
             }
@@ -280,39 +308,44 @@ Rectangle {
             // Вкладка 3: Здоровье АКБ и циклы
             RowLayout {
                 anchors.fill: parent
-                visible: sysRoot.scopeTab === 3
+                visible: scopeRoot.sysRoot.scopeTab === 3
                 spacing: 8
 
                 Text {
-                    text: "CAPACITY " + (sysRoot.batHealthPct >= 0 ? (sysRoot.batHealthPct + "%") : "N/A")
-                    font.family: Theme.uiFontMono
+                    text: "CAPACITY " + (scopeRoot.sysRoot.batHealthPct >= 0 ? (scopeRoot.sysRoot.batHealthPct + "%") : "N/A")
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
                     font.bold: true
-                    color: sysRoot.batHealthPct >= 80 ? "#22C55E" : "#F59E0B"
+                    color: scopeRoot.sysRoot.batHealthPct >= 80 ? scopeRoot.sty.successSolid : scopeRoot.sty.warningSolid
                 }
                 Text {
                     text: "·"
-                    font.family: Theme.uiFontMono
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: Theme.uiTextDim
+                    color: scopeRoot.sty.textDim
                 }
                 Text {
-                    text: (sysRoot.isCharging ? "CHG ETA " : "LEFT ") + sysRoot.batTimeLeft
-                    font.family: Theme.uiFontMono
+                    text: (scopeRoot.sysRoot.isCharging ? "CHG ETA " : "LEFT ") + scopeRoot.sysRoot.batTimeLeft
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: Theme.uiText
+                    color: scopeRoot.sty.text
                 }
                 Text {
                     text: "·"
-                    font.family: Theme.uiFontMono
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: Theme.uiTextDim
+                    color: scopeRoot.sty.textDim
                 }
                 Text {
-                    text: "DRAW " + sysRoot.powerWattsText
-                    font.family: Theme.uiFontMono
+                    text: "DRAW " + scopeRoot.sysRoot.powerWattsText
+                    textFormat: Text.PlainText
+                    font.family: scopeRoot.sty.fontMono
                     font.pixelSize: 9
-                    color: sysRoot.isCharging ? "#22C55E" : "#38BDF8"
+                    color: scopeRoot.sysRoot.isCharging ? scopeRoot.sty.successSolid : scopeRoot.sty.info
                 }
                 Item { Layout.fillWidth: true }
             }

@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
+import "../../theme"
 import "../LockScreen"
 
 Flickable {
@@ -521,6 +522,10 @@ Flickable {
                         SettingsKit_UI.SButton {
                             ui: lockFlick.host; primary: true; icon: "\uf023"; text: "Test Lock Screen Now"
                             onClicked: Quickshell.execDetached(["quickshell", "-p", Quickshell.shellPath("lock.qml")])
+                        }
+                        SettingsKit_UI.SButton {
+                            ui: lockFlick.host; primary: false; icon: "\uf1fc"; text: "Visual Style"
+                            onClicked: Theme.openComponentStyle("lock-screen", "Lock Screen")
                         }
                         SettingsKit_UI.SButton {
                             ui: lockFlick.host; primary: false; icon: "\uf1fc"; text: "Appearance"

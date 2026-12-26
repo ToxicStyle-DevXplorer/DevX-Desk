@@ -43,6 +43,13 @@ Item {
         { "sec": 300, "label": "5m" }
     ]
 
+    function idxSec(list: var, sec: int): int {
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].sec === sec) return i;
+        }
+        return -1;
+    }
+
     ColumnLayout {
         id: displayCol
         anchors.left: parent.left
@@ -81,11 +88,18 @@ Item {
                     Layout.preferredHeight: 24
                     Layout.preferredWidth: inhTxt.implicitWidth + 14
                     radius: displayRoot.power.rad6
-                    color: displayRoot.power.respectInhibit ? displayRoot.power.cAccent14 : "transparent"
+                    color: displayRoot.power.respectInhibit ? displayRoot.power.cAccent14 : (inhMa.containsMouse ? displayRoot.power.cHoverTint : "transparent")
                     border.width: 1
                     border.color: displayRoot.power.respectInhibit
                                   ? Qt.alpha(displayRoot.power.cAccent, 0.45)
                                   : displayRoot.power.cHairline
+                    scale: inhMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && inhMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: displayRoot.power.iosAnimOn
+                        NumberAnimation { duration: inhMa.pressed ? 90 : 220; easing.type: inhMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     Text {
                         id: inhTxt
@@ -99,7 +113,9 @@ Item {
                     }
 
                     MouseArea {
+                        id: inhMa
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             displayRoot.power.respectInhibit = !displayRoot.power.respectInhibit;
@@ -118,6 +134,13 @@ Item {
                     border.color: displayRoot.power.idleEnabled
                                   ? Qt.alpha(displayRoot.power.cSuccess, 0.55)
                                   : Qt.alpha(displayRoot.power.cDanger, 0.55)
+                    scale: idleEnMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && idleEnMa.containsMouse) ? 1.02 : 1.0)
+                    Behavior on scale {
+                        enabled: displayRoot.power.iosAnimOn
+                        NumberAnimation { duration: idleEnMa.pressed ? 90 : 220; easing.type: idleEnMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                    }
+                    Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                    Behavior on border.color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                     Text {
                         id: idleEnTxt
@@ -131,11 +154,13 @@ Item {
                     }
 
                     MouseArea {
+                        id: idleEnMa
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             displayRoot.power.idleEnabled = !displayRoot.power.idleEnabled;
-                            displayRoot.power.savePowerCfg();
+                            displayRoot.power.savePowerCfgNow();
                             displayRoot.power.flashStatus(displayRoot.power.idleEnabled ? "Idle policy active" : "Idle policy paused");
                         }
                     }
@@ -214,43 +239,78 @@ Item {
                 }
             }
 
-            RowLayout {
+            Rectangle {
+                id: soTrack
                 Layout.fillWidth: true
-                spacing: 5
+                Layout.preferredHeight: 34
+                radius: displayRoot.power.rad8
+                color: displayRoot.power.cTileBg
+                border.width: 1
+                border.color: displayRoot.power.cHairline
+                readonly property int selIdx: displayRoot.idxSec(displayRoot.screenOffPresets, displayRoot.power.screenOffSec)
+                readonly property Item activeBtn: (selIdx >= 0 && soRep.count > selIdx) ? soRep.itemAt(selIdx) : null
 
-                Repeater {
-                    model: displayRoot.screenOffPresets
-                    delegate: Rectangle {
-                        id: soBtn
-                        required property var modelData
-                        readonly property bool sel: displayRoot.power.screenOffSec === modelData.sec
+                Rectangle {
+                    visible: soTrack.activeBtn !== null
+                    x: 3; y: 3
+                    width: soTrack.activeBtn ? Math.round(soTrack.activeBtn.width) : 0
+                    height: soTrack.height - 6
+                    radius: displayRoot.power.rad6
+                    color: displayRoot.power.cAccent14
+                    border.width: 1
+                    border.color: displayRoot.power.cAccent
+                    transform: Translate {
+                        x: soTrack.activeBtn ? Math.round(soTrack.activeBtn.x) : 0
+                        Behavior on x { enabled: displayRoot.power.iosAnimOn; NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 0.72 } }
+                    }
+                    Behavior on width { enabled: displayRoot.power.iosAnimOn; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                }
 
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 28
-                        radius: displayRoot.power.rad8
-                        color: sel ? displayRoot.power.cAccent14
-                             : (soMa.containsMouse ? displayRoot.power.cHoverTint : displayRoot.power.cTileBg)
-                        border.width: 1
-                        border.color: sel ? displayRoot.power.cAccent : displayRoot.power.cHairline
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 4
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: soBtn.modelData.label
-                            textFormat: Text.PlainText
-                            font.family: displayRoot.power.fontMono
-                            font.pixelSize: 11
-                            font.weight: soBtn.sel ? Font.Bold : Font.Medium
-                            color: soBtn.sel ? displayRoot.power.cAccent : displayRoot.power.cText
-                        }
+                    Repeater {
+                        id: soRep
+                        model: displayRoot.screenOffPresets
+                        delegate: Rectangle {
+                            id: soBtn
+                            required property var modelData
+                            readonly property bool sel: displayRoot.power.screenOffSec === modelData.sec
 
-                        MouseArea {
-                            id: soMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                displayRoot.power.screenOffSec = soBtn.modelData.sec;
-                                displayRoot.power.savePowerCfg();
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            radius: displayRoot.power.rad6
+                            color: (!sel && soMa.containsMouse) ? displayRoot.power.cHoverTint : "transparent"
+                            scale: soMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && soMa.containsMouse && !sel) ? 1.02 : 1.0)
+                            Behavior on scale {
+                                enabled: displayRoot.power.iosAnimOn
+                                NumberAnimation { duration: soMa.pressed ? 90 : 220; easing.type: soMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                            }
+                            Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: soBtn.modelData.label
+                                textFormat: Text.PlainText
+                                font.family: displayRoot.power.fontMono
+                                font.pixelSize: 11
+                                font.weight: soBtn.sel ? Font.Bold : Font.Medium
+                                color: soBtn.sel ? displayRoot.power.cAccent : displayRoot.power.cText
+                                Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                            }
+
+                            MouseArea {
+                                id: soMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    displayRoot.power.screenOffSec = soBtn.modelData.sec;
+                                    displayRoot.power.savePowerCfg();
+                                }
                             }
                         }
                     }
@@ -286,43 +346,78 @@ Item {
                 }
             }
 
-            RowLayout {
+            Rectangle {
+                id: lkTrack
                 Layout.fillWidth: true
-                spacing: 5
+                Layout.preferredHeight: 34
+                radius: displayRoot.power.rad8
+                color: displayRoot.power.cTileBg
+                border.width: 1
+                border.color: displayRoot.power.cHairline
+                readonly property int selIdx: displayRoot.idxSec(displayRoot.lockPresets, displayRoot.power.lockSec)
+                readonly property Item activeBtn: (selIdx >= 0 && lkRep.count > selIdx) ? lkRep.itemAt(selIdx) : null
 
-                Repeater {
-                    model: displayRoot.lockPresets
-                    delegate: Rectangle {
-                        id: lkBtn
-                        required property var modelData
-                        readonly property bool sel: displayRoot.power.lockSec === modelData.sec
+                Rectangle {
+                    visible: lkTrack.activeBtn !== null
+                    x: 3; y: 3
+                    width: lkTrack.activeBtn ? Math.round(lkTrack.activeBtn.width) : 0
+                    height: lkTrack.height - 6
+                    radius: displayRoot.power.rad6
+                    color: displayRoot.power.cAccent14
+                    border.width: 1
+                    border.color: displayRoot.power.cAccent
+                    transform: Translate {
+                        x: lkTrack.activeBtn ? Math.round(lkTrack.activeBtn.x) : 0
+                        Behavior on x { enabled: displayRoot.power.iosAnimOn; NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 0.72 } }
+                    }
+                    Behavior on width { enabled: displayRoot.power.iosAnimOn; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                }
 
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 28
-                        radius: displayRoot.power.rad8
-                        color: sel ? displayRoot.power.cAccent14
-                             : (lkMa.containsMouse ? displayRoot.power.cHoverTint : displayRoot.power.cTileBg)
-                        border.width: 1
-                        border.color: sel ? displayRoot.power.cAccent : displayRoot.power.cHairline
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 4
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: lkBtn.modelData.label
-                            textFormat: Text.PlainText
-                            font.family: displayRoot.power.fontMono
-                            font.pixelSize: 11
-                            font.weight: lkBtn.sel ? Font.Bold : Font.Medium
-                            color: lkBtn.sel ? displayRoot.power.cAccent : displayRoot.power.cText
-                        }
+                    Repeater {
+                        id: lkRep
+                        model: displayRoot.lockPresets
+                        delegate: Rectangle {
+                            id: lkBtn
+                            required property var modelData
+                            readonly property bool sel: displayRoot.power.lockSec === modelData.sec
 
-                        MouseArea {
-                            id: lkMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                displayRoot.power.lockSec = lkBtn.modelData.sec;
-                                displayRoot.power.savePowerCfg();
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            radius: displayRoot.power.rad6
+                            color: (!sel && lkMa.containsMouse) ? displayRoot.power.cHoverTint : "transparent"
+                            scale: lkMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && lkMa.containsMouse && !sel) ? 1.02 : 1.0)
+                            Behavior on scale {
+                                enabled: displayRoot.power.iosAnimOn
+                                NumberAnimation { duration: lkMa.pressed ? 90 : 220; easing.type: lkMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                            }
+                            Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: lkBtn.modelData.label
+                                textFormat: Text.PlainText
+                                font.family: displayRoot.power.fontMono
+                                font.pixelSize: 11
+                                font.weight: lkBtn.sel ? Font.Bold : Font.Medium
+                                color: lkBtn.sel ? displayRoot.power.cAccent : displayRoot.power.cText
+                                Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                            }
+
+                            MouseArea {
+                                id: lkMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    displayRoot.power.lockSec = lkBtn.modelData.sec;
+                                    displayRoot.power.savePowerCfg();
+                                }
                             }
                         }
                     }
@@ -358,43 +453,78 @@ Item {
                 }
             }
 
-            RowLayout {
+            Rectangle {
+                id: spTrack
                 Layout.fillWidth: true
-                spacing: 5
+                Layout.preferredHeight: 34
+                radius: displayRoot.power.rad8
+                color: displayRoot.power.cTileBg
+                border.width: 1
+                border.color: displayRoot.power.cHairline
+                readonly property int selIdx: displayRoot.idxSec(displayRoot.suspendPresets, displayRoot.power.suspendSec)
+                readonly property Item activeBtn: (selIdx >= 0 && spRep.count > selIdx) ? spRep.itemAt(selIdx) : null
 
-                Repeater {
-                    model: displayRoot.suspendPresets
-                    delegate: Rectangle {
-                        id: spBtn
-                        required property var modelData
-                        readonly property bool sel: displayRoot.power.suspendSec === modelData.sec
+                Rectangle {
+                    visible: spTrack.activeBtn !== null
+                    x: 3; y: 3
+                    width: spTrack.activeBtn ? Math.round(spTrack.activeBtn.width) : 0
+                    height: spTrack.height - 6
+                    radius: displayRoot.power.rad6
+                    color: displayRoot.power.cAccent14
+                    border.width: 1
+                    border.color: displayRoot.power.cAccent
+                    transform: Translate {
+                        x: spTrack.activeBtn ? Math.round(spTrack.activeBtn.x) : 0
+                        Behavior on x { enabled: displayRoot.power.iosAnimOn; NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 0.72 } }
+                    }
+                    Behavior on width { enabled: displayRoot.power.iosAnimOn; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                }
 
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 28
-                        radius: displayRoot.power.rad8
-                        color: sel ? displayRoot.power.cAccent14
-                             : (spMa.containsMouse ? displayRoot.power.cHoverTint : displayRoot.power.cTileBg)
-                        border.width: 1
-                        border.color: sel ? displayRoot.power.cAccent : displayRoot.power.cHairline
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 4
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: spBtn.modelData.label
-                            textFormat: Text.PlainText
-                            font.family: displayRoot.power.fontMono
-                            font.pixelSize: 11
-                            font.weight: spBtn.sel ? Font.Bold : Font.Medium
-                            color: spBtn.sel ? displayRoot.power.cAccent : displayRoot.power.cText
-                        }
+                    Repeater {
+                        id: spRep
+                        model: displayRoot.suspendPresets
+                        delegate: Rectangle {
+                            id: spBtn
+                            required property var modelData
+                            readonly property bool sel: displayRoot.power.suspendSec === modelData.sec
 
-                        MouseArea {
-                            id: spMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                displayRoot.power.suspendSec = spBtn.modelData.sec;
-                                displayRoot.power.savePowerCfg();
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            radius: displayRoot.power.rad6
+                            color: (!sel && spMa.containsMouse) ? displayRoot.power.cHoverTint : "transparent"
+                            scale: spMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && spMa.containsMouse && !sel) ? 1.02 : 1.0)
+                            Behavior on scale {
+                                enabled: displayRoot.power.iosAnimOn
+                                NumberAnimation { duration: spMa.pressed ? 90 : 220; easing.type: spMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                            }
+                            Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: spBtn.modelData.label
+                                textFormat: Text.PlainText
+                                font.family: displayRoot.power.fontMono
+                                font.pixelSize: 11
+                                font.weight: spBtn.sel ? Font.Bold : Font.Medium
+                                color: spBtn.sel ? displayRoot.power.cAccent : displayRoot.power.cText
+                                Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                            }
+
+                            MouseArea {
+                                id: spMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    displayRoot.power.suspendSec = spBtn.modelData.sec;
+                                    displayRoot.power.savePowerCfg();
+                                }
                             }
                         }
                     }
@@ -451,9 +581,16 @@ Item {
                         Layout.preferredHeight: 22
                         Layout.preferredWidth: nightToggleTxt.implicitWidth + 14
                         radius: displayRoot.power.rad6
-                        color: displayRoot.power.adaptiveIdle ? displayRoot.power.cAccent : displayRoot.power.cPanelBg
+                        color: displayRoot.power.adaptiveIdle ? displayRoot.power.cAccent : (nightTgMa.containsMouse ? displayRoot.power.cHoverTint : displayRoot.power.cPanelBg)
                         border.width: 1
                         border.color: displayRoot.power.adaptiveIdle ? displayRoot.power.cAccent : displayRoot.power.cHairline
+                        scale: nightTgMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && nightTgMa.containsMouse) ? 1.02 : 1.0)
+                        Behavior on scale {
+                            enabled: displayRoot.power.iosAnimOn
+                            NumberAnimation { duration: nightTgMa.pressed ? 90 : 220; easing.type: nightTgMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                        }
+                        Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
+                        Behavior on border.color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                         Text {
                             id: nightToggleTxt
@@ -467,7 +604,9 @@ Item {
                         }
 
                         MouseArea {
+                            id: nightTgMa
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 displayRoot.power.adaptiveIdle = !displayRoot.power.adaptiveIdle;
@@ -516,9 +655,12 @@ Item {
                                 Layout.preferredHeight: 24
                                 Layout.preferredWidth: fromTxt.implicitWidth + 14
                                 radius: displayRoot.power.rad6
-                                color: displayRoot.power.cPanelBg
+                                color: fromMa.containsMouse ? displayRoot.power.cHoverTint : displayRoot.power.cPanelBg
                                 border.width: 1
                                 border.color: displayRoot.power.cHairline
+                                scale: fromMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && fromMa.containsMouse) ? 1.02 : 1.0)
+                                Behavior on scale { enabled: displayRoot.power.iosAnimOn; NumberAnimation { duration: fromMa.pressed ? 90 : 220; easing.type: fromMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 } }
+                                Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                                 Text {
                                     id: fromTxt
@@ -532,7 +674,9 @@ Item {
                                 }
 
                                 MouseArea {
+                                    id: fromMa
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         displayRoot.power.nightFrom = (displayRoot.power.nightFrom + 1) % 24;
@@ -546,9 +690,12 @@ Item {
                                 Layout.preferredHeight: 24
                                 Layout.preferredWidth: toTxt.implicitWidth + 14
                                 radius: displayRoot.power.rad6
-                                color: displayRoot.power.cPanelBg
+                                color: toMa.containsMouse ? displayRoot.power.cHoverTint : displayRoot.power.cPanelBg
                                 border.width: 1
                                 border.color: displayRoot.power.cHairline
+                                scale: toMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && toMa.containsMouse) ? 1.02 : 1.0)
+                                Behavior on scale { enabled: displayRoot.power.iosAnimOn; NumberAnimation { duration: toMa.pressed ? 90 : 220; easing.type: toMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 } }
+                                Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                                 Text {
                                     id: toTxt
@@ -562,7 +709,9 @@ Item {
                                 }
 
                                 MouseArea {
+                                    id: toMa
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         displayRoot.power.nightTo = (displayRoot.power.nightTo + 1) % 24;
@@ -581,11 +730,17 @@ Item {
                                     readonly property bool sel: displayRoot.power.nightScreenOffSec === modelData.sec
 
                                     Layout.preferredHeight: 24
-                                    Layout.preferredWidth: 34
+                                    Layout.preferredWidth: 36
                                     radius: displayRoot.power.rad6
-                                    color: sel ? displayRoot.power.cAccent : displayRoot.power.cPanelBg
+                                    color: sel ? displayRoot.power.cAccent : (noMa.containsMouse ? displayRoot.power.cHoverTint : displayRoot.power.cPanelBg)
                                     border.width: 1
                                     border.color: sel ? displayRoot.power.cAccent : displayRoot.power.cHairline
+                                    scale: noMa.pressed ? 0.94 : ((displayRoot.power.iosAnimOn && noMa.containsMouse && !sel) ? 1.02 : 1.0)
+                                    Behavior on scale {
+                                        enabled: displayRoot.power.iosAnimOn
+                                        NumberAnimation { duration: noMa.pressed ? 90 : 220; easing.type: noMa.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 1.15 }
+                                    }
+                                    Behavior on color { enabled: displayRoot.power.iosAnimOn; ColorAnimation { duration: 150 } }
 
                                     Text {
                                         anchors.centerIn: parent
@@ -598,7 +753,9 @@ Item {
                                     }
 
                                     MouseArea {
+                                        id: noMa
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             displayRoot.power.nightScreenOffSec = noBtn.modelData.sec;

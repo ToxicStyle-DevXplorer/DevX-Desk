@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "../../theme"
 
 ShellRoot {
     id: root
@@ -227,10 +228,21 @@ ShellRoot {
     function dur(ms: int): int { return perfMode ? 0 : Math.round(ms * durMul); }
     function applyUiCfg(d: var): void {
         if (!d) return;
+        const ov = (d.componentOverrides && d.componentOverrides["clipboard"] && d.componentOverrides["clipboard"].enabled === true)
+            ? d.componentOverrides["clipboard"] : null;
         for (let i = 0; i < uiCfgKeys.length; i++) {
             const k = uiCfgKeys[i];
-            const v = d[k];
+            const v = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
             if (v !== undefined && v !== null && root[k] !== v) root[k] = v;
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if ((id === "" || id === "clipboard") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+                root.applyUiCfg(Theme._rawUiCfg);
+            }
         }
     }
     function pad2(n: int): string {
@@ -804,14 +816,24 @@ ShellRoot {
         }
     }
 
+    Timer {
+        id: uiCfgReloadDebounce
+        interval: 45
+        onTriggered: uiCfgFile.reload()
+    }
+
     FileView {
         id: uiCfgFile
         path: root.uiCfgPath
         blockLoading: false
         watchChanges: true
-        onFileChanged: reload()
+        property string _lastUiCfgRaw: ""
+        onFileChanged: uiCfgReloadDebounce.restart()
         onLoaded: {
-            try { root.applyUiCfg(JSON.parse(text().trim() || "{}")); } catch (e) {}
+            const raw = (text() || "").trim();
+            if (!raw || raw === _lastUiCfgRaw) return;
+            _lastUiCfgRaw = raw;
+            try { root.applyUiCfg(JSON.parse(raw)); } catch (e) {}
         }
     }
 
@@ -1278,6 +1300,39 @@ ShellRoot {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    Loader {
+        id: clipboardStyleOverlayLoader
+        property bool keepAlive: false
+        active: Theme.styleEditorOpen || keepAlive
+        source: active ? Qt.resolvedUrl("../Settings/ComponentStyleOverlay_UI.qml") : ""
+    }
+    Connections {
+        target: Theme
+        function onStyleEditorOpenChanged(): void {
+            if (Theme.styleEditorOpen) {
+                clipboardStyleUnloadTimer.stop();
+                clipboardStyleOverlayLoader.keepAlive = true;
+            } else {
+                clipboardStyleUnloadTimer.interval = 450;
+                clipboardStyleUnloadTimer.restart();
+            }
+        }
+    }
+    Timer {
+        id: clipboardStyleUnloadTimer
+        interval: 450
+        onTriggered: {
+            if (Theme.styleEditorOpen) return;
+            if (clipboardStyleOverlayLoader.item && clipboardStyleOverlayLoader.item.windowOpacity > 0.01) {
+                interval = 100;
+                restart();
+            } else {
+                interval = 450;
+                clipboardStyleOverlayLoader.keepAlive = false;
             }
         }
     }

@@ -61,63 +61,70 @@ PanelWindow {
     readonly property bool showGuardCard: actTab !== null && actTab.blockedReason !== ""
     readonly property bool showEmptyState: actTab === null
 
-    // --- Visual Style Preset Tokens (synchronized with Theme) ---
+    // --- Visual Style Preset Tokens (synchronized with Theme + per-component override) ---
+    property var sty: Theme.resolveStyle("code-editor")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "code-editor") editorWin.sty = Theme.resolveStyle("code-editor");
+        }
+    }
     readonly property string preset: EditorService.stylePreset
-    readonly property bool isDark: (preset === "oled" || preset === "hud") ? true : Theme.uiIsDark
-    readonly property color cAccent: Theme.uiAccent
+    readonly property bool isDark: (preset === "oled" || preset === "hud") ? true : sty.isDark
+    readonly property color cAccent: sty.accent
     readonly property color cText: {
         if (preset === "oled") return "#F4F4F7";
         if (preset === "hud") return "#E8ECF5";
         if (preset === "soft") return isDark ? "#DCDFE8" : "#22242C";
-        return Theme.uiText;
+        return sty.text;
     }
     readonly property color cTextDim: {
         if (preset === "oled") return "#8A8D9A";
         if (preset === "hud") return "#7D889E";
         if (preset === "soft") return isDark ? "#8E94A6" : "#646878";
-        return Theme.uiTextDim;
+        return sty.textDim;
     }
     readonly property color cBg: {
         if (preset === "oled") return "#000000";
         if (preset === "hud") return Qt.alpha("#090B10", 0.96);
-        if (preset === "glass") return Qt.alpha(Theme.uiBg, isDark ? 0.72 : 0.76);
+        if (preset === "glass") return Qt.alpha(sty.bg, isDark ? 0.72 : 0.76);
         if (preset === "soft") return isDark ? "#191B22" : "#EFECE6";
-        return Qt.alpha(Theme.uiBg, Math.max(0.90, Theme.uiAlpha));
+        return Qt.alpha(sty.bg, Math.max(0.90, sty.alpha));
     }
     readonly property color cBarBg: {
         if (preset === "oled") return "#070709";
         if (preset === "hud") return Qt.alpha("#0E1118", 0.98);
-        if (preset === "glass") return Qt.alpha(Theme.uiCard, isDark ? 0.62 : 0.70);
+        if (preset === "glass") return Qt.alpha(sty.card, isDark ? 0.62 : 0.70);
         if (preset === "soft") return isDark ? "#1F222B" : "#E6E2DA";
-        return Qt.alpha(Theme.uiCard, Math.max(0.92, Theme.uiAlpha));
+        return Qt.alpha(sty.card, Math.max(0.92, sty.alpha));
     }
     readonly property color cGutterBg: {
         if (preset === "oled") return "#040406";
         if (preset === "hud") return Qt.alpha("#0B0D14", 0.95);
-        if (preset === "glass") return Qt.alpha(Theme.uiCard, isDark ? 0.36 : 0.42);
+        if (preset === "glass") return Qt.alpha(sty.card, isDark ? 0.36 : 0.42);
         if (preset === "soft") return isDark ? "#16181F" : "#E9E5DD";
-        return Qt.alpha(Theme.uiCard, isDark ? 0.55 : 0.65);
+        return Qt.alpha(sty.card, isDark ? 0.55 : 0.65);
     }
     readonly property color cBorder: {
         if (preset === "oled") return Qt.rgba(1, 1, 1, 0.14);
-        if (preset === "hud") return Qt.alpha(Theme.uiAccent, 0.45);
+        if (preset === "hud") return Qt.alpha(sty.accent, 0.45);
         if (preset === "glass") return Qt.alpha(cText, isDark ? 0.16 : 0.14);
         if (preset === "soft") return Qt.alpha(cText, 0.11);
-        return Theme.uiBorder;
+        return sty.border;
     }
     readonly property color cActiveLineBg: {
-        if (preset === "hud") return Qt.alpha(Theme.uiAccent, 0.13);
+        if (preset === "hud") return Qt.alpha(sty.accent, 0.13);
         if (preset === "oled") return Qt.rgba(1, 1, 1, 0.055);
-        return Qt.alpha(Theme.uiAccent, isDark ? 0.08 : 0.07);
+        return Qt.alpha(sty.accent, isDark ? 0.08 : 0.07);
     }
-    readonly property int rOuter: preset === "hud" ? 4 : (preset === "oled" ? 10 : Theme.uiRadOuter)
-    readonly property int rSmall: preset === "hud" ? 3 : Math.max(4, Theme.uiRad(7))
+    readonly property int rOuter: preset === "hud" ? 4 : (preset === "oled" ? 10 : sty.radOuter)
+    readonly property int rSmall: preset === "hud" ? 3 : Math.max(4, sty.rad(7))
 
     // --- Cached Alpha Colors (shared across all 5 editor files; 0 per-delegate Qt.alpha) ---
-    readonly property color cShadow: isDark ? Qt.rgba(0, 0, 0, 0.56) : Qt.alpha(Theme.uiText, 0.14)
+    readonly property color cShadow: isDark ? Qt.rgba(0, 0, 0, 0.56) : Qt.alpha(sty.text, 0.14)
     readonly property color cSelection: Qt.alpha(cAccent, isDark ? 0.34 : 0.28)
-    readonly property color cWarnBg: Qt.alpha(Theme.uiWarning, isDark ? 0.18 : 0.14)
-    readonly property color cWarnBgStrong: Qt.alpha(Theme.uiWarning, isDark ? 0.20 : 0.15)
+    readonly property color cWarnBg: Qt.alpha(sty.warning, isDark ? 0.18 : 0.14)
+    readonly property color cWarnBgStrong: Qt.alpha(sty.warning, isDark ? 0.20 : 0.15)
     readonly property color cWarnBorder: Qt.alpha(Theme.uiWarning, 0.62)
     readonly property color cWarnBorder55: Qt.alpha(Theme.uiWarning, 0.55)
     readonly property color cDangerBg: Qt.alpha(Theme.uiDanger, isDark ? 0.20 : 0.14)
@@ -142,10 +149,10 @@ PanelWindow {
     // --- Target Geometry Calculation (clamped safely away from Bar & Dock) ---
     readonly property real sw: Math.max(640, editorWin.width > 0 ? editorWin.width : (screen ? screen.width : 1920))
     readonly property real sh: Math.max(480, editorWin.height > 0 ? editorWin.height : (screen ? screen.height : 1200))
-    readonly property real safeLeft: 74
-    readonly property real safeRight: 22
-    readonly property real safeTop: 22
-    readonly property real safeBottom: 82
+    readonly property real safeLeft: EditorService.sizeMode === "max" ? 68 : 74
+    readonly property real safeRight: EditorService.sizeMode === "max" ? 18 : 22
+    readonly property real safeTop: EditorService.sizeMode === "max" ? 18 : 22
+    readonly property real safeBottom: EditorService.sizeMode === "max" ? 20 : 76
 
     function computeTargetRect(): var {
         const availW = Math.max(520, sw - safeLeft - safeRight);
@@ -159,18 +166,18 @@ PanelWindow {
             w = Math.round(availW);
             h = Math.round(availH);
         } else if (EditorService.sizeMode === "compact") {
-            w = Math.round(Math.max(640, Math.min(availW, sw * 0.55)));
-            h = Math.round(Math.max(440, Math.min(availH, sh * 0.60)));
+            w = Math.round(Math.max(720, Math.min(availW, sw * 0.58)));
+            h = Math.round(Math.max(480, Math.min(availH, sh * 0.64)));
         } else {
             const sr = EditorService.sourceRect;
             if (EditorService.openedFromFileManager && sr && sr.width > 100 && sr.height > 100) {
-                w = Math.round(Math.max(860, Math.min(sw * 0.88, sr.width * 1.28, availW)));
-                h = Math.round(Math.max(600, Math.min(sh * 0.84, sr.height * 1.22, availH)));
+                w = Math.round(Math.max(1040, Math.min(sw * 0.90, sr.width * 1.32, availW)));
+                h = Math.round(Math.max(680, Math.min(sh * 0.88, sr.height * 1.26, availH)));
                 cx = sr.x + sr.width * 0.5;
                 cy = sr.y + sr.height * 0.5;
             } else {
-                w = Math.round(Math.max(840, Math.min(availW, sw * 0.78)));
-                h = Math.round(Math.max(560, Math.min(availH, sh * 0.82)));
+                w = Math.round(Math.max(1040, Math.min(availW, sw * 0.86)));
+                h = Math.round(Math.max(680, Math.min(availH, sh * 0.88)));
             }
         }
 
@@ -180,10 +187,10 @@ PanelWindow {
     }
 
     // GPU-composited morph state properties (zero per-frame TextEdit relayout!)
-    property real frameX: 120
-    property real frameY: 80
-    property real frameW: 960
-    property real frameH: 640
+    property real frameX: 100
+    property real frameY: 50
+    property real frameW: 1120
+    property real frameH: 740
     property real frameOpacity: 0.0
     property real morphOffsetX: 0.0
     property real morphOffsetY: 0.0
@@ -568,13 +575,15 @@ PanelWindow {
                     anchors.fill: parent
                     spacing: 0
 
-                    // 1. Top Bar
+                    // 1. Top Bar (z: 30 — strictly above scrolled TextEdit hit-testing)
                     EditorTopBar {
                         editor: editorWin
+                        z: 30
                     }
 
                     // 1b. Inline Banner: Update Inside Archive or Save Copy Beside Archive (lazy)
                     Loader {
+                        z: 20
                         active: editorWin.showArchiveBanner
                         visible: active
                         Layout.fillWidth: true
@@ -631,6 +640,7 @@ PanelWindow {
 
                     // 2. Inline Banner: External File Modified on Disk (lazy)
                     Loader {
+                        z: 20
                         active: editorWin.showExternalBanner
                         visible: active
                         Layout.fillWidth: true
@@ -670,6 +680,7 @@ PanelWindow {
 
                     // 3. Inline Banner: Read-Only pkexec tee Save Confirmation (lazy)
                     Loader {
+                        z: 20
                         active: editorWin.pkexecPromptOpen
                         visible: active
                         Layout.fillWidth: true
@@ -712,6 +723,7 @@ PanelWindow {
 
                     // 4. Inline Banner: Dirty Close / Return to FileManager Prompt (lazy)
                     Loader {
+                        z: 20
                         active: editorWin.dirtyPromptOpen
                         visible: active
                         Layout.fillWidth: true
@@ -777,6 +789,7 @@ PanelWindow {
                     // 5. Inline Ctrl+F Search Bar (lazy)
                     Loader {
                         id: searchBarLoader
+                        z: 20
                         active: editorWin.searchOpen
                         visible: active
                         Layout.fillWidth: true
@@ -895,6 +908,7 @@ PanelWindow {
                     // 6. Inline Ctrl+G Go-To-Line Bar (lazy)
                     Loader {
                         id: gotoBarLoader
+                        z: 20
                         active: editorWin.gotoOpen
                         visible: active
                         Layout.fillWidth: true
@@ -978,6 +992,8 @@ PanelWindow {
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        z: 1
+                        clip: true
 
                         // Active text canvas
                         EditorCanvas {
@@ -1184,11 +1200,12 @@ PanelWindow {
                         }
                     }
 
-                    // 8. Bottom Status Bar
+                    // 8. Bottom Status Bar (z: 30 — strictly above scrolled TextEdit hit-testing)
                     EditorStatusBar {
                         editor: editorWin
                         cursorLine: editorCanvas.cursorLine
                         cursorCol: editorCanvas.cursorCol
+                        z: 30
                     }
                 }
             }

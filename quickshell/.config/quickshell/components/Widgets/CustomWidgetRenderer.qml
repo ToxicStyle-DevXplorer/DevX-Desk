@@ -21,6 +21,25 @@ Item {
     property var sysStats: ({ memPct: 42, diskPct: 35 })
     property real surfaceOpacity: 0.94
 
+    readonly property var _blockedCmdBins: ({
+        "sh": true, "bash": true, "zsh": true, "fish": true, "dash": true, "ksh": true, "ash": true,
+        "python": true, "python3": true, "perl": true, "ruby": true, "node": true, "php": true, "lua": true,
+        "env": true, "eval": true, "exec": true, "xargs": true, "find": true, "awk": true,
+        "rm": true, "dd": true, "mkfs": true, "sudo": true, "pkexec": true, "su": true, "doas": true,
+        "curl": true, "wget": true, "nc": true, "ncat": true, "socat": true, "ssh": true, "scp": true,
+        "chmod": true, "chown": true, "mv": true, "cp": true, "tee": true, "kill": true, "killall": true, "pkill": true
+    })
+
+    function isSafeCmdArgs(args) {
+        if (!Array.isArray(args) || args.length === 0) return false;
+        const rawBin = String(args[0] || "").trim();
+        if (!rawBin || rawBin.indexOf("..") !== -1) return false;
+        const slash = rawBin.lastIndexOf("/");
+        const base = (slash >= 0 ? rawBin.slice(slash + 1) : rawBin).toLowerCase();
+        if (!base || _blockedCmdBins[base]) return false;
+        return true;
+    }
+
     property bool _qmlValidated: false
     property string _qmlRejectReason: ""
     property string _validatedQmlPath: ""
@@ -193,7 +212,8 @@ Item {
             anchors.margins: Math.round(Number(el.padding) || 0)
             property string polledVal: ""
             readonly property bool hasCmd: Array.isArray(el.cmdArgs) && el.cmdArgs.length > 0
-            text: polledVal !== "" ? polledVal : (hasCmd && !rendererRoot.allowCommands ? String(el.text || "[cmd disabled]") : String(el.text || "Text"))
+            readonly property bool cmdSafe: hasCmd && rendererRoot.isSafeCmdArgs(el.cmdArgs)
+            text: polledVal !== "" ? polledVal : (hasCmd && (!rendererRoot.allowCommands || !cmdSafe) ? String(el.text || (!cmdSafe ? "[cmd blocked]" : "[cmd disabled]")) : String(el.text || "Text"))
             textFormat: Text.PlainText
             color: rendererRoot.resolveToken(el.colorToken || "uiText", "uiText")
             horizontalAlignment: h ? h.hAlign : Text.AlignLeft
@@ -204,7 +224,7 @@ Item {
             font.weight: h ? h.fWeight : Font.Normal
 
             Loader {
-                active: rendererRoot.allowCommands && dynText.hasCmd
+                active: rendererRoot.allowCommands && dynText.cmdSafe
                 sourceComponent: Component {
                     Item {
                         Process {

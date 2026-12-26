@@ -1,77 +1,70 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Quickshell
-import Quickshell.Io
 import "../../../theme"
-import "../../../services"
-import ".."
 
 Rectangle {
-    required property var devxRoot
     id: portsDrawer
-    Layout.fillWidth: true
-    Layout.preferredHeight: devxRoot.activeDrawer === "ports" ? 38 : 0
-    visible: opacity > 0.01
-    enabled: devxRoot.activeDrawer === "ports"
-    opacity: devxRoot.activeDrawer === "ports" ? 1.0 : 0.0
-    radius: Theme.uiRad(8)
-    color: Theme.uiCard
+    required property var devxRoot
+    readonly property var sty: devxRoot.sty
+    radius: portsDrawer.sty.rad(8)
+    color: portsDrawer.sty.card
     border.width: 1
-    border.color: Theme.uiAccent
+    border.color: portsDrawer.sty.accent
     clip: true
-
-    Behavior on opacity { NumberAnimation { duration: devxRoot.animFast; easing.type: Easing.OutCubic } }
 
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 8; anchors.rightMargin: 8
-        spacing: devxRoot.gridGap
-        opacity: devxRoot.activeDrawer === "ports" ? 1.0 : 0.0
-        transform: Translate {
-            y: devxRoot.activeDrawer === "ports" ? 0 : -4
-            Behavior on y { NumberAnimation { duration: devxRoot.animSmooth; easing.type: Easing.OutQuint } }
-        }
-        Behavior on opacity { NumberAnimation { duration: devxRoot.animFast } }
+        spacing: portsDrawer.devxRoot.gridGap
 
         Text {
             text: "LISTEN:"
-            font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiAccent
+            textFormat: Text.PlainText
+            font.family: portsDrawer.sty.fontMono; font.pixelSize: 8; font.bold: true; color: portsDrawer.sty.accent
         }
 
         Text {
-            visible: devxRoot.activeDevPortsModel.count === 0
+            visible: portsDrawer.devxRoot.activeDevPortsModel.count === 0
             text: "NO DEV SERVERS ON 3000 / 5173 / 8000 / 8080"
-            font.family: Theme.uiFontMono; font.pixelSize: 8; color: Theme.uiTextDim
+            textFormat: Text.PlainText
+            font.family: portsDrawer.sty.fontMono; font.pixelSize: 8; color: portsDrawer.sty.textDim
         }
 
         Repeater {
-            model: devxRoot.activeDevPortsModel
+            model: portsDrawer.devxRoot.activeDevPortsModel
             delegate: Rectangle {
-                height: 24; width: portLbl.implicitWidth + 12; radius: Theme.uiRad(6)
-                color: portHover.hovered ? Qt.alpha(Theme.uiAccent, 0.16) : Theme.uiElevated
-                border.width: 1; border.color: Theme.uiAccent
+                id: portChip
+                required property string portStr
+                Layout.preferredHeight: 24
+                Layout.preferredWidth: portLbl.implicitWidth + 12
+                radius: portsDrawer.sty.rad(6)
+                color: portHover.hovered ? Qt.alpha(portsDrawer.sty.accent, 0.16) : portsDrawer.sty.elevated
+                border.width: 1; border.color: portsDrawer.sty.accent
                 scale: portMa.pressed ? 0.92 : 1.0
 
-                Behavior on color { ColorAnimation { duration: devxRoot.animFast } }
-                Behavior on scale { NumberAnimation { duration: devxRoot.animFast; easing.type: Easing.OutQuint } }
+                Behavior on color { enabled: portsDrawer.sty.allowAnims; ColorAnimation { duration: portsDrawer.devxRoot.animFast } }
+                Behavior on scale { enabled: portsDrawer.sty.allowAnims; NumberAnimation { duration: portsDrawer.devxRoot.animFast; easing.type: Easing.OutQuint } }
 
                 Text {
                     id: portLbl
                     anchors.centerIn: parent
-                    text: ":" + model.portStr
-                    font.family: Theme.uiFontMono; font.pixelSize: 8; font.bold: true; color: Theme.uiText
+                    text: ":" + portChip.portStr
+                    textFormat: Text.PlainText
+                    font.family: portsDrawer.sty.fontMono; font.pixelSize: 8; font.bold: true; color: portsDrawer.sty.text
                 }
 
                 HoverHandler { id: portHover }
                 MouseArea {
                     id: portMa
                     anchors.fill: parent
+                    hoverEnabled: false
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
                     onClicked: (mouse) => {
-                        if (mouse.button === Qt.RightButton) devxRoot.killDevPort(model.portStr);
-                        else Quickshell.execDetached(["xdg-open", "http://localhost:" + model.portStr]);
+                        if (mouse.button === Qt.RightButton) portsDrawer.devxRoot.killDevPort(portChip.portStr);
+                        else Quickshell.execDetached(["xdg-open", "http://localhost:" + portChip.portStr]);
                     }
                 }
             }

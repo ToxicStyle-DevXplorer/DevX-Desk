@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import "../../theme"
 import "../../services"
 
 Rectangle {
@@ -160,34 +161,34 @@ Rectangle {
         onTriggered: topIsland.clipMiniStatus = ""
     }
 
-    // --- Compact Hyprland Lua dispatchers ---
-    function luaStr(val: var): string {
-        return "'" + String(val).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'";
-    }
-
+    // --- Native Hyprland IPC dispatchers ---
     function normalizeAddr(raw: string): string {
         return raw.startsWith("0x") ? raw : ("0x" + raw);
     }
 
     function hyprWorkspace(wsArg: var): void {
-        const a = luaStr(wsArg);
-        Hyprland.dispatch("function() local d=hl.dsp; local w=d.workspace; if type(w)=='function' or (getmetatable(w) and getmetatable(w).__call) then hl.dispatch(w(" + a + ")) elseif type(w)=='table' then local f=w.focus or w['goto'] or w.switch or w.open or w.set; if f then hl.dispatch(f(" + a + ")) end elseif d.workspace_focus then hl.dispatch(d.workspace_focus(" + a + ")) end end");
+        const arg = String(wsArg || "").trim();
+        if (arg !== "")
+            Quickshell.execDetached(["hyprctl", "dispatch", "workspace", arg]);
     }
 
     function hyprFocusWindow(addr: string, fallbackWs: int): void {
-        const a = luaStr(addr);
-        const fb = fallbackWs > 0 ? (" elseif d.workspace then hl.dispatch(d.workspace(" + luaStr(fallbackWs) + "))") : "";
-        Hyprland.dispatch("function() local d=hl.dsp; local win=d.window; if type(win)=='table' and win.focus then hl.dispatch(win.focus(" + a + ")) elseif d.focuswindow then hl.dispatch(d.focuswindow(" + a + "))" + fb + " end end");
+        const a = String(addr || "").trim();
+        if (a !== "")
+            Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "address:" + normalizeAddr(a)]);
+        else if (fallbackWs > 0)
+            Quickshell.execDetached(["hyprctl", "dispatch", "workspace", String(fallbackWs)]);
     }
 
     function hyprCloseWindow(addr: string): void {
-        const a = luaStr(addr);
-        Hyprland.dispatch("function() local d=hl.dsp; local win=d.window; if type(win)=='table' and win.close then hl.dispatch(win.close(" + a + ")) elseif d.closewindow then hl.dispatch(d.closewindow(" + a + ")) end end");
+        const a = String(addr || "").trim();
+        if (a !== "")
+            Quickshell.execDetached(["hyprctl", "dispatch", "closewindow", "address:" + normalizeAddr(a)]);
     }
 
     function hyprCycleWindow(dir: string): void {
-        const a = dir !== "" ? luaStr(dir) : "";
-        Hyprland.dispatch("function() local d=hl.dsp; local win=d.window; if type(win)=='table' and win.cyclenext then hl.dispatch(win.cyclenext(" + a + ")) elseif d.cyclenext then hl.dispatch(d.cyclenext(" + a + ")) end end");
+        const d = String(dir || "").trim();
+        Quickshell.execDetached(d !== "" ? ["hyprctl", "dispatch", "cyclenext", d] : ["hyprctl", "dispatch", "cyclenext"]);
     }
 
     function handleClipboardModifiers(mouse: var): bool {
@@ -522,7 +523,8 @@ Rectangle {
             if (mouse.button === Qt.MiddleButton) {
                 SystemState.runDevxWall();
             } else if (mouse.button === Qt.RightButton) {
-                SystemState.togglePowerMenu();
+                if (mouse.modifiers & Qt.ShiftModifier) SystemState.togglePowerMenu();
+                else Theme.openComponentStyle("bar", "Top Bar");
             }
         }
     }

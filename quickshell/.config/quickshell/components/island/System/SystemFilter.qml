@@ -1,15 +1,15 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "../../../theme"
 import "../../../services"
-import ".."
 
 Item {
     id: root
-    property alias fastTelemetryProc: fastTelemetryProc
+    property var sty: Theme.resolveStyle("island")
+    property alias fastTelemetryProc: _fastTelemetryProc
     property string filterId: "system"
     property string icon: "󰍛"
     property string label: "SYSTEM"
@@ -17,14 +17,19 @@ Item {
     property bool isCurrentTab: false
     property bool isCompactTab: false
     readonly property bool hasActiveDrawer: activeDrawer !== ""
+    property bool hasActiveInput: false
     property double _ignorePollUntilMs: 0
+    property bool _pkgCheckedOnce: false
     signal requestCollapse()
     signal requestBurst(string burstIcon, string burstText, color burstColor, int durationMs, string actionCmd)
 
+    readonly property string islandHelperPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/island_helper"
+    readonly property string telemetryHelperPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/telemetry_helper"
+
     // --- Геометрия и анимации ---
     readonly property int gridGap: 6
-    readonly property int animFast: Theme.uiDur(120)
-    readonly property int animSmooth: Theme.uiDur(220)
+    readonly property int animFast: root.sty.dur(120)
+    readonly property int animSmooth: root.sty.dur(220)
     readonly property real baseExpandedHeight: 66
     readonly property real drawerContentHeight: activeDrawer === "scope" ? 76 : (activeDrawer === "tools" ? 56 : 0)
     readonly property real expandedHeight: baseExpandedHeight + (activeDrawer !== "" ? (drawerContentHeight + gridGap) : 0)
@@ -110,14 +115,55 @@ Item {
                                                  || SystemState.cpuTemp >= 85 || SystemState.cpuUsage >= 90
 
     onExpandedChanged: {
-        if (expanded) {
+        if (expanded && isCurrentTab) {
             _prevReadSectors = -1;
             _prevWriteSectors = -1;
-            if (!fastTelemetryProc.running) fastTelemetryProc.running = true;
+            if (!_fastTelemetryProc.running) _fastTelemetryProc.running = true;
             if (!slowPollProc.running) slowPollProc.running = true;
+            if (!_pkgCheckedOnce && !pkgUpdatesProc.running) {
+                _pkgCheckedOnce = true;
+                pkgUpdatesProc.running = true;
+            }
+        } else if (!expanded) {
+            activeDrawer = "";
+        }
+    }
+
+    onIsCurrentTabChanged: {
+        if (isCurrentTab) {
+            _prevReadSectors = -1;
+            _prevWriteSectors = -1;
+            if (!_fastTelemetryProc.running) _fastTelemetryProc.running = true;
+            if (!slowPollProc.running) slowPollProc.running = true;
+            if (!_pkgCheckedOnce && !pkgUpdatesProc.running) {
+                _pkgCheckedOnce = true;
+                pkgUpdatesProc.running = true;
+            }
         } else {
             activeDrawer = "";
         }
+    }
+
+    onIsCompactTabChanged: {
+        if (isCompactTab && !slowPollProc.running) {
+            slowPollProc.running = true;
+        }
+    }
+
+    Component.onCompleted: {
+        if (isCurrentTab || isCompactTab) {
+            if (!slowPollProc.running) slowPollProc.running = true;
+        }
+    }
+
+    Component.onDestruction: {
+        batVerifyTimer.stop();
+        fastPollTimer.stop();
+        slowPollTimer.stop();
+        pkgUpdatesTimer.stop();
+        if (sensorDetectProc.running) sensorDetectProc.running = false;
+        if (slowPollProc.running) slowPollProc.running = false;
+        if (pkgUpdatesProc.running) pkgUpdatesProc.running = false;
     }
 
     Connections {
@@ -128,7 +174,7 @@ Item {
             if (pct > 0 && pct < lowThresh && !root.isCharging) {
                 if (!root._lowBatAlerted) {
                     root._lowBatAlerted = true;
-                    root.requestBurst("󰂃", pct + "% LEFT", "#F43F5E", 5000, "");
+                    root.requestBurst("󰂃", pct + "% LEFT", root.sty.dangerSolid, 5000, "");
                 }
             } else if (pct >= lowThresh + 3 || root.isCharging) {
                 root._lowBatAlerted = false;
@@ -137,9 +183,9 @@ Item {
     }
 
     function thermalColor(val) {
-        if (val >= 85) return "#F43F5E";
-        if (val >= 60) return "#F59E0B";
-        return Theme.uiAccent;
+        if (val >= 85) return root.sty.dangerSolid;
+        if (val >= 60) return root.sty.warningSolid;
+        return root.sty.accent;
     }
 
     function toggleDrawer(name) {
@@ -147,6 +193,7 @@ Item {
     }
 
     function spinReactorLogo() {
+        if (!root.sty.allowAnims) return;
         glyphSpinAnim.from = root.logoSpinAngle;
         glyphSpinAnim.to = root.logoSpinAngle + 360;
         glyphSpinAnim.restart();
@@ -164,11 +211,11 @@ Item {
         id: glyphSpinAnim
         target: root
         property: "logoSpinAngle"
-        duration: 420
+        duration: root.sty.dur(420)
         easing.type: Easing.OutBack
     }
 
-    // --- Системные действия ---
+    // --- Системные действия (нативные C++20 хелперы без sh) ---
     function onMiddleAction() {
         launchMonitorTool();
     }
@@ -179,112 +226,99 @@ Item {
         if (tool === "BTOP") {
             SystemState.openTaskManager();
         } else {
-            let cmd = tool === "HTOP" ? "htop" : (tool === "NVTOP" ? "nvtop" : "journalctl -f");
-            Quickshell.execDetached(["sh", "-c", "kitty -e $1 || foot $1 || alacritty -e $1", "sh", cmd]);
+            Quickshell.execDetached([root.islandHelperPath, "--sys-action", "launch-tool", tool]);
         }
     }
 
     function cyclePowerProfile() {
         let next = powerProfile === "power-saver" ? "balanced" : (powerProfile === "balanced" ? "performance" : "power-saver");
         powerProfile = next;
-        Quickshell.execDetached(["powerprofilesctl", "set", next]);
-        let col = next === "power-saver" ? "#38BDF8" : (next === "performance" ? "#F43F5E" : Theme.uiAccent);
+        Quickshell.execDetached([root.telemetryHelperPath, "set-profile", next]);
+        let col = next === "power-saver" ? root.sty.info : (next === "performance" ? root.sty.dangerSolid : root.sty.accent);
         let lbl = next === "power-saver" ? "SAVER" : (next === "performance" ? "PERF" : "BALANCED");
         root.requestBurst("󱐋", lbl, col, 3000, "");
     }
 
     function toggleConservationMode() {
         let nextState = !conservationMode;
-        let targetVal = nextState ? "1" : "0";
         let threshVal = nextState ? String(root.saveThresholdPct) : "100";
         root._ignorePollUntilMs = Date.now() + 3000;
         conservationMode = nextState;
 
-        let script =
-            "FOUND=0; " +
-            "for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/class/power_supply/BAT*/charge_control_end_threshold /sys/class/power_supply/BAT*/charge_stop_threshold; do " +
-            "  [ -e \"$f\" ] || continue; FOUND=1; " +
-            "  case \"$f\" in *threshold) VAL=\"$1\";; *) VAL=\"$2\";; esac; " +
-            "  if [ -w \"$f\" ]; then echo \"$VAL\" > \"$f\"; " +
-            "  else pkexec sh -c 'echo \"$1\" > \"$2\"' _ \"$VAL\" \"$f\"; fi; " +
-            "done; " +
-            "[ \"$FOUND\" = '0' ] && exit 1 || exit 0";
-
-        Quickshell.execDetached(["sh", "-c", script, "sh", threshVal, targetVal]);
+        Quickshell.execDetached([root.telemetryHelperPath, "set-charge-limit", threshVal]);
         batVerifyTimer.restart();
-        root.requestBurst("󰂄", nextState ? ("SAVE " + root.saveThresholdPct + "%") : "LIMIT 100%", "#22C55E", 3000, "");
+        root.requestBurst("󰂄", nextState ? ("SAVE " + root.saveThresholdPct + "%") : "LIMIT 100%", root.sty.successSolid, 3000, "");
     }
 
     Timer {
         id: batVerifyTimer
         interval: 3100
         onTriggered: {
-            if (!fastTelemetryProc.running) fastTelemetryProc.running = true;
+            if (root.isCurrentTab && !_fastTelemetryProc.running) _fastTelemetryProc.running = true;
         }
     }
 
     function triggerFanBoost() {
         if (!fanPwmWritable && !fanBoostActive) {
-            root.requestBurst("󰈐", "FAN EC LOCKED", "#F59E0B", 2800, "");
+            root.requestBurst("󰈐", "FAN EC LOCKED", root.sty.warningSolid, 2800, "");
             return;
         }
         root._ignorePollUntilMs = Date.now() + 2500;
         if (fanBoostActive) {
             fanBoostEndMs = 0;
             fanBoostLeftSec = 0;
-            Quickshell.execDetached(["sh", "-c", "for f in /sys/class/hwmon/hwmon*/pwm1_enable; do [ -w \"$f\" ] && echo 2 > \"$f\"; done"]);
+            Quickshell.execDetached([root.telemetryHelperPath, "set-fan", "auto"]);
             return;
         }
         fanBoostEndMs = Date.now() + 120000;
         fanBoostLeftSec = 120;
-        Quickshell.execDetached(["sh", "-c", "for f in /sys/class/hwmon/hwmon*/pwm1_enable; do [ -w \"$f\" ] && echo 0 > \"$f\"; done"]);
-        root.requestBurst("󰈐", "FAN MAX 2M", "#38BDF8", 3500, "");
+        Quickshell.execDetached([root.telemetryHelperPath, "set-fan", "max"]);
+        root.requestBurst("󰈐", "FAN MAX 2M", root.sty.info, 3500, "");
     }
 
     function trimRamCaches() {
-        Quickshell.execDetached(["sh", "-c", "sync; echo 3 | pkexec tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true"]);
-        root.requestBurst("󰃢", "RAM TRIMMED", Theme.uiAccent, 3000, "");
+        Quickshell.execDetached([root.islandHelperPath, "--sys-action", "trim-ram"]);
+        root.requestBurst("󰃢", "RAM TRIMMED", root.sty.accent, 3000, "");
     }
 
     function copyFastfetchSummary() {
-        Quickshell.execDetached(["sh", "-c",
-            "OUT=$(command -v fastfetch >/dev/null && fastfetch --logo none || uname -a); " +
-            "printf '%s' \"$OUT\" | wl-copy"
-        ]);
-        root.requestBurst("󰆏", "SPECS COPIED", "#22C55E", 3000, "");
+        Quickshell.execDetached([root.islandHelperPath, "--sys-action", "copy-specs"]);
+        root.requestBurst("󰆏", "SPECS COPIED", root.sty.successSolid, 3000, "");
     }
 
     function restartFailedUnit(unitName) {
         if (!unitName) return;
-        Quickshell.execDetached(["sh", "-c", "systemctl restart \"$1\" 2>/dev/null || systemctl --user restart \"$1\" 2>/dev/null", "sh", unitName]);
-        root.requestBurst("󰑐", "RESTARTING", Theme.uiAccent, 2500, "");
+        Quickshell.execDetached([root.islandHelperPath, "--sys-action", "restart-unit", String(unitName)]);
+        root.requestBurst("󰑐", "RESTARTING", root.sty.accent, 2500, "");
         if (!slowPollProc.running) slowPollProc.running = true;
     }
 
     function mountLastUsb() {
         if (!lastUsbDev) return;
         let cleanDev = lastUsbDev.replace(/[^a-zA-Z0-9/_-]/g, "");
-        Quickshell.execDetached(["sh", "-c", "udisksctl mount -b \"$1\" && xdg-open /run/media/$USER/* 2>/dev/null || true", "sh", cleanDev]);
-        root.requestBurst("󰕓", "MOUNTING USB", "#38BDF8", 3000, "");
+        Quickshell.execDetached([root.islandHelperPath, "--sys-action", "mount-usb", cleanDev]);
+        root.requestBurst("󰕓", "MOUNTING USB", root.sty.info, 3000, "");
     }
 
     // =========================================================================
     // 1. БЫСТРЫЙ ОПРОС (ТОЛЬКО КОГДА ВИДЖЕТ РАСКРЫТ)
     // =========================================================================
     QtObject {
-        id: fastTelemetryProc
+        id: _fastTelemetryProc
         property bool running: false
         property real _batPower: 0
         property real _batCurr: 0
         property real _batVolt: 0
         property real _batEn: 0
         property real _batFull: 1
+        property real _batCharge: 0
+        property real _batChargeFull: 0
         property string _batSt: ""
 
         function _updateBatCalc() {
             let pw = _batPower > 0 ? _batPower : ((_batCurr * _batVolt) / 1000000);
-            let enNow = _batEn > 0 ? _batEn : (fastTelemetryProc._batCharge > 0 && _batVolt > 0 ? (fastTelemetryProc._batCharge * _batVolt) / 1000000 : 0);
-            let enFull = _batFull > 1 ? _batFull : (fastTelemetryProc._batChargeFull > 0 && _batVolt > 0 ? (fastTelemetryProc._batChargeFull * _batVolt) / 1000000 : 1);
+            let enNow = _batEn > 0 ? _batEn : (_fastTelemetryProc._batCharge > 0 && _batVolt > 0 ? (_fastTelemetryProc._batCharge * _batVolt) / 1000000 : 0);
+            let enFull = _batFull > 1 ? _batFull : (_fastTelemetryProc._batChargeFull > 0 && _batVolt > 0 ? (_fastTelemetryProc._batChargeFull * _batVolt) / 1000000 : 1);
             if (pw > 0) {
                 let wInt = Math.floor(pw / 100000);
                 let wVal = Math.floor(wInt / 10) + "." + (wInt % 10);
@@ -306,9 +340,6 @@ Item {
             }
         }
 
-        property real _batCharge: 0
-        property real _batChargeFull: 0
-
         function trigger() {
             if (!root.isCurrentTab) return;
             sysStatView.reload();
@@ -326,6 +357,7 @@ Item {
             if (sysConsView.path !== "") sysConsView.reload();
             if (sysIgpuView.path !== "") sysIgpuView.reload();
             if (sysNvmeView.path !== "") sysNvmeView.reload();
+            if (sysFanView.path !== "") sysFanView.reload();
 
             let cHist = root.cpuHistory.slice(1);
             cHist.push(SystemState.cpuUsage);
@@ -466,185 +498,126 @@ Item {
     property string _consPath: ""
     property string _igpuTempPath: ""
     property string _nvmeTempPath: ""
+    property string _fanRpmPath: ""
 
     Process {
         id: sensorDetectProc
         running: true
-        command: ["sh", "-c",
-            "for d in /sys/class/power_supply/BAT* /sys/class/power_supply/CMB* /sys/class/power_supply/BATT* /sys/class/power_supply/macsmc-battery; do " +
-            "  if [ -d \"$d\" ] && [ -r \"$d/status\" ]; then " +
-            "    echo \"BST:$d/status\"; " +
-            "    [ -r \"$d/power_now\" ] && echo \"BPW:$d/power_now\"; " +
-            "    [ -r \"$d/current_now\" ] && echo \"BCU:$d/current_now\"; " +
-            "    [ -r \"$d/voltage_now\" ] && echo \"BVO:$d/voltage_now\"; " +
-            "    [ -r \"$d/energy_now\" ] && echo \"BEN:$d/energy_now\"; " +
-            "    [ -r \"$d/energy_full\" ] && echo \"BEF:$d/energy_full\"; " +
-            "    [ -r \"$d/charge_now\" ] && echo \"BCN:$d/charge_now\"; " +
-            "    [ -r \"$d/charge_full\" ] && echo \"BCF:$d/charge_full\"; " +
-            "    break; " +
-            "  fi; " +
-            "done; " +
-            "for c in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/bus/wmi/drivers/acer-wmi-battery/*/health_mode /sys/class/power_supply/*/charge_control_end_threshold /sys/class/power_supply/*/charge_stop_threshold; do " +
-            "  [ -r \"$c\" ] && { echo \"CNS:$c\"; break; }; " +
-            "done; " +
-            "for h in /sys/class/hwmon/hwmon*; do " +
-            "  [ -r \"$h/name\" ] && [ -r \"$h/temp1_input\" ] || continue; " +
-            "  read -r hn < \"$h/name\"; " +
-            "  case \"$hn\" in " +
-            "    amdgpu|radeon|i915|xe|nouveau) [ -z \"$GOT_GPU\" ] && { echo \"GPU:$h/temp1_input\"; GOT_GPU=1; } ;; " +
-            "    nvme|drivetemp) [ -z \"$GOT_NVM\" ] && { echo \"NVM:$h/temp1_input\"; GOT_NVM=1; } ;; " +
-            "  esac; " +
-            "done"
-        ]
+        command: [root.islandHelperPath, "--sys-sensors"]
         stdout: StdioCollector {
             onStreamFinished: {
-                for (let line of text.trim().split("\n")) {
-                    let s = line.trim();
-                    if (s.startsWith("BST:")) root._batStPath = s.slice(4);
-                    else if (s.startsWith("BPW:")) root._batPowerPath = s.slice(4);
-                    else if (s.startsWith("BCU:")) root._batCurrPath = s.slice(4);
-                    else if (s.startsWith("BVO:")) root._batVoltPath = s.slice(4);
-                    else if (s.startsWith("BEN:")) root._batEnPath = s.slice(4);
-                    else if (s.startsWith("BEF:")) root._batFullPath = s.slice(4);
-                    else if (s.startsWith("BCN:")) root._batChgPath = s.slice(4);
-                    else if (s.startsWith("BCF:")) root._batChgFullPath = s.slice(4);
-                    else if (s.startsWith("CNS:")) root._consPath = s.slice(4);
-                    else if (s.startsWith("GPU:")) root._igpuTempPath = s.slice(4);
-                    else if (s.startsWith("NVM:")) root._nvmeTempPath = s.slice(4);
-                }
+                try {
+                    let d = JSON.parse(text.trim());
+                    if (d.bst) root._batStPath = String(d.bst);
+                    if (d.bpw) root._batPowerPath = String(d.bpw);
+                    if (d.bcu) root._batCurrPath = String(d.bcu);
+                    if (d.bvo) root._batVoltPath = String(d.bvo);
+                    if (d.ben) root._batEnPath = String(d.ben);
+                    if (d.bef) root._batFullPath = String(d.bef);
+                    if (d.bcn) root._batChgPath = String(d.bcn);
+                    if (d.bcf) root._batChgFullPath = String(d.bcf);
+                    if (d.cns) root._consPath = String(d.cns);
+                    if (d.gpu) root._igpuTempPath = String(d.gpu);
+                    if (d.nvm) root._nvmeTempPath = String(d.nvm);
+                    if (d.fan) root._fanRpmPath = String(d.fan);
+                    root.fanPwmWritable = !!d.fanPwmWritable;
+                } catch (e) {}
             }
         }
     }
 
-    FileView { id: sysBatPowerView; path: root._batPowerPath; blockLoading: false; onLoaded: { fastTelemetryProc._batPower = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatCurrView; path: root._batCurrPath; blockLoading: false; onLoaded: { fastTelemetryProc._batCurr = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatVoltView; path: root._batVoltPath; blockLoading: false; onLoaded: { fastTelemetryProc._batVolt = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatEnView; path: root._batEnPath; blockLoading: false; onLoaded: { fastTelemetryProc._batEn = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatFullView; path: root._batFullPath; blockLoading: false; onLoaded: { fastTelemetryProc._batFull = Number(text().trim()) || 1; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatChgView; path: root._batChgPath; blockLoading: false; onLoaded: { fastTelemetryProc._batCharge = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatChgFullView; path: root._batChgFullPath; blockLoading: false; onLoaded: { fastTelemetryProc._batChargeFull = Number(text().trim()) || 0; fastTelemetryProc._updateBatCalc(); } }
-    FileView { id: sysBatStView; path: root._batStPath; blockLoading: false; onLoaded: { fastTelemetryProc._batSt = text().trim(); fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatPowerView; path: root._batPowerPath; blockLoading: false; onLoaded: { _fastTelemetryProc._batPower = Number(text().trim()) || 0; _fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatCurrView; path: root._batCurrPath; blockLoading: false; onLoaded: { _fastTelemetryProc._batCurr = Number(text().trim()) || 0; _fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatVoltView; path: root._batVoltPath; blockLoading: false; onLoaded: { _fastTelemetryProc._batVolt = Number(text().trim()) || 0; _fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatEnView; path: root._batEnPath; blockLoading: false; onLoaded: { _fastTelemetryProc._batEn = Number(text().trim()) || 0; _fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatFullView; path: root._batFullPath; blockLoading: false; onLoaded: { _fastTelemetryProc._batFull = Number(text().trim()) || 1; _fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatChgView; path: root._batChgPath; blockLoading: false; onLoaded: { _fastTelemetryProc._batCharge = Number(text().trim()) || 0; _fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatChgFullView; path: root._batChgFullPath; blockLoading: false; onLoaded: { _fastTelemetryProc._batChargeFull = Number(text().trim()) || 0; _fastTelemetryProc._updateBatCalc(); } }
+    FileView { id: sysBatStView; path: root._batStPath; blockLoading: false; onLoaded: { _fastTelemetryProc._batSt = text().trim(); _fastTelemetryProc._updateBatCalc(); } }
     FileView { id: sysConsView; path: root._consPath; blockLoading: false; onLoaded: { if (Date.now() > root._ignorePollUntilMs) { let v = parseInt(text().trim(), 10); root.conservationMode = (v === 1 || (v > 1 && v < 100)); } } }
     FileView { id: sysIgpuView; path: root._igpuTempPath; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.igpuTemp = v > 0 ? Math.round(v / 1000) : -1; } }
     FileView { id: sysNvmeView; path: root._nvmeTempPath; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.nvmeTemp = v > 0 ? Math.round(v / 1000) : -1; } }
-    
+    FileView { id: sysFanView; path: root._fanRpmPath; blockLoading: false; onLoaded: { let v = parseInt(text().trim(), 10); root.fanRpm = (!isNaN(v) && v >= 0) ? v : 0; } }
 
     // =========================================================================
-    // 2. ФОНОВЫЙ ОПРОС (12 СЕК): USB, SYSTEMD, ЯДРО, РАЗДЕЛЫ, ТОП RAM
+    // 2. ФОНОВЫЙ ОПРОС (ТОЛЬКО ПРИ АКТИВНОЙ ВКЛАДКЕ / КОМПАКТНОМ РЕЖИМЕ)
     // =========================================================================
     Process {
         id: slowPollProc
-        command: ["sh", "-c",
-            "USBS=$(lsblk -rn -o NAME,TRAN,SIZE 2>/dev/null | awk '$2==\"usb\" {printf \"%s:%s,\", $1, $3}'); " +
-            "read -r _ _ KVER _ < /proc/version; " +
-            "REBOOT=0; [ ! -d \"/lib/modules/$KVER\" ] && REBOOT=1; " +
-            "ZOMB=$(awk '$3==\"Z\"{c++} END{print c+0}' /proc/[0-9]*/stat 2>/dev/null); " +
-            "FAIL=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | head -n 3 | tr '\\n' ','); " +
-            "PROF=$(powerprofilesctl get 2>/dev/null || echo balanced); " +
-            "BAT_DIR=$(echo /sys/class/power_supply/BAT* | awk '{print $1}'); " +
-            "HEALTH=-1; CYCLES=-1; " +
-            "if [ -d \"$BAT_DIR\" ]; then " +
-            "  read -r EF < \"$BAT_DIR/energy_full\" 2>/dev/null || read -r EF < \"$BAT_DIR/charge_full\" 2>/dev/null || EF=0; " +
-            "  read -r ED < \"$BAT_DIR/energy_full_design\" 2>/dev/null || read -r ED < \"$BAT_DIR/charge_full_design\" 2>/dev/null || ED=0; " +
-            "  [ \"${EF:-0}\" -gt 0 ] && [ \"${ED:-0}\" -gt 0 ] 2>/dev/null && HEALTH=$((EF * 100 / ED)); " +
-            "  [ -r \"$BAT_DIR/cycle_count\" ] && read -r CYCLES < \"$BAT_DIR/cycle_count\" 2>/dev/null; " +
-            "fi; " +
-            "if [ \"$1\" = '1' ]; then " +
-            "  TOP=$(ps -eo comm,%mem --sort=-%mem --no-headers | head -n 3 | awk '{printf \"%s:%s%%|\", $1, $2}'); " +
-            "  DF_R=$(df -h / | awk 'NR==2 {print $4}'); " +
-            "  DF_H=$(df -h /home | awk 'NR==2 {print $4}'); " +
-            "else " +
-            "  TOP=''; DF_R='--'; DF_H='--'; " +
-            "fi; " +
-            "printf \"%s\\n%s|%s\\n%s|%s\\n%s|%s|%s\\n%s\\n%s|%s\\n\" \"$USBS\" \"$KVER\" \"$REBOOT\" \"$ZOMB\" \"$FAIL\" \"$PROF\" \"$HEALTH\" \"$CYCLES\" \"$TOP\" \"$DF_R\" \"$DF_H\"",
-            "sh", root.expanded ? "1" : "0"
-        ]
+        command: [root.islandHelperPath, "--sys-slow", root.isCurrentTab ? "1" : "0"]
         stdout: StdioCollector {
             onStreamFinished: {
-                let lines = text.trim().split("\n");
-                if (lines.length < 6) return;
-
-                let usbStr = lines[0].trim();
-                if (root._knownBlockDevs !== "" && usbStr !== "" && usbStr !== root._knownBlockDevs) {
-                    let items = usbStr.split(",").filter(s => s.length > 0);
-                    for (let j = 0; j < items.length; j++) {
-                        let up = items[j].split(":");
-                        let devName = up[0].replace(/[^a-zA-Z0-9_-]/g, "");
-                        if (devName !== "" && root._knownBlockDevs.indexOf(devName) === -1) {
-                            root.lastUsbDev = "/dev/" + devName;
-                            root.lastUsbLabel = up[1] || "DRIVE";
-                            let cmd = "udisksctl mount -b /dev/" + devName + " && xdg-open /run/media/$USER/* 2>/dev/null || true";
-                            root.requestBurst("󰕓", "USB " + root.lastUsbLabel, "#38BDF8", 6000, cmd);
+                try {
+                    let d = JSON.parse(text.trim());
+                    let usbStr = String(d.usbs || "").trim();
+                    if (root._knownBlockDevs !== "" && usbStr !== "" && usbStr !== root._knownBlockDevs) {
+                        let items = usbStr.split(",").filter(s => s.length > 0);
+                        for (let j = 0; j < items.length; j++) {
+                            let up = items[j].split(":");
+                            let devName = up[0].replace(/[^a-zA-Z0-9_-]/g, "");
+                            if (devName !== "" && root._knownBlockDevs.indexOf(devName) === -1) {
+                                root.lastUsbDev = "/dev/" + devName;
+                                root.lastUsbLabel = up[1] || "DRIVE";
+                                let cmd = root.islandHelperPath + " --sys-action mount-usb /dev/" + devName;
+                                root.requestBurst("󰕓", "USB " + root.lastUsbLabel, root.sty.info, 6000, cmd);
+                            }
                         }
+                    } else if (usbStr === "") {
+                        root.lastUsbDev = "";
+                        root.lastUsbLabel = "";
                     }
-                } else if (usbStr === "") {
-                    root.lastUsbDev = "";
-                    root.lastUsbLabel = "";
-                }
-                root._knownBlockDevs = usbStr;
+                    root._knownBlockDevs = usbStr;
 
-                let kv = lines[1].split("|");
-                if (kv.length >= 2) {
-                    let fullK = kv[0];
+                    let fullK = String(d.kernel || "linux");
                     root.kernelShort = fullK.indexOf("cachyos") !== -1 ? "cachyos" : (fullK.indexOf("zen") !== -1 ? "zen" : fullK.split("-")[0]);
-                    root.kernelRebootNeeded = (kv[1].trim() === "1");
-                }
+                    root.kernelRebootNeeded = !!d.reboot;
 
-                let sys = lines[2].split("|");
-                if (sys.length >= 2) {
-                    root.zombieCount = parseInt(sys[0], 10) || 0;
-                    root.failedUnits = sys[1].trim().split(",").filter(s => s.length > 0);
-                }
+                    root.zombieCount = parseInt(d.zombies, 10) || 0;
+                    root.failedUnits = Array.isArray(d.failed) ? d.failed : [];
 
-                let pr = lines[3].split("|");
-                if (pr.length >= 3) {
-                    root.powerProfile = pr[0].trim();
-                    let hVal = parseInt(pr[1], 10);
-                    let cVal = parseInt(pr[2], 10);
+                    if (d.profile) root.powerProfile = String(d.profile);
+                    let hVal = parseInt(d.health, 10);
+                    let cVal = parseInt(d.cycles, 10);
                     root.batHealthPct = !isNaN(hVal) ? hVal : -1;
                     root.batCycles = !isNaN(cVal) ? cVal : -1;
-                }
 
-                if (lines[4].trim().length > 0) {
-                    let tList = [];
-                    let tRaw = lines[4].trim().split("|").filter(s => s.length > 0);
-                    for (let i = 0; i < tRaw.length; i++) {
-                        let p = tRaw[i].split(":");
-                        tList.push({ name: p[0], mem: p[1] || "" });
+                    if (Array.isArray(d.topRam) && d.topRam.length > 0) {
+                        root.topRamProcs = d.topRam;
                     }
-                    root.topRamProcs = tList;
-                }
-
-                let dfs = lines[5].split("|");
-                if (dfs.length >= 2 && dfs[0] !== "--") {
-                    root.rootSpace = dfs[0];
-                    root.homeSpace = dfs[1];
-                }
+                    if (d.rootFree && d.rootFree !== "--") {
+                        root.rootSpace = String(d.rootFree);
+                        root.homeSpace = String(d.homeFree || "--");
+                    }
+                } catch (e) {}
             }
         }
     }
 
     // =========================================================================
-    // 3. РЕДКИЙ ОПРОС ОБНОВЛЕНИЙ ПАКЕТОВ (РАЗ В 45 МИНУТ)
+    // 3. РЕДКИЙ ОПРОС ОБНОВЛЕНИЙ ПАКЕТОВ (РАЗ В 45 МИНУТ ПРИ АКТИВНОСТИ)
     // =========================================================================
     Process {
         id: pkgUpdatesProc
-        command: ["sh", "-c", "checkupdates 2>/dev/null | wc -l || pacman -Qu 2>/dev/null | wc -l || echo 0"]
+        command: [root.islandHelperPath, "--sys-pkg-updates"]
         stdout: StdioCollector {
             onStreamFinished: {
-                root.pkgUpdatesCount = parseInt(text.trim(), 10) || 0;
+                try {
+                    let d = JSON.parse(text.trim());
+                    root.pkgUpdatesCount = parseInt(d.count, 10) || 0;
+                } catch (e) {}
             }
         }
     }
 
     Timer {
+        id: fastPollTimer
         interval: 1500
         running: root.isCurrentTab || root.fanBoostActive
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (root.isCurrentTab && !fastTelemetryProc.running) {
-                fastTelemetryProc.running = true;
+            if (root.isCurrentTab && !_fastTelemetryProc.running) {
+                _fastTelemetryProc.running = true;
             }
             if (root.fanBoostEndMs > 0) {
                 let rem = Math.ceil((root.fanBoostEndMs - Date.now()) / 1000);
@@ -658,20 +631,22 @@ Item {
     }
 
     Timer {
-        interval: root.expanded ? 12000 : 60000
-        running: true
+        id: slowPollTimer
+        interval: root.isCurrentTab ? 12000 : 60000
+        running: root.isCurrentTab || root.isCompactTab
         repeat: true
-        triggeredOnStart: true
+        triggeredOnStart: false
         onTriggered: {
             if (!slowPollProc.running) slowPollProc.running = true;
         }
     }
 
     Timer {
+        id: pkgUpdatesTimer
         interval: 2700000
-        running: true
+        running: root.isCurrentTab || root.isCompactTab
         repeat: true
-        triggeredOnStart: true
+        triggeredOnStart: false
         onTriggered: {
             if (!pkgUpdatesProc.running) pkgUpdatesProc.running = true;
         }
@@ -689,13 +664,14 @@ Item {
             width: 5
             height: 5
             radius: 2.5
-            color: root.hasCriticalDeviation ? "#F43F5E" : "#38BDF8"
+            color: root.hasCriticalDeviation ? root.sty.dangerSolid : root.sty.info
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "CPU " + SystemState.cpuUsage + "%"
-            font.family: Theme.uiFontMono
+            textFormat: Text.PlainText
+            font.family: root.sty.fontMono
             font.pixelSize: 10
             font.bold: true
             color: root.thermalColor(Math.max(SystemState.cpuTemp, SystemState.cpuUsage))
@@ -704,15 +680,17 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "·"
-            font.family: Theme.uiFontMono
+            textFormat: Text.PlainText
+            font.family: root.sty.fontMono
             font.pixelSize: 10
-            color: Theme.uiTextDim
+            color: root.sty.textDim
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: SystemState.cpuTemp + "°C"
-            font.family: Theme.uiFontMono
+            textFormat: Text.PlainText
+            font.family: root.sty.fontMono
             font.pixelSize: 10
             font.bold: true
             color: root.thermalColor(SystemState.cpuTemp)
@@ -721,23 +699,25 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "·"
-            font.family: Theme.uiFontMono
+            textFormat: Text.PlainText
+            font.family: root.sty.fontMono
             font.pixelSize: 10
-            color: Theme.uiTextDim
+            color: root.sty.textDim
         }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "RAM " + SystemState.ramPercent + "%"
-            font.family: Theme.uiFontMono
+            textFormat: Text.PlainText
+            font.family: root.sty.fontMono
             font.pixelSize: 10
             font.bold: true
-            color: "#38BDF8"
+            color: root.sty.info
         }
     }
 
     // =========================================================================
-    // РАСКРЫТЫЙ ВИД: МИНИМАЛИСТИЧНЫЙ РЕАКТОР + ТАКТИЛЬНЫЕ ЧИПЫ + ВЫДВИЖНОЙ ДРОВЕР
+    // РАСКРЫТЫЙ ВИД: МИНИМАЛИСТИЧНЫЙ РЕАКТОР + ТАКТИЛЬНЫЕ ЧИПЫ + ЛЕНИВЫЕ ДРОВЕРЫ
     // =========================================================================
     property Component expandedView: Item {
         id: deckRoot
@@ -758,25 +738,33 @@ Item {
             anchors.margins: root.gridGap
             spacing: root.gridGap
 
-            // =================================================================
             // ВЕРХНИЙ БАЗОВЫЙ БЛОК (54px + отступы = 66px)
-            // =================================================================
             SystemHeaderBar {
                 sysRoot: root
             }
 
-            // =================================================================
-            // ВЫДВИЖНАЯ ПАНЕЛЬ 1: SCOPE (ОСЦИЛЛОГРАФ, ПРОЦЕССЫ, ДИСКИ, АКБ)
-            // =================================================================
-            SystemScopeDrawer {
-                sysRoot: root
+            // ЛЕНИВАЯ ВЫДВИЖНАЯ ПАНЕЛЬ 1: SCOPE (ОСЦИЛЛОГРАФ, ПРОЦЕССЫ, ДИСКИ, АКБ)
+            Loader {
+                id: scopeDrawerLoader
+                Layout.fillWidth: true
+                Layout.preferredHeight: active ? 76 : 0
+                visible: active
+                active: root.isCurrentTab && root.activeDrawer === "scope"
+                sourceComponent: SystemScopeDrawer {
+                    sysRoot: root
+                }
             }
 
-            // =================================================================
-            // ВЫДВИЖНАЯ ПАНЕЛЬ 2: TOOLS (КУЛЕР, TRIM, МОНИТОРЫ, FASTFETCH)
-            // =================================================================
-            SystemToolsDrawer {
-                sysRoot: root
+            // ЛЕНИВАЯ ВЫДВИЖНАЯ ПАНЕЛЬ 2: TOOLS (КУЛЕР, TRIM, МОНИТОРЫ, FASTFETCH)
+            Loader {
+                id: toolsDrawerLoader
+                Layout.fillWidth: true
+                Layout.preferredHeight: active ? 56 : 0
+                visible: active
+                active: root.isCurrentTab && root.activeDrawer === "tools"
+                sourceComponent: SystemToolsDrawer {
+                    sysRoot: root
+                }
             }
         }
     }

@@ -18,6 +18,15 @@ Rectangle {
     Layout.preferredHeight: 42
     color: editor.cBarBg
     border.width: 0
+    clip: true
+
+    // Shield top bar from scrolled TextEdit hover/IBeam bleed-through
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        hoverEnabled: true
+        cursorShape: Qt.ArrowCursor
+    }
 
     function ensureActiveTabVisible(): void {
         const idx = EditorService.activeTabIndex;
@@ -66,9 +75,14 @@ Rectangle {
             showWindowControls: true
             windowClass: "devx-codeeditor"
             windowTitle: "DevX CodeEditor"
+            styleModuleId: "code-editor"
+            styleModuleTitle: "Code Editor"
             isMaximized: EditorService.sizeMode === "max"
             onCloseRequested: topBar.editor.requestCloseEditor()
-            onMinimizeRequested: EditorService.requestHide()
+            onMinimizeRequested: {
+                if (EditorService.sizeMode === "compact") EditorService.setSizeMode("expanded");
+                else EditorService.setSizeMode("compact");
+            }
             onMaximizeToggled: EditorService.toggleMaxMode()
         }
 
@@ -208,8 +222,8 @@ Rectangle {
                                 visible: tabPill.isRo
                                 text: "RO"
                                 textFormat: Text.PlainText
-                                color: Theme.uiWarning
-                                font.family: Theme.uiFontMono
+                                color: topBar.editor.sty.warning
+                                font.family: topBar.editor.sty.fontMono
                                 font.pixelSize: 9
                                 font.bold: true
                                 anchors.verticalCenter: parent.verticalCenter
@@ -218,8 +232,8 @@ Rectangle {
                             Text {
                                 text: "×"
                                 textFormat: Text.PlainText
-                                color: tabClsM.containsMouse ? Theme.uiDanger : topBar.editor.cTextDim
-                                font.family: Theme.uiFontMono
+                                color: tabClsM.containsMouse ? topBar.editor.sty.danger : topBar.editor.cTextDim
+                                font.family: topBar.editor.sty.fontMono
                                 font.pixelSize: 12
                                 font.bold: true
                                 anchors.verticalCenter: parent.verticalCenter
@@ -329,8 +343,8 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                     text: "RO"
                     textFormat: Text.PlainText
-                    color: Theme.uiWarning
-                    font.family: Theme.uiFontMono
+                    color: topBar.editor.sty.warning
+                    font.family: topBar.editor.sty.fontMono
                     font.pixelSize: 10
                     font.bold: true
                 }

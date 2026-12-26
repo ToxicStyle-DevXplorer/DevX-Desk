@@ -37,6 +37,13 @@ PanelWindow {
         item: studioFrame
     }
 
+    property var st: Theme.resolveStyle("devx-studio")
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "devx-studio") studioWin.st = Theme.resolveStyle("devx-studio");
+        }
+    }
     readonly property var activeMeta: StudioRouter.studioMeta(StudioRouter.activeStudioId)
     readonly property bool isSqliteOrEmpty: {
         const p = (StudioRouter.activePath || "").toLowerCase();
@@ -424,16 +431,16 @@ PanelWindow {
             y: 4
             width: parent.width
             height: parent.height
-            radius: Theme.uiRadOuter
-            color: Theme.uiIsDark ? Qt.rgba(0, 0, 0, 0.56) : Qt.alpha(Theme.uiText, 0.14)
+            radius: studioWin.st.radOuter
+            color: studioWin.st.isDark ? Qt.rgba(0, 0, 0, 0.56) : Qt.alpha(studioWin.st.text, 0.14)
         }
 
         Rectangle {
             anchors.fill: parent
-            radius: Theme.uiRadOuter
-            color: Qt.alpha(Theme.uiBg, Math.max(0.92, Theme.uiAlpha))
+            radius: studioWin.st.radOuter
+            color: Qt.alpha(studioWin.st.bg, Math.max(0.92, studioWin.st.alpha))
             border.width: 1
-            border.color: Theme.uiBorder
+            border.color: studioWin.st.border
             clip: true
 
             Loader {
@@ -441,12 +448,12 @@ PanelWindow {
                 active: studioWin.visible && !Theme.uiPerfMode
                 sourceComponent: MangaEditChrome_UI {
                     visible: true
-                    accent: Theme.uiAccent
-                    radius: Theme.uiRadOuter
-                    isDark: Theme.uiIsDark
+                    accent: studioWin.st.accent
+                    radius: studioWin.st.radOuter
+                    isDark: studioWin.st.isDark
                     perfMode: Theme.uiPerfMode
-                    fxEnabled: true
-                    showHalftone: Theme.uiIsManga
+                    fxEnabled: studioWin.st.fxEnabled
+                    showHalftone: studioWin.st.isManga
                     showBrackets: false
                     showBeams: true
                     showAmbient: true
@@ -526,14 +533,14 @@ PanelWindow {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 44
-                        color: Qt.alpha(Theme.uiCard, Math.max(0.92, Theme.uiAlpha))
+                        color: Qt.alpha(studioWin.st.card, Math.max(0.92, studioWin.st.alpha))
 
                         Rectangle {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             height: 1
-                            color: Theme.uiBorder
+                            color: studioWin.st.border
                         }
 
                         RowLayout {

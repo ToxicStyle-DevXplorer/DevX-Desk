@@ -21,14 +21,15 @@ Item {
     readonly property bool hasMinimized: app ? !!app.minimized : false
     readonly property bool isPinned: app ? !!app.pinned : false
 
-    // Cached visual tokens
-    readonly property int cardRadius: Math.max(4, Theme.uiRad(10))
-    readonly property int btnRadius: Math.max(3, Theme.uiRad(6))
-    readonly property color shadowColor: Theme.uiIsDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.alpha(Theme.uiText, 0.18)
-    readonly property color cardBgColor: Theme.uiIsDark ? Qt.alpha("#0B0C10", 0.97) : Qt.alpha(Theme.uiBg, 0.98)
-    readonly property color dividerColor10: Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
-    readonly property color dividerColor08: Theme.uiIsDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
-    readonly property real hoverAlpha: Theme.uiIsDark ? 0.22 : 0.16
+    // Cached visual tokens (per-component override)
+    readonly property var sty: dock.sty
+    readonly property int cardRadius: Math.max(4, sty.rad(10))
+    readonly property int btnRadius: Math.max(3, sty.rad(6))
+    readonly property color shadowColor: sty.isDark ? Qt.rgba(0, 0, 0, 0.72) : Qt.alpha(sty.text, 0.18)
+    readonly property color cardBgColor: sty.isDark ? Qt.alpha(sty.bg, 0.97) : Qt.alpha(sty.bg, 0.98)
+    readonly property color dividerColor10: sty.isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
+    readonly property color dividerColor08: sty.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+    readonly property real hoverAlpha: sty.isDark ? 0.22 : 0.16
 
     readonly property var menuActions: [
         {
@@ -66,10 +67,24 @@ Item {
             label: isPinned ? "Открепить" : "Закрепить на панели",
             danger: false,
             warnTint: false
+        },
+        {
+            actionId: "dock_style",
+            shown: true,
+            dividerBefore: true,
+            iconText: "\uf1fc",
+            label: "Стиль панели",
+            danger: false,
+            warnTint: false
         }
     ]
 
     function triggerAction(actionId: string): void {
+        if (actionId === "dock_style") {
+            dock.closeContextMenu();
+            Theme.openComponentStyle("shortcuts", "Shortcuts Dock");
+            return;
+        }
         if (!app) return;
         if (actionId === "new") {
             dock.launchNewInstance(app);
@@ -105,7 +120,7 @@ Item {
         radius: ctxRoot.cardRadius
         color: ctxRoot.cardBgColor
         border.width: 1.5
-        border.color: Theme.uiAccent
+        border.color: ctxRoot.sty.accent
         clip: true
 
         // Top kinetic manga slash line
@@ -117,7 +132,7 @@ Item {
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: "#FF2A6D" }
-                GradientStop { position: 0.5; color: Theme.uiAccent }
+                GradientStop { position: 0.5; color: ctxRoot.sty.accent }
                 GradientStop { position: 1.0; color: "#05D9E8" }
             }
         }

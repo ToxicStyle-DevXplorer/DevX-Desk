@@ -28,9 +28,9 @@ Rectangle {
         return "Saved";
     }
     readonly property color stateColor: {
-        if (EditorService.statusIsError) return Theme.uiDanger;
-        if (EditorService.statusMessage !== "") return Theme.uiSuccess;
-        if (actTab && actTab.isReadOnly) return Theme.uiWarning;
+        if (EditorService.statusIsError) return editor.sty.danger;
+        if (EditorService.statusMessage !== "") return editor.sty.success;
+        if (actTab && actTab.isReadOnly) return editor.sty.warning;
         if (actTab && actTab.isDirty) return editor.cAccent;
         return editor.cTextDim;
     }
@@ -38,6 +38,15 @@ Rectangle {
     Layout.fillWidth: true
     Layout.preferredHeight: 28
     color: editor.cBarBg
+    clip: true
+
+    // Shield status bar from scrolled TextEdit hover/IBeam bleed-through
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        hoverEnabled: true
+        cursorShape: Qt.ArrowCursor
+    }
 
     Rectangle {
         anchors.top: parent.top

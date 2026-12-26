@@ -7,9 +7,9 @@ import "../Shared"
 Item {
     id: book
     required property var dash
-    width: 1240
-    height: 760
-    scale: parent ? Math.max(0.42, Math.min((parent.width - 40) / width, (parent.height - 40) / height)) : 1.0
+    width: Math.round(Math.max(960, (dash.width > 0 ? dash.width : 1280) - 44))
+    height: Math.round(Math.max(600, (dash.height > 0 ? dash.height : 800) - 44))
+    scale: 1.0
     transformOrigin: Item.Center
     opacity: dash.isOpen ? 1 : 0
     enabled: visible && dash.isOpen
@@ -778,7 +778,7 @@ Item {
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         text: book.val(book.dash.gpuBusyPct, "%")
-                        font.pixelSize: book.small * 4
+                        font.pixelSize: Math.round(book.small * 4)
                     }
                     Text {
                         color: book.ink
@@ -831,7 +831,7 @@ Item {
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         text: book.dash.vramTotalGb ? book.dash.vramPercentSafe + "%" : "—"
-                        font.pixelSize: book.small * 2
+                        font.pixelSize: Math.round(book.small * 2)
                     }
                     Repeater {
                         model: 12
