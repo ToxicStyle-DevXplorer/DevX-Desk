@@ -2,6 +2,7 @@
 #include <array>
 #include <cctype>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <csignal>
 #include <cstdint>
@@ -22,6 +23,7 @@
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -771,6 +773,356 @@ int cmd_save_log_stdin() {
     return 0;
 }
 
+std::string prettify_by_id_name(std::string_view raw_id) {
+    // Example: usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0
+    if (raw_id.rfind("usb-", 0) == 0) raw_id.remove_prefix(4);
+    size_t if_pos = raw_id.rfind("-if");
+    if (if_pos != std::string_view::npos) raw_id = raw_id.substr(0, if_pos);
+    std::string out;
+    out.reserve(raw_id.size());
+    bool prev_space = false;
+    for (char ch : raw_id) {
+        if (ch == '_' || ch == '-') {
+            if (!prev_space && !out.empty()) {
+                out.push_back(' ');
+                prev_space = true;
+            }
+        } else {
+            out.push_back(ch);
+            prev_space = false;
+        }
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    if (out.size() > 64) out.resize(64);
+    return out;
+}
+
+std::string resolve_serial_dev(const std::string& input) {
+    if (input.rfind("/dev/serial/", 0) == 0) {
+        std::error_code ec;
+        fs::path canon = fs::canonical(input, ec);
+        if (!ec) return canon.string();
+    }
+    return input;
+}
+
+int cmd_serial_list() {
+    struct RadioPort {
+        std::string dev;
+        std::string name;
+        bool accessible = false;
+    };
+
+    std::unordered_map<std::string, std::string> by_id_map;
+    std::error_code ec;
+    fs::path by_id_dir("/dev/serial/by-id");
+    if (fs::is_directory(by_id_dir, ec)) {
+        for (const auto& de : fs::directory_iterator(by_id_dir, fs::directory_options::skip_permission_denied, ec)) {
+            std::error_code ec2;
+            fs::path target = fs::canonical(de.path(), ec2);
+            if (ec2) continue;
+            std::string dev_path = target.string();
+            if (dev_path.rfind("/dev/tty", 0) != 0) continue;
+            std::string pretty = prettify_by_id_name(de.path().filename().string());
+            if (!pretty.empty()) by_id_map[dev_path] = std::move(pretty);
+        }
+    }
+
+    std::vector<RadioPort> ports;
+    ports.reserve(8);
+    std::unordered_set<std::string> seen;
+
+    auto add_port = [&](const std::string& dev_path, const std::string& tty_name) {
+        if (!seen.insert(dev_path).second) return;
+        RadioPort rp;
+        rp.dev = dev_path;
+        rp.accessible = (::access(dev_path.c_str(), R_OK | W_OK) == 0);
+
+        auto it = by_id_map.find(dev_path);
+        if (it != by_id_map.end() && !it->second.empty()) {
+            rp.name = it->second;
+        } else {
+            fs::path sys_dev = fs::path("/sys/class/tty") / tty_name / "device";
+            std::error_code ec2;
+            if (fs::exists(sys_dev, ec2)) {
+                fs::path resolved = fs::canonical(sys_dev, ec2);
+                std::array<fs::path, 3> candidates = {
+                    sys_dev,
+                    ec2 ? sys_dev : resolved.parent_path(),
+                    ec2 ? sys_dev : resolved.parent_path().parent_path()
+                };
+                for (const auto& dir : candidates) {
+                    std::error_code ec3;
+                    fs::path prod_f = dir / "product";
+                    if (fs::is_regular_file(prod_f, ec3)) {
+                        std::string prod = read_small_file(prod_f, 128);
+                        if (!prod.empty()) {
+                            rp.name = prod;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (rp.name.empty()) rp.name = tty_name;
+        }
+        ports.push_back(std::move(rp));
+    };
+
+    for (const auto& de : fs::directory_iterator("/dev", fs::directory_options::skip_permission_denied, ec)) {
+        std::string fname = de.path().filename().string();
+        if (fname.rfind("ttyUSB", 0) != 0 && fname.rfind("ttyACM", 0) != 0) continue;
+        add_port("/dev/" + fname, fname);
+    }
+    // Include any /dev/serial/by-id targets not already captured
+    for (const auto& kv : by_id_map) {
+        std::string fname = fs::path(kv.first).filename().string();
+        add_port(kv.first, fname);
+    }
+
+    std::sort(ports.begin(), ports.end(), [](const RadioPort& a, const RadioPort& b) {
+        return a.dev < b.dev;
+    });
+
+    json arr = json::array();
+    for (const auto& p : ports) {
+        arr.push_back({
+            {"dev", p.dev},
+            {"name", p.name},
+            {"accessible", p.accessible}
+        });
+    }
+    std::cout << json({{"ports", arr}}).dump() << '\n';
+    return 0;
+}
+
+int stream_child_process(const std::vector<std::string>& args) {
+    if (args.empty()) return 1;
+
+    g_stop = 0;
+    std::signal(SIGTERM, handle_signal);
+    std::signal(SIGINT, handle_signal);
+
+    int pipefd[2];
+    if (::pipe2(pipefd, O_CLOEXEC) != 0) {
+        write_all_stdout(std::string("[ERR] pipe2 failed: ") + std::strerror(errno) + "\n");
+        return 1;
+    }
+
+    pid_t pid = ::fork();
+    if (pid < 0) {
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+        write_all_stdout(std::string("[ERR] fork failed: ") + std::strerror(errno) + "\n");
+        return 1;
+    }
+
+    if (pid == 0) {
+        ::setpgid(0, 0);
+        int devnull = ::open("/dev/null", O_RDONLY);
+        if (devnull >= 0) {
+            ::dup2(devnull, STDIN_FILENO);
+            if (devnull > 2) ::close(devnull);
+        }
+        ::dup2(pipefd[1], STDOUT_FILENO);
+        ::dup2(pipefd[1], STDERR_FILENO);
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+
+        ::setenv("PYTHONUNBUFFERED", "1", 1);
+        ::setenv("TERM", "dumb", 1);
+
+        std::vector<char*> cargs;
+        cargs.reserve(args.size() + 1);
+        for (const auto& s : args) cargs.push_back(const_cast<char*>(s.c_str()));
+        cargs.push_back(nullptr);
+        ::execvp(cargs[0], cargs.data());
+        _exit(127);
+    }
+
+    ::setpgid(pid, pid);
+    ::close(pipefd[1]);
+
+    int pflags = ::fcntl(pipefd[0], F_GETFL, 0);
+    if (pflags >= 0) ::fcntl(pipefd[0], F_SETFL, pflags | O_NONBLOCK);
+
+    std::string line_buf;
+    line_buf.reserve(4096);
+    std::array<char, 4096> chunk {};
+    bool killed = false;
+
+    while (!g_stop) {
+        struct pollfd fds[2];
+        fds[0].fd = pipefd[0];
+        fds[0].events = POLLIN;
+        fds[0].revents = 0;
+        fds[1].fd = STDIN_FILENO;
+        fds[1].events = POLLIN;
+        fds[1].revents = 0;
+
+        int pr = ::poll(fds, 2, 250);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pr == 0) continue;
+
+        if (fds[0].revents & POLLIN) {
+            bool eof = false;
+            while (!g_stop) {
+                ssize_t n = ::read(pipefd[0], chunk.data(), chunk.size());
+                if (n > 0) {
+                    for (ssize_t i = 0; i < n; ++i) {
+                        char ch = chunk[static_cast<size_t>(i)];
+                        if (ch == '\n' || ch == '\r') {
+                            if (!line_buf.empty()) {
+                                write_all_stdout(sanitize_serial_line(line_buf));
+                                line_buf.clear();
+                            }
+                        } else {
+                            line_buf.push_back(ch);
+                            if (line_buf.size() >= 1024) {
+                                write_all_stdout(sanitize_serial_line(line_buf));
+                                line_buf.clear();
+                            }
+                        }
+                    }
+                } else if (n == 0) {
+                    eof = true;
+                    break;
+                } else {
+                    if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+                    if (errno == EINTR) continue;
+                    eof = true;
+                    break;
+                }
+            }
+            if (eof) break;
+        } else if (fds[0].revents & (POLLHUP | POLLERR | POLLNVAL)) {
+            break;
+        }
+
+        if (fds[1].revents & (POLLHUP | POLLERR | POLLNVAL)) {
+            g_stop = 1;
+            break;
+        }
+        if (fds[1].revents & POLLIN) {
+            ssize_t n = ::read(STDIN_FILENO, chunk.data(), chunk.size());
+            if (n == 0) {
+                g_stop = 1;
+                break;
+            }
+        }
+    }
+
+    if (!line_buf.empty()) {
+        write_all_stdout(sanitize_serial_line(line_buf));
+        line_buf.clear();
+    }
+    ::close(pipefd[0]);
+
+    int status = 0;
+    if (g_stop) {
+        ::kill(-pid, SIGTERM);
+        killed = true;
+        for (int i = 0; i < 15; ++i) {
+            pid_t r = ::waitpid(pid, &status, WNOHANG);
+            if (r == pid) { killed = false; break; }
+            struct timespec ts { 0, 20000000 };
+            ::nanosleep(&ts, nullptr);
+        }
+        if (killed) {
+            ::kill(-pid, SIGKILL);
+            ::waitpid(pid, &status, 0);
+        }
+        return 0;
+    }
+
+    while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    return 1;
+}
+
+int cmd_esp_flash(const std::string& dev, int baud, const std::string& bin_path, const std::string& offset) {
+    if (dev.rfind("/dev/tty", 0) != 0) {
+        write_all_stdout("[ERR] Invalid serial device path: " + dev + "\n");
+        return 1;
+    }
+    std::string expanded_bin = expand_user(bin_path);
+    std::error_code ec;
+    if (expanded_bin.empty() || !fs::is_regular_file(expanded_bin, ec)) {
+        write_all_stdout("[ERR] Firmware .bin file not found: " + expanded_bin + "\n");
+        return 1;
+    }
+
+    std::string tool;
+    if (which_exists("esptool.py")) tool = "esptool.py";
+    else if (which_exists("esptool")) tool = "esptool";
+    if (tool.empty()) {
+        write_all_stdout("[ERR] esptool not installed — run: sudo pacman -S esptool (or pipx install esptool)\n");
+        return 127;
+    }
+
+    if (baud <= 0) baud = 460800;
+    write_all_stdout("[INFO] Flashing " + fs::path(expanded_bin).filename().string() + " -> " + dev + " @ " + std::to_string(baud) + " (" + offset + ")\n");
+    int rc = stream_child_process({
+        tool, "--port", dev, "--baud", std::to_string(baud),
+        "write_flash", "-z", offset, expanded_bin
+    });
+    if (rc == 0) {
+        write_all_stdout("[OK] ESP32 flash completed successfully\n");
+    } else {
+        write_all_stdout("[ERR] esptool exited with code " + std::to_string(rc) + "\n");
+    }
+    return rc;
+}
+
+int cmd_radio_listen(std::string_view mode, const std::string& arg) {
+    if (mode == "meshtastic") {
+        if (!which_exists("meshtastic")) {
+            write_all_stdout("[ERR] meshtastic CLI not installed — run: pipx install meshtastic\n");
+            return 127;
+        }
+        std::vector<std::string> cmd = {"meshtastic"};
+        std::string dev = resolve_serial_dev(arg);
+        if (dev == "info" || dev == "--info") {
+            cmd.push_back("--info");
+        } else if (!dev.empty() && dev.rfind("/dev/tty", 0) == 0) {
+            cmd.push_back("--port");
+            cmd.push_back(dev);
+            cmd.push_back("--listen");
+        } else {
+            cmd.push_back("--listen");
+        }
+        write_all_stdout("[INFO] Starting Meshtastic listener" + (dev.rfind("/dev/tty", 0) == 0 ? (" on " + dev) : "") + "...\n");
+        return stream_child_process(cmd);
+    }
+
+    if (mode == "rtlsdr") {
+        if (arg == "test" || arg == "check") {
+            if (!which_exists("rtl_test")) {
+                write_all_stdout("[ERR] rtl_test not installed — run: sudo pacman -S rtl-sdr\n");
+                return 127;
+            }
+            write_all_stdout("[INFO] Probing RTL-SDR tuner (rtl_test -t)...\n");
+            return stream_child_process({"rtl_test", "-t"});
+        }
+        if (!which_exists("rtl_433")) {
+            write_all_stdout("[ERR] rtl_433 not installed — run: sudo pacman -S rtl_433 (or yay -S rtl_433-git)\n");
+            return 127;
+        }
+        std::vector<std::string> cmd = {"rtl_433", "-F", "json"};
+        if (!arg.empty()) {
+            cmd.push_back("-f");
+            cmd.push_back(arg);
+        }
+        write_all_stdout("[INFO] Listening RTL-SDR via rtl_433 -F json" + (!arg.empty() ? (" (" + arg + ")") : "") + "...\n");
+        return stream_child_process(cmd);
+    }
+
+    write_all_stdout(std::string("[ERR] Unknown radio mode: ") + std::string(mode) + "\n");
+    return 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -800,6 +1152,30 @@ int main(int argc, char** argv) {
 
     if (cmd == "save-log-stdin") {
         return cmd_save_log_stdin();
+    }
+
+    if (cmd == "--serial-list") {
+        return cmd_serial_list();
+    }
+
+    if (cmd == "--serial-monitor" && argc >= 4) {
+        int baud = 115200;
+        std::string_view bs(argv[3]);
+        std::from_chars(bs.data(), bs.data() + bs.size(), baud);
+        return cmd_serial(resolve_serial_dev(argv[2]), baud);
+    }
+
+    if (cmd == "--esp-flash" && argc >= 5) {
+        int baud = 460800;
+        std::string_view bs(argv[3]);
+        std::from_chars(bs.data(), bs.data() + bs.size(), baud);
+        std::string offset = (argc >= 6 && argv[5][0] != '\0') ? std::string(argv[5]) : std::string("0x0");
+        return cmd_esp_flash(resolve_serial_dev(argv[2]), baud, argv[4], offset);
+    }
+
+    if (cmd == "--radio-listen" && argc >= 3) {
+        std::string arg = (argc >= 4) ? std::string(argv[3]) : std::string();
+        return cmd_radio_listen(argv[2], arg);
     }
 
     std::cout << json({{"ok", false}, {"error", std::string("Unknown command: ") + std::string(cmd)}}).dump() << '\n';

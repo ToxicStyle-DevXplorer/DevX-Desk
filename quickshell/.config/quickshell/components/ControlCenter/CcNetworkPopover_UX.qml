@@ -104,7 +104,7 @@ Rectangle {
             }
 
             Rectangle {
-                visible: popoverCard.cc.activePopover === "wifi"
+                visible: popoverCard.cc.activePopover === "wifi" || popoverCard.cc.activePopover === "bt"
                 Layout.preferredHeight: 18
                 Layout.preferredWidth: Math.round(fullNetTxt.implicitWidth + 12)
                 radius: popoverCard.cc.rad5
@@ -121,6 +121,7 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                     text: "FULL ↗"
                     textFormat: Text.PlainText
+                    renderType: Text.QtRendering
                     font.family: popoverCard.cc.uiFontMono
                     font.pixelSize: popoverCard.cc.fs8
                     font.bold: true
@@ -133,9 +134,10 @@ Rectangle {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
+                        const targetIpc = popoverCard.cc.activePopover === "bt" ? "blueteeth" : "network";
                         popoverCard.cc.activePopover = "";
                         SystemState.controlCenterOpen = false;
-                        Quickshell.execDetached(["quickshell", "ipc", "call", "network", "open"]);
+                        Quickshell.execDetached(["quickshell", "ipc", "call", targetIpc, "open"]);
                     }
                 }
             }

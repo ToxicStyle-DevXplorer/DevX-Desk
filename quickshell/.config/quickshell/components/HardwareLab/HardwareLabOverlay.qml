@@ -50,9 +50,17 @@ PanelWindow {
     readonly property int rad6: r(6)
     readonly property int rad7: r(7)
     readonly property int rad8: r(8)
+    readonly property int rad10: r(10)
     readonly property int rad14: r(14)
     readonly property int rad22: r(22)
     readonly property int fs16: fs(16)
+
+    readonly property bool allowAnims: !Theme.uiPerfMode && !Theme.uiReduceMotion
+    readonly property var labTabs: [
+        { idx: 0, icon: "󰌌", title: "Hardware" },
+        { idx: 1, icon: "󰐻", title: "Radio & Embedded" }
+    ]
+    property int activeMainTab: 0       // 0 = Hardware, 1 = Radio & Embedded (lazy Loader)
 
     readonly property var baudRates: [9600, 115200, 921600]
     readonly property var batKindIcons: ({ "mouse": "󰍽", "keyboard": "󰌌", "audio": "󰋋" })
@@ -106,6 +114,13 @@ PanelWindow {
             }
         } catch (e) {}
         return s.slice(0, 48);
+    }
+
+    function selectMainTab(idx: int): void {
+        const next = (idx === 1) ? 1 : 0;
+        if (activeMainTab === next) return;
+        if (next === 1 && serialConnected) stopSerial();
+        activeMainTab = next;
     }
 
     function open(): void {
@@ -364,7 +379,7 @@ PanelWindow {
         id: statusTimer
         interval: 6000
         repeat: true
-        running: root.overlayVisible && !root.serialConnected
+        running: root.overlayVisible && root.activeMainTab === 0 && !root.serialConnected
         onTriggered: root.refresh()
     }
 
@@ -399,8 +414,8 @@ PanelWindow {
 
         Rectangle {
             id: panelCard
-            width: Math.round(Math.max(420, Math.min(760, parent.width - 36)))
-            height: Math.round(Math.min(700, parent.height - 44))
+            width: Math.round(Math.max(520, Math.min(860, parent.width - 44)))
+            height: Math.round(Math.max(540, Math.min(760, parent.height - 48)))
             anchors.centerIn: parent
             radius: root.rad22
             color: root.cPanelBg
@@ -442,16 +457,21 @@ PanelWindow {
                         Text {
                             text: "Hardware Lab"
                             textFormat: Text.PlainText
+                            renderType: Text.QtRendering
                             font.family: root.fDisplay; font.pixelSize: root.fs16; font.bold: true; color: root.cText
                         }
                         Text {
-                            text: "SERIAL MONITOR · PERIPHERAL BATTERIES · KB LAYER"
+                            text: root.activeMainTab === 0
+                                  ? "SERIAL MONITOR · PERIPHERAL BATTERIES · KB LAYER"
+                                  : "ESP32 FLASH · SERIAL COM · LORA MESHTASTIC · RTL-SDR"
                             textFormat: Text.PlainText
+                            renderType: Text.QtRendering
                             font.family: root.fMono; font.pixelSize: 10; color: root.cTextDim
                         }
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle {
+                        visible: root.activeMainTab === 0
                         Layout.preferredWidth: 32; Layout.preferredHeight: 28
                         radius: root.rad8; color: root.cElevated; border.width: 1; border.color: root.cBorder
                         opacity: statusProc.running ? 0.45 : 1.0
@@ -459,11 +479,105 @@ PanelWindow {
                             anchors.fill: parent
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                             text: "󰑐"; textFormat: Text.PlainText
+                            renderType: Text.QtRendering
                             font.family: root.fMono; font.pixelSize: 12; color: root.cText
                         }
                         MouseArea { anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor; onClicked: root.refresh() }
                     }
                 }
+
+                // Top-level Tab Switcher (Hardware | Radio & Embedded) — GPU Translate iOS capsule
+                Rectangle {
+                    id: mainTabTrack
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    radius: root.rad10
+                    color: root.cCard
+                    border.width: 1
+                    border.color: root.cBorder
+
+                    readonly property real innerW: Math.max(2, width - 6)
+                    readonly property real slotW: innerW / 2.0
+
+                    Rectangle {
+                        y: 3
+                        height: parent.height - 6
+                        width: Math.max(0, mainTabTrack.slotW)
+                        radius: root.rad8
+                        color: root.cAccent
+                        transform: Translate {
+                            x: 3 + root.activeMainTab * mainTabTrack.slotW
+                            Behavior on x {
+                                enabled: root.allowAnims
+                                NumberAnimation {
+                                    duration: root.dur(230)
+                                    easing.type: Easing.OutBack
+                                    easing.overshoot: 0.72
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 0
+
+                        Repeater {
+                            model: root.labTabs
+                            delegate: Item {
+                                id: labTabBtn
+                                required property var modelData
+                                readonly property bool sel: root.activeMainTab === modelData.idx
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                scale: labTabMa.pressed ? 0.94 : 1.0
+                                Behavior on scale {
+                                    enabled: root.allowAnims
+                                    NumberAnimation { duration: root.dur(170); easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+                                }
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: labTabBtn.modelData.icon
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        font.family: root.fMono
+                                        font.pixelSize: 12
+                                        color: labTabBtn.sel ? root.cOnAccent : root.cTextDim
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: labTabBtn.modelData.title
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        font.family: root.fDisplay
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        color: labTabBtn.sel ? root.cOnAccent : root.cText
+                                    }
+                                }
+                                MouseArea {
+                                    id: labTabMa
+                                    anchors.fill: parent
+                                    hoverEnabled: false
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.selectMainTab(labTabBtn.modelData.idx)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Tab 0: Hardware (Serial + Batteries + Split KB Layer)
+                ColumnLayout {
+                    visible: root.activeMainTab === 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 12
 
                 // Serial monitor section
                 Rectangle {
@@ -832,6 +946,22 @@ PanelWindow {
                                 font.family: root.fMono; font.pixelSize: 9; color: root.cTextDim
                             }
                             Item { Layout.fillHeight: true }
+                        }
+                    }
+                }
+                } // end Tab 0: Hardware
+
+                // Tab 1: Radio & Embedded (strictly lazy Loader: 0% idle CPU/RAM when closed or inactive)
+                Loader {
+                    id: radioLabLoader
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: root.overlayVisible && root.activeMainTab === 1
+                    visible: active
+                    sourceComponent: Component {
+                        RadioLab_UI {
+                            host: root
+                            keyFocusTarget: keyCatcher
                         }
                     }
                 }

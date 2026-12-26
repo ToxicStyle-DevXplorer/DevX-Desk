@@ -3,6 +3,8 @@ WALL="$1"
 [ -z "$WALL" ] || [ ! -f "$WALL" ] && exit 1
 
 mkdir -p ~/.config/kitty ~/.config/fuzzel ~/.cache ~/.cache/devx-wall-thumbs
+PREV_WALL="$(cat ~/.cache/devx-current-wall 2>/dev/null || true)"
+MPV_SOCK="${XDG_RUNTIME_DIR:-/tmp}/devx-mpvpaper.sock"
 echo "$WALL" > ~/.cache/devx-current-wall
 
 TRANSITION="${DEVX_TRANSITION_TYPE:-grow}"
@@ -60,7 +62,16 @@ fi
 ln -sf "$STATIC_IMG" ~/.cache/devx-current-wall.img
 
 # 1. Установка видео-обоев или статичных/GIF обоев через mpvpaper / awww / swww / swaybg / hyprpaper
-if [ "${DEVX_ONLY_MATUGEN:-0}" != "1" ]; then
+SKIP_WALL_APPLY=0
+if [ "${DEVX_FORCE_WALL:-0}" != "1" ] && [ "$PREV_WALL" = "$WALL" ]; then
+    if [ "$IS_VIDEO" -eq 1 ] && pgrep -x mpvpaper >/dev/null 2>&1 && [ -S "$MPV_SOCK" ]; then
+        SKIP_WALL_APPLY=1
+    elif [ "$IS_VIDEO" -eq 0 ] && [ "${DEVX_SKIP_MATUGEN:-0}" = "1" ] && (pgrep -x awww-daemon >/dev/null 2>&1 || pgrep -x swww-daemon >/dev/null 2>&1 || pgrep -x swaybg >/dev/null 2>&1 || pgrep -x hyprpaper >/dev/null 2>&1); then
+        SKIP_WALL_APPLY=1
+    fi
+fi
+
+if [ "${DEVX_ONLY_MATUGEN:-0}" != "1" ] && [ "$SKIP_WALL_APPLY" -eq 0 ]; then
 if [ "$IS_VIDEO" -eq 1 ] && command -v mpvpaper >/dev/null 2>&1; then
     # Очищаем и останавливаем конкурирующие фоновые демоны, чтобы старые статичные обои
     # не просвечивали полосами сверху/снизу на экранах с другим соотношением сторон (16:10, 3:2, 4:3)
@@ -75,15 +86,21 @@ if [ "$IS_VIDEO" -eq 1 ] && command -v mpvpaper >/dev/null 2>&1; then
     stop_proc_wait swaybg
     stop_proc_wait hyprpaper
     stop_proc_wait mpvpaper
+    rm -f "$MPV_SOCK"
 
     TARGET_MON="${DEVX_MONITOR:-ALL}"
     # --panscan=1.0 + --keepaspect=yes + --video-unscaled=no = честный cover (PreserveAspectCrop)
     # без леттербоксинга и полос при любых разрешениях и fractional scale (1 / 1.25 / 1.5 / 2)
-    MPV_OPTS="no-audio --loop-file=inf --loop-playlist=inf --panscan=1.0 --keepaspect=yes --video-unscaled=no --no-osc --no-osd-bar --no-input-default-bindings --background=color --background-color=#000000 --hwdec=auto-safe"
+    MPV_OPTS="no-audio --loop-file=inf --loop-playlist=inf --panscan=1.0 --keepaspect=yes --video-unscaled=no --no-osc --no-osd-bar --no-input-default-bindings --background=color --background-color=#000000 --hwdec=auto-safe --input-ipc-server=$MPV_SOCK"
     mpvpaper -f -l background -o "$MPV_OPTS" "$TARGET_MON" "$WALL" >/dev/null 2>&1 || \
         mpvpaper -l background -o "$MPV_OPTS" "$TARGET_MON" "$WALL" >/dev/null 2>&1 &
+    # Применяем авто-паузу, если поверх рабочего стола уже открыты окна
+    if [ -x "$HOME/.config/quickshell/scripts/island_helper" ]; then
+        (sleep 0.45 && "$HOME/.config/quickshell/scripts/island_helper" --mpvpaper-pause auto) >/dev/null 2>&1 &
+    fi
 elif command -v awww >/dev/null 2>&1; then
     stop_proc_wait mpvpaper
+    rm -f "$MPV_SOCK"
     stop_proc_wait swaybg
     stop_proc_wait hyprpaper
     if ! pgrep -x awww-daemon >/dev/null; then
@@ -99,6 +116,7 @@ elif command -v awww >/dev/null 2>&1; then
         --transition-fps 60
 elif command -v swww >/dev/null 2>&1; then
     stop_proc_wait mpvpaper
+    rm -f "$MPV_SOCK"
     stop_proc_wait swaybg
     stop_proc_wait hyprpaper
     if ! pgrep -x swww-daemon >/dev/null; then
@@ -114,6 +132,7 @@ elif command -v swww >/dev/null 2>&1; then
         --transition-fps 60
 elif command -v swaybg >/dev/null 2>&1; then
     stop_proc_wait mpvpaper
+    rm -f "$MPV_SOCK"
     stop_proc_wait hyprpaper
     OLD_PIDS=$(pgrep -x swaybg)
     swaybg -i "$STATIC_IMG" -m fill -c "#000000" >/dev/null 2>&1 &
@@ -121,6 +140,7 @@ elif command -v swaybg >/dev/null 2>&1; then
     [ -n "$OLD_PIDS" ] && kill $OLD_PIDS 2>/dev/null || true
 elif command -v hyprpaper >/dev/null 2>&1; then
     stop_proc_wait mpvpaper
+    rm -f "$MPV_SOCK"
     stop_proc_wait swaybg
     mkdir -p ~/.config/hypr
     if [ -n "$DEVX_MONITOR" ]; then
@@ -148,13 +168,16 @@ else
     echo "WARNING: matugen not found in PATH" >&2
 fi
 
-# 3. Обновление цветов рамок Hyprland и сохранение режима энергосбережения
-hyprctl reload >/dev/null 2>&1 || true
-if [ "$(cat "$HOME/.cache/devx-on-battery" 2>/dev/null)" = "1" ]; then
-    hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1 || true
-    hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1 || true
-fi
+# 3. Обновление цветов рамок Hyprland и палитры kitty/cava ТОЛЬКО при смене палитры Matugen
+# (не перезагружаем Hyprland на каждом переключении воркспейсов, чтобы окна не мигали и не переоткрывались)
+if [ "${DEVX_SKIP_MATUGEN:-0}" != "1" ]; then
+    hyprctl reload >/dev/null 2>&1 || true
+    if [ "$(cat "$HOME/.cache/devx-on-battery" 2>/dev/null)" = "1" ]; then
+        hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1 || true
+        hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1 || true
+    fi
 
-# 4. Живое обновление палитры в открытых окнах kitty и cava
-pkill -USR1 -x kitty 2>/dev/null || true
-pkill -USR1 -x cava 2>/dev/null || true
+    # 4. Живое обновление палитры в открытых окнах kitty и cava
+    pkill -USR1 -x kitty 2>/dev/null || true
+    pkill -USR1 -x cava 2>/dev/null || true
+fi

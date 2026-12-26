@@ -1,11 +1,11 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import "components/FileManager"
 import "components/Player"
 import "components/Settings"
 import "components/YouTube"
-import "components/Blueteeth"
 import "theme"
 import "services"
 import "components/Bar"
@@ -252,41 +252,19 @@ ShellRoot {
         }
     }
 
-    // --- Меню Bluetooth + переключение вывода звука (Super + B) ---
+    // --- Bluetooth (Super + B) -> открывает вкладку Bluetooth в объединённом NetworkOverlay ---
     IpcHandler {
         target: "blueteeth"
         function _ensure(): var {
-            if (!blueteethLoader.active) {
-                btUnloadTimer.stop();
-                blueteethLoader.active = true;
+            if (!networkLoader.active) {
+                networkUnloadTimer.stop();
+                networkLoader.active = true;
             }
-            return blueteethLoader.item;
+            return networkLoader.item;
         }
-        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
-        function open(): void { let it = _ensure(); if (it) it.open(); }
-        function close(): void { if (blueteethLoader.item) blueteethLoader.item.close(); }
-    }
-
-    Loader {
-        id: blueteethLoader
-        active: false
-        sourceComponent: Blueteeth {}
-        Connections {
-            target: blueteethLoader.item
-            ignoreUnknownSignals: true
-            function onOverlayVisibleChanged() {
-                if (blueteethLoader.item && blueteethLoader.item.overlayVisible) {
-                    btUnloadTimer.stop();
-                } else {
-                    btUnloadTimer.restart();
-                }
-            }
-        }
-        Timer {
-            id: btUnloadTimer
-            interval: 550
-            onTriggered: if (!blueteethLoader.item || !blueteethLoader.item.overlayVisible) blueteethLoader.active = false
-        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggleTab(1); }
+        function open(): void { let it = _ensure(); if (it) it.openTab(1); }
+        function close(): void { if (networkLoader.item) networkLoader.item.close(); }
     }
 
     Loader {
@@ -424,7 +402,7 @@ ShellRoot {
         }
     }
 
-    // --- 1. Network (Super + X): Wi-Fi, QR, VPN, USB tether, live RX/TX ---
+    // --- 1. Network & Bluetooth (Super + X / Super + B): Wi-Fi, VPN, QR, Bluetooth & Audio ---
     IpcHandler {
         target: "network"
         function _ensure(): var {
@@ -434,8 +412,8 @@ ShellRoot {
             }
             return networkLoader.item;
         }
-        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
-        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function toggle(): void { let it = _ensure(); if (it) it.toggleTab(0); }
+        function open(): void { let it = _ensure(); if (it) it.openTab(0); }
         function close(): void { if (networkLoader.item) networkLoader.item.close(); }
     }
     LazyLoader {
@@ -748,5 +726,50 @@ ShellRoot {
             }
         }
     }
+
+    // --- 10. Auto-pause 4K video wallpapers (mpvpaper) when desktop is occluded (0% idle CPU) ---
+    QtObject {
+        id: mpvAutoPause
+        readonly property string helperBin: decodeURIComponent(
+            Qt.resolvedUrl("scripts/island_helper").toString().replace(/^file:\/\//, "")
+        )
+        function scheduleCheck(): void {
+            mpvPauseDebounce.restart();
+        }
+        function applyNow(): void {
+            const mode = SystemState.wallpaperPickerOpen ? "0" : "auto";
+            Quickshell.execDetached([helperBin, "--mpvpaper-pause", mode]);
+        }
+    }
+
+    Timer {
+        id: mpvPauseDebounce
+        interval: 140
+        repeat: false
+        onTriggered: mpvAutoPause.applyNow()
+    }
+
+    Connections {
+        target: Hyprland
+        function onFocusedWorkspaceChanged(): void { mpvAutoPause.scheduleCheck(); }
+        function onRawEvent(event): void {
+            const n = event ? String(event.name || "") : "";
+            if (n === "workspace" || n === "workspacev2"
+                || n === "openwindow" || n === "closewindow"
+                || n === "movewindow" || n === "movewindowv2"
+                || n === "fullscreen" || n === "changefloatingmode"
+                || n === "minimize" || n === "activespecial"
+                || n === "focusedmon" || n === "focusedmonv2") {
+                mpvAutoPause.scheduleCheck();
+            }
+        }
+    }
+
+    Connections {
+        target: SystemState
+        function onWallpaperPickerOpenChanged(): void { mpvAutoPause.scheduleCheck(); }
+    }
+
+    Component.onCompleted: mpvAutoPause.scheduleCheck()
 }
 

@@ -1,0 +1,8 @@
+FileManager 1.0 FileManager.qml
+FileManagerBottomBar_UI 1.0 FileManagerBottomBar_UI.qml
+FileManagerGridView_UX 1.0 FileManagerGridView_UX.qml
+FileManagerListView_UX 1.0 FileManagerListView_UX.qml
+FileManagerPreview_UI 1.0 FileManagerPreview_UI.qml
+FileManagerSidebar_UI 1.0 FileManagerSidebar_UI.qml
+FileManagerTopBar_UI 1.0 FileManagerTopBar_UI.qml
+FileManagerTopIconPill_UI 1.0 FileManagerTopIconPill_UI.qml

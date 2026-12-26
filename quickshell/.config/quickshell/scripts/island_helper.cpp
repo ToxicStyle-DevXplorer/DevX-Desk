@@ -23,9 +23,11 @@
 #include <string>
 #include <string_view>
 #include <sys/file.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/types.h>
+#include <sys/un.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -1578,14 +1580,239 @@ static int cmd_devx_ota_check() {
     return 0;
 }
 
+static std::string query_hypr_ipc(const std::string& req) {
+    const char* xdg = std::getenv("XDG_RUNTIME_DIR");
+    const char* sig = std::getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    if (!xdg || !*xdg || !sig || !*sig) return {};
+    std::string sp = std::string(xdg) + "/hypr/" + sig + "/.socket.sock";
+    if (sp.size() >= sizeof(sockaddr_un{}.sun_path)) return {};
+
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return {};
+
+    struct timeval tv {};
+    tv.tv_sec = 0;
+    tv.tv_usec = 350000;
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_un addr {};
+    addr.sun_family = AF_UNIX;
+    std::memcpy(addr.sun_path, sp.c_str(), sp.size() + 1);
+
+    if (connect(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
+        close(fd);
+        return {};
+    }
+
+    size_t off = 0;
+    while (off < req.size()) {
+        ssize_t n = send(fd, req.data() + off, req.size() - off, MSG_NOSIGNAL);
+        if (n <= 0) { close(fd); return {}; }
+        off += static_cast<size_t>(n);
+    }
+
+    std::string out;
+    out.reserve(8192);
+    char buf[4096];
+    for (;;) {
+        ssize_t n = recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) break;
+        out.append(buf, static_cast<size_t>(n));
+        if (out.size() > 1024 * 1024) break;
+    }
+    close(fd);
+    return out;
+}
+
+static bool compute_desktop_occluded() {
+    std::string mon_raw = query_hypr_ipc("j/monitors");
+    std::string cli_raw = query_hypr_ipc("j/clients");
+    if (mon_raw.empty() || cli_raw.empty()) return false;
+
+    auto mons = json::parse(mon_raw, nullptr, false);
+    auto clis = json::parse(cli_raw, nullptr, false);
+    if (!mons.is_array() || !clis.is_array() || mons.empty()) return false;
+
+    struct MonState {
+        int active_ws = -1;
+        int special_ws = 0;
+        double area = 1920.0 * 1080.0;
+        bool occluded = false;
+        double float_area = 0.0;
+    };
+    std::vector<MonState> mstates;
+    for (const auto& m : mons) {
+        if (!m.is_object() || m.value("disabled", false)) continue;
+        MonState ms;
+        if (m.contains("activeWorkspace") && m["activeWorkspace"].is_object()) {
+            ms.active_ws = m["activeWorkspace"].value("id", -1);
+        }
+        if (m.contains("specialWorkspace") && m["specialWorkspace"].is_object()) {
+            ms.special_ws = m["specialWorkspace"].value("id", 0);
+        }
+        double scale = m.value("scale", 1.0);
+        if (scale <= 0.1) scale = 1.0;
+        double mw = static_cast<double>(m.value("width", 1920)) / scale;
+        double mh = static_cast<double>(m.value("height", 1080)) / scale;
+        int tr = m.value("transform", 0);
+        if (tr % 2 == 1) std::swap(mw, mh);
+        ms.area = std::max(1.0, mw * mh);
+        mstates.push_back(ms);
+    }
+    if (mstates.empty()) return false;
+
+    for (const auto& c : clis) {
+        if (!c.is_object()) continue;
+        if (!c.value("mapped", true) || c.value("hidden", false)) continue;
+        int ws_id = -999999;
+        if (c.contains("workspace") && c["workspace"].is_object()) {
+            ws_id = c["workspace"].value("id", -999999);
+        }
+        if (ws_id == -999999) continue;
+
+        bool floating = c.value("floating", false);
+        int fs_mode = c.value("fullscreen", 0);
+        int fs_cli = c.value("fullscreenClient", 0);
+        double cw = 0.0, ch = 0.0;
+        if (c.contains("size") && c["size"].is_array() && c["size"].size() >= 2) {
+            cw = std::max(0.0, c["size"][0].get<double>());
+            ch = std::max(0.0, c["size"][1].get<double>());
+        }
+        double carea = cw * ch;
+
+        for (auto& ms : mstates) {
+            bool on_mon = (ws_id == ms.active_ws) || (ms.special_ws != 0 && ws_id == ms.special_ws);
+            if (!on_mon) continue;
+            if (fs_mode > 0 || fs_cli > 0 || !floating) {
+                ms.occluded = true;
+            } else if (carea >= ms.area * 0.72) {
+                ms.occluded = true;
+            } else {
+                ms.float_area += carea;
+                if (ms.float_area >= ms.area * 0.78) ms.occluded = true;
+            }
+        }
+    }
+
+    for (const auto& ms : mstates) {
+        if (!ms.occluded) return false;
+    }
+    return true;
+}
+
+static int cmd_mpvpaper_pause(std::string_view mode) {
+    const char* xdg = std::getenv("XDG_RUNTIME_DIR");
+    std::string sock_path = (xdg && *xdg)
+        ? (std::string(xdg) + "/devx-mpvpaper.sock")
+        : std::string("/tmp/devx-mpvpaper.sock");
+
+    if (sock_path.size() >= sizeof(sockaddr_un{}.sun_path)) return 0;
+
+    struct stat st {};
+    if (stat(sock_path.c_str(), &st) != 0 || !S_ISSOCK(st.st_mode)) return 0;
+
+    bool pause = false;
+    if (mode == "auto") {
+        pause = compute_desktop_occluded();
+    } else {
+        pause = (mode == "1" || mode == "true" || mode == "pause");
+    }
+
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return 0;
+
+    struct timeval tv {};
+    tv.tv_sec = 0;
+    tv.tv_usec = 250000;
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_un addr {};
+    addr.sun_family = AF_UNIX;
+    std::memcpy(addr.sun_path, sock_path.c_str(), sock_path.size() + 1);
+
+    if (connect(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) == 0) {
+        const char* payload = pause
+            ? "{\"command\":[\"set_property\",\"pause\",true]}\n"
+            : "{\"command\":[\"set_property\",\"pause\",false]}\n";
+        size_t len = std::strlen(payload);
+        size_t off = 0;
+        while (off < len) {
+            ssize_t n = send(fd, payload + off, len - off, MSG_NOSIGNAL);
+            if (n <= 0) break;
+            off += static_cast<size_t>(n);
+        }
+    }
+    close(fd);
+    return 0;
+}
+
+static std::vector<std::string> detect_cpp_link_libs(const fs::path& cpp_path) {
+    std::vector<std::string> libs;
+    std::ifstream ifs(cpp_path);
+    if (!ifs) return libs;
+    bool has_curl = false, has_sqlite = false, has_pthread = false;
+    bool has_archive = false, has_magic = false, has_x11 = false;
+    std::string line;
+    int line_count = 0;
+    while (line_count < 160 && std::getline(ifs, line)) {
+        ++line_count;
+        if (line.find("#include") == std::string::npos) continue;
+        if (line.find("curl/curl.h") != std::string::npos) has_curl = true;
+        if (line.find("sqlite3.h") != std::string::npos) has_sqlite = true;
+        if (line.find("<thread>") != std::string::npos || line.find("pthread.h") != std::string::npos) has_pthread = true;
+        if (line.find("archive.h") != std::string::npos) has_archive = true;
+        if (line.find("magic.h") != std::string::npos) has_magic = true;
+        if (line.find("X11/") != std::string::npos) has_x11 = true;
+    }
+    if (has_curl) libs.push_back("-lcurl");
+    if (has_sqlite) libs.push_back("-lsqlite3");
+    if (has_archive) libs.push_back("-larchive");
+    if (has_magic) libs.push_back("-lmagic");
+    if (has_x11) libs.push_back("-lX11");
+    if (has_pthread) libs.push_back("-pthread");
+    return libs;
+}
+
+static std::string find_qt6_qmllint() {
+    static constexpr std::array<const char*, 3> kCandidates = {
+        "/usr/lib/qt6/bin/qmllint",
+        "/usr/bin/qmllint6",
+        "/usr/bin/qmllint-qt6"
+    };
+    for (const char* p : kCandidates) {
+        if (access(p, X_OK) == 0) return p;
+    }
+    if (which_exists("qmllint6")) return "qmllint6";
+    if (which_exists("qmllint-qt6")) return "qmllint-qt6";
+    return {};
+}
+
+static void ensure_helper_symlink(const fs::path& bin_path, const fs::path& qs_scripts_dir) {
+    std::error_code ec;
+    chmod(bin_path.c_str(), 0755);
+    if (!fs::exists(qs_scripts_dir, ec)) return;
+    fs::path link_path = qs_scripts_dir / bin_path.filename();
+    if (fs::exists(link_path, ec) && fs::equivalent(link_path, bin_path, ec)) return;
+    if (fs::is_symlink(link_path, ec)) {
+        fs::remove(link_path, ec);
+    }
+    if (!fs::exists(link_path, ec)) {
+        fs::create_symlink(bin_path, link_path, ec);
+    }
+}
+
 static int cmd_devx_ota_apply(const std::string& repo_url) {
     std::string home = get_home();
     fs::path qs_dir = fs::path(home) / ".config" / "quickshell";
+    fs::path qs_scripts_dir = qs_dir / "scripts";
     std::error_code ec;
     fs::path qs_real = fs::weakly_canonical(qs_dir, ec);
     if (ec) qs_real = qs_dir;
 
     std::string repo = find_devx_repo();
+    bool freshly_cloned = false;
     if (repo.empty()) {
         repo = home + "/DevX-Desk";
         auto cl = run_cmd_ex({"git", "clone", "--depth", "50", repo_url, repo}, 60000, "", {}, true);
@@ -1593,6 +1820,7 @@ static int cmd_devx_ota_apply(const std::string& repo_url) {
             std::cout << json({{"ok", false}, {"err", last_nonempty_line(cl.out)}}).dump() << '\n';
             return 0;
         }
+        freshly_cloned = true;
     }
 
     static constexpr std::array<const char*, 11> kPreserve = {
@@ -1600,7 +1828,9 @@ static int cmd_devx_ota_apply(const std::string& repo_url) {
         "widgets.json", "screenshot.json", "devx-power.json", "devx-dropshelf.json",
         "reminders.json", "screentime.json", "github_user.txt"
     };
-    fs::path pres_dir = "/tmp/devx-ota-preserve-" + std::to_string(getpid());
+    const char* xdg_rt = std::getenv("XDG_RUNTIME_DIR");
+    fs::path pres_base = (xdg_rt && *xdg_rt) ? fs::path(xdg_rt) : fs::path("/tmp");
+    fs::path pres_dir = pres_base / ("devx-ota-preserve-" + std::to_string(getpid()));
     fs::create_directories(pres_dir, ec);
     for (const char* f : kPreserve) {
         fs::path src = qs_dir / f;
@@ -1609,8 +1839,18 @@ static int cmd_devx_ota_apply(const std::string& repo_url) {
         }
     }
 
-    auto cleanup_err = [&](const std::string& err_msg) -> int {
+    auto restore_preserve = [&]() {
+        for (const char* f : kPreserve) {
+            fs::path src = pres_dir / f;
+            if (fs::is_regular_file(src, ec)) {
+                fs::copy_file(src, qs_dir / f, fs::copy_options::overwrite_existing, ec);
+            }
+        }
         fs::remove_all(pres_dir, ec);
+    };
+
+    auto cleanup_err = [&](const std::string& err_msg) -> int {
+        restore_preserve();
         std::cout << json({{"ok", false}, {"err", err_msg.empty() ? "Update failed" : err_msg}}).dump() << '\n';
         return 0;
     };
@@ -1619,50 +1859,176 @@ static int cmd_devx_ota_apply(const std::string& repo_url) {
     std::string br = trim_sv(br_r.out);
     if (br_r.exit_code != 0 || br.empty() || br == "HEAD") br = "main";
 
-    auto fr = run_cmd_ex({"git", "fetch", "origin", br}, 25000, repo, {}, true);
+    std::string old_head = trim_sv(run_cmd_ex({"git", "rev-parse", "HEAD"}, 2000, repo).out);
+
+    auto fr = run_cmd_ex({"git", "fetch", "--quiet", "origin", br}, 25000, repo, {}, true);
     if (fr.exit_code != 0) return cleanup_err(last_nonempty_line(fr.out));
 
     int cnt = 0;
     std::string cnt_s = trim_sv(run_cmd_ex({"git", "rev-list", "--count", "HEAD..origin/" + br}, 2000, repo).out);
     std::from_chars(cnt_s.data(), cnt_s.data() + cnt_s.size(), cnt);
 
+    bool stashed = false;
     auto porc = run_cmd_ex({"git", "status", "--porcelain"}, 2500, repo);
     if (!trim_sv(porc.out).empty()) {
-        time_t now_t = time(nullptr);
-        struct tm tm_v {};
-        localtime_r(&now_t, &tm_v);
-        char tbuf[32];
-        std::strftime(tbuf, sizeof(tbuf), "devx-ota-%Y%m%d_%H%M%S", &tm_v);
-        run_cmd_ex({"git", "stash", "push", "-u", "-m", tbuf}, 10000, repo);
+        auto st = run_cmd_ex({"git", "stash", "push", "-u", "-m", "devx-ota-autostash"}, 15000, repo, {}, true);
+        if (st.exit_code != 0) {
+            return cleanup_err("Auto-stash failed: " + last_nonempty_line(st.out));
+        }
+        stashed = true;
     }
 
-    auto mr = run_cmd_ex({"git", "merge", "--ff-only", "origin/" + br}, 15000, repo, {}, true);
+    auto restore_stash_on_pull_fail = [&]() {
+        if (stashed) {
+            run_cmd_ex({"git", "stash", "pop"}, 15000, repo, {}, true);
+        }
+    };
+
+    auto mr = run_cmd_ex({"git", "pull", "--ff-only", "origin", br}, 25000, repo, {}, true);
     if (mr.exit_code != 0) {
-        auto pr = run_cmd_ex({"git", "pull", "--rebase", "origin", br}, 25000, repo, {}, true);
-        if (pr.exit_code != 0) return cleanup_err(last_nonempty_line(pr.out));
+        auto pr = run_cmd_ex({"git", "pull", "--rebase", "origin", br}, 30000, repo, {}, true);
+        if (pr.exit_code != 0) {
+            run_cmd_ex({"git", "rebase", "--abort"}, 5000, repo, {}, true);
+            restore_stash_on_pull_fail();
+            return cleanup_err("Pull failed: " + last_nonempty_line(pr.out));
+        }
+    }
+
+    if (stashed) {
+        auto pop = run_cmd_ex({"git", "stash", "pop"}, 15000, repo, {}, true);
+        if (pop.exit_code != 0) {
+            // Roll back cleanly so no conflict markers corrupt QML/Lua files
+            if (!old_head.empty()) {
+                run_cmd_ex({"git", "reset", "--hard", old_head}, 10000, repo, {}, true);
+                run_cmd_ex({"git", "stash", "pop"}, 15000, repo, {}, true);
+            }
+            return cleanup_err("Local edits conflict with patch (rolled back cleanly)");
+        }
+    }
+
+    std::string new_head = trim_sv(run_cmd_ex({"git", "rev-parse", "HEAD"}, 2000, repo).out);
+
+    std::vector<std::string> changed_cpp;
+    std::vector<std::string> changed_qml;
+    if (!old_head.empty() && !new_head.empty() && old_head != new_head) {
+        auto df = run_cmd_ex({"git", "diff", "--name-only", old_head + ".." + new_head}, 5000, repo);
+        if (df.exit_code == 0) {
+            size_t pos = 0;
+            while (pos < df.out.size()) {
+                size_t nl = df.out.find('\n', pos);
+                std::string rel = trim_sv(nl == std::string::npos ? df.out.substr(pos) : df.out.substr(pos, nl - pos));
+                pos = (nl == std::string::npos) ? df.out.size() : nl + 1;
+                if (rel.empty()) continue;
+                if (rel.rfind("quickshell/.config/quickshell/scripts/", 0) == 0 && ends_with_ci(rel, "_helper.cpp")) {
+                    changed_cpp.push_back(rel);
+                } else if (rel.rfind("quickshell/.config/quickshell/", 0) == 0 && ends_with_ci(rel, ".qml")) {
+                    changed_qml.push_back(rel);
+                }
+            }
+        }
+    }
+
+    std::vector<std::string> rebuilt;
+    if (!changed_cpp.empty() && which_exists("g++")) {
+        for (const auto& rel : changed_cpp) {
+            fs::path cpp_path = fs::path(repo) / rel;
+            if (!fs::is_regular_file(cpp_path, ec)) continue;
+            fs::path bin_path = cpp_path;
+            bin_path.replace_extension("");
+            fs::path tmp_bin = bin_path.string() + ".new." + std::to_string(getpid());
+
+            std::vector<std::string> argv = {
+                "g++", "-O3", "-march=native", "-flto", "-std=c++20",
+                "-Wall", "-Wextra", "-s",
+                cpp_path.string(), "-o", tmp_bin.string()
+            };
+            auto libs = detect_cpp_link_libs(cpp_path);
+            argv.insert(argv.end(), libs.begin(), libs.end());
+
+            auto br_c = run_cmd_ex(argv, 90000, repo, {}, true);
+            if (br_c.exit_code != 0) {
+                fs::remove(tmp_bin, ec);
+                return cleanup_err("Rebuild failed (" + bin_path.filename().string() + "): " + last_nonempty_line(br_c.out));
+            }
+            chmod(tmp_bin.c_str(), 0755);
+            fs::rename(tmp_bin, bin_path, ec);
+            if (ec) {
+                fs::remove(tmp_bin, ec);
+                return cleanup_err("Install failed (" + bin_path.filename().string() + ")");
+            }
+            ensure_helper_symlink(bin_path, qs_scripts_dir);
+            rebuilt.push_back(bin_path.filename().string());
+        }
+    }
+
+    // Verify executable bits and symlinks for existing *_helper binaries
+    fs::path repo_scripts_dir = fs::path(repo) / "quickshell" / ".config" / "quickshell" / "scripts";
+    if (fs::is_directory(repo_scripts_dir, ec)) {
+        for (const auto& entry : fs::directory_iterator(repo_scripts_dir, ec)) {
+            if (!entry.is_regular_file(ec)) continue;
+            std::string fname = entry.path().filename().string();
+            if (ends_with_ci(fname, "_helper")) {
+                ensure_helper_symlink(entry.path(), qs_scripts_dir);
+            }
+        }
     }
 
     std::string qs_real_s = qs_real.string();
-    if (qs_real_s.rfind(repo + "/", 0) != 0) {
+    if (freshly_cloned || qs_real_s.rfind(repo + "/", 0) != 0) {
         fs::path inst = fs::path(repo) / "install.sh";
         if (access(inst.c_str(), X_OK) == 0) {
             run_cmd_ex({"bash", inst.string(), "--no-deps"}, 20000, repo);
         }
     }
 
-    for (const char* f : kPreserve) {
-        fs::path src = pres_dir / f;
-        if (fs::is_regular_file(src, ec)) {
-            fs::copy_file(src, qs_dir / f, fs::copy_options::overwrite_existing, ec);
+    restore_preserve();
+
+    // Fast Qt6 qmllint check on changed QML files (if installed)
+    std::string lint_err;
+    if (!changed_qml.empty()) {
+        std::string qlint = find_qt6_qmllint();
+        if (!qlint.empty()) {
+            std::vector<std::string> lcmd = {qlint};
+            size_t limit = std::min<size_t>(changed_qml.size(), 24);
+            for (size_t i = 0; i < limit; ++i) {
+                fs::path qp = fs::path(repo) / changed_qml[i];
+                if (fs::is_regular_file(qp, ec)) lcmd.push_back(qp.string());
+            }
+            if (lcmd.size() > 1) {
+                auto lr = run_cmd_ex(lcmd, 15000, repo, {}, true);
+                if (lr.out.find("Error:") != std::string::npos) {
+                    size_t ep = lr.out.find("Error:");
+                    size_t nl = lr.out.find('\n', ep);
+                    lint_err = trim_sv(nl == std::string::npos ? lr.out.substr(ep) : lr.out.substr(ep, nl - ep));
+                }
+            }
         }
     }
-    fs::remove_all(pres_dir, ec);
 
     std::string sha = trim_sv(run_cmd_ex({"git", "rev-parse", "--short=7", "HEAD"}, 2000, repo).out);
     std::string msg = trim_sv(run_cmd_ex({"git", "log", "-1", "--pretty=%s"}, 2000, repo).out);
     if (which_exists("hyprctl")) run_cmd({"hyprctl", "reload"}, 2000);
 
-    std::cout << json({{"ok", true}, {"applied", cnt}, {"sha", sha}, {"msg", msg.empty() ? "Updated" : msg}}).dump() << '\n';
+    if (!lint_err.empty()) {
+        std::cout << json({
+            {"ok", false},
+            {"applied", cnt},
+            {"sha", sha},
+            {"rebuilt", rebuilt},
+            {"stashed", stashed},
+            {"err", "qmllint: " + lint_err}
+        }).dump() << '\n';
+        return 0;
+    }
+
+    std::cout << json({
+        {"ok", true},
+        {"applied", cnt},
+        {"sha", sha},
+        {"msg", msg.empty() ? "Updated" : msg},
+        {"rebuilt", rebuilt},
+        {"stashed", stashed}
+    }).dump() << '\n';
     return 0;
 }
 
@@ -2839,6 +3205,10 @@ int main(int argc, char** argv) {
         if (argc < 3) return 2;
         return cmd_devx_action(argv[2], argc >= 4 ? argv[3] : "");
     }
+    if (cmd == "--mpvpaper-pause") {
+        std::string_view mode = (argc >= 3) ? std::string_view(argv[2]) : std::string_view("auto");
+        return cmd_mpvpaper_pause(mode);
+    }
 
     // Part 2 commands: Network
     if (cmd == "--net-fast") {
@@ -2877,7 +3247,7 @@ int main(int argc, char** argv) {
 
     if (cmd == "--help" || cmd == "-h") {
         std::cout << "Usage: island_helper [--torrent-toggle|--media-fade-pause|--mpris-follow|--media-snapshot|--media-lyrics|"
-                     "--devx-local|--devx-ci|--devx-sync|--devx-ota-check|--devx-ota-apply|--devx-action|"
+                     "--devx-local|--devx-ci|--devx-sync|--devx-ota-check|--devx-ota-apply|--devx-action|--mpvpaper-pause|"
                      "--net-fast|--net-ping|--net-slow|--net-wifi-scan|--net-qr|--net-action|"
                      "--sys-sensors|--sys-slow|--sys-pkg-updates|--sys-action]\n";
         return 0;

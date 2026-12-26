@@ -919,6 +919,9 @@ PanelWindow {
         blockLoading: false
         onLoaded: {
             wallWindow.currentSystemWall = text().trim();
+            if (wallWindow._lastDispatchedWall === "" && wallWindow.currentSystemWall !== "") {
+                wallWindow._lastDispatchedWall = wallWindow.currentSystemWall;
+            }
             wallWindow.restoreLastWallpaperIndex();
         }
     }
@@ -946,21 +949,30 @@ PanelWindow {
         }
     }
 
+    property string _lastDispatchedWall: ""
+
     Connections {
         target: Hyprland
         function onFocusedWorkspaceChanged(): void {
             if (!Hyprland.focusedWorkspace) return;
             const wsKey = String(Hyprland.focusedWorkspace.id);
             const boundPath = wallWindow.wsWallpaperMap[wsKey];
+            let targetPath = "";
             if (boundPath && boundPath !== "") {
-                wallWindow.dispatchWallpaperBackend(boundPath, "0.50,0.50", true, wallWindow.currentTransition, false);
+                targetPath = boundPath;
             } else if (wallWindow.defaultGlobalWallpaper !== "" && Object.keys(wallWindow.wsWallpaperMap).length > 0) {
-                wallWindow.dispatchWallpaperBackend(wallWindow.defaultGlobalWallpaper, "0.50,0.50", true, wallWindow.currentTransition, false);
+                targetPath = wallWindow.defaultGlobalWallpaper;
             }
+            if (targetPath === "" || targetPath === wallWindow._lastDispatchedWall) return;
+            wallWindow.dispatchWallpaperBackend(targetPath, "0.50,0.50", true, wallWindow.currentTransition, false);
         }
     }
 
     function dispatchWallpaperBackend(path: string, normPos: string, skipMatugen: bool, transitionOverride: string, onlyMatugen: bool): void {
+        if (!onlyMatugen && path !== "") {
+            _lastDispatchedWall = path;
+            currentSystemWall = path;
+        }
         const script = homeDir + "/.local/bin/devx-wall";
         const scheme = matugenSchemes[effectiveSchemeIndex].value;
         const effectiveHex = selectedAccentHex !== "" ? selectedAccentHex : previewAccent;

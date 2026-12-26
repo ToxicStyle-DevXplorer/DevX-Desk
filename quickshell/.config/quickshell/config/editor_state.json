@@ -8,6 +8,16 @@
   "sizeMode": "expanded",
   "recentFiles": [
     {
+      "path": "/home/noname/mini-agent/src/extension.ts",
+      "name": "extension.ts",
+      "ts": 1798277651943
+    },
+    {
+      "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/YouTube/DenpaKey.qml",
+      "name": "DenpaKey.qml",
+      "ts": 1798277407649
+    },
+    {
       "path": "/home/noname/Projects/DevX-Desk/quickshell/.config/quickshell/components/Overview/OverviewDragGhost_UX.qml",
       "name": "OverviewDragGhost_UX.qml",
       "ts": 1798241188753
@@ -36,11 +46,6 @@
       "path": "/home/noname/mini-agent/src/openaiCompat.ts",
       "name": "openaiCompat.ts",
       "ts": 1798031434860
-    },
-    {
-      "path": "/home/noname/mini-agent/src/extension.ts",
-      "name": "extension.ts",
-      "ts": 1797935456053
     },
     {
       "path": "/home/noname/Projects/DevX-Desk/ARCHITECTURE.md",
@@ -81,11 +86,6 @@
       "path": "/home/noname/.cache/devx-studio/archive-tmp/166cfc68bbf42df1/hyprland.lua",
       "name": "hyprland.lua",
       "ts": 1797910685736
-    },
-    {
-      "path": "/home/noname/.cache/devx-studio/archive-tmp/f596e53b7eb8eca5/shell.qml",
-      "name": "shell.qml",
-      "ts": 1797910670718
     }
   ]
 }

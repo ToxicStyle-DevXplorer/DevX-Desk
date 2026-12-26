@@ -49,7 +49,7 @@ Rectangle {
                 Text {
                     text: {
                         if (updateDrawer.devxRoot.riceUpdateStatus === "checking") return "CHECKING GITHUB...";
-                        if (updateDrawer.devxRoot.riceUpdateStatus === "updating") return "DOWNLOADING & APPLYING PATCH...";
+                        if (updateDrawer.devxRoot.riceUpdateStatus === "updating") return "STASH • PULL • REBUILD...";
                         if (updateDrawer.devxRoot.riceUpdateStatus === "updated")  return "DEVX-DESK UPDATED OK";
                         if (updateDrawer.devxRoot.riceUpdateStatus === "error")    return "PATCH ERROR";
                         if (updateDrawer.devxRoot.riceUpdatesCount > 0)            return "NEW PATCH AVAILABLE (+" + updateDrawer.devxRoot.riceUpdatesCount + ")";
@@ -57,6 +57,7 @@ Rectangle {
                         return "DEVX-DESK OTA PATCHES";
                     }
                     textFormat: Text.PlainText
+                    renderType: Text.QtRendering
                     font.family: updateDrawer.sty.fontMono
                     font.pixelSize: 8
                     font.bold: true
@@ -66,6 +67,7 @@ Rectangle {
                     visible: updateDrawer.devxRoot.riceLocalSha !== ""
                     text: updateDrawer.devxRoot.riceLocalSha + (updateDrawer.devxRoot.riceUpdatesCount > 0 && updateDrawer.devxRoot.riceRemoteSha !== "" ? (" → " + updateDrawer.devxRoot.riceRemoteSha) : "")
                     textFormat: Text.PlainText
+                    renderType: Text.QtRendering
                     font.family: updateDrawer.sty.fontMono
                     font.pixelSize: 7
                     color: updateDrawer.sty.textDim
@@ -77,10 +79,15 @@ Rectangle {
                 elide: Text.ElideRight
                 text: updateDrawer.devxRoot.riceUpdateError !== ""
                       ? updateDrawer.devxRoot.riceUpdateError
-                      : (updateDrawer.devxRoot.riceLatestPatchMsg !== ""
-                         ? updateDrawer.devxRoot.riceLatestPatchMsg
-                         : "github.com/ToxicStyle-DevXplorer/DevX-Desk")
+                      : (updateDrawer.devxRoot.riceUpdateDetail !== ""
+                         ? (updateDrawer.devxRoot.riceLatestPatchMsg !== ""
+                            ? (updateDrawer.devxRoot.riceLatestPatchMsg + " • " + updateDrawer.devxRoot.riceUpdateDetail)
+                            : updateDrawer.devxRoot.riceUpdateDetail)
+                         : (updateDrawer.devxRoot.riceLatestPatchMsg !== ""
+                            ? updateDrawer.devxRoot.riceLatestPatchMsg
+                            : "github.com/ToxicStyle-DevXplorer/DevX-Desk"))
                 textFormat: Text.PlainText
+                renderType: Text.QtRendering
                 font.family: updateDrawer.sty.fontMono
                 font.pixelSize: 7
                 color: updateDrawer.devxRoot.riceUpdateError !== "" ? updateDrawer.sty.danger : updateDrawer.sty.textDim

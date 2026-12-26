@@ -97,6 +97,7 @@ Item {
     property string riceRemoteSha: ""
     property string riceLatestPatchMsg: ""
     property string riceUpdateError: ""
+    property string riceUpdateDetail: ""
     property double _lastUpdateCheckMs: 0
 
     // --- Orbital logo alert & accent state ---
@@ -177,6 +178,7 @@ Item {
         _lastUpdateCheckMs = nowMs;
         riceUpdateStatus = "checking";
         riceUpdateError = "";
+        riceUpdateDetail = "";
         riceCheckProc.manualTrigger = !!manual;
         riceCheckProc.running = true;
     }
@@ -185,6 +187,7 @@ Item {
         if (riceApplyProc.running || riceCheckProc.running) return;
         riceUpdateStatus = "updating";
         riceUpdateError = "";
+        riceUpdateDetail = "";
         riceApplyProc.running = true;
     }
 
@@ -399,28 +402,49 @@ Item {
     Process {
         id: riceApplyProc
         command: [root.islandHelperPath, "--devx-ota-apply", root.riceGithubUrl]
+        onExited: (exitCode) => {
+            if (root.riceUpdateStatus === "updating") {
+                root.riceUpdateStatus = "error";
+                root.riceUpdateError = exitCode !== 0
+                    ? ("OTA helper exited with code " + exitCode)
+                    : "OTA helper returned no status";
+                root.requestBurst("󰅙", "PATCH FAILED", root.sty.dangerSolid, 4200, "");
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    const d = JSON.parse((text || "").trim() || "{}");
+                    const raw = (text || "").trim();
+                    if (!raw) return;
+                    const d = JSON.parse(raw);
                     if (d.ok) {
                         const appliedCnt = Number(d.applied) || 0;
+                        const rebuilt = Array.isArray(d.rebuilt) ? d.rebuilt : [];
                         root.riceLocalSha = d.sha || root.riceRemoteSha;
                         root.riceRemoteSha = root.riceLocalSha;
                         root.riceLatestPatchMsg = d.msg || "Patched successfully";
                         root.riceUpdatesCount = 0;
                         root.riceUpdateError = "";
+                        let notes = [];
+                        if (rebuilt.length > 0) notes.push("rebuilt: " + rebuilt.join(", "));
+                        if (d.stashed) notes.push("local edits restored");
+                        root.riceUpdateDetail = notes.join(" • ");
                         root.riceUpdateStatus = "updated";
-                        root.requestBurst("󰚰", appliedCnt > 0 ? ("PATCHED +" + appliedCnt + " OK") : "ALREADY LATEST", root.sty.successSolid, 3800, "");
+                        const burstText = appliedCnt > 0
+                            ? ("PATCHED +" + appliedCnt + (rebuilt.length > 0 ? " +BIN" : " OK"))
+                            : "ALREADY LATEST";
+                        root.requestBurst("󰚰", burstText, root.sty.successSolid, 3800, "");
                         root.triggerLocalPoll(true);
                     } else {
                         root.riceUpdateStatus = "error";
-                        root.riceUpdateError = d.err || "Update failed";
+                        root.riceUpdateError = String(d.err || "Update failed");
+                        root.riceUpdateDetail = "";
                         root.requestBurst("󰅙", "PATCH FAILED", root.sty.dangerSolid, 4200, "");
                     }
                 } catch (e) {
                     root.riceUpdateStatus = "error";
-                    root.riceUpdateError = "Update failed";
+                    root.riceUpdateError = "Invalid OTA response";
+                    root.riceUpdateDetail = "";
                 }
             }
         }

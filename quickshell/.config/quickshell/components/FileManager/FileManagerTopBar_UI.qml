@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "../Shared"
@@ -11,44 +12,6 @@ RowLayout {
     Layout.fillWidth: true
     spacing: 8
 
-    component TopIconPill: Rectangle {
-        id: pill
-        property string iconText: ""
-        property bool activeState: false
-        property bool enabledState: true
-        property bool isAccentHover: true
-        signal clicked()
-
-        width: 38; height: 38; radius: topBarRoot.host.r19
-        opacity: enabledState ? 1.0 : 0.42
-        color: activeState ? topBarRoot.host.accent
-             : ((enabledState && pillM.containsMouse) ? topBarRoot.host.cAccent16 : topBarRoot.host.cSurf65)
-        border.width: 1
-        border.color: (activeState || (enabledState && pillM.containsMouse)) ? topBarRoot.host.accent : topBarRoot.host.cText08
-        scale: (enabledState && pillM.pressed) ? 0.92 : ((topBarRoot.host.hoverFx && enabledState && pillM.containsMouse) ? 1.05 : 1.0)
-        Behavior on color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-        Behavior on border.color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-        Behavior on scale { enabled: !topBarRoot.host.perfMode; NumberAnimation { duration: topBarRoot.host.dur(140); easing.type: topBarRoot.host.easeEmph; easing.overshoot: topBarRoot.host.overshoot } }
-
-        Text {
-            anchors.centerIn: parent
-            text: pill.iconText
-            textFormat: Text.PlainText
-            color: pill.activeState ? topBarRoot.host.cOnAccent
-                 : ((pill.enabledState && pillM.containsMouse) ? topBarRoot.host.accent : topBarRoot.host.cText)
-            font.family: topBarRoot.host.fontMono
-            font.pixelSize: topBarRoot.host.fs13
-        }
-        MouseArea {
-            id: pillM
-            anchors.fill: parent
-            enabled: pill.enabledState
-            hoverEnabled: true
-            cursorShape: pill.enabledState ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: pill.clicked()
-        }
-    }
-
     WindowControls_UI {
         showWindowControls: topBarRoot.host.showWindowControls
         windowClass: "devx-filemanager"
@@ -61,19 +24,22 @@ RowLayout {
         onCloseRequested: topBarRoot.host.open = false
     }
 
-    TopIconPill {
+    FileManagerTopIconPill_UI {
+        host: topBarRoot.host
         iconText: "\uf060"
         enabledState: topBarRoot.host.canGoBack
         onClicked: topBarRoot.host.goBack()
     }
 
-    TopIconPill {
+    FileManagerTopIconPill_UI {
+        host: topBarRoot.host
         iconText: "\uf061"
         enabledState: topBarRoot.host.canGoForward
         onClicked: topBarRoot.host.goForward()
     }
 
-    TopIconPill {
+    FileManagerTopIconPill_UI {
+        host: topBarRoot.host
         iconText: "\uf062"
         enabledState: topBarRoot.host.parentPath !== ""
         onClicked: topBarRoot.host.loadDirectory(topBarRoot.host.parentPath, true, -1, "push")
@@ -82,7 +48,7 @@ RowLayout {
     // Вкладки-тома (VOL.01 / VOL.02 / ...) + кнопка «+»
     Rectangle {
         Layout.preferredWidth: Math.min(340, Math.max(132, tabsRow.implicitWidth + 16))
-        height: 38
+        Layout.preferredHeight: 38
         radius: topBarRoot.host.r19
         color: topBarRoot.host.cSurf58
         border.width: 1
@@ -246,7 +212,7 @@ RowLayout {
     // Хлебные крошки пути
     Rectangle {
         Layout.fillWidth: true
-        height: 38
+        Layout.preferredHeight: 38
         radius: topBarRoot.host.r19
         color: topBarRoot.host.cSurf58
         border.width: 1
@@ -340,7 +306,7 @@ RowLayout {
 
     Rectangle {
         Layout.preferredWidth: 185
-        height: 38
+        Layout.preferredHeight: 38
         radius: topBarRoot.host.r19
         color: topBarRoot.host.cSurf65
         border.width: searchInput.activeFocus ? 2 : 1
@@ -432,7 +398,9 @@ RowLayout {
 
             Rectangle {
                 visible: topBarRoot.host.searchQuery !== ""
-                width: 20; height: 20; radius: 10
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
+                radius: 10
                 color: clrSearchM.containsMouse ? topBarRoot.host.cAccent25 : topBarRoot.host.cText08
                 Text {
                     anchors.centerIn: parent
@@ -460,7 +428,9 @@ RowLayout {
 
     // Сортировка
     Rectangle {
-        width: 72; height: 38; radius: topBarRoot.host.r19
+        Layout.preferredWidth: 72
+        Layout.preferredHeight: 38
+        radius: topBarRoot.host.r19
         color: sortMouse.containsMouse ? topBarRoot.host.cAccent16 : topBarRoot.host.cSurf65
         border.width: 1
         border.color: sortMouse.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText08
@@ -492,7 +462,8 @@ RowLayout {
     }
 
     // Скрытые файлы
-    TopIconPill {
+    FileManagerTopIconPill_UI {
+        host: topBarRoot.host
         iconText: topBarRoot.host.showHidden ? "\uf06e" : "\uf070"
         activeState: topBarRoot.host.showHidden
         onClicked: {
@@ -502,7 +473,8 @@ RowLayout {
     }
 
     // Grid / List
-    TopIconPill {
+    FileManagerTopIconPill_UI {
+        host: topBarRoot.host
         iconText: topBarRoot.host.gridView ? "\uf03a" : "\uf009"
         onClicked: {
             topBarRoot.host.gridView = !topBarRoot.host.gridView
@@ -513,7 +485,9 @@ RowLayout {
 
     // Yazi
     Rectangle {
-        height: 38; width: yaziRow.implicitWidth + 24; radius: topBarRoot.host.r19
+        Layout.preferredHeight: 38
+        Layout.preferredWidth: yaziRow.implicitWidth + 24
+        radius: topBarRoot.host.r19
         color: yaziMouse.containsMouse ? topBarRoot.host.cAccent18 : topBarRoot.host.cSurf65
         border.width: 1
         border.color: yaziMouse.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText08
@@ -540,7 +514,9 @@ RowLayout {
 
     // Thunar
     Rectangle {
-        height: 38; width: thunarRow.implicitWidth + 24; radius: topBarRoot.host.r19
+        Layout.preferredHeight: 38
+        Layout.preferredWidth: thunarRow.implicitWidth + 24
+        radius: topBarRoot.host.r19
         color: thunarMouse.containsMouse ? topBarRoot.host.cAccent18 : topBarRoot.host.cSurf65
         border.width: 1
         border.color: thunarMouse.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText08

@@ -12,15 +12,28 @@ PanelWindow {
     id: root
 
     // IPC: quickshell ipc call network toggle | open | close
+    //      quickshell ipc call blueteeth toggle | open | close
     property bool overlayVisible: false
     property bool animShown: false
+    property int mainTab: 0             // 0 = Network, 1 = Bluetooth
     property int currentTab: 0          // 0 = Wi-Fi, 1 = VPN & USB, 2 = QR Share
     property int selectedIdx: 0
+    property bool _netTabLoaded: false
+    property bool _btTabLoaded: false
+
+    signal sparkUpdated()
+    signal scrollWifiRequested(int idx)
+
+    readonly property bool allowAnims: !Theme.uiPerfMode && !Theme.uiReduceMotion
 
     readonly property string helperPath: decodeURIComponent(
         Qt.resolvedUrl("../../scripts/network_helper").toString().replace(/^file:\/\//, "")
     )
     readonly property var emptyList: []
+    readonly property var mainTabMeta: [
+        { idx: 0, icon: "󰤨", title: "Network" },
+        { idx: 1, icon: "󰂯", title: "Bluetooth" }
+    ]
     readonly property var tabMeta: [
         { idx: 0, title: "Wi-Fi" },
         { idx: 1, title: "VPN & USB" },
@@ -163,20 +176,33 @@ PanelWindow {
         else forgetResetTimer.stop();
     }
 
-    function open(): void {
-        if (overlayVisible) return;
-        overlayVisible = true;
-        animShown = true;
-        errorText = "";
-        armForget("");
-        openRefreshTimer.restart();
-        Qt.callLater(() => {
-            if (root.overlayVisible) keyCatcher.forceActiveFocus();
-        });
-        if (Theme.uiIsManga && mangaLoader.item) {
-            const mc = mangaLoader.item as MangaEditChrome_UI;
-            if (mc) mc.triggerImpact();
+    function openTab(idx: int): void {
+        const target = (idx === 1) ? 1 : 0;
+        const alreadyOpen = overlayVisible;
+        mainTab = target;
+        if (target === 0) _netTabLoaded = true;
+        else _btTabLoaded = true;
+
+        if (!alreadyOpen) {
+            overlayVisible = true;
+            animShown = true;
+            errorText = "";
+            armForget("");
+            if (target === 0) openRefreshTimer.restart();
+            Qt.callLater(() => {
+                if (root.overlayVisible) keyCatcher.forceActiveFocus();
+            });
+            if (Theme.uiIsManga && mangaLoader.item) {
+                const mc = mangaLoader.item as MangaEditChrome_UI;
+                if (mc) mc.triggerImpact();
+            }
+        } else if (target === 0 && networks.length === 0) {
+            openRefreshTimer.restart();
         }
+    }
+
+    function open(): void {
+        openTab(0);
     }
 
     function close(): void {
@@ -192,9 +218,23 @@ PanelWindow {
         armForget("");
     }
 
+    function toggleTab(idx: int): void {
+        const target = (idx === 1) ? 1 : 0;
+        if (overlayVisible && mainTab === target) close();
+        else openTab(target);
+    }
+
     function toggle(): void {
-        if (overlayVisible) close();
-        else open();
+        toggleTab(0);
+    }
+
+    onMainTabChanged: {
+        if (mainTab === 0) {
+            _netTabLoaded = true;
+            if (overlayVisible && networks.length === 0) openRefreshTimer.restart();
+        } else {
+            _btTabLoaded = true;
+        }
     }
 
     function applyState(data: var): void {
@@ -352,7 +392,7 @@ PanelWindow {
             _histMaxV = mv;
             rxHist = rH;
             txHist = tH;
-            if (overlayVisible && rH.length >= 2) sparkCanvas.requestPaint();
+            if (overlayVisible && mainTab === 0 && rH.length >= 2) root.sparkUpdated();
         }
         prevRx = _curRxRaw;
         prevTx = _curTxRaw;
@@ -419,9 +459,9 @@ PanelWindow {
 
     Timer {
         id: openRefreshTimer
-        interval: 160
+        interval: 120
         repeat: false
-        onTriggered: if (root.overlayVisible) root.refreshStatus()
+        onTriggered: if (root.overlayVisible && root.mainTab === 0) root.refreshStatus()
     }
 
     Timer {
@@ -441,7 +481,7 @@ PanelWindow {
     // Live RX/TX sampling via /sys/class/net/<iface>/statistics/{rx,tx}_bytes
     FileView {
         id: rxFile
-        path: (root.overlayVisible && root.activeIface !== "") ? ("/sys/class/net/" + root.activeIface + "/statistics/rx_bytes") : ""
+        path: (root.overlayVisible && root.mainTab === 0 && root.activeIface !== "") ? ("/sys/class/net/" + root.activeIface + "/statistics/rx_bytes") : ""
         blockLoading: false
         onLoaded: {
             const v = parseFloat((text() || "").trim());
@@ -457,7 +497,7 @@ PanelWindow {
     }
     FileView {
         id: txFile
-        path: (root.overlayVisible && root.activeIface !== "") ? ("/sys/class/net/" + root.activeIface + "/statistics/tx_bytes") : ""
+        path: (root.overlayVisible && root.mainTab === 0 && root.activeIface !== "") ? ("/sys/class/net/" + root.activeIface + "/statistics/tx_bytes") : ""
         blockLoading: false
         onLoaded: {
             const v = parseFloat((text() || "").trim());
@@ -476,7 +516,7 @@ PanelWindow {
         id: sparkTimer
         interval: 1000
         repeat: true
-        running: root.overlayVisible && root.activeIface !== ""
+        running: root.overlayVisible && root.mainTab === 0 && root.activeIface !== ""
         triggeredOnStart: true
         onTriggered: {
             root._statsLoadedMask = 0;
@@ -521,36 +561,53 @@ PanelWindow {
         Keys.onPressed: (event) => {
             if (root.inputFocused) return;
             if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
-                if (root.currentTab === 0 && root.networks.length > 0) {
+                if (root.mainTab === 0 && root.currentTab === 0 && root.networks.length > 0) {
                     root.selectedIdx = Math.min(root.networks.length - 1, root.selectedIdx + 1);
-                    wifiList.positionViewAtIndex(root.selectedIdx, ListView.Contain);
+                    root.scrollWifiRequested(root.selectedIdx);
                 }
                 event.accepted = true;
             } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
-                if (root.currentTab === 0 && root.networks.length > 0) {
+                if (root.mainTab === 0 && root.currentTab === 0 && root.networks.length > 0) {
                     root.selectedIdx = Math.max(0, root.selectedIdx - 1);
-                    wifiList.positionViewAtIndex(root.selectedIdx, ListView.Contain);
+                    root.scrollWifiRequested(root.selectedIdx);
                 }
                 event.accepted = true;
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                if (root.currentTab === 0 && root.networks[root.selectedIdx]) {
+                if (root.mainTab === 0 && root.currentTab === 0 && root.networks[root.selectedIdx]) {
                     root.connectNetwork(root.networks[root.selectedIdx]);
                 }
                 event.accepted = true;
             } else if (event.key === Qt.Key_R) {
-                root.rescanWifi();
+                if (root.mainTab === 0) {
+                    root.rescanWifi();
+                } else if (bluetoothTabLoader.item) {
+                    const bt = bluetoothTabLoader.item as BluetoothTab_UX;
+                    if (bt) bt.startScan();
+                }
                 event.accepted = true;
             } else if (event.key === Qt.Key_1) {
-                root.currentTab = 0; event.accepted = true;
+                if (root.mainTab === 0) root.currentTab = 0;
+                else root.mainTab = 0;
+                event.accepted = true;
             } else if (event.key === Qt.Key_2) {
-                root.currentTab = 1; event.accepted = true;
+                if (root.mainTab === 0) root.currentTab = 1;
+                else root.mainTab = 1;
+                event.accepted = true;
             } else if (event.key === Qt.Key_3) {
-                root.currentTab = 2; event.accepted = true;
+                if (root.mainTab === 0) root.currentTab = 2;
+                event.accepted = true;
             } else if (event.key === Qt.Key_Tab) {
-                root.currentTab = (root.currentTab + 1) % 3;
+                if (event.modifiers & Qt.ControlModifier) {
+                    root.mainTab = (root.mainTab + 1) % 2;
+                } else if (root.mainTab === 0) {
+                    root.currentTab = (root.currentTab + 1) % 3;
+                } else {
+                    root.mainTab = 0;
+                }
                 event.accepted = true;
             } else if (event.key === Qt.Key_Backtab) {
-                root.currentTab = (root.currentTab + 2) % 3;
+                if (root.mainTab === 0) root.currentTab = (root.currentTab + 2) % 3;
+                else root.mainTab = 0;
                 event.accepted = true;
             }
         }
@@ -567,8 +624,8 @@ PanelWindow {
         // Main panel (без clip: true + транзиентный layer.enabled на анимации)
         Rectangle {
             id: winBox
-            width: Math.round(Math.max(400, Math.min(620, parent.width - 36)))
-            height: Math.round(Math.min(720, parent.height - 44))
+            width: Math.round(Math.max(700, Math.min(880, parent.width - 48)))
+            height: Math.round(Math.max(580, Math.min(840, parent.height - 52)))
             anchors.centerIn: parent
             radius: root.rad22
             color: root.cPanelBg
@@ -599,35 +656,36 @@ PanelWindow {
                         radius: winBox.radius
                         isDark: root.isDark
                         perfMode: Theme.uiPerfMode
-                        tagText: "DEVX // NETWORK"
+                        tagText: root.mainTab === 0 ? "DEVX // NETWORK" : "DEVX // BLUETOOTH"
                     }
                 }
             }
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 16
+                anchors.margins: 18
                 spacing: 12
                 z: 2
 
                 // 1. Header
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
+                    spacing: 12
 
                     WindowControls_UI {
                         styleModuleId: "network"
-                        styleModuleTitle: "Network"
+                        styleModuleTitle: "Network & Bluetooth"
                         onCloseRequested: root.close()
                         onMinimizeRequested: root.close()
                     }
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 1
+                        spacing: 2
                         Text {
-                            text: "Network"
+                            text: "Network & Bluetooth"
                             textFormat: Text.PlainText
+                            renderType: Text.QtRendering
                             font.family: root.fDisplay
                             font.pixelSize: root.fs16
                             font.bold: true
@@ -636,218 +694,394 @@ PanelWindow {
                         Text {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
-                            text: root.activeWifi
-                                  ? (root.activeWifi.ssid + (root.activeWifi.band ? " · " + root.activeWifi.band : "") + (root.activeWifi.ip ? " · " + root.activeWifi.ip : ""))
-                                  : (root.flightMode ? "FLIGHT MODE" : (root.wifiEnabled ? "DISCONNECTED" : "WI-FI OFF"))
+                            text: root.mainTab === 0
+                                  ? (root.activeWifi
+                                     ? (root.activeWifi.ssid + (root.activeWifi.band ? " · " + root.activeWifi.band : "") + (root.activeWifi.ip ? " · " + root.activeWifi.ip : ""))
+                                     : (root.flightMode ? "Airplane Mode" : (root.wifiEnabled ? "Disconnected" : "Wi-Fi Off")))
+                                  : "Bluetooth Devices & Audio Output"
                             textFormat: Text.PlainText
+                            renderType: Text.QtRendering
                             font.family: root.fMono
                             font.pixelSize: root.fs10
-                            color: root.activeWifi ? root.cAccent : root.cTextDim
+                            color: (root.mainTab === 0 && root.activeWifi) ? root.cAccent : root.cTextDim
                         }
                     }
 
-                    // Wi-Fi toggle
-                    Rectangle {
-                        Layout.preferredHeight: 28
-                        Layout.preferredWidth: wfTogTxt.implicitWidth + 18
-                        radius: root.rad9
-                        color: root.wifiEnabled ? root.cAccent : root.cElevated
-                        border.width: 1; border.color: root.wifiEnabled ? root.cAccent : root.cBorder
-                        Text {
-                            id: wfTogTxt
-                            anchors.fill: parent
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            text: root.wifiEnabled ? "󰤨 ON" : "󰤭 OFF"
-                            textFormat: Text.PlainText
-                            font.family: root.fMono; font.pixelSize: root.fs10; font.bold: true
-                            color: root.wifiEnabled ? root.cOnAccent : root.cTextDim
-                        }
-                        MouseArea {
-                            anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runHelper(["radio", root.wifiEnabled ? "wifi_off" : "wifi_on"], null)
-                        }
-                    }
+                    // Network quick radio controls (visible on Network tab)
+                    RowLayout {
+                        visible: root.mainTab === 0
+                        spacing: 8
 
-                    // Flight mode toggle
-                    Rectangle {
-                        Layout.preferredHeight: 28
-                        Layout.preferredWidth: flTogTxt.implicitWidth + 14
-                        radius: root.rad9
-                        color: root.flightMode ? root.cWarning : root.cElevated
-                        border.width: 1; border.color: root.flightMode ? root.cWarning : root.cBorder
-                        Text {
-                            id: flTogTxt
-                            anchors.fill: parent
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            text: "󰀝"; textFormat: Text.PlainText
-                            font.family: root.fMono; font.pixelSize: root.fs12
-                            color: root.flightMode ? "#111216" : root.cTextDim
+                        // Wi-Fi toggle
+                        Rectangle {
+                            Layout.preferredHeight: 30
+                            Layout.preferredWidth: Math.ceil(wfTogTxt.implicitWidth) + 20
+                            radius: root.rad9
+                            color: root.wifiEnabled ? root.cAccent : root.cElevated
+                            border.width: 1
+                            border.color: root.wifiEnabled ? root.cAccent : root.cBorder
+                            scale: wfTogMa.pressed ? 0.94 : 1.0
+                            Behavior on scale { enabled: root.allowAnims; NumberAnimation { duration: root.d(180); easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
+                            Behavior on color { enabled: root.allowAnims; ColorAnimation { duration: root.d(130) } }
+                            Text {
+                                id: wfTogTxt
+                                anchors.centerIn: parent
+                                text: root.wifiEnabled ? "󰤨 Wi-Fi ON" : "󰤭 Wi-Fi OFF"
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                font.family: root.fMono; font.pixelSize: root.fs10; font.bold: true
+                                color: root.wifiEnabled ? root.cOnAccent : root.cTextDim
+                            }
+                            MouseArea {
+                                id: wfTogMa
+                                anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                                onClicked: root.runHelper(["radio", root.wifiEnabled ? "wifi_off" : "wifi_on"], null)
+                            }
                         }
-                        MouseArea {
-                            anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
-                            onClicked: root.runHelper(["radio", root.flightMode ? "flight_off" : "flight_on"], null)
-                        }
-                    }
 
-                    // Rescan
-                    Rectangle {
-                        Layout.preferredHeight: 28
-                        Layout.preferredWidth: scTxt.implicitWidth + 16
-                        radius: root.rad9
-                        color: root.cElevated
-                        border.width: 1; border.color: scMa.containsMouse ? root.cAccent : root.cBorder
-                        Text {
-                            id: scTxt
-                            anchors.fill: parent
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            text: root.busy ? "…" : "󰑐"
-                            textFormat: Text.PlainText
-                            font.family: root.fMono; font.pixelSize: root.fs12
-                            color: root.cText
+                        // Airplane mode toggle
+                        Rectangle {
+                            Layout.preferredHeight: 30
+                            Layout.preferredWidth: Math.ceil(flTogTxt.implicitWidth) + 18
+                            radius: root.rad9
+                            color: root.flightMode ? root.cWarning : root.cElevated
+                            border.width: 1
+                            border.color: root.flightMode ? root.cWarning : root.cBorder
+                            scale: flTogMa.pressed ? 0.94 : 1.0
+                            Behavior on scale { enabled: root.allowAnims; NumberAnimation { duration: root.d(180); easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
+                            Behavior on color { enabled: root.allowAnims; ColorAnimation { duration: root.d(130) } }
+                            Text {
+                                id: flTogTxt
+                                anchors.centerIn: parent
+                                text: root.flightMode ? "󰀝 Airplane" : "󰀝"
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                font.family: root.fMono; font.pixelSize: root.fs11; font.bold: root.flightMode
+                                color: root.flightMode ? "#111216" : root.cTextDim
+                            }
+                            MouseArea {
+                                id: flTogMa
+                                anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                                onClicked: root.runHelper(["radio", root.flightMode ? "flight_off" : "flight_on"], null)
+                            }
                         }
-                        MouseArea {
-                            id: scMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: root.rescanWifi()
+
+                        // Rescan Wi-Fi
+                        Rectangle {
+                            Layout.preferredHeight: 30
+                            Layout.preferredWidth: Math.ceil(scTxt.implicitWidth) + 18
+                            radius: root.rad9
+                            color: root.cElevated
+                            border.width: 1
+                            border.color: scMa.containsMouse ? root.cAccent : root.cBorder
+                            scale: scMa.pressed ? 0.94 : 1.0
+                            Behavior on scale { enabled: root.allowAnims; NumberAnimation { duration: root.d(180); easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
+                            Text {
+                                id: scTxt
+                                anchors.centerIn: parent
+                                text: root.busy ? "…" : "󰑐 Scan"
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                font.family: root.fMono; font.pixelSize: root.fs10; font.bold: true
+                                color: root.cText
+                            }
+                            MouseArea {
+                                id: scMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: root.rescanWifi()
+                            }
                         }
                     }
                 }
 
-                // 2. Live RX/TX mini speed monitor
+                // 2. Top-level Network | Bluetooth segmented switcher (GPU Translate iOS capsule, NO blur/glass)
                 Rectangle {
+                    id: mainTabTrack
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 54
+                    Layout.preferredHeight: 38
                     radius: root.rad12
                     color: root.cCard
                     border.width: 1
                     border.color: root.cBorder
 
+                    readonly property real innerW: Math.max(2, width - 8)
+                    readonly property real slotW: innerW / 2.0
+
+                    // Sliding active capsule
+                    Rectangle {
+                        id: mainTabPill
+                        y: 4
+                        height: parent.height - 8
+                        width: Math.max(0, mainTabTrack.slotW)
+                        radius: root.rad9
+                        color: root.cAccent
+                        transform: Translate {
+                            x: 4 + root.mainTab * mainTabTrack.slotW
+                            Behavior on x {
+                                enabled: root.allowAnims
+                                NumberAnimation {
+                                    duration: root.d(240)
+                                    easing.type: Easing.OutBack
+                                    easing.overshoot: 0.72
+                                }
+                            }
+                        }
+                    }
+
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 12
+                        anchors.margins: 4
+                        spacing: 0
 
-                        Column {
-                            spacing: 2
-                            Text {
-                                text: root.activeIface !== "" ? root.activeIface.toUpperCase() : "OFFLINE"
-                                textFormat: Text.PlainText
-                                font.family: root.fMono; font.pixelSize: root.fs9; font.bold: true; color: root.cTextDim
-                            }
-                            Row {
-                                spacing: 10
-                                Text {
-                                    text: "↓ " + root.fmtRate(root.rxBps)
-                                    textFormat: Text.PlainText
-                                    font.family: root.fMono; font.pixelSize: root.fs11; font.bold: true; color: root.cInfo
+                        Repeater {
+                            model: root.mainTabMeta
+                            delegate: Item {
+                                id: mainTabBtn
+                                required property var modelData
+                                readonly property bool sel: root.mainTab === modelData.idx
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                scale: mainTabMa.pressed ? 0.94 : 1.0
+                                Behavior on scale {
+                                    enabled: root.allowAnims
+                                    NumberAnimation { duration: root.d(180); easing.type: Easing.OutBack; easing.overshoot: 1.15 }
                                 }
-                                Text {
-                                    text: "↑ " + root.fmtRate(root.txBps)
-                                    textFormat: Text.PlainText
-                                    font.family: root.fMono; font.pixelSize: root.fs11; font.bold: true; color: root.cSuccess
-                                }
-                            }
-                        }
 
-                        Canvas {
-                            id: sparkCanvas
-                            visible: root.overlayVisible && root.activeIface !== ""
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.topMargin: 8
-                            Layout.bottomMargin: 8
-                            onWidthChanged: if (visible && root.rxHist.length >= 2) requestPaint()
-                            onPaint: {
-                                if (!visible || width <= 0 || height <= 0) return;
-                                const ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                const rH = root.rxHist;
-                                const tH = root.txHist;
-                                if (rH.length < 2) return;
-                                const maxV = root._histMaxV;
-                                const stepX = width / Math.max(1, rH.length - 1);
-                                const usableH = height - 2;
-
-                                ctx.beginPath();
-                                ctx.strokeStyle = root.cInfo;
-                                ctx.lineWidth = 1.6;
-                                for (let i = 0; i < rH.length; i++) {
-                                    const x = Math.round(i * stepX);
-                                    const y = Math.round(height - (rH[i] / maxV) * usableH - 1);
-                                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 7
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: mainTabBtn.modelData.icon
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        font.family: root.fMono
+                                        font.pixelSize: root.fs12
+                                        color: mainTabBtn.sel ? root.cOnAccent : root.cTextDim
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: mainTabBtn.modelData.title
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        font.family: root.fDisplay
+                                        font.pixelSize: root.fs12
+                                        font.bold: true
+                                        color: mainTabBtn.sel ? root.cOnAccent : root.cText
+                                    }
                                 }
-                                ctx.stroke();
 
-                                ctx.beginPath();
-                                ctx.strokeStyle = root.cSuccess;
-                                ctx.lineWidth = 1.2;
-                                for (let i = 0; i < tH.length; i++) {
-                                    const x = Math.round(i * stepX);
-                                    const y = Math.round(height - (tH[i] / maxV) * usableH - 1);
-                                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                                MouseArea {
+                                    id: mainTabMa
+                                    anchors.fill: parent
+                                    hoverEnabled: false
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.mainTab = mainTabBtn.modelData.idx
                                 }
-                                ctx.stroke();
                             }
                         }
                     }
                 }
 
-                // 3. Tabs (статическая модель tabMeta — без пересоздания при сканировании!)
-                RowLayout {
+                // 3. Lazy Tab Hosts (Network vs Bluetooth)
+                Item {
                     Layout.fillWidth: true
-                    spacing: 6
+                    Layout.fillHeight: true
 
-                    Repeater {
-                        model: root.tabMeta
-                        delegate: Rectangle {
-                            id: tabBtn
-                            required property var modelData
-                            readonly property bool sel: root.currentTab === modelData.idx
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 32
-                            radius: root.rad10
-                            color: sel ? root.cAccent : root.cCard
-                            border.width: 1
-                            border.color: sel ? root.cAccent : root.cBorder
-                            Text {
-                                anchors.fill: parent
-                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                text: tabBtn.modelData.idx === 0
-                                      ? ("Wi-Fi (" + root.networks.length + ")")
-                                      : tabBtn.modelData.title
-                                textFormat: Text.PlainText
-                                font.family: root.fMono; font.pixelSize: root.fs10; font.bold: tabBtn.sel
-                                color: tabBtn.sel ? root.cOnAccent : root.cTextDim
-                            }
-                            MouseArea {
-                                anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
-                                onClicked: root.currentTab = tabBtn.modelData.idx
-                            }
-                        }
-                    }
-                }
-
-                // Status / error line
-                Rectangle {
-                    visible: root.errorText !== "" || root.statusText !== ""
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 28
-                    radius: root.rad8
-                    color: root.errorText !== "" ? root.cDanger14 : root.cAccent14
-                    border.width: 1
-                    border.color: root.errorText !== "" ? root.cDanger40 : root.cAccent40
-
-                    Text {
+                    // TAB 0: Network (lazy-loaded)
+                    Loader {
+                        id: networkTabLoader
                         anchors.fill: parent
-                        anchors.leftMargin: 10; anchors.rightMargin: 10
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                        text: root.errorText !== "" ? root.errorText : root.statusText
-                        textFormat: Text.PlainText
-                        font.family: root.fMono; font.pixelSize: root.fs10
-                        color: root.errorText !== "" ? root.cDanger : root.cText
-                    }
-                }
+                        active: root.overlayVisible && (root.mainTab === 0 || root._netTabLoaded)
+                        visible: root.mainTab === 0
+                        sourceComponent: Component {
+                            ColumnLayout {
+                                id: netBody
+                                spacing: 12
+
+                                // Live RX/TX mini speed monitor
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 54
+                                    radius: root.rad12
+                                    color: root.cCard
+                                    border.width: 1
+                                    border.color: root.cBorder
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 14
+                                        anchors.rightMargin: 14
+                                        spacing: 14
+
+                                        Column {
+                                            spacing: 2
+                                            Text {
+                                                text: root.activeIface !== "" ? root.activeIface.toUpperCase() : "OFFLINE"
+                                                textFormat: Text.PlainText
+                                                renderType: Text.QtRendering
+                                                font.family: root.fMono; font.pixelSize: root.fs9; font.bold: true; color: root.cTextDim
+                                            }
+                                            Row {
+                                                spacing: 12
+                                                Text {
+                                                    text: "↓ " + root.fmtRate(root.rxBps)
+                                                    textFormat: Text.PlainText
+                                                    renderType: Text.QtRendering
+                                                    font.family: root.fMono; font.pixelSize: root.fs11; font.bold: true; color: root.cInfo
+                                                }
+                                                Text {
+                                                    text: "↑ " + root.fmtRate(root.txBps)
+                                                    textFormat: Text.PlainText
+                                                    renderType: Text.QtRendering
+                                                    font.family: root.fMono; font.pixelSize: root.fs11; font.bold: true; color: root.cSuccess
+                                                }
+                                            }
+                                        }
+
+                                        Canvas {
+                                            id: sparkCanvas
+                                            visible: root.overlayVisible && root.mainTab === 0 && root.activeIface !== ""
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            Layout.topMargin: 8
+                                            Layout.bottomMargin: 8
+                                            onWidthChanged: if (visible && root.rxHist.length >= 2) requestPaint()
+                                            Connections {
+                                                target: root
+                                                function onSparkUpdated() {
+                                                    if (sparkCanvas.visible) sparkCanvas.requestPaint();
+                                                }
+                                            }
+                                            onPaint: {
+                                                if (!visible || width <= 0 || height <= 0) return;
+                                                const ctx = getContext("2d");
+                                                ctx.clearRect(0, 0, width, height);
+                                                const rH = root.rxHist;
+                                                const tH = root.txHist;
+                                                if (rH.length < 2) return;
+                                                const maxV = root._histMaxV;
+                                                const stepX = width / Math.max(1, rH.length - 1);
+                                                const usableH = height - 2;
+
+                                                ctx.beginPath();
+                                                ctx.strokeStyle = root.cInfo;
+                                                ctx.lineWidth = 1.6;
+                                                for (let i = 0; i < rH.length; i++) {
+                                                    const x = Math.round(i * stepX);
+                                                    const y = Math.round(height - (rH[i] / maxV) * usableH - 1);
+                                                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                                                }
+                                                ctx.stroke();
+
+                                                ctx.beginPath();
+                                                ctx.strokeStyle = root.cSuccess;
+                                                ctx.lineWidth = 1.2;
+                                                for (let i = 0; i < tH.length; i++) {
+                                                    const x = Math.round(i * stepX);
+                                                    const y = Math.round(height - (tH[i] / maxV) * usableH - 1);
+                                                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                                                }
+                                                ctx.stroke();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Network sub-tabs (Wi-Fi | VPN & USB | QR Share) with GPU Translate capsule
+                                Rectangle {
+                                    id: subTabTrack
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 34
+                                    radius: root.rad10
+                                    color: root.cCard
+                                    border.width: 1
+                                    border.color: root.cBorder
+
+                                    readonly property real innerW: Math.max(3, width - 6)
+                                    readonly property real slotW: innerW / 3.0
+
+                                    Rectangle {
+                                        y: 3
+                                        height: parent.height - 6
+                                        width: Math.max(0, subTabTrack.slotW)
+                                        radius: root.rad8
+                                        color: root.cAccent
+                                        transform: Translate {
+                                            x: 3 + root.currentTab * subTabTrack.slotW
+                                            Behavior on x {
+                                                enabled: root.allowAnims
+                                                NumberAnimation {
+                                                    duration: root.d(230)
+                                                    easing.type: Easing.OutBack
+                                                    easing.overshoot: 0.72
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 3
+                                        spacing: 0
+
+                                        Repeater {
+                                            model: root.tabMeta
+                                            delegate: Item {
+                                                id: tabBtn
+                                                required property var modelData
+                                                readonly property bool sel: root.currentTab === modelData.idx
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: true
+                                                scale: subTabMa.pressed ? 0.94 : 1.0
+                                                Behavior on scale {
+                                                    enabled: root.allowAnims
+                                                    NumberAnimation { duration: root.d(170); easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+                                                }
+
+                                                Text {
+                                                    anchors.fill: parent
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    text: tabBtn.modelData.idx === 0
+                                                          ? ("Wi-Fi (" + root.networks.length + ")")
+                                                          : tabBtn.modelData.title
+                                                    textFormat: Text.PlainText
+                                                    renderType: Text.QtRendering
+                                                    font.family: root.fMono; font.pixelSize: root.fs10; font.bold: tabBtn.sel
+                                                    color: tabBtn.sel ? root.cOnAccent : root.cTextDim
+                                                }
+                                                MouseArea {
+                                                    id: subTabMa
+                                                    anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: root.currentTab = tabBtn.modelData.idx
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Status / error line
+                                Rectangle {
+                                    visible: root.errorText !== "" || root.statusText !== ""
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 28
+                                    radius: root.rad8
+                                    color: root.errorText !== "" ? root.cDanger14 : root.cAccent14
+                                    border.width: 1
+                                    border.color: root.errorText !== "" ? root.cDanger40 : root.cAccent40
+
+                                    Text {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10; anchors.rightMargin: 10
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                        text: root.errorText !== "" ? root.errorText : root.statusText
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        font.family: root.fMono; font.pixelSize: root.fs10
+                                        color: root.errorText !== "" ? root.cDanger : root.cText
+                                    }
+                                }
 
                 // Ленивый Inline password prompt (создаётся только когда pendingSsid !== "")
                 Loader {
@@ -979,13 +1213,20 @@ PanelWindow {
                         visible: root.currentTab === 0
                         anchors.fill: parent
                         clip: true
-                        spacing: 6
+                        spacing: 7
                         model: root.networks
                         reuseItems: true
                         cacheBuffer: 320
                         pixelAligned: true
                         interactive: contentHeight > height
                         boundsBehavior: Flickable.StopAtBounds
+
+                        Connections {
+                            target: root
+                            function onScrollWifiRequested(idx: int): void {
+                                wifiList.positionViewAtIndex(idx, ListView.Contain);
+                            }
+                        }
 
                         Text {
                             anchors.centerIn: parent
@@ -1038,10 +1279,12 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 6
                                         Text {
+                                            Layout.fillWidth: true
                                             text: netRow.modelData ? netRow.modelData.ssid : ""
                                             textFormat: Text.PlainText
+                                            renderType: Text.QtRendering
                                             font.family: root.fDisplay; font.pixelSize: root.fs12; font.bold: true
-                                            color: root.cText; elide: Text.ElideRight; Layout.maximumWidth: 230
+                                            color: root.cText; elide: Text.ElideRight
                                         }
                                         Rectangle {
                                             visible: Boolean(netRow.modelData && netRow.modelData.band !== "")
@@ -1107,18 +1350,21 @@ PanelWindow {
                                     id: fgBtn
                                     visible: netRow.isSaved
                                     readonly property bool armed: netRow.modelData && root.forgetConfirmCon === netRow.modelData.conName
-                                    Layout.preferredHeight: 26; Layout.preferredWidth: fgT.implicitWidth + 12; radius: root.rad7
+                                    Layout.preferredHeight: 28; Layout.preferredWidth: Math.ceil(fgT.implicitWidth) + 14; radius: root.rad7
                                     color: armed ? root.cDanger : "transparent"
                                     border.width: 1; border.color: armed ? root.cDanger : root.cBorder
+                                    scale: fgMa.pressed ? 0.94 : 1.0
+                                    Behavior on scale { enabled: root.allowAnims; NumberAnimation { duration: root.d(180); easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
                                     Text {
-                                        id: fgT; anchors.fill: parent
-                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                        text: fgBtn.armed ? "DEL?" : "󰆴"
+                                        id: fgT; anchors.centerIn: parent
+                                        text: fgBtn.armed ? "Confirm?" : "󰆴"
                                         textFormat: Text.PlainText
-                                        font.family: root.fMono; font.pixelSize: 10
+                                        renderType: Text.QtRendering
+                                        font.family: root.fMono; font.pixelSize: root.fs10; font.bold: fgBtn.armed
                                         color: fgBtn.armed ? "#FFFFFF" : root.cTextDim
                                     }
                                     MouseArea {
+                                        id: fgMa
                                         anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             const cn = netRow.modelData.conName;
@@ -1134,18 +1380,21 @@ PanelWindow {
 
                                 // Connect / Disconnect button
                                 Rectangle {
-                                    Layout.preferredHeight: 26; Layout.preferredWidth: cnT.implicitWidth + 14; radius: root.rad7
-                                    color: netRow.isAct ? root.cCard : root.cAccent
+                                    Layout.preferredHeight: 28; Layout.preferredWidth: Math.ceil(cnT.implicitWidth) + 18; radius: root.rad7
+                                    color: netRow.isAct ? root.cElevated : root.cAccent
                                     border.width: 1; border.color: netRow.isAct ? root.cBorder : root.cAccent
+                                    scale: cnMa.pressed ? 0.94 : 1.0
+                                    Behavior on scale { enabled: root.allowAnims; NumberAnimation { duration: root.d(180); easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
                                     Text {
-                                        id: cnT; anchors.fill: parent
-                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                        text: netRow.isAct ? "OFF" : "JOIN"
+                                        id: cnT; anchors.centerIn: parent
+                                        text: netRow.isAct ? "Disconnect" : "Connect"
                                         textFormat: Text.PlainText
-                                        font.family: root.fMono; font.pixelSize: 10; font.bold: true
+                                        renderType: Text.QtRendering
+                                        font.family: root.fMono; font.pixelSize: root.fs10; font.bold: true
                                         color: netRow.isAct ? root.cText : root.cOnAccent
                                     }
                                     MouseArea {
+                                        id: cnMa
                                         anchors.fill: parent; hoverEnabled: false; cursorShape: Qt.PointingHandCursor
                                         onClicked: root.connectNetwork(netRow.modelData)
                                     }
@@ -1460,10 +1709,29 @@ PanelWindow {
                                         visible: root.qrLabel !== "" || root.qrError !== "" || root.qrLoading
                                         text: root.qrLoading ? "Generating QR…" : (root.qrError !== "" ? root.qrError : root.qrLabel)
                                         textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
                                         font.family: root.fMono; font.pixelSize: 11
                                         color: root.qrError !== "" ? root.cDanger : root.cTextDim
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                            }
+                        }
+                    }
+
+                    // TAB 1: Bluetooth (lazy-loaded)
+                    Loader {
+                        id: bluetoothTabLoader
+                        anchors.fill: parent
+                        active: root.overlayVisible && (root.mainTab === 1 || root._btTabLoaded)
+                        visible: root.mainTab === 1
+                        sourceComponent: Component {
+                            BluetoothTab_UX {
+                                host: root
+                                tabActive: root.overlayVisible && root.mainTab === 1
                             }
                         }
                     }
