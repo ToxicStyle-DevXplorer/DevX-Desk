@@ -1116,9 +1116,9 @@ Rectangle {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             const target = topIsland.hoveredWsId;
+                                            if (target > 0) topIsland.hyprWorkspace(target);
                                             topIsland.popupHovered = false;
                                             topIsland.hoveredWsId = -1;
-                                            if (target > 0) Qt.callLater(() => topIsland.hyprWorkspace(target));
                                         }
                                     }
                                 }

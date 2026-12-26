@@ -34,17 +34,22 @@ Singleton {
     //   externalChanged, blockedReason, blockedMime }
     property var tabs: []
     property int activeTabIndex: -1
-    readonly property var activeTab: (activeTabIndex >= 0 && activeTabIndex < tabs.length) ? tabs[activeTabIndex] : null
+    property var activeTab: null
+    property bool _syncingActiveTab: false
     property string _activeFileViewPath: ""
 
-    function _syncActiveFileViewPath() {
+    function _syncActiveState() {
+        if (_syncingActiveTab) return;
+        _syncingActiveTab = true;
         let t = (activeTabIndex >= 0 && activeTabIndex < tabs.length) ? tabs[activeTabIndex] : null;
+        if (activeTab !== t) activeTab = t;
         let nextPath = (t && !t.isScratch && t.blockedReason === "") ? t.path : "";
         if (_activeFileViewPath !== nextPath) _activeFileViewPath = nextPath;
+        _syncingActiveTab = false;
     }
 
-    onTabsChanged: Qt.callLater(_syncActiveFileViewPath)
-    onActiveTabIndexChanged: Qt.callLater(_syncActiveFileViewPath)
+    onTabsChanged: _syncActiveState()
+    onActiveTabIndexChanged: _syncActiveState()
     property int bufferVersion: 0 // bumped when active tab content is loaded/reloaded programmatically
 
     // --- Recent Files & Persisted Editor Preferences ---

@@ -1,0 +1,5 @@
+ActivityPulseOverlay 1.0 ActivityPulseOverlay.qml
+ActivityOverviewTab_UI 1.0 ActivityOverviewTab_UI.qml
+ActivityBatteryTab_UI 1.0 ActivityBatteryTab_UI.qml
+ActivityTimelineTab_UI 1.0 ActivityTimelineTab_UI.qml
+ActivityWellbeingTab_UI 1.0 ActivityWellbeingTab_UI.qml

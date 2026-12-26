@@ -28,6 +28,8 @@ import "components/AgentDrawer"
 import "components/DeviceBridge"
 import "components/DropShelf"
 import "components/MediaLab"
+import "components/VaultLab"
+import "components/ActivityPulse"
 
 ShellRoot {
     DesktopWidgets { id: desktopWidgets }
@@ -780,6 +782,128 @@ ShellRoot {
         id: medialabUnloadTimer
         interval: 550
         onTriggered: if (!medialabLoader.item || (!medialabLoader.item.overlayVisible && !medialabLoader.item.hasBackgroundJob)) medialabLoader.active = false
+    }
+
+    // --- 8c. VaultLab (Super + I): Crypto Key Forge, KeePassXC, TOTP & Audit ---
+    IpcHandler {
+        target: "vaultlab"
+        function _dispatch(action: string): void {
+            vaultlabUnloadTimer.stop();
+            if (vaultlabLoader.active && vaultlabLoader.item) {
+                vaultlabLoader.runAction(action);
+                return;
+            }
+            vaultlabLoader.pendingAction = action;
+            vaultlabLoader.active = true;
+            if (vaultlabLoader.item) vaultlabLoader.flushPending();
+        }
+        function toggle(): void { _dispatch("toggle"); }
+        function open(): void { _dispatch("open"); }
+        function openGenerator(): void { _dispatch("openGenerator"); }
+        function close(): void {
+            vaultlabLoader.pendingAction = "";
+            if (vaultlabLoader.item) vaultlabLoader.item.close();
+        }
+        function lock(): void {
+            if (vaultlabLoader.item) vaultlabLoader.item.lock();
+            else _dispatch("lock");
+        }
+    }
+    LazyLoader {
+        id: vaultlabLoader
+        active: false
+        property string pendingAction: ""
+        function runAction(action: string): void {
+            if (!item) return;
+            if (action === "toggle") item.toggle();
+            else if (action === "open") item.open();
+            else if (action === "openGenerator") item.openGenerator();
+            else if (action === "lock") item.lock();
+        }
+        function flushPending(): void {
+            if (!item || !pendingAction) return;
+            const act = pendingAction;
+            pendingAction = "";
+            runAction(act);
+        }
+        onItemChanged: if (item) flushPending()
+        component: Component { VaultLabOverlay {} }
+    }
+    Connections {
+        target: vaultlabLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (vaultlabLoader.item && (vaultlabLoader.item.overlayVisible || vaultlabLoader.item.hasBackgroundJob)) vaultlabUnloadTimer.stop();
+            else vaultlabUnloadTimer.restart();
+        }
+        function onHasBackgroundJobChanged() {
+            if (vaultlabLoader.item && (vaultlabLoader.item.overlayVisible || vaultlabLoader.item.hasBackgroundJob)) vaultlabUnloadTimer.stop();
+            else vaultlabUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: vaultlabUnloadTimer
+        interval: 550
+        onTriggered: if (!vaultlabLoader.item || (!vaultlabLoader.item.overlayVisible && !vaultlabLoader.item.hasBackgroundJob)) vaultlabLoader.active = false
+    }
+
+    // --- 8d. ActivityPulse (Super + N): Activity, Battery Impact & Wellbeing ---
+    IpcHandler {
+        target: "activitypulse"
+        function _dispatch(action: string, argInt: int): void {
+            activityPulseUnloadTimer.stop();
+            if (activityPulseLoader.active && activityPulseLoader.item) {
+                activityPulseLoader.runAction(action, argInt);
+                return;
+            }
+            activityPulseLoader.pendingAction = action;
+            activityPulseLoader.pendingArg = argInt;
+            activityPulseLoader.active = true;
+            if (activityPulseLoader.item) activityPulseLoader.flushPending();
+        }
+        function toggle(): void { _dispatch("toggle", 0); }
+        function open(): void { _dispatch("open", 0); }
+        function openTab(idx: int): void { _dispatch("openTab", idx); }
+        function close(): void {
+            activityPulseLoader.pendingAction = "";
+            if (activityPulseLoader.item) activityPulseLoader.item.close();
+        }
+        function togglePrivacy(): void { _dispatch("togglePrivacy", 0); }
+    }
+    LazyLoader {
+        id: activityPulseLoader
+        active: false
+        property string pendingAction: ""
+        property int pendingArg: 0
+        function runAction(action: string, argInt: int): void {
+            if (!item) return;
+            if (action === "toggle") item.toggle();
+            else if (action === "open") item.open();
+            else if (action === "openTab") item.openTab(argInt);
+            else if (action === "togglePrivacy") item.togglePrivacy();
+        }
+        function flushPending(): void {
+            if (!item || !pendingAction) return;
+            const act = pendingAction;
+            const arg = pendingArg;
+            pendingAction = "";
+            runAction(act, arg);
+        }
+        onItemChanged: if (item) flushPending()
+        component: Component { ActivityPulseOverlay {} }
+    }
+    Connections {
+        target: activityPulseLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (activityPulseLoader.item && (activityPulseLoader.item.overlayVisible || activityPulseLoader.item.hasBackgroundJob)) activityPulseUnloadTimer.stop();
+            else activityPulseUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: activityPulseUnloadTimer
+        interval: 550
+        onTriggered: if (!activityPulseLoader.item || (!activityPulseLoader.item.overlayVisible && !activityPulseLoader.item.hasBackgroundJob)) activityPulseLoader.active = false
     }
 
     // --- 9. Per-Component Visual Style Overlay (ленивая загрузка, 0% CPU/VRAM в покое) ---

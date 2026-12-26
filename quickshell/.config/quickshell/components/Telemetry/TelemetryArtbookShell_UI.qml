@@ -380,12 +380,28 @@ Item {
         }
     }
 
-    // Ленивый штамп-тост (0 узлов в покое)
+    // Ленивый штамп-тост (0 узлов в покое, без binding loop на Loader.active)
+    Timer {
+        id: stampUnloadTimer
+        interval: 320
+        onTriggered: if (book.stamp.length === 0) stampLoader.keepAlive = false
+    }
+    Connections {
+        target: book
+        function onStampChanged(): void {
+            if (book.stamp.length > 0) {
+                stampUnloadTimer.stop();
+                stampLoader.keepAlive = true;
+            } else {
+                stampUnloadTimer.restart();
+            }
+        }
+    }
     Loader {
         id: stampLoader
-        readonly property var stampItem: item
+        property bool keepAlive: false
         anchors.centerIn: parent
-        active: book.stamp.length > 0 || (stampItem !== null && stampItem.opacity > 0.01)
+        active: book.stamp.length > 0 || keepAlive
         sourceComponent: Component {
             Rectangle {
                 id: stampBox

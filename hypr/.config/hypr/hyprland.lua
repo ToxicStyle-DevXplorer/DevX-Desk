@@ -37,6 +37,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("sh -c 'systemctl --user start hyprpolkitagent 2>/dev/null || /usr/lib/hyprpolkitagent 2>/dev/null || /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 2>/dev/null || true'")
     hl.exec_cmd("hypridle")
     hl.exec_cmd(home .. "/.config/quickshell/components/Clipboard/clip_daemon --watch")
+    hl.exec_cmd(home .. "/.config/quickshell/scripts/activity_helper --daemon")
 end)
 
 -------------------------------
@@ -185,7 +186,7 @@ hl.bind(mainMod .. " + SHIFT + B", hl.dsp.exec_cmd("quickshell ipc call studio c
 -- Верхний ряд (Y U [I свободно без ALT] O P)
 hl.bind(mainMod .. " + Y",               hl.dsp.exec_cmd("quickshell ipc call youtube toggle"))             -- YouTube
 hl.bind(mainMod .. " + U",               hl.dsp.exec_cmd("quickshell ipc call hardwarelab toggle"))         -- HardwareLab (Serial, батареи, слои)
--- SUPER + I свободен (резерв под новый модуль)
+hl.bind(mainMod .. " + I",               hl.dsp.exec_cmd("quickshell ipc call vaultlab toggle"))            -- VaultLab: генератор ключей, KeePassXC, TOTP, Audit
 hl.bind(mainMod .. " + ALT + I",         hl.dsp.exec_cmd("quickshell ipc call dropshelf toggle"))           -- DropShelf: показать / скрыть полку
 hl.bind(mainMod .. " + ALT + SHIFT + I", hl.dsp.exec_cmd("quickshell ipc call dropshelf addClipboard"))     -- DropShelf: быстро закинуть из буфера
 hl.bind(mainMod .. " + O",               hl.dsp.exec_cmd("quickshell ipc call devports toggle"))            -- DevPorts (порты, Docker, systemd, логи)
@@ -198,7 +199,8 @@ hl.bind(mainMod .. " + K", hl.dsp.exec_cmd("sh -c '\"$HOME/.local/bin/ffpick\"'"
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("quickshell ipc call devx lock"))                                -- Lock screen
 
 -- Нижний ряд (N M) и дубль терминала
-hl.bind(mainMod .. " + N",      hl.dsp.exec_cmd("quickshell ipc call devicebridge toggle"))                 -- DeviceBridge (KDE Connect, LocalSend, scrcpy)
+hl.bind(mainMod .. " + N",         hl.dsp.exec_cmd("quickshell ipc call activitypulse toggle"))              -- ActivityPulse (трекер активности, батареи и фокуса)
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("quickshell ipc call devicebridge toggle"))               -- DeviceBridge (KDE Connect, LocalSend, scrcpy)
 hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd("quickshell ipc call devx togglePower"))                    -- Power Menu
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))                                                  -- Дубль терминала под правую руку
 
@@ -312,7 +314,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-component-style|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge|devx-dropshelf|devx-medialab|devx-musicplayer|devx-overview|devx-shortcuts-dock)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-component-style|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge|devx-dropshelf|devx-medialab|devx-vaultlab|devx-activitypulse|devx-musicplayer|devx-overview|devx-shortcuts-dock)$" },
     blur  = true,
     ignore_alpha = 0.25,
 })

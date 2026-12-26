@@ -614,7 +614,7 @@ PanelWindow {
         }
 
         _pumpQueue();
-        busy = (_inFlight || _queue.length > 0);
+        busy = (_inFlight || _queue.length > 0 || crocActive);
     }
 
     function startCrocSend(): void {
@@ -713,17 +713,23 @@ PanelWindow {
                 } catch (e) {}
             }
         }
-        onExited: {
+        onExited: (exitCode) => {
             if (root.crocActive) {
+                root.crocActive = false;
+                root.crocDirection = "";
+                root.busy = (root._inFlight || root._queue.length > 0);
+                if (exitCode !== 0 && root.statusMsg === "") {
+                    root.flash("Ошибка P2P процесса (код " + exitCode + ")", true);
+                }
+            }
+        }
+        onRunningChanged: {
+            if (!running && root.crocActive) {
                 root.crocActive = false;
                 root.crocDirection = "";
                 root.busy = (root._inFlight || root._queue.length > 0);
             }
         }
-    }
-
-    Component.onDestruction: {
-        cancelCroc();
     }
 
     Process {
@@ -771,6 +777,7 @@ PanelWindow {
     }
 
     Component.onDestruction: {
+        cancelCroc();
         saveDebounceTimer.stop();
         flashTimer.stop();
         helperProc.running = false;

@@ -260,15 +260,19 @@ PanelWindow {
 
     ListModel { id: serialModel }
 
-    // Мгновенное обновление SPLIT KB LAYER через inotify (только когда окно открыто)
+    // Мгновенное обновление SPLIT KB LAYER через inotify (только когда окно открыто и файл существует)
+    property bool kbLayerExists: false
     FileView {
         id: kbLayerView
-        path: root.kbLayerPath
-        watchChanges: root.overlayVisible
+        path: (root.overlayVisible && root.kbLayerExists) ? root.kbLayerPath : ""
+        watchChanges: root.overlayVisible && root.kbLayerExists
         blockLoading: false
         onFileChanged: reload()
         onLoaded: root.kbLayerText = root.parseKbLayer(text())
-        onLoadFailed: root.kbLayerText = ""
+        onLoadFailed: {
+            root.kbLayerExists = false;
+            root.kbLayerText = "";
+        }
     }
 
     Process {
@@ -291,7 +295,11 @@ PanelWindow {
                         root._lastBatsJson = batsJson;
                         root.batteries = newBats;
                     }
-                    if (d.kbLayer !== undefined) root.kbLayerText = String(d.kbLayer);
+                    if (d.kbLayer !== undefined) {
+                        const kl = String(d.kbLayer);
+                        root.kbLayerText = kl;
+                        root.kbLayerExists = kl.length > 0;
+                    }
 
                     // Авто-выбор / проверка исчезнувшего порта
                     if (!root.serialConnected) {
