@@ -26,23 +26,23 @@ QtObject {
 
     property var scheduleList: [
         // Monday (0)
-        { id: "mon_1", weekday: 0, start: "13:30", end: "15:00", subject: "CAL1", room: "B202", type: "SEC005", teacher: "Safarov Utkir" },
-        { id: "mon_2", weekday: 0, start: "17:00", end: "18:30", subject: "P1", room: "A606", type: "SEC005", teacher: "Tashkhodjayev Rustam" },
+        { id: "mon_1", weekday: 0, start: "13:30", end: "15:00", subject: "CAL1", room: "B202", type: "SEC005", teacher: "Prof. A" },
+        { id: "mon_2", weekday: 0, start: "17:00", end: "18:30", subject: "P1", room: "A606", type: "SEC005", teacher: "Prof. B" },
         // Tuesday (1)
-        { id: "tue_1", weekday: 1, start: "08:00", end: "09:30", subject: "INTRO IT", room: "A203", type: "SEC005", teacher: "Abdullaev Sarvar" },
-        { id: "tue_2", weekday: 1, start: "11:00", end: "13:00", subject: "AER", room: "A614", type: "SEC009", teacher: "Neyaskulova Rano" },
-        { id: "tue_3", weekday: 1, start: "13:30", end: "15:00", subject: "AE1", room: "A706", type: "SEC009", teacher: "Ergasheva Nazima" },
+        { id: "tue_1", weekday: 1, start: "08:00", end: "09:30", subject: "INTRO IT", room: "A203", type: "SEC005", teacher: "Prof. C" },
+        { id: "tue_2", weekday: 1, start: "11:00", end: "13:00", subject: "AER", room: "A614", type: "SEC009", teacher: "Prof. D" },
+        { id: "tue_3", weekday: 1, start: "13:30", end: "15:00", subject: "AE1", room: "A706", type: "SEC009", teacher: "Prof. E" },
         // Wednesday (2)
-        { id: "wed_1", weekday: 2, start: "08:00", end: "09:30", subject: "P1", room: "A606", type: "SEC005", teacher: "Tashkhodjayev Rustam" },
-        { id: "wed_2", weekday: 2, start: "11:00", end: "12:30", subject: "OOP1", room: "B103 PC LAB", type: "SEC005", teacher: "Suvanov Sharof" },
-        { id: "wed_3", weekday: 2, start: "12:30", end: "14:00", subject: "CAL1", room: "B209", type: "SEC005", teacher: "Safarov Utkir" },
+        { id: "wed_1", weekday: 2, start: "08:00", end: "09:30", subject: "P1", room: "A606", type: "SEC005", teacher: "Prof. B" },
+        { id: "wed_2", weekday: 2, start: "11:00", end: "12:30", subject: "OOP1", room: "B103 PC LAB", type: "SEC005", teacher: "Prof. F" },
+        { id: "wed_3", weekday: 2, start: "12:30", end: "14:00", subject: "CAL1", room: "B209", type: "SEC005", teacher: "Prof. A" },
         // Thursday (3)
         { id: "thu_1", weekday: 3, start: "11:00", end: "12:00", subject: "MENTAL EDUCATION", room: "B304 CONF", type: "SEC001", teacher: "" },
-        { id: "thu_2", weekday: 3, start: "12:00", end: "14:00", subject: "PE1", room: "A502/A504", type: "SEC010", teacher: "Tashkhodjayev Rustam" },
+        { id: "thu_2", weekday: 3, start: "12:00", end: "14:00", subject: "PE1", room: "A502/A504", type: "SEC010", teacher: "Prof. B" },
         // Friday (4)
-        { id: "fri_1", weekday: 4, start: "08:00", end: "09:30", subject: "INTRO IT", room: "B103 PC LAB", type: "SEC005", teacher: "Anvarov Akobirkhuja" },
-        { id: "fri_2", weekday: 4, start: "09:30", end: "11:00", subject: "OOP1", room: "B103 PC LAB", type: "SEC005", teacher: "Suvanov Sharof" },
-        { id: "fri_3", weekday: 4, start: "11:30", end: "13:00", subject: "AE1", room: "A705", type: "SEC009", teacher: "Ergasheva Nazima" }
+        { id: "fri_1", weekday: 4, start: "08:00", end: "09:30", subject: "INTRO IT", room: "B103 PC LAB", type: "SEC005", teacher: "Prof. G" },
+        { id: "fri_2", weekday: 4, start: "09:30", end: "11:00", subject: "OOP1", room: "B103 PC LAB", type: "SEC005", teacher: "Prof. F" },
+        { id: "fri_3", weekday: 4, start: "11:30", end: "13:00", subject: "AE1", room: "A705", type: "SEC009", teacher: "Prof. E" }
     ]
     property var tasksList: []
     property var draftsBySubject: ({})
@@ -1248,16 +1248,17 @@ QtObject {
         importFcProc.stdinEnabled = false;
     }
 
+    signal filePickerRequested(var filters, string callbackId)
+
     function pickFlashcardImportFile() {
-        pickFileProc.command = [
-            "zenity",
-            "--file-selection",
-            "--title=Выбрать файл с карточками",
-            "--file-filter=Text & Markdown (*.txt *.md *.tsv *.csv) | *.txt *.md *.tsv *.csv",
-            "--file-filter=All files | *"
-        ];
-        pickFileProc.running = false;
-        pickFileProc.running = true;
+        root.filePickerRequested([".md", ".txt", ".json", ".tsv", ".csv"], "student-flashcards");
+    }
+
+    function deliverPickedFile(callbackId, pickedPath) {
+        const picked = String(pickedPath || "").trim();
+        if (callbackId === "student-flashcards" && picked !== "") {
+            root.flashcardFilePicked(picked);
+        }
     }
 
     function markFlashcard(cardId, status) {
@@ -1627,17 +1628,6 @@ QtObject {
                     }
                 } catch (err) {
                     root.flashcardsImported(false, 0, "Ошибка разбора JSON: " + err);
-                }
-            }
-        }
-    }
-
-    property Process pickFileProc: Process {
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const picked = text.trim();
-                if (picked !== "") {
-                    root.flashcardFilePicked(picked);
                 }
             }
         }

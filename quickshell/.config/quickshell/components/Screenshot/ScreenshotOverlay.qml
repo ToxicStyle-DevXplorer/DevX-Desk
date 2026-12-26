@@ -356,6 +356,69 @@ Item {
     property real flashOpacity: 0.0
     property bool _readyForSecondary: false
 
+    // 60s Hardware Replay Buffer (gpu-screen-recorder)
+    property bool replayRunning: false
+    property bool replayInstalled: true
+    property int replaySec: 60
+    property bool replayBusy: false
+    property string replayFeedback: ""
+
+    Timer {
+        id: replayFeedbackTimer
+        interval: 2600
+        onTriggered: root.replayFeedback = ""
+    }
+
+    Process {
+        id: replayProc
+        onRunningChanged: if (!running) root.replayBusy = false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.replayBusy = false;
+                const raw = (text || "").trim();
+                if (!raw) return;
+                try {
+                    const obj = JSON.parse(raw);
+                    if (obj.running !== undefined) root.replayRunning = Boolean(obj.running);
+                    if (obj.installed !== undefined) root.replayInstalled = Boolean(obj.installed);
+                    if (obj.sec !== undefined) root.replaySec = Math.max(5, Number(obj.sec) || 60);
+                    if (obj.saved === true) {
+                        root.replayFeedback = "Clip saved (" + root.replaySec + "s)";
+                        replayFeedbackTimer.restart();
+                    } else if (obj.ok === false && obj.error) {
+                        root.replayFeedback = String(obj.error);
+                        replayFeedbackTimer.restart();
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    function refreshReplayStatus(): void {
+        if (replayProc.running) return;
+        replayBusy = true;
+        replayProc.command = [root.helperBin, "--replay-status"];
+        replayProc.running = true;
+    }
+
+    function toggleReplayBuffer(): void {
+        if (replayBusy || replayProc.running) return;
+        replayBusy = true;
+        replayFeedback = "";
+        replayProc.command = root.replayRunning
+            ? [root.helperBin, "--replay-stop"]
+            : [root.helperBin, "--replay-start", String(root.replaySec)];
+        replayProc.running = true;
+    }
+
+    function saveReplayClip(): void {
+        if (!replayRunning || replayBusy || replayProc.running) return;
+        replayBusy = true;
+        replayFeedback = "";
+        replayProc.command = [root.helperBin, "--replay-save"];
+        replayProc.running = true;
+    }
+
     Process {
         id: actionProc
         onExited: root.requestQuit()
@@ -554,13 +617,18 @@ Item {
 
     Component.onCompleted: {
         root.forceActiveFocus();
-        Qt.callLater(() => { root._readyForSecondary = true; });
+        Qt.callLater(() => {
+            root._readyForSecondary = true;
+            root.refreshReplayStatus();
+        });
     }
 
     Component.onDestruction: {
         shutterAnim.stop();
+        replayFeedbackTimer.stop();
         if (actionProc.running) actionProc.running = false;
         if (cfgSaver.running) cfgSaver.running = false;
+        if (replayProc.running) replayProc.running = false;
     }
 
     Keys.onPressed: (e) => {
@@ -591,6 +659,10 @@ Item {
             e.accepted = true;
         } else if (e.key === Qt.Key_T) {
             root.executeAction("ocr");
+            e.accepted = true;
+        } else if (e.key === Qt.Key_R) {
+            if (root.replayRunning) root.saveReplayClip();
+            else root.toggleReplayBuffer();
             e.accepted = true;
         } else if (e.key === Qt.Key_Tab) {
             let nextIdx = (root.modeOrder.indexOf(root.mode) + 1) % root.modeOrder.length;

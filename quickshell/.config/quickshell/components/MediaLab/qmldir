@@ -1,0 +1,5 @@
+MediaLabOverlay 1.0 MediaLabOverlay.qml
+MediaVideoTab_UI 1.0 MediaVideoTab_UI.qml
+MediaImageTab_UI 1.0 MediaImageTab_UI.qml
+MediaPdfTab_UI 1.0 MediaPdfTab_UI.qml
+MediaDownloadTab_UI 1.0 MediaDownloadTab_UI.qml

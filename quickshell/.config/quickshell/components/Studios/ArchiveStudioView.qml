@@ -36,6 +36,74 @@ Item {
     property int packedSize: 0
     property int ratioPct: 0
     property bool encrypted: false
+    readonly property string secretHelperBin: decodeURIComponent(
+        Qt.resolvedUrl("../../scripts/secret_helper").toString().replace(/^file:\/\//, "")
+    )
+    property string _pendingKeyringPwd: ""
+    property string keyringHint: ""
+
+    function archiveKeyringKey(): string {
+        const p = String(arRoot.archivePath || "");
+        const idx = p.lastIndexOf("/");
+        const base = idx >= 0 ? p.slice(idx + 1) : p;
+        return "archive:" + (base || "default");
+    }
+
+    function fetchArchivePwdFromKeyring(): void {
+        if (!arRoot.archivePath || kpGetProc.running) return;
+        keyringHint = "Поиск в KeePassXC…";
+        kpGetProc.command = [arRoot.secretHelperBin, "--get", "devx-archive", arRoot.archiveKeyringKey()];
+        kpGetProc.running = true;
+    }
+
+    function saveArchivePwdToKeyring(pwd: string): void {
+        if (!arRoot.archivePath || !pwd || kpSetProc.running) return;
+        _pendingKeyringPwd = pwd + "\n";
+        keyringHint = "Сохранение в KeePassXC…";
+        kpSetProc.command = [arRoot.secretHelperBin, "--set-stdin", "devx-archive", arRoot.archiveKeyringKey()];
+        kpSetProc.stdinEnabled = true;
+        kpSetProc.running = true;
+    }
+
+    Process {
+        id: kpGetProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (text || "").trim();
+                if (!raw || raw.startsWith("{")) {
+                    arRoot.keyringHint = "Откройте KeePassXC (или запись не найдена)";
+                    return;
+                }
+                arRoot.sessionPassword = raw;
+                arRoot.keyringHint = "Пароль получен из KeePassXC";
+                arRoot.needsPassword = false;
+                arRoot.loadArchiveList();
+            }
+        }
+    }
+
+    Process {
+        id: kpSetProc
+        stdinEnabled: true
+        onStarted: {
+            if (arRoot._pendingKeyringPwd !== "") {
+                write(arRoot._pendingKeyringPwd);
+                arRoot._pendingKeyringPwd = "";
+            }
+            stdinEnabled = false;
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const r = JSON.parse((text || "").trim() || "{}");
+                    arRoot.keyringHint = r.ok ? "Сохранено в KeePassXC" : "Разблокируйте KeePassXC";
+                } catch (e) {
+                    arRoot.keyringHint = "Ошибка KeePassXC";
+                }
+            }
+        }
+    }
+
     property bool needsPassword: false
     property string sessionPassword: "" // in-memory ONLY, cleared on close/switch
 
@@ -702,7 +770,30 @@ Item {
                             arRoot.loadArchiveList();
                         }
                     }
-                    Item { Layout.fillWidth: true }
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
+                        label: "\uf084 Из KeePassXC"
+                        mono: true
+                        onTriggered: arRoot.fetchArchivePwdFromKeyring()
+                    }
+                    StudioButton_UX {
+                        implicitHeight: 26; fontSize: 10
+                        label: "\uf0c7 В KeePassXC"
+                        mono: true
+                        enabled: pwdIn.text.length > 0
+                        onTriggered: arRoot.saveArchivePwdToKeyring(pwdIn.text)
+                    }
+                    Text {
+                        visible: arRoot.keyringHint !== ""
+                        text: arRoot.keyringHint
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        color: Theme.uiTextDim
+                        font.family: Theme.uiFontMono; font.pixelSize: 9
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    Item { visible: arRoot.keyringHint === ""; Layout.fillWidth: true }
                 }
             }
         }

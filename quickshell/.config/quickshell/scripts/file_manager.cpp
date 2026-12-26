@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -905,6 +906,326 @@ int cmd_copy_content(const std::string& kind, const std::string& raw_path) {
     return ok ? 0 : 1;
 }
 
+bool fm_which_exists(std::string_view exe) {
+    if (exe.empty()) return false;
+    const char* path_env = std::getenv("PATH");
+    if (!path_env) return false;
+    std::string_view paths(path_env);
+    while (!paths.empty()) {
+        size_t pos = paths.find(':');
+        std::string_view dir = (pos == std::string_view::npos) ? paths : paths.substr(0, pos);
+        if (!dir.empty()) {
+            std::string full;
+            full.reserve(dir.size() + 1 + exe.size());
+            full.append(dir);
+            if (full.back() != '/') full.push_back('/');
+            full.append(exe);
+            if (::access(full.c_str(), X_OK) == 0) return true;
+        }
+        if (pos == std::string_view::npos) break;
+        paths.remove_prefix(pos + 1);
+    }
+    return false;
+}
+
+uint64_t fnv1a_head64k(const fs::path& p, uint64_t fsize, bool& ok) {
+    ok = false;
+    int fd = ::open(p.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    std::array<unsigned char, 65536> buf {};
+    uint64_t h = 14695981039346656037ULL;
+    ssize_t n = ::read(fd, buf.data(), buf.size());
+    if (n < 0) { ::close(fd); return 0; }
+    for (ssize_t i = 0; i < n; ++i) {
+        h ^= buf[static_cast<size_t>(i)];
+        h *= 1099511628211ULL;
+    }
+    if (fsize > 73728) {
+        if (::lseek(fd, static_cast<off_t>(fsize - 8192), SEEK_SET) >= 0) {
+            ssize_t tn = ::read(fd, buf.data(), 8192);
+            if (tn > 0) {
+                for (ssize_t i = 0; i < tn; ++i) {
+                    h ^= buf[static_cast<size_t>(i)];
+                    h *= 1099511628211ULL;
+                }
+            }
+        }
+    }
+    ::close(fd);
+    ok = true;
+    return h;
+}
+
+std::string full_file_dual_hash(const fs::path& p, bool& ok) {
+    ok = false;
+    int fd = ::open(p.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return {};
+    std::array<unsigned char, 65536> buf {};
+    uint64_t h1 = 14695981039346656037ULL;
+    uint64_t h2 = 0xcbf29ce484222325ULL ^ 0x9e3779b97f4a7c15ULL;
+    for (;;) {
+        ssize_t n = ::read(fd, buf.data(), buf.size());
+        if (n > 0) {
+            for (ssize_t i = 0; i < n; ++i) {
+                unsigned char b = buf[static_cast<size_t>(i)];
+                h1 ^= b;
+                h1 *= 1099511628211ULL;
+                h2 = ((h2 << 7) | (h2 >> 57)) ^ (static_cast<uint64_t>(b) * 0x100000001b3ULL);
+            }
+        } else if (n == 0) {
+            break;
+        } else if (errno == EINTR) {
+            continue;
+        } else {
+            ::close(fd);
+            return {};
+        }
+    }
+    ::close(fd);
+    ok = true;
+    char hex[36];
+    std::snprintf(hex, sizeof(hex), "%016llx%016llx",
+                  static_cast<unsigned long long>(h1),
+                  static_cast<unsigned long long>(h2));
+    return std::string(hex);
+}
+
+int cmd_find_dups(const std::string& raw_dir) {
+    std::string dir_s = expand_user(raw_dir);
+    std::error_code ec;
+    if (dir_s.empty() || !fs::is_directory(dir_s, ec)) {
+        std::cout << json({{"ok", false}, {"error", "Directory not found"}, {"groups", json::array()}, {"reclaimBytes", 0}}).dump() << '\n';
+        return 0;
+    }
+
+    struct DupGroup {
+        uint64_t size = 0;
+        std::vector<std::string> files;
+    };
+    std::vector<DupGroup> groups;
+    std::string engine = "native";
+
+    if (fm_which_exists("fclones")) {
+        CmdResult r = run_cmd_capture({"fclones", "group", "--format", "json", dir_s}, 45000, 16 * 1024 * 1024);
+        if (r.exit_code == 0 && !r.out.empty()) {
+            json fj = json::parse(r.out, nullptr, false);
+            if (!fj.is_discarded() && fj.is_object() && fj.contains("groups") && fj["groups"].is_array()) {
+                engine = "fclones";
+                for (const auto& g : fj["groups"]) {
+                    if (!g.is_object() || !g.contains("files") || !g["files"].is_array()) continue;
+                    DupGroup dg;
+                    dg.size = g.value("file_len", uint64_t(0));
+                    for (const auto& f : g["files"]) {
+                        if (f.is_string()) dg.files.push_back(f.get<std::string>());
+                    }
+                    if (dg.files.size() >= 2) groups.push_back(std::move(dg));
+                }
+            }
+        }
+    }
+
+    if (engine == "native") {
+        std::unordered_map<uint64_t, std::vector<fs::path>> by_size;
+        size_t scanned = 0;
+        constexpr size_t kMaxScanFiles = 50000;
+
+        auto it = fs::recursive_directory_iterator(dir_s, fs::directory_options::skip_permission_denied, ec);
+        auto end = fs::recursive_directory_iterator();
+        for (; it != end && scanned < kMaxScanFiles; it.increment(ec)) {
+            if (ec) { ec.clear(); continue; }
+            std::error_code ec2;
+            const auto& entry = *it;
+            if (entry.is_symlink(ec2)) continue;
+            if (entry.is_directory(ec2)) {
+                std::string dn = entry.path().filename().string();
+                if (dn == ".git" || dn == "node_modules" || dn == ".cache") {
+                    it.disable_recursion_pending();
+                }
+                continue;
+            }
+            if (!entry.is_regular_file(ec2)) continue;
+            uint64_t sz = entry.file_size(ec2);
+            if (ec2 || sz == 0) continue;
+            by_size[sz].push_back(entry.path());
+            ++scanned;
+        }
+
+        for (auto& [sz, paths] : by_size) {
+            if (paths.size() < 2) continue;
+            std::unordered_map<uint64_t, std::vector<fs::path>> by_head;
+            for (const auto& p : paths) {
+                bool ok = false;
+                uint64_t hh = fnv1a_head64k(p, sz, ok);
+                if (ok) by_head[hh].push_back(p);
+            }
+            for (auto& [hh, hpaths] : by_head) {
+                (void)hh;
+                if (hpaths.size() < 2) continue;
+                std::unordered_map<std::string, std::vector<std::string>> by_full;
+                for (const auto& p : hpaths) {
+                    bool ok = false;
+                    std::string fh = full_file_dual_hash(p, ok);
+                    if (ok) by_full[fh].push_back(p.string());
+                }
+                for (auto& [fh, fpaths] : by_full) {
+                    (void)fh;
+                    if (fpaths.size() < 2) continue;
+                    std::sort(fpaths.begin(), fpaths.end());
+                    groups.push_back({sz, std::move(fpaths)});
+                }
+            }
+        }
+    }
+
+    std::sort(groups.begin(), groups.end(), [](const DupGroup& a, const DupGroup& b) {
+        uint64_t ra = a.size * (a.files.size() > 1 ? a.files.size() - 1 : 0);
+        uint64_t rb = b.size * (b.files.size() > 1 ? b.files.size() - 1 : 0);
+        return ra > rb;
+    });
+
+    uint64_t reclaim = 0;
+    json g_arr = json::array();
+    size_t cap = std::min<size_t>(groups.size(), 200);
+    for (size_t i = 0; i < cap; ++i) {
+        const auto& g = groups[i];
+        reclaim += g.size * (g.files.size() > 1 ? g.files.size() - 1 : 0);
+        g_arr.push_back({{"size", g.size}, {"files", g.files}});
+    }
+
+    std::cout << json({
+        {"ok", true},
+        {"engine", engine},
+        {"groups", std::move(g_arr)},
+        {"totalGroups", groups.size()},
+        {"reclaimBytes", reclaim}
+    }).dump() << '\n';
+    return 0;
+}
+
+std::string sanitize_rclone_remote(std::string_view raw) {
+    while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.front()))) raw.remove_prefix(1);
+    while (!raw.empty() && (std::isspace(static_cast<unsigned char>(raw.back())) || raw.back() == ':')) raw.remove_suffix(1);
+    if (raw.empty() || raw.size() > 64) return {};
+    for (unsigned char c : raw) {
+        if (!(std::isalnum(c) || c == '-' || c == '_' || c == '.')) return {};
+    }
+    if (raw == "." || raw == ".." || raw.find("..") != std::string_view::npos) return {};
+    return std::string(raw);
+}
+
+std::unordered_set<std::string> read_proc_mountpoints() {
+    std::unordered_set<std::string> mounts;
+    std::ifstream ifs("/proc/mounts");
+    if (!ifs) return mounts;
+    std::string line;
+    while (std::getline(ifs, line)) {
+        size_t sp1 = line.find(' ');
+        if (sp1 == std::string::npos) continue;
+        size_t sp2 = line.find(' ', sp1 + 1);
+        if (sp2 == std::string::npos) continue;
+        std::string raw_mp = line.substr(sp1 + 1, sp2 - sp1 - 1);
+        // Unescape \040 (space) in /proc/mounts
+        std::string mp;
+        mp.reserve(raw_mp.size());
+        for (size_t i = 0; i < raw_mp.size(); ++i) {
+            if (raw_mp[i] == '\\' && i + 3 < raw_mp.size() && raw_mp.compare(i, 4, "\\040") == 0) {
+                mp.push_back(' ');
+                i += 3;
+            } else {
+                mp.push_back(raw_mp[i]);
+            }
+        }
+        mounts.insert(std::move(mp));
+    }
+    return mounts;
+}
+
+int cmd_rclone_list() {
+    if (!fm_which_exists("rclone")) {
+        std::cout << json({{"ok", true}, {"installed", false}, {"remotes", json::array()}}).dump() << '\n';
+        return 0;
+    }
+    CmdResult r = run_cmd_capture({"rclone", "listremotes"}, 5000, 65536);
+    auto mounts = read_proc_mountpoints();
+    fs::path cloud_root = fs::path(get_home()) / "Cloud";
+
+    json arr = json::array();
+    if (r.exit_code == 0) {
+        size_t pos = 0;
+        while (pos < r.out.size()) {
+            size_t nl = r.out.find('\n', pos);
+            std::string_view ln = (nl == std::string::npos) ? std::string_view(r.out).substr(pos) : std::string_view(r.out).substr(pos, nl - pos);
+            pos = (nl == std::string::npos) ? r.out.size() : nl + 1;
+            std::string name = sanitize_rclone_remote(ln);
+            if (name.empty()) continue;
+            std::string mp = (cloud_root / name).string();
+            arr.push_back({
+                {"name", name},
+                {"mountPath", mp},
+                {"mounted", mounts.count(mp) > 0}
+            });
+        }
+    }
+    std::cout << json({{"ok", true}, {"installed", true}, {"remotes", std::move(arr)}}).dump() << '\n';
+    return 0;
+}
+
+int cmd_rclone_mount(const std::string& raw_remote) {
+    if (!fm_which_exists("rclone")) {
+        std::cout << json({{"ok", false}, {"error", "rclone not installed (sudo pacman -S rclone)"}}).dump() << '\n';
+        return 0;
+    }
+    std::string name = sanitize_rclone_remote(raw_remote);
+    if (name.empty()) {
+        std::cout << json({{"ok", false}, {"error", "Invalid rclone remote name"}}).dump() << '\n';
+        return 0;
+    }
+    fs::path mp = fs::path(get_home()) / "Cloud" / name;
+    std::error_code ec;
+    fs::create_directories(mp, ec);
+
+    auto mounts = read_proc_mountpoints();
+    if (mounts.count(mp.string()) > 0) {
+        std::cout << json({{"ok", true}, {"remote", name}, {"mountPath", mp.string()}, {"mounted", true}}).dump() << '\n';
+        return 0;
+    }
+
+    CmdResult r = run_cmd_capture({
+        "rclone", "mount", name + ":", mp.string(),
+        "--vfs-cache-mode", "writes", "--daemon"
+    }, 12000, 65536);
+
+    if (r.exit_code == 0) {
+        std::cout << json({{"ok", true}, {"remote", name}, {"mountPath", mp.string()}, {"mounted", true}}).dump() << '\n';
+    } else {
+        std::cout << json({{"ok", false}, {"remote", name}, {"error", "rclone mount failed"}}).dump() << '\n';
+    }
+    return 0;
+}
+
+int cmd_rclone_unmount(const std::string& raw_remote) {
+    std::string name = sanitize_rclone_remote(raw_remote);
+    if (name.empty()) {
+        std::cout << json({{"ok", false}, {"error", "Invalid rclone remote name"}}).dump() << '\n';
+        return 0;
+    }
+    fs::path mp = fs::path(get_home()) / "Cloud" / name;
+    CmdResult r;
+    if (fm_which_exists("fusermount3")) {
+        r = run_cmd_capture({"fusermount3", "-u", mp.string()}, 8000, 16384);
+    } else if (fm_which_exists("fusermount")) {
+        r = run_cmd_capture({"fusermount", "-u", mp.string()}, 8000, 16384);
+    } else {
+        r = run_cmd_capture({"umount", mp.string()}, 8000, 16384);
+    }
+    if (r.exit_code == 0) {
+        std::cout << json({{"ok", true}, {"remote", name}, {"mountPath", mp.string()}, {"mounted", false}}).dump() << '\n';
+    } else {
+        std::cout << json({{"ok", false}, {"remote", name}, {"error", "Unmount failed (folder busy?)"}}).dump() << '\n';
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -969,6 +1290,22 @@ int main(int argc, char** argv) {
 
     if (cmd == "--copy-content" && argc >= 4) {
         return cmd_copy_content(argv[2], argv[3]);
+    }
+
+    if (cmd == "--find-dups" && argc >= 3) {
+        return cmd_find_dups(argv[2]);
+    }
+
+    if (cmd == "--rclone-list") {
+        return cmd_rclone_list();
+    }
+
+    if (cmd == "--rclone-mount" && argc >= 3) {
+        return cmd_rclone_mount(argv[2]);
+    }
+
+    if (cmd == "--rclone-unmount" && argc >= 3) {
+        return cmd_rclone_unmount(argv[2]);
     }
 
     return 1;

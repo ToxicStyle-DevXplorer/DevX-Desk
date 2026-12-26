@@ -179,6 +179,7 @@ Item {
             anchors.margins: Math.round(Number(el.padding) || 0)
             text: Qt.formatDateTime(rendererRoot.nowDate, String(el.format || "HH:mm"))
             textFormat: Text.PlainText
+            renderType: Text.QtRendering
             color: rendererRoot.resolveToken(el.colorToken || "uiText", "uiText")
             horizontalAlignment: h ? h.hAlign : Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
@@ -195,6 +196,7 @@ Item {
             readonly property var el: (h && h.el) ? h.el : ({})
             text: String(el.glyph || "\uf013")
             textFormat: Text.PlainText
+            renderType: Text.QtRendering
             color: rendererRoot.resolveToken(el.colorToken || "uiAccent", "uiAccent")
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -215,6 +217,7 @@ Item {
             readonly property bool cmdSafe: hasCmd && rendererRoot.isSafeCmdArgs(el.cmdArgs)
             text: polledVal !== "" ? polledVal : (hasCmd && (!rendererRoot.allowCommands || !cmdSafe) ? String(el.text || (!cmdSafe ? "[cmd blocked]" : "[cmd disabled]")) : String(el.text || "Text"))
             textFormat: Text.PlainText
+            renderType: Text.QtRendering
             color: rendererRoot.resolveToken(el.colorToken || "uiText", "uiText")
             horizontalAlignment: h ? h.hAlign : Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
@@ -314,6 +317,7 @@ Item {
                 anchors.centerIn: parent
                 text: Math.round(ringCanvas.prog * 100) + "%"
                 textFormat: Text.PlainText
+                renderType: Text.QtRendering
                 color: rendererRoot.resolveToken("uiText", "uiText")
                 font.family: Theme.uiFontMono
                 font.pixelSize: Math.max(9, Math.round(Math.min(ringCanvas.width, ringCanvas.height) * 0.24))
@@ -376,6 +380,11 @@ Item {
         watchChanges: true
         blockLoading: false
         onFileChanged: qmlReloadDebounce.restart()
+        onLoadFailed: {
+            rendererRoot._qmlValidated = false;
+            rendererRoot._validatedQmlPath = "";
+            rendererRoot._qmlRejectReason = "Не удалось прочитать QML-файл виджета";
+        }
         onLoaded: {
             const p = String(rendererRoot.qmlFilePath || "");
             if (/^[a-zA-Z]+:\/\//.test(p) || !p.toLowerCase().endsWith(".qml") || p.indexOf("..") !== -1) {
@@ -418,6 +427,7 @@ Item {
             anchors.margins: 10
             text: "Ошибка кастомного QML-виджета:\n" + (rendererRoot._qmlRejectReason !== "" ? rendererRoot._qmlRejectReason : (qmlLoader.sourceComponent ? "" : "Loader.Error"))
             textFormat: Text.PlainText
+            renderType: Text.QtRendering
             color: Theme.uiDanger
             font.family: Theme.uiFontMono
             font.pixelSize: 10

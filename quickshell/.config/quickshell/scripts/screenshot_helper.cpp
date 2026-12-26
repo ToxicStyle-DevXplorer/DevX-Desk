@@ -409,6 +409,262 @@ int cmd_save_cfg_stdin(const std::string& cfg_path) {
     return atomic_write_file(cfg_path, formatted) ? 0 : 1;
 }
 
+// ---------------------------------------------------------------------------
+// 60s Hardware Replay Buffer (gpu-screen-recorder, VA-API)
+// ---------------------------------------------------------------------------
+std::string replay_runtime_dir() {
+    if (const char* xdg = std::getenv("XDG_RUNTIME_DIR"); xdg && *xdg) {
+        return std::string(xdg);
+    }
+    return "/run/user/" + std::to_string(getuid());
+}
+
+std::string replay_pid_path() {
+    return replay_runtime_dir() + "/devx-replay.pid";
+}
+
+std::string replay_sec_path() {
+    return replay_runtime_dir() + "/devx-replay.sec";
+}
+
+std::string replay_dir_full() {
+    return get_home() + "/Videos/Replays";
+}
+
+int read_replay_sec() {
+    std::ifstream f(replay_sec_path());
+    int sec = 60;
+    if (f >> sec) {
+        if (sec >= 5 && sec <= 3600) return sec;
+    }
+    return 60;
+}
+
+bool is_gsr_pid(pid_t pid) {
+    if (pid <= 1) return false;
+    if (::kill(pid, 0) != 0 && errno != EPERM) return false;
+
+    std::string proc_base = "/proc/" + std::to_string(pid);
+    {
+        std::ifstream cf(proc_base + "/comm");
+        std::string comm;
+        if (std::getline(cf, comm)) {
+            comm = trim(comm);
+            // Linux /proc/<pid>/comm is truncated to 15 chars ("gpu-screen-reco")
+            if (comm.rfind("gpu-screen-reco", 0) == 0) return true;
+        }
+    }
+    {
+        std::ifstream cmdf(proc_base + "/cmdline", std::ios::binary);
+        std::string cmdline((std::istreambuf_iterator<char>(cmdf)), std::istreambuf_iterator<char>());
+        if (cmdline.find("gpu-screen-recorder") != std::string::npos) return true;
+    }
+    return false;
+}
+
+pid_t read_active_replay_pid() {
+    std::string ppath = replay_pid_path();
+    std::ifstream f(ppath);
+    long long raw_pid = 0;
+    if (!(f >> raw_pid) || raw_pid <= 1) return -1;
+    pid_t pid = static_cast<pid_t>(raw_pid);
+    if (is_gsr_pid(pid)) return pid;
+    // Clean stale PID file
+    ::unlink(ppath.c_str());
+    ::unlink(replay_sec_path().c_str());
+    return -1;
+}
+
+json make_replay_status_json(bool ok, const std::string& error = {}, bool saved = false) {
+    pid_t pid = read_active_replay_pid();
+    bool running = (pid > 0);
+    int sec = running ? read_replay_sec() : 60;
+    json j = {
+        {"ok", ok},
+        {"running", running},
+        {"sec", sec},
+        {"dir", "~/Videos/Replays"},
+        {"dirPath", replay_dir_full()},
+        {"installed", which_exists("gpu-screen-recorder")},
+        {"pid", running ? static_cast<long long>(pid) : 0}
+    };
+    if (saved) j["saved"] = true;
+    if (!error.empty()) j["error"] = error;
+    return j;
+}
+
+int cmd_replay_status() {
+    std::cout << make_replay_status_json(true).dump() << '\n';
+    return 0;
+}
+
+int cmd_replay_start(int sec) {
+    if (sec < 5) sec = 5;
+    if (sec > 3600) sec = 3600;
+
+    if (!which_exists("gpu-screen-recorder")) {
+        std::cout << make_replay_status_json(false, "gpu-screen-recorder not installed (yay -S gpu-screen-recorder)").dump() << '\n';
+        return 1;
+    }
+
+    if (read_active_replay_pid() > 0) {
+        std::cout << make_replay_status_json(true).dump() << '\n';
+        return 0;
+    }
+
+    std::string out_dir = replay_dir_full();
+    std::error_code ec;
+    fs::create_directories(out_dir, ec);
+
+    int pid_pipe[2] = {-1, -1};
+    int err_pipe[2] = {-1, -1};
+    if (::pipe2(pid_pipe, O_CLOEXEC) != 0 || ::pipe2(err_pipe, O_CLOEXEC) != 0) {
+        if (pid_pipe[0] >= 0) { ::close(pid_pipe[0]); ::close(pid_pipe[1]); }
+        if (err_pipe[0] >= 0) { ::close(err_pipe[0]); ::close(err_pipe[1]); }
+        std::cout << make_replay_status_json(false, "pipe2 failed").dump() << '\n';
+        return 1;
+    }
+
+    std::string sec_str = std::to_string(sec);
+    std::vector<std::string> gsr_args = {
+        "gpu-screen-recorder",
+        "-w", "screen",
+        "-f", "60",
+        "-r", sec_str,
+        "-c", "mp4",
+        "-a", "default_output",
+        "-o", out_dir
+    };
+
+    pid_t p1 = ::fork();
+    if (p1 < 0) {
+        ::close(pid_pipe[0]); ::close(pid_pipe[1]);
+        ::close(err_pipe[0]); ::close(err_pipe[1]);
+        std::cout << make_replay_status_json(false, "fork failed").dump() << '\n';
+        return 1;
+    }
+
+    if (p1 == 0) {
+        ::close(pid_pipe[0]);
+        ::close(err_pipe[0]);
+        ::setsid();
+
+        pid_t p2 = ::fork();
+        if (p2 < 0) {
+            pid_t fail_pid = -1;
+            ssize_t ignored = ::write(pid_pipe[1], &fail_pid, sizeof(fail_pid));
+            (void)ignored;
+            ::_exit(1);
+        }
+        if (p2 > 0) {
+            ssize_t ignored = ::write(pid_pipe[1], &p2, sizeof(p2));
+            (void)ignored;
+            ::close(pid_pipe[1]);
+            ::close(err_pipe[1]);
+            ::_exit(0);
+        }
+
+        // Grandchild daemon (err_pipe[1] stays open with O_CLOEXEC to detect execvp errors)
+        ::close(pid_pipe[1]);
+        int devnull = ::open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            ::dup2(devnull, STDIN_FILENO);
+            ::dup2(devnull, STDOUT_FILENO);
+            ::dup2(devnull, STDERR_FILENO);
+            if (devnull > 2) ::close(devnull);
+        }
+
+        std::vector<char*> cargv;
+        cargv.reserve(gsr_args.size() + 1);
+        for (const auto& a : gsr_args) cargv.push_back(const_cast<char*>(a.c_str()));
+        cargv.push_back(nullptr);
+
+        ::execvp(cargv[0], cargv.data());
+        int err = errno;
+        ssize_t ignored = ::write(err_pipe[1], &err, sizeof(err));
+        (void)ignored;
+        ::_exit(127);
+    }
+
+    ::close(pid_pipe[1]);
+    ::close(err_pipe[1]);
+
+    pid_t daemon_pid = -1;
+    ssize_t rn = ::read(pid_pipe[0], &daemon_pid, sizeof(daemon_pid));
+    ::close(pid_pipe[0]);
+
+    int exec_err = 0;
+    ssize_t en = ::read(err_pipe[0], &exec_err, sizeof(exec_err));
+    ::close(err_pipe[0]);
+
+    int st = 0;
+    while (::waitpid(p1, &st, 0) < 0 && errno == EINTR) {}
+
+    if (rn != static_cast<ssize_t>(sizeof(daemon_pid)) || daemon_pid <= 1 || en > 0) {
+        std::cout << make_replay_status_json(false, "Failed to launch gpu-screen-recorder").dump() << '\n';
+        return 1;
+    }
+
+    atomic_write_file(replay_pid_path(), std::to_string(daemon_pid) + "\n");
+    atomic_write_file(replay_sec_path(), sec_str + "\n");
+
+    // Brief startup check so immediate exits (e.g. unsupported target) are reported clearly
+    ::poll(nullptr, 0, 150);
+    if (read_active_replay_pid() <= 0) {
+        std::cout << make_replay_status_json(false, "gpu-screen-recorder exited on startup").dump() << '\n';
+        return 1;
+    }
+
+    notify_detached("Replay Buffer ON", "Буфер " + sec_str + "с активен · SUPER+ALT+R для сохранения");
+    std::cout << make_replay_status_json(true).dump() << '\n';
+    return 0;
+}
+
+int cmd_replay_save() {
+    pid_t pid = read_active_replay_pid();
+    if (pid <= 0) {
+        notify_detached("Replay Buffer выключен", "Включи Replay 60s в оверлее Screenshot (SUPER+SHIFT+S)");
+        std::cout << make_replay_status_json(false, "Replay buffer is not running").dump() << '\n';
+        return 1;
+    }
+
+    if (::kill(pid, SIGUSR1) != 0) {
+        std::cout << make_replay_status_json(false, "Failed to signal gpu-screen-recorder").dump() << '\n';
+        return 1;
+    }
+
+    int sec = read_replay_sec();
+    notify_detached("Replay клип сохранён", "Последние " + std::to_string(sec) + "с сохранены в ~/Videos/Replays");
+    std::cout << make_replay_status_json(true, {}, true).dump() << '\n';
+    return 0;
+}
+
+int cmd_replay_stop() {
+    pid_t pid = read_active_replay_pid();
+    if (pid > 0) {
+        ::kill(pid, SIGINT);
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+        while (std::chrono::steady_clock::now() < deadline && is_gsr_pid(pid)) {
+            ::poll(nullptr, 0, 40);
+        }
+        if (is_gsr_pid(pid)) {
+            ::kill(pid, SIGTERM);
+            auto t2 = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+            while (std::chrono::steady_clock::now() < t2 && is_gsr_pid(pid)) {
+                ::poll(nullptr, 0, 40);
+            }
+        }
+        if (is_gsr_pid(pid)) {
+            ::kill(pid, SIGKILL);
+        }
+    }
+    ::unlink(replay_pid_path().c_str());
+    ::unlink(replay_sec_path().c_str());
+    notify_detached("Replay Buffer OFF", "Запись буфера остановлена");
+    std::cout << make_replay_status_json(true).dump() << '\n';
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -419,11 +675,25 @@ int main(int argc, char** argv) {
     std::string action;
     std::string hex;
     std::string save_cfg_path;
+    std::string replay_cmd;
+    int replay_sec = 60;
     double x = 0, y = 0, w = 0, h = 0;
 
     for (int i = 1; i < argc; ++i) {
         std::string_view a(argv[i]);
-        if (a == "--save-cfg-stdin" && i + 1 < argc) {
+        if (a == "--replay-status") {
+            replay_cmd = "status";
+        } else if (a == "--replay-start") {
+            replay_cmd = "start";
+            if (i + 1 < argc && argv[i + 1][0] != '-') {
+                int parsed = std::atoi(argv[++i]);
+                if (parsed > 0) replay_sec = parsed;
+            }
+        } else if (a == "--replay-save") {
+            replay_cmd = "save";
+        } else if (a == "--replay-stop") {
+            replay_cmd = "stop";
+        } else if (a == "--save-cfg-stdin" && i + 1 < argc) {
             save_cfg_path = argv[++i];
         } else if (a == "--action" && i + 1 < argc) {
             action = argv[++i];
@@ -439,6 +709,11 @@ int main(int argc, char** argv) {
             h = std::atof(argv[++i]);
         }
     }
+
+    if (replay_cmd == "status") return cmd_replay_status();
+    if (replay_cmd == "start")  return cmd_replay_start(replay_sec);
+    if (replay_cmd == "save")   return cmd_replay_save();
+    if (replay_cmd == "stop")   return cmd_replay_stop();
 
     if (!save_cfg_path.empty()) {
         return cmd_save_cfg_stdin(save_cfg_path);

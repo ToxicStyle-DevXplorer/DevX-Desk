@@ -266,13 +266,16 @@ GridView {
                     }
                 }
                 onClicked: (mouse) => {
-                    if (mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ControlModifier)) {
+                    gridView.host.selectedIndex = gridTile.index
+                    gridView.host.schedulePreview()
+                    if (mouse.button === Qt.RightButton) {
+                        const pt = gridMouse.mapToItem(gridView.host.containerItem, mouse.x, mouse.y)
+                        gridView.host.openContextMenu(gridTile.modelData, pt.x, pt.y)
+                    } else if (mouse.modifiers & Qt.ControlModifier) {
+                        gridView.host.closeContextMenu()
                         gridView.host.toggleMarkItem(gridTile.modelData)
-                        gridView.host.selectedIndex = gridTile.index
-                        gridView.host.schedulePreview()
                     } else {
-                        gridView.host.selectedIndex = gridTile.index
-                        gridView.host.schedulePreview()
+                        gridView.host.closeContextMenu()
                     }
                 }
                 onDoubleClicked: gridView.host.activateItem(gridTile.modelData)

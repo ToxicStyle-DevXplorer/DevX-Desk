@@ -1,12 +1,17 @@
 // DevX AudioMixer native C++20 card profile helper (pactl / wpctl)
 // Compile: g++ -O3 -march=native -flto -std=c++20 -Wall -Wextra -s audio_cards_helper.cpp -o audio_cards_helper
 
+#include <cerrno>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <filesystem>
+#include <fstream>
 #include <poll.h>
+#include <pwd.h>
+#include <set>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -28,6 +33,7 @@
 #define DEVX_HAS_NLOHMANN 0
 #endif
 
+namespace fs = std::filesystem;
 using SteadyClock = std::chrono::steady_clock;
 
 namespace {
@@ -823,6 +829,432 @@ inline Json list_cards() {
     return cards_to_json(cards);
 }
 
+// ---------------------------------------------------------------------------
+// DSP / Mic FX: EasyEffects + PipeWire RNNoise helpers
+// ---------------------------------------------------------------------------
+inline std::string get_home() {
+    if (const char* h = std::getenv("HOME"); h && *h) return std::string(h);
+    if (struct passwd* pw = getpwuid(getuid()); pw && pw->pw_dir) return std::string(pw->pw_dir);
+    return "/tmp";
+}
+
+inline bool get_bool_field(const Json& obj, const char* key, bool def = false) {
+#if DEVX_HAS_NLOHMANN
+    auto it = obj.find(key);
+    if (it == obj.end() || it->is_null()) return def;
+    if (it->is_boolean()) return it->get<bool>();
+    return def;
+#else
+    const Json* p = obj.find_ptr(key);
+    if (!p || p->type != Json::Type::Bool) return def;
+    return p->bval;
+#endif
+}
+
+inline bool atomic_write_file(const fs::path& target, std::string_view data) {
+    std::error_code ec;
+    if (target.has_parent_path()) fs::create_directories(target.parent_path(), ec);
+    fs::path tmp = target;
+    tmp += ".tmp." + std::to_string(getpid());
+
+    int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return false;
+    const char* p = data.data();
+    size_t left = data.size();
+    while (left > 0) {
+        ssize_t n = ::write(fd, p, left);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            ::close(fd);
+            ::unlink(tmp.c_str());
+            return false;
+        }
+        p += n;
+        left -= static_cast<size_t>(n);
+    }
+    ::close(fd);
+    fs::rename(tmp, target, ec);
+    if (ec) {
+        ::unlink(tmp.c_str());
+        return false;
+    }
+    return true;
+}
+
+inline void spawn_detached(const std::vector<std::string>& args) {
+    if (args.empty()) return;
+    pid_t p1 = ::fork();
+    if (p1 < 0) return;
+    if (p1 == 0) {
+        ::setsid();
+        pid_t p2 = ::fork();
+        if (p2 < 0) ::_exit(1);
+        if (p2 > 0) ::_exit(0);
+
+        int devnull = ::open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            ::dup2(devnull, STDIN_FILENO);
+            ::dup2(devnull, STDOUT_FILENO);
+            ::dup2(devnull, STDERR_FILENO);
+            if (devnull > 2) ::close(devnull);
+        }
+        std::vector<char*> cargv;
+        cargv.reserve(args.size() + 1);
+        for (const auto& a : args) cargv.push_back(const_cast<char*>(a.c_str()));
+        cargv.push_back(nullptr);
+        ::execvp(cargv[0], cargv.data());
+        ::_exit(127);
+    }
+    int st = 0;
+    while (::waitpid(p1, &st, 0) < 0 && errno == EINTR) {}
+}
+
+inline bool is_process_running(std::string_view comm_prefix) {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator("/proc", ec)) {
+        if (ec) break;
+        const std::string fname = entry.path().filename().string();
+        if (fname.empty() || !std::isdigit(static_cast<unsigned char>(fname[0]))) continue;
+        std::ifstream cf(entry.path() / "comm");
+        std::string comm;
+        if (std::getline(cf, comm)) {
+            std::string_view cv = trim_sv(comm);
+            if (cv.starts_with(comm_prefix)) return true;
+        }
+    }
+    return false;
+}
+
+struct DspCache {
+    bool rnnoise_active = false;
+    std::string active_output_preset;
+    std::string active_input_preset;
+    std::string saved_raw_source;
+};
+
+inline fs::path dsp_cache_path() {
+    return fs::path(get_home()) / ".cache" / "devx-audio-dsp.json";
+}
+
+inline DspCache load_dsp_cache() {
+    DspCache c;
+    std::ifstream f(dsp_cache_path());
+    if (!f) return c;
+    std::string raw((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    auto parsed = parse_json_any(raw);
+    if (!parsed || !parsed->is_object()) return c;
+    c.rnnoise_active = get_bool_field(*parsed, "rnnoiseActive", false);
+    c.active_output_preset = get_str_field(*parsed, "activeOutputPreset");
+    c.active_input_preset = get_str_field(*parsed, "activeInputPreset");
+    c.saved_raw_source = get_str_field(*parsed, "savedRawSource");
+    return c;
+}
+
+inline void save_dsp_cache(const DspCache& c) {
+    Json j = Json::object({
+        {"rnnoiseActive", c.rnnoise_active},
+        {"activeOutputPreset", c.active_output_preset},
+        {"activeInputPreset", c.active_input_preset},
+        {"savedRawSource", c.saved_raw_source}
+    });
+    atomic_write_file(dsp_cache_path(), json_dump_compact(j) + "\n");
+}
+
+inline void scan_preset_dir(const fs::path& dir, std::set<std::string>& out) {
+    std::error_code ec;
+    if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return;
+    for (const auto& entry : fs::directory_iterator(dir, ec)) {
+        if (ec) break;
+        if (!entry.is_regular_file(ec)) continue;
+        if (entry.path().extension() == ".json") {
+            std::string stem = entry.path().stem().string();
+            if (!stem.empty()) out.insert(std::move(stem));
+        }
+    }
+}
+
+struct SourceScan {
+    std::string default_source;
+    std::string pw_rnnoise_source;
+    std::string ee_source;
+    std::string first_hw_source;
+};
+
+inline SourceScan scan_pipewire_sources() {
+    SourceScan sc;
+    if (!which_exists("pactl")) return sc;
+
+    auto def_r = run_cmd({"pactl", "get-default-source"}, 2000, 256);
+    if (def_r.code == 0) {
+        sc.default_source = std::string(trim_sv(def_r.out));
+    }
+
+    auto lst_r = run_cmd({"pactl", "list", "short", "sources"}, 2000, 4096);
+    if (lst_r.code != 0) return sc;
+
+    size_t pos = 0;
+    while (pos < lst_r.out.size()) {
+        size_t nl = lst_r.out.find('\n', pos);
+        std::string_view line = (nl == std::string::npos)
+            ? std::string_view(lst_r.out).substr(pos)
+            : std::string_view(lst_r.out).substr(pos, nl - pos);
+        pos = (nl == std::string::npos) ? lst_r.out.size() : (nl + 1);
+        if (line.empty()) continue;
+
+        // Format: <id>\t<name>\t<driver>\t<spec>\t<state>
+        size_t t1 = line.find('\t');
+        if (t1 == std::string_view::npos) continue;
+        size_t t2 = line.find('\t', t1 + 1);
+        std::string_view name = trim_sv(t2 == std::string_view::npos ? line.substr(t1 + 1) : line.substr(t1 + 1, t2 - t1 - 1));
+        if (name.empty() || icontains(name, ".monitor")) continue;
+
+        if (icontains(name, "easyeffects_source")) {
+            if (sc.ee_source.empty()) sc.ee_source = std::string(name);
+        } else if (icontains(name, "rnnoise") || icontains(name, "noise_suppress") || icontains(name, "deepfilter")) {
+            if (sc.pw_rnnoise_source.empty()) sc.pw_rnnoise_source = std::string(name);
+        } else {
+            if (sc.first_hw_source.empty()) sc.first_hw_source = std::string(name);
+        }
+    }
+    return sc;
+}
+
+inline void parse_ee_cli_presets(std::set<std::string>& out_presets, std::set<std::string>& in_presets) {
+    auto r = run_cmd({"easyeffects", "-p"}, 2000, 4096);
+    if (r.code != 0 || r.out.empty()) return;
+
+    size_t pos = 0;
+    while (pos < r.out.size()) {
+        size_t nl = r.out.find('\n', pos);
+        std::string_view line = (nl == std::string::npos)
+            ? std::string_view(r.out).substr(pos)
+            : std::string_view(r.out).substr(pos, nl - pos);
+        pos = (nl == std::string::npos) ? r.out.size() : (nl + 1);
+        std::string_view tr = trim_sv(line);
+        if (tr.empty()) continue;
+
+        bool is_out = icontains(tr, "Output Presets:");
+        bool is_in = icontains(tr, "Input Presets:");
+        if (!is_out && !is_in) continue;
+        size_t colon = tr.find(':');
+        if (colon == std::string_view::npos) continue;
+        std::string_view rest = trim_sv(tr.substr(colon + 1));
+        while (!rest.empty()) {
+            size_t comma = rest.find(',');
+            std::string_view item = trim_sv(comma == std::string_view::npos ? rest : rest.substr(0, comma));
+            if (!item.empty()) {
+                if (is_out) out_presets.insert(std::string(item));
+                else in_presets.insert(std::string(item));
+            }
+            if (comma == std::string_view::npos) break;
+            rest.remove_prefix(comma + 1);
+        }
+    }
+}
+
+inline Json dsp_status(bool ok = true, const std::string& error = {}) {
+    const std::string home = get_home();
+    const bool ee_installed = which_exists("easyeffects");
+    const bool ee_running = ee_installed && is_process_running("easyeffects");
+
+    std::set<std::string> out_set;
+    std::set<std::string> in_set;
+    scan_preset_dir(fs::path(home) / ".config" / "easyeffects" / "output", out_set);
+    scan_preset_dir(fs::path(home) / ".config" / "easyeffects" / "input", in_set);
+    scan_preset_dir(fs::path(home) / ".local" / "share" / "easyeffects" / "output", out_set);
+    scan_preset_dir(fs::path(home) / ".local" / "share" / "easyeffects" / "input", in_set);
+    if (ee_running) {
+        parse_ee_cli_presets(out_set, in_set);
+    }
+
+    SourceScan sc = scan_pipewire_sources();
+    DspCache cache = load_dsp_cache();
+
+    bool pw_rnnoise_active = !sc.default_source.empty() &&
+        (icontains(sc.default_source, "rnnoise") ||
+         icontains(sc.default_source, "noise_suppress") ||
+         icontains(sc.default_source, "deepfilter"));
+    bool ee_rnnoise_active = ee_running &&
+        (!sc.ee_source.empty() && sc.default_source == sc.ee_source) &&
+        (cache.rnnoise_active || icontains(cache.active_input_preset, "rnnoise") || icontains(cache.active_input_preset, "mic"));
+
+    bool rnnoise_active = pw_rnnoise_active || ee_rnnoise_active;
+    std::string backend = "none";
+    if (!sc.pw_rnnoise_source.empty()) backend = "pipewire";
+    else if (ee_installed) backend = "easyeffects";
+
+    Json out_arr = Json::array();
+    for (const auto& p : out_set) out_arr.push_back(p);
+    Json in_arr = Json::array();
+    for (const auto& p : in_set) in_arr.push_back(p);
+
+    return Json::object({
+        {"ok", ok},
+        {"installed", ee_installed},
+        {"running", ee_running},
+        {"rnnoiseActive", rnnoise_active},
+        {"rnnoiseAvailable", ee_installed || !sc.pw_rnnoise_source.empty()},
+        {"rnnoiseBackend", backend},
+        {"defaultSource", sc.default_source},
+        {"activeOutputPreset", cache.active_output_preset},
+        {"activeInputPreset", cache.active_input_preset},
+        {"outputPresets", std::move(out_arr)},
+        {"inputPresets", std::move(in_arr)},
+        {"installHint", "sudo pacman -S easyeffects lsp-plugins"},
+        {"error", error}
+    });
+}
+
+inline bool ensure_ee_running() {
+    if (is_process_running("easyeffects")) return true;
+    spawn_detached({"easyeffects", "--gapplication-service"});
+    auto deadline = SteadyClock::now() + std::chrono::milliseconds(1500);
+    while (SteadyClock::now() < deadline) {
+        if (is_process_running("easyeffects")) {
+            ::poll(nullptr, 0, 150);
+            return true;
+        }
+        ::poll(nullptr, 0, 50);
+    }
+    return is_process_running("easyeffects");
+}
+
+inline Json dsp_apply_preset(std::string_view preset_name) {
+    if (preset_name.empty()) {
+        return dsp_status(false, "Preset name is empty");
+    }
+    if (!which_exists("easyeffects")) {
+        return dsp_status(false, "EasyEffects not installed (sudo pacman -S easyeffects lsp-plugins)");
+    }
+
+    ensure_ee_running();
+    auto r = run_cmd({"easyeffects", "-l", std::string(preset_name)}, 4000, 1024);
+    if (r.code != 0) {
+        std::string err = std::string(trim_sv(r.err.empty() ? std::string_view("Failed to load preset") : std::string_view(r.err)));
+        if (err.size() > 140) err.resize(140);
+        return dsp_status(false, err);
+    }
+
+    const std::string home = get_home();
+    std::set<std::string> in_set;
+    scan_preset_dir(fs::path(home) / ".config" / "easyeffects" / "input", in_set);
+    scan_preset_dir(fs::path(home) / ".local" / "share" / "easyeffects" / "input", in_set);
+
+    DspCache cache = load_dsp_cache();
+    std::string pname(preset_name);
+    if (in_set.count(pname) > 0) {
+        cache.active_input_preset = pname;
+        if (icontains(pname, "rnnoise")) cache.rnnoise_active = true;
+    } else {
+        cache.active_output_preset = pname;
+    }
+    save_dsp_cache(cache);
+    return dsp_status(true);
+}
+
+inline Json dsp_set_rnnoise(bool enable) {
+    SourceScan sc = scan_pipewire_sources();
+    DspCache cache = load_dsp_cache();
+
+    // Path 1: Native PipeWire RNNoise filter-chain source exists
+    if (!sc.pw_rnnoise_source.empty() && which_exists("pactl")) {
+        if (enable) {
+            if (!sc.default_source.empty() &&
+                sc.default_source != sc.pw_rnnoise_source &&
+                !icontains(sc.default_source, "easyeffects_source")) {
+                cache.saved_raw_source = sc.default_source;
+            }
+            auto r = run_cmd({"pactl", "set-default-source", sc.pw_rnnoise_source}, 3000, 256);
+            cache.rnnoise_active = (r.code == 0);
+            save_dsp_cache(cache);
+            if (r.code != 0) return dsp_status(false, "Failed to switch PipeWire source to RNNoise");
+            return dsp_status(true);
+        } else {
+            std::string target = !cache.saved_raw_source.empty() ? cache.saved_raw_source : sc.first_hw_source;
+            if (!target.empty()) {
+                run_cmd({"pactl", "set-default-source", target}, 3000, 256);
+            }
+            cache.rnnoise_active = false;
+            save_dsp_cache(cache);
+            return dsp_status(true);
+        }
+    }
+
+    // Path 2: EasyEffects RNNoise input preset
+    if (!which_exists("easyeffects")) {
+        return dsp_status(false, "EasyEffects not installed (sudo pacman -S easyeffects lsp-plugins)");
+    }
+
+    const std::string home = get_home();
+    fs::path in_dir = fs::path(home) / ".config" / "easyeffects" / "input";
+    std::set<std::string> in_set;
+    scan_preset_dir(in_dir, in_set);
+
+    if (enable) {
+        // Find an existing RNNoise input preset or create a clean default one
+        std::string target_preset;
+        for (const auto& p : in_set) {
+            if (icontains(p, "rnnoise")) {
+                target_preset = p;
+                break;
+            }
+        }
+        if (target_preset.empty()) {
+            target_preset = "DevX-RNNoise";
+            static constexpr std::string_view kDefaultRnnoisePreset =
+                "{\n"
+                "  \"input\": {\n"
+                "    \"blocklist\": [],\n"
+                "    \"plugins_order\": [\"rnnoise#0\"],\n"
+                "    \"rnnoise#0\": {\n"
+                "      \"bypass\": false,\n"
+                "      \"enable-vad\": false,\n"
+                "      \"input-gain\": 0.0,\n"
+                "      \"model-path\": \"\",\n"
+                "      \"output-gain\": 0.0,\n"
+                "      \"release\": 20.0,\n"
+                "      \"use-standard-model\": true,\n"
+                "      \"vad-thres\": 50.0,\n"
+                "      \"wet\": 0.0\n"
+                "    }\n"
+                "  }\n"
+                "}\n";
+            atomic_write_file(in_dir / (target_preset + ".json"), kDefaultRnnoisePreset);
+        }
+
+        ensure_ee_running();
+        auto lr = run_cmd({"easyeffects", "-l", target_preset}, 4000, 1024);
+        if (lr.code != 0) {
+            return dsp_status(false, "EasyEffects failed to load RNNoise preset");
+        }
+
+        // Wait briefly for easyeffects_source to appear in PipeWire if just launched
+        SourceScan sc2 = scan_pipewire_sources();
+        if (sc2.ee_source.empty()) {
+            ::poll(nullptr, 0, 250);
+            sc2 = scan_pipewire_sources();
+        }
+        if (!sc.default_source.empty() && !icontains(sc.default_source, "easyeffects_source")) {
+            cache.saved_raw_source = sc.default_source;
+        }
+        if (!sc2.ee_source.empty() && which_exists("pactl")) {
+            run_cmd({"pactl", "set-default-source", sc2.ee_source}, 3000, 256);
+        }
+        cache.rnnoise_active = true;
+        cache.active_input_preset = target_preset;
+        save_dsp_cache(cache);
+        return dsp_status(true);
+    } else {
+        std::string target = !cache.saved_raw_source.empty() ? cache.saved_raw_source : sc.first_hw_source;
+        if (!target.empty() && which_exists("pactl")) {
+            run_cmd({"pactl", "set-default-source", target}, 3000, 256);
+        }
+        cache.rnnoise_active = false;
+        save_dsp_cache(cache);
+        return dsp_status(true);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -853,6 +1285,20 @@ int main(int argc, char** argv) {
         std::string err = (r.code != 0) ? std::string(trim_sv(r.err)) : std::string{};
         if (err.size() > 140) err.resize(140);
         std::cout << json_dump_compact(Json::object({{"ok", r.code == 0}, {"error", std::move(err)}})) << '\n';
+        return 0;
+    }
+    if (cmd == "--dsp-status" || cmd == "dsp-status") {
+        std::cout << json_dump_compact(dsp_status(true)) << '\n';
+        return 0;
+    }
+    if ((cmd == "--dsp-preset" || cmd == "dsp-preset") && argc >= 3) {
+        std::cout << json_dump_compact(dsp_apply_preset(argv[2])) << '\n';
+        return 0;
+    }
+    if ((cmd == "--dsp-rnnoise" || cmd == "dsp-rnnoise") && argc >= 3) {
+        std::string_view mode(argv[2]);
+        bool enable = (mode == "on" || mode == "1" || mode == "true");
+        std::cout << json_dump_compact(dsp_set_rnnoise(enable)) << '\n';
         return 0;
     }
 

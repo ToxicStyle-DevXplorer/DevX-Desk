@@ -1132,6 +1132,21 @@ static json read_stdin_json() {
     }
 }
 
+static std::string resolve_archive_pwd(const std::string& arch_path, const json& opts) {
+    std::string pwd = opts.value("password", std::string(""));
+    if (!pwd.empty() || !opts.value("useKeyring", false)) return pwd;
+    const char* home = std::getenv("HOME");
+    if (!home || !*home) return {};
+    fs::path sh = fs::path(home) / ".config" / "quickshell" / "scripts" / "secret_helper";
+    if (::access(sh.c_str(), X_OK) != 0) return {};
+    std::string key = "archive:" + fs::path(arch_path).filename().string();
+    CmdRes r = run_cmd({sh.string(), "--get", "devx-archive", key}, "", 2000);
+    if (r.code != 0) return {};
+    while (!r.out.empty() && (r.out.back() == '\n' || r.out.back() == '\r')) r.out.pop_back();
+    if (r.out.empty() || r.out.front() == '{') return {};
+    return r.out;
+}
+
 int main(int argc, char** argv) {
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
@@ -1145,13 +1160,20 @@ int main(int argc, char** argv) {
     try {
         if (cmd == "--list-stdin") {
             json opts = read_stdin_json();
-            std::string pwd = opts.value("password", std::string(""));
+            std::string pwd = resolve_archive_pwd(argv[2], opts);
             json r = cmd_list(argv[2], pwd);
             wipe_string(pwd);
             std::cout << r.dump() << '\n';
         } else if (cmd == "--extract-stdin") {
             std::string dest = (argc > 3) ? argv[3] : "";
             json opts = read_stdin_json();
+            if (opts.value("password", std::string("")).empty() && opts.value("useKeyring", false)) {
+                std::string kpwd = resolve_archive_pwd(argv[2], opts);
+                if (!kpwd.empty()) {
+                    opts["password"] = kpwd;
+                    wipe_string(kpwd);
+                }
+            }
             std::cout << cmd_extract(argv[2], dest, opts).dump() << '\n';
         } else if (cmd == "--extract-temp-stdin") {
             std::string inner = (argc > 3) ? argv[3] : "";

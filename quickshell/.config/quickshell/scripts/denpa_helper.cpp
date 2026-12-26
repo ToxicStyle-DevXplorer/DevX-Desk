@@ -626,11 +626,23 @@ void cache_put(const std::string& name, const json& data) {
 // ============================================================================
 // Jellyfin & URL Sanitization
 // ============================================================================
+std::string lookup_keepass_secret(const std::string& service, const std::string& key) {
+    fs::path sh = cfg().config / "scripts" / "secret_helper";
+    if (::access(sh.c_str(), X_OK) != 0) return {};
+    CmdResult r = run_cmd({sh.string(), "--get", service, key}, 1800);
+    if (r.exit_code != 0 || r.timed_out) return {};
+    std::string val = trim(r.out);
+    if (val.empty() || val.front() == '{') return {};
+    return val;
+}
+
 std::pair<std::string, std::string> jellyfin_cfg() {
     json c = read_json_file(cfg().jellyfin_cfg, json::object());
     std::string u = env_str("JELLYFIN_URL");
+    if (u.empty()) u = lookup_keepass_secret("devx-denpa", "jellyfin-url");
     if (u.empty() && c.is_object() && c.contains("url") && c["url"].is_string()) u = c["url"].get<std::string>();
     std::string k = env_str("JELLYFIN_API_KEY");
+    if (k.empty()) k = lookup_keepass_secret("devx-denpa", "jellyfin-api-key");
     if (k.empty() && c.is_object() && c.contains("apiKey") && c["apiKey"].is_string()) k = c["apiKey"].get<std::string>();
     return {rstrip_char(trim(u), '/'), trim(k)};
 }

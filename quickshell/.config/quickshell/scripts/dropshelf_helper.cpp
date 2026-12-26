@@ -1,7 +1,10 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -521,6 +524,331 @@ void emit(const json& j) {
     std::cout << j.dump() << '\n';
 }
 
+
+volatile sig_atomic_t g_croc_stop = 0;
+
+void handle_croc_sig(int) {
+    g_croc_stop = 1;
+}
+
+bool ds_which_exists(std::string_view exe) {
+    if (exe.empty()) return false;
+    const char* path_env = std::getenv("PATH");
+    if (!path_env) return false;
+    std::string_view paths(path_env);
+    while (!paths.empty()) {
+        size_t pos = paths.find(':');
+        std::string_view dir = (pos == std::string_view::npos) ? paths : paths.substr(0, pos);
+        if (!dir.empty()) {
+            std::string full;
+            full.reserve(dir.size() + 1 + exe.size());
+            full.append(dir);
+            if (full.back() != '/') full.push_back('/');
+            full.append(exe);
+            if (::access(full.c_str(), X_OK) == 0) return true;
+        }
+        if (pos == std::string_view::npos) break;
+        paths.remove_prefix(pos + 1);
+    }
+    return false;
+}
+
+void write_ndjson(const json& j) {
+    std::string s = j.dump();
+    s.push_back('\n');
+    const char* p = s.data();
+    size_t left = s.size();
+    while (left > 0) {
+        ssize_t w = ::write(STDOUT_FILENO, p, left);
+        if (w > 0) { p += w; left -= static_cast<size_t>(w); }
+        else if (w < 0 && errno == EINTR) continue;
+        else break;
+    }
+}
+
+std::string read_stdin_line_timeout(int timeout_ms) {
+    std::string line;
+    line.reserve(1024);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    char ch = 0;
+    for (;;) {
+        auto now = std::chrono::steady_clock::now();
+        int rem = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+        if (rem <= 0) break;
+        struct pollfd pfd { STDIN_FILENO, POLLIN, 0 };
+        int pr = ::poll(&pfd, 1, rem);
+        if (pr < 0) { if (errno == EINTR) continue; break; }
+        if (pr == 0) break;
+        if (pfd.revents & POLLIN) {
+            ssize_t n = ::read(STDIN_FILENO, &ch, 1);
+            if (n == 1) {
+                if (ch == '\n') break;
+                line.push_back(ch);
+                if (line.size() > 131072) break;
+            } else if (n == 0) {
+                break;
+            } else if (errno != EINTR) {
+                break;
+            }
+        } else if (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) {
+            break;
+        }
+    }
+    return line;
+}
+
+int parse_croc_pct(std::string_view line) {
+    size_t pct = line.find('%');
+    if (pct == std::string_view::npos || pct == 0) return -1;
+    size_t start = pct;
+    while (start > 0 && std::isdigit(static_cast<unsigned char>(line[start - 1]))) --start;
+    if (start == pct) return -1;
+    int v = -1;
+    if (std::from_chars(line.data() + start, line.data() + pct, v).ec == std::errc{} && v >= 0 && v <= 100) {
+        return v;
+    }
+    return -1;
+}
+
+int run_croc_streaming(
+    const std::vector<std::string>& args,
+    const std::string& croc_secret_env,
+    bool cancel_on_eof,
+    bool parse_code_phrase,
+    std::string& last_err_out
+) {
+    g_croc_stop = 0;
+    std::signal(SIGTERM, handle_croc_sig);
+    std::signal(SIGINT, handle_croc_sig);
+
+    int pipefd[2];
+    if (::pipe2(pipefd, O_CLOEXEC) != 0) {
+        last_err_out = "pipe2 failed";
+        return 1;
+    }
+
+    pid_t pid = ::fork();
+    if (pid < 0) {
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+        last_err_out = "fork failed";
+        return 1;
+    }
+
+    if (pid == 0) {
+        ::setpgid(0, 0);
+        int dn = ::open("/dev/null", O_RDONLY);
+        if (dn >= 0) {
+            ::dup2(dn, STDIN_FILENO);
+            if (dn > 2) ::close(dn);
+        }
+        ::dup2(pipefd[1], STDOUT_FILENO);
+        ::dup2(pipefd[1], STDERR_FILENO);
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+
+        if (!croc_secret_env.empty()) {
+            ::setenv("CROC_SECRET", croc_secret_env.c_str(), 1);
+        }
+        ::setenv("NO_COLOR", "1", 1);
+
+        std::vector<char*> cargs;
+        cargs.reserve(args.size() + 1);
+        for (const auto& s : args) cargs.push_back(const_cast<char*>(s.c_str()));
+        cargs.push_back(nullptr);
+        ::execvp(cargs[0], cargs.data());
+        _exit(127);
+    }
+
+    ::setpgid(pid, pid);
+    ::close(pipefd[1]);
+
+    auto set_nb = [](int fd) {
+        int fl = ::fcntl(fd, F_GETFL, 0);
+        if (fl >= 0) ::fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    };
+    set_nb(pipefd[0]);
+    set_nb(STDIN_FILENO);
+
+    std::string lbuf;
+    lbuf.reserve(1024);
+    std::array<char, 4096> chunk {};
+    bool pipe_open = true;
+    bool stdin_open = true;
+    bool cancelled = false;
+    bool code_sent = false;
+    int last_pct = -1;
+
+    auto handle_line = [&](std::string_view raw_ln) {
+        std::string_view ln = trim_sv(raw_ln);
+        if (ln.empty()) return;
+        last_err_out = std::string(ln);
+
+        if (parse_code_phrase && !code_sent) {
+            size_t cp = ln.find("Code is:");
+            if (cp != std::string_view::npos) {
+                std::string code = std::string(trim_sv(ln.substr(cp + 8)));
+                if (!code.empty()) {
+                    code_sent = true;
+                    write_ndjson({{"type", "code"}, {"code", code}});
+                    return;
+                }
+            }
+        }
+        int pct = parse_croc_pct(ln);
+        if (pct >= 0 && pct != last_pct) {
+            last_pct = pct;
+            write_ndjson({{"type", "progress"}, {"pct", pct}});
+        }
+    };
+
+    while (!g_croc_stop && pipe_open) {
+        struct pollfd fds[2];
+        fds[0] = { pipefd[0], POLLIN, 0 };
+        fds[1] = { stdin_open ? STDIN_FILENO : -1, POLLIN, 0 };
+        int pr = ::poll(fds, 2, 250);
+        if (pr < 0) { if (errno == EINTR) continue; break; }
+        if (pr == 0) continue;
+
+        if (fds[0].revents & POLLIN) {
+            for (;;) {
+                ssize_t n = ::read(pipefd[0], chunk.data(), chunk.size());
+                if (n > 0) {
+                    for (ssize_t i = 0; i < n; ++i) {
+                        char ch = chunk[static_cast<size_t>(i)];
+                        if (ch == '\n' || ch == '\r') {
+                            if (!lbuf.empty()) { handle_line(lbuf); lbuf.clear(); }
+                        } else {
+                            lbuf.push_back(ch);
+                            if (lbuf.size() > 2048) { handle_line(lbuf); lbuf.clear(); }
+                        }
+                    }
+                } else if (n == 0) {
+                    pipe_open = false;
+                    break;
+                } else {
+                    if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+                    if (errno == EINTR) continue;
+                    pipe_open = false;
+                    break;
+                }
+            }
+        } else if (fds[0].revents & (POLLHUP | POLLERR | POLLNVAL)) {
+            pipe_open = false;
+        }
+
+        if (stdin_open && (fds[1].revents & (POLLHUP | POLLERR | POLLNVAL))) {
+            stdin_open = false;
+            if (cancel_on_eof) { cancelled = true; g_croc_stop = 1; break; }
+        } else if (stdin_open && (fds[1].revents & POLLIN)) {
+            ssize_t n = ::read(STDIN_FILENO, chunk.data(), chunk.size());
+            if (n == 0) {
+                stdin_open = false;
+                if (cancel_on_eof) { cancelled = true; g_croc_stop = 1; break; }
+            }
+        }
+    }
+
+    if (!lbuf.empty()) handle_line(lbuf);
+    ::close(pipefd[0]);
+
+    int status = 0;
+    if (g_croc_stop || cancelled) {
+        ::kill(-pid, SIGKILL);
+        ::waitpid(pid, &status, 0);
+        return -2;
+    }
+    while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
+
+int cmd_croc_send_stdin() {
+    if (!ds_which_exists("croc")) {
+        write_ndjson({{"type", "done"}, {"ok", false}, {"error", "croc not installed (sudo pacman -S croc)"}});
+        return 1;
+    }
+    std::string raw = read_stdin_line_timeout(5000);
+    json payload = json::parse(raw.empty() ? "{}" : raw, nullptr, false);
+    if (payload.is_discarded() || !payload.is_object() || !payload.contains("paths") || !payload["paths"].is_array()) {
+        write_ndjson({{"type", "done"}, {"ok", false}, {"error", "Invalid paths payload"}});
+        return 1;
+    }
+
+    std::vector<std::string> cmd = {"croc", "send"};
+    std::error_code ec;
+    size_t valid_cnt = 0;
+    for (const auto& p : payload["paths"]) {
+        if (!p.is_string()) continue;
+        std::string np = expand_and_norm(p.get<std::string>());
+        if (!np.empty() && fs::exists(np, ec)) {
+            cmd.push_back(std::move(np));
+            ++valid_cnt;
+        }
+    }
+    if (valid_cnt == 0) {
+        write_ndjson({{"type", "done"}, {"ok", false}, {"error", "No valid files to send"}});
+        return 1;
+    }
+
+    bool cancel_on_eof = payload.value("cancelOnStdinEof", false);
+    std::string last_err;
+    int rc = run_croc_streaming(cmd, "", cancel_on_eof, true, last_err);
+    if (rc == -2) {
+        write_ndjson({{"type", "done"}, {"ok", false}, {"cancelled", true}, {"error", "Cancelled"}});
+        return 0;
+    }
+    if (rc == 0) {
+        write_ndjson({{"type", "progress"}, {"pct", 100}});
+        write_ndjson({{"type", "done"}, {"ok", true}});
+        return 0;
+    }
+    write_ndjson({{"type", "done"}, {"ok", false}, {"error", last_err.empty() ? "croc send failed" : last_err}});
+    return 1;
+}
+
+int cmd_croc_recv(std::string secret, const std::string& raw_out_dir, bool cancel_on_eof) {
+    if (!ds_which_exists("croc")) {
+        if (!secret.empty()) ::explicit_bzero(secret.data(), secret.size());
+        write_ndjson({{"type", "done"}, {"ok", false}, {"error", "croc not installed (sudo pacman -S croc)"}});
+        return 1;
+    }
+    secret = std::string(trim_sv(secret));
+    if (secret.empty()) {
+        write_ndjson({{"type", "done"}, {"ok", false}, {"error", "Empty croc code"}});
+        return 1;
+    }
+    std::string out_dir = raw_out_dir.empty() ? (get_home() + "/Downloads/DropShelf") : expand_and_norm(raw_out_dir);
+    std::error_code ec;
+    fs::create_directories(out_dir, ec);
+
+    std::unordered_set<std::string> before;
+    for (const auto& de : fs::directory_iterator(out_dir, ec)) {
+        before.insert(de.path().string());
+    }
+
+    std::string last_err;
+    int rc = run_croc_streaming({"croc", "--yes", "--out", out_dir}, secret, cancel_on_eof, false, last_err);
+    ::explicit_bzero(secret.data(), secret.size());
+    secret.clear();
+
+    if (rc == -2) {
+        write_ndjson({{"type", "done"}, {"ok", false}, {"cancelled", true}, {"error", "Cancelled"}});
+        return 0;
+    }
+    if (rc == 0) {
+        json added = json::array();
+        for (const auto& de : fs::directory_iterator(out_dir, ec)) {
+            std::string p = de.path().string();
+            if (!before.count(p)) added.push_back(std::move(p));
+        }
+        write_ndjson({{"type", "progress"}, {"pct", 100}});
+        write_ndjson({{"type", "done"}, {"ok", true}, {"outDir", out_dir}, {"files", std::move(added)}});
+        return 0;
+    }
+    write_ndjson({{"type", "done"}, {"ok", false}, {"error", last_err.empty() ? "croc receive failed" : last_err}});
+    return 1;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -857,6 +1185,17 @@ int main(int argc, char* argv[]) {
         }
         spawn_detached({"xdg-open", target});
         emit({{"ok", true}});
+    } else if (cmd == "--croc-send-stdin") {
+        return cmd_croc_send_stdin();
+    } else if (cmd == "--croc-recv" && argc >= 4) {
+        return cmd_croc_recv(argv[2], argv[3], false);
+    } else if (cmd == "--croc-recv-stdin") {
+        std::string raw = read_stdin_line_timeout(5000);
+        json payload = json::parse(raw.empty() ? "{}" : raw, nullptr, false);
+        std::string code = payload.is_object() ? payload.value("code", std::string()) : std::string();
+        std::string out_dir = payload.is_object() ? payload.value("outDir", std::string()) : std::string();
+        bool cancel_eof = payload.is_object() ? payload.value("cancelOnStdinEof", false) : false;
+        return cmd_croc_recv(std::move(code), out_dir, cancel_eof);
     } else {
         emit({{"ok", false}, {"error", "Unknown cmd: " + cmd}});
         return 1;

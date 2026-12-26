@@ -942,6 +942,306 @@ json handle_qr_stdin() {
     };
 }
 
+std::string lookup_keepass_hotspot() {
+    const char* h = std::getenv("HOME");
+    if (!h || !*h) return {};
+    fs::path sh = fs::path(h) / ".config" / "quickshell" / "scripts" / "secret_helper";
+    if (::access(sh.c_str(), X_OK) != 0) return {};
+    CmdResult r = run_cmd({sh.string(), "--get", "devx-network", "hotspot-pass"}, 2000);
+    if (r.exit_code != 0) return {};
+    std::string val = std::string(trim_sv(r.out));
+    if (val.empty() || val.front() == '{') return {};
+    return val;
+}
+
+json get_vpn_hub_status(const std::string& message = "", const std::string& error = "") {
+    bool has_ts = which_exists("tailscale");
+    bool has_warp = which_exists("warp-cli");
+    bool has_proton = which_exists("protonvpn-cli") || which_exists("protonvpn");
+    bool has_mullvad = which_exists("mullvad");
+    bool has_nmcli = which_exists("nmcli");
+
+    auto f_ts = std::async(std::launch::async, [has_ts]() -> CmdResult {
+        if (!has_ts) return {};
+        return run_cmd({"tailscale", "status", "--json"}, 3500);
+    });
+    auto f_warp = std::async(std::launch::async, [has_warp]() -> CmdResult {
+        if (!has_warp) return {};
+        return run_cmd({"warp-cli", "status"}, 3000);
+    });
+    auto f_nm = std::async(std::launch::async, [has_nmcli]() -> CmdResult {
+        if (!has_nmcli) return {};
+        return run_cmd({"nmcli", "-t", "-f", "NAME,TYPE,STATE,DEVICE", "con", "show"}, 3500);
+    });
+
+    CmdResult r_ts = f_ts.get();
+    CmdResult r_warp = f_warp.get();
+    CmdResult r_nm = f_nm.get();
+
+    // 1. Parse Tailscale status JSON
+    json ts_obj = {
+        {"installed", has_ts},
+        {"connected", false},
+        {"state", has_ts ? "Stopped" : "Not installed"},
+        {"selfName", ""},
+        {"selfIp", ""},
+        {"activeExitNode", ""},
+        {"peers", json::array()}
+    };
+    if (has_ts && r_ts.exit_code == 0 && !r_ts.out.empty()) {
+        json tj = json::parse(r_ts.out, nullptr, false);
+        if (!tj.is_discarded() && tj.is_object()) {
+            std::string bstate = tj.value("BackendState", std::string("Stopped"));
+            ts_obj["state"] = bstate;
+            ts_obj["connected"] = (bstate == "Running");
+
+            if (tj.contains("Self") && tj["Self"].is_object()) {
+                const auto& self = tj["Self"];
+                ts_obj["selfName"] = self.value("HostName", std::string());
+                if (self.contains("TailscaleIPs") && self["TailscaleIPs"].is_array() && !self["TailscaleIPs"].empty() && self["TailscaleIPs"][0].is_string()) {
+                    ts_obj["selfIp"] = self["TailscaleIPs"][0].get<std::string>();
+                }
+            }
+            std::string active_exit_id;
+            if (tj.contains("ExitNodeStatus") && tj["ExitNodeStatus"].is_object()) {
+                active_exit_id = tj["ExitNodeStatus"].value("ID", std::string());
+            }
+
+            struct PeerItem {
+                std::string id;
+                std::string host;
+                std::string ip;
+                std::string os;
+                bool online = false;
+                bool exit_opt = false;
+                bool exit_act = false;
+            };
+            std::vector<PeerItem> peers;
+            if (tj.contains("Peer") && tj["Peer"].is_object()) {
+                for (auto it = tj["Peer"].begin(); it != tj["Peer"].end(); ++it) {
+                    const auto& p = it.value();
+                    if (!p.is_object()) continue;
+                    PeerItem pi;
+                    pi.id = p.value("ID", std::string());
+                    pi.host = p.value("HostName", std::string());
+                    if (pi.host.empty()) pi.host = p.value("DNSName", std::string());
+                    pi.os = p.value("OS", std::string());
+                    pi.online = p.value("Online", false);
+                    pi.exit_opt = p.value("ExitNodeOption", false);
+                    pi.exit_act = p.value("ExitNode", false) || (!active_exit_id.empty() && pi.id == active_exit_id);
+                    if (p.contains("TailscaleIPs") && p["TailscaleIPs"].is_array() && !p["TailscaleIPs"].empty() && p["TailscaleIPs"][0].is_string()) {
+                        pi.ip = p["TailscaleIPs"][0].get<std::string>();
+                    }
+                    if (pi.exit_act) {
+                        ts_obj["activeExitNode"] = !pi.host.empty() ? pi.host : pi.ip;
+                    }
+                    peers.push_back(std::move(pi));
+                }
+            }
+            std::sort(peers.begin(), peers.end(), [](const PeerItem& a, const PeerItem& b) {
+                if (a.exit_act != b.exit_act) return a.exit_act > b.exit_act;
+                if (a.exit_opt != b.exit_opt) return a.exit_opt > b.exit_opt;
+                if (a.online != b.online) return a.online > b.online;
+                return a.host < b.host;
+            });
+            json pj = json::array();
+            for (const auto& pi : peers) {
+                pj.push_back({
+                    {"id", pi.id},
+                    {"hostName", pi.host},
+                    {"ip", pi.ip},
+                    {"os", pi.os},
+                    {"online", pi.online},
+                    {"exitNodeOption", pi.exit_opt},
+                    {"exitNodeActive", pi.exit_act}
+                });
+            }
+            ts_obj["peers"] = std::move(pj);
+        }
+    }
+
+    // 2. Parse Cloudflare WARP status
+    json warp_obj = {
+        {"installed", has_warp},
+        {"connected", false},
+        {"connecting", false},
+        {"statusText", has_warp ? "Disconnected" : "Not installed"}
+    };
+    if (has_warp) {
+        std::string combined = r_warp.out + "\n" + r_warp.err;
+        std::string low = to_lower_ascii(combined);
+        if (low.find("status update: connected") != std::string::npos ||
+            (low.find("connected") != std::string::npos && low.find("disconnected") == std::string::npos && low.find("connecting") == std::string::npos)) {
+            warp_obj["connected"] = true;
+            warp_obj["statusText"] = "Connected";
+        } else if (low.find("connecting") != std::string::npos) {
+            warp_obj["connecting"] = true;
+            warp_obj["statusText"] = "Connecting…";
+        } else if (low.find("unable to connect to the cloudflare warp daemon") != std::string::npos ||
+                   (low.find("daemon") != std::string::npos && r_warp.exit_code != 0)) {
+            warp_obj["statusText"] = "Daemon stopped (warp-svc)";
+        } else {
+            warp_obj["statusText"] = "Disconnected";
+        }
+    }
+
+    // 3. Parse NetworkManager VPN / WireGuard connections
+    json nm_vpns = json::array();
+    if (has_nmcli && r_nm.exit_code == 0) {
+        size_t pos = 0;
+        while (pos < r_nm.out.size()) {
+            size_t nl = r_nm.out.find('\n', pos);
+            std::string_view ln = (nl == std::string::npos) ? std::string_view(r_nm.out).substr(pos) : std::string_view(r_nm.out).substr(pos, nl - pos);
+            pos = (nl == std::string::npos) ? r_nm.out.size() : nl + 1;
+            auto p = split_terse(ln);
+            if (p.size() < 4) continue;
+            const std::string& name = p[0];
+            const std::string& ctype = p[1];
+            const std::string& state = p[2];
+            const std::string& dev = p[3];
+            if (ctype != "vpn" && ctype != "wireguard" && ctype != "tun") continue;
+            bool act = (state == "activated" || (!dev.empty() && dev != "--"));
+            std::string ip_addr = (act && !dev.empty() && dev != "--") ? get_iface_ip_and_gw(dev).first : "";
+            nm_vpns.push_back({
+                {"name", name},
+                {"type", ctype},
+                {"active", act},
+                {"state", state},
+                {"iface", dev == "--" ? "" : dev},
+                {"ip", ip_addr}
+            });
+        }
+    }
+
+    return {
+        {"ok", error.empty()},
+        {"message", message},
+        {"error", error},
+        {"tools", {
+            {"tailscale", has_ts},
+            {"warp", has_warp},
+            {"proton", has_proton},
+            {"mullvad", has_mullvad},
+            {"nmcli", has_nmcli}
+        }},
+        {"tailscale", std::move(ts_obj)},
+        {"warp", std::move(warp_obj)},
+        {"nmVpns", std::move(nm_vpns)}
+    };
+}
+
+json handle_vpn_tailscale(const std::string& action, const std::string& node) {
+    if (!which_exists("tailscale")) {
+        return get_vpn_hub_status("", "tailscale CLI not installed");
+    }
+    CmdResult r;
+    std::string ok_msg;
+    if (action == "up") {
+        r = run_cmd({"tailscale", "up"}, 12000);
+        ok_msg = "Tailscale connected";
+    } else if (action == "down") {
+        r = run_cmd({"tailscale", "down"}, 8000);
+        ok_msg = "Tailscale disconnected";
+    } else if (action == "exit-node") {
+        if (node.empty() || node == "none" || node == "off") {
+            r = run_cmd({"tailscale", "set", "--exit-node="}, 8000);
+            ok_msg = "Exit node cleared";
+        } else {
+            if (node[0] == '-') return get_vpn_hub_status("", "Invalid exit node");
+            r = run_cmd({"tailscale", "set", "--exit-node=" + node}, 8000);
+            ok_msg = "Exit node: " + node;
+        }
+    } else {
+        return get_vpn_hub_status("", "Unknown Tailscale action");
+    }
+    return get_vpn_hub_status(
+        r.exit_code == 0 ? ok_msg : "",
+        r.exit_code != 0 ? clip_err(r, "Tailscale command failed (try: sudo tailscale set --operator=$USER)") : ""
+    );
+}
+
+json handle_vpn_warp(const std::string& action) {
+    if (!which_exists("warp-cli")) {
+        return get_vpn_hub_status("", "warp-cli not installed");
+    }
+    CmdResult r;
+    std::string ok_msg;
+    if (action == "connect") {
+        r = run_cmd({"warp-cli", "connect"}, 10000);
+        ok_msg = "Cloudflare WARP connecting…";
+    } else if (action == "disconnect") {
+        r = run_cmd({"warp-cli", "disconnect"}, 8000);
+        ok_msg = "Cloudflare WARP disconnected";
+    } else {
+        return get_vpn_hub_status("", "Unknown WARP action");
+    }
+    return get_vpn_hub_status(
+        r.exit_code == 0 ? ok_msg : "",
+        r.exit_code != 0 ? clip_err(r, "WARP command failed (check warp-svc)") : ""
+    );
+}
+
+json handle_vpn_panic_kill() {
+    json stopped = json::array();
+    bool dns_flushed = false;
+
+    if (which_exists("warp-cli")) {
+        CmdResult r = run_cmd({"warp-cli", "disconnect"}, 6000);
+        if (r.exit_code == 0) stopped.push_back("Cloudflare WARP");
+    }
+    if (which_exists("tailscale")) {
+        run_cmd({"tailscale", "set", "--exit-node="}, 3000);
+        CmdResult r = run_cmd({"tailscale", "down"}, 6000);
+        if (r.exit_code == 0) stopped.push_back("Tailscale");
+    }
+    if (which_exists("nmcli")) {
+        CmdResult act = run_cmd({"nmcli", "-t", "-f", "NAME,TYPE", "con", "show", "--active"}, 3500);
+        if (act.exit_code == 0) {
+            size_t pos = 0;
+            while (pos < act.out.size()) {
+                size_t nl = act.out.find('\n', pos);
+                std::string_view ln = (nl == std::string::npos) ? std::string_view(act.out).substr(pos) : std::string_view(act.out).substr(pos, nl - pos);
+                pos = (nl == std::string::npos) ? act.out.size() : nl + 1;
+                auto p = split_terse(ln);
+                if (p.size() < 2) continue;
+                if (p[1] == "vpn" || p[1] == "wireguard" || p[1] == "tun") {
+                    CmdResult dr = run_cmd({"nmcli", "con", "down", "id", p[0]}, 6000);
+                    if (dr.exit_code == 0) stopped.push_back("NM: " + p[0]);
+                }
+            }
+        }
+    }
+    if (which_exists("protonvpn-cli")) {
+        CmdResult r = run_cmd({"protonvpn-cli", "disconnect"}, 6000);
+        if (r.exit_code == 0) stopped.push_back("Proton VPN");
+    } else if (which_exists("protonvpn")) {
+        CmdResult r = run_cmd({"protonvpn", "d"}, 6000);
+        if (r.exit_code == 0) stopped.push_back("Proton VPN");
+    }
+    if (which_exists("mullvad")) {
+        CmdResult r = run_cmd({"mullvad", "disconnect"}, 6000);
+        if (r.exit_code == 0) stopped.push_back("Mullvad");
+    }
+    if (which_exists("resolvectl")) {
+        CmdResult r = run_cmd({"resolvectl", "flush-caches"}, 3000);
+        dns_flushed = (r.exit_code == 0);
+    }
+
+    std::string summary;
+    if (!stopped.empty()) {
+        summary = "PANIC KILL: stopped " + std::to_string(stopped.size()) + " VPN(s)";
+        if (dns_flushed) summary += " · DNS flushed";
+    } else {
+        summary = dns_flushed ? "PANIC KILL: no active VPNs · DNS flushed" : "PANIC KILL: all VPNs stopped";
+    }
+
+    json res = get_vpn_hub_status(summary, "");
+    res["panic"] = true;
+    res["stopped"] = std::move(stopped);
+    res["dnsFlushed"] = dns_flushed;
+    return res;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1019,6 +1319,33 @@ int main(int argc, char** argv) {
     }
     if (cmd == "qr-stdin") {
         std::cout << handle_qr_stdin().dump() << '\n';
+        return 0;
+    }
+    if (cmd == "--vpn-status") {
+        std::cout << get_vpn_hub_status().dump() << '\n';
+        return 0;
+    }
+    if (cmd == "--vpn-tailscale" && argc >= 3) {
+        std::string node = (argc >= 4) ? std::string(argv[3]) : std::string();
+        std::cout << handle_vpn_tailscale(argv[2], node).dump() << '\n';
+        return 0;
+    }
+    if (cmd == "--vpn-warp" && argc >= 3) {
+        std::cout << handle_vpn_warp(argv[2]).dump() << '\n';
+        return 0;
+    }
+    if (cmd == "--vpn-panic-kill") {
+        std::cout << handle_vpn_panic_kill().dump() << '\n';
+        return 0;
+    }
+    if (cmd == "--hotspot-pass") {
+        std::string pw = lookup_keepass_hotspot();
+        SecretGuard g{pw};
+        if (!pw.empty()) {
+            std::cout << json({{"ok", true}, {"password", pw}}).dump() << '\n';
+        } else {
+            std::cout << json({{"ok", false}, {"err", "unlock_keepassxc"}}).dump() << '\n';
+        }
         return 0;
     }
 

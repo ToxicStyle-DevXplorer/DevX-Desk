@@ -250,13 +250,16 @@ ListView {
                 }
             }
             onClicked: (mouse) => {
-                if (mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ControlModifier)) {
+                listView.host.selectedIndex = rowItem.index
+                listView.host.schedulePreview()
+                if (mouse.button === Qt.RightButton) {
+                    const pt = rowMouse.mapToItem(listView.host.containerItem, mouse.x, mouse.y)
+                    listView.host.openContextMenu(rowItem.modelData, pt.x, pt.y)
+                } else if (mouse.modifiers & Qt.ControlModifier) {
+                    listView.host.closeContextMenu()
                     listView.host.toggleMarkItem(rowItem.modelData)
-                    listView.host.selectedIndex = rowItem.index
-                    listView.host.schedulePreview()
                 } else {
-                    listView.host.selectedIndex = rowItem.index
-                    listView.host.schedulePreview()
+                    listView.host.closeContextMenu()
                 }
             }
             onDoubleClicked: listView.host.activateItem(rowItem.modelData)

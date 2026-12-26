@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -21,6 +22,14 @@ PanelWindow {
     property bool _loadQueued: false
     property bool _openNotesAfterCopy: false
     property bool _savePending: false
+
+    // Encrypted P2P (croc) state
+    property bool crocActive: false
+    property string crocDirection: ""   // "send" | "recv"
+    property string crocCode: ""
+    property int crocPct: 0
+    property bool crocRecvOpen: false
+    property string _pendingCrocStdin: ""
 
     readonly property string helperPath: decodeURIComponent(
         Qt.resolvedUrl("../../scripts/dropshelf_helper").toString().replace(/^file:\/\//, "")
@@ -113,7 +122,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "devx-dropshelf"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: crocRecvOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -606,6 +615,115 @@ PanelWindow {
 
         _pumpQueue();
         busy = (_inFlight || _queue.length > 0);
+    }
+
+    function startCrocSend(): void {
+        const paths = root.itemStats.filePaths;
+        if (paths.length === 0) {
+            flash("Нет файлов для P2P отправки", true);
+            return;
+        }
+        cancelCroc();
+        crocDirection = "send";
+        crocCode = "";
+        crocPct = 0;
+        crocActive = true;
+        busy = true;
+        _pendingCrocStdin = JSON.stringify({ paths: paths, cancelOnStdinEof: true }) + "\n";
+        crocProc.command = [helperPath, "--croc-send-stdin"];
+        crocProc.stdinEnabled = true;
+        crocProc.running = true;
+        flash("Запуск croc P2P…", false);
+    }
+
+    function startCrocRecv(codeStr: string): void {
+        const clean = String(codeStr || "").trim();
+        if (clean === "") {
+            flash("Введите код croc", true);
+            return;
+        }
+        cancelCroc();
+        crocDirection = "recv";
+        crocCode = "";
+        crocPct = 0;
+        crocActive = true;
+        crocRecvOpen = false;
+        busy = true;
+        _pendingCrocStdin = JSON.stringify({
+            code: clean,
+            outDir: homeDir + "/Downloads/DropShelf",
+            cancelOnStdinEof: true
+        }) + "\n";
+        crocProc.command = [helperPath, "--croc-recv-stdin"];
+        crocProc.stdinEnabled = true;
+        crocProc.running = true;
+        flash("Приём файлов по croc…", false);
+    }
+
+    function cancelCroc(): void {
+        if (crocProc.running) {
+            crocProc.stdinEnabled = false;
+            crocProc.running = false;
+        }
+        crocActive = false;
+        crocDirection = "";
+        crocCode = "";
+        crocPct = 0;
+        busy = (_inFlight || _queue.length > 0);
+    }
+
+    Process {
+        id: crocProc
+        stdinEnabled: true
+        onStarted: {
+            if (root._pendingCrocStdin.length > 0) {
+                write(root._pendingCrocStdin);
+                root._pendingCrocStdin = "";
+            }
+        }
+        stdout: SplitParser {
+            onRead: (line) => {
+                const raw = (line || "").trim();
+                if (!raw) return;
+                try {
+                    const ev = JSON.parse(raw);
+                    if (ev.type === "code" && ev.code) {
+                        root.crocCode = String(ev.code);
+                        root.flash("P2P код готов — отправьте другу", false);
+                    } else if (ev.type === "progress") {
+                        root.crocPct = Math.max(0, Math.min(100, Number(ev.pct) || 0));
+                    } else if (ev.type === "done") {
+                        const wasRecv = (root.crocDirection === "recv");
+                        root.crocActive = false;
+                        root.crocDirection = "";
+                        root.busy = (root._inFlight || root._queue.length > 0);
+                        if (ev.ok) {
+                            root.crocPct = 100;
+                            if (wasRecv && Array.isArray(ev.files) && ev.files.length > 0) {
+                                root.runHelper("inspect-stdin", JSON.stringify({ paths: ev.files }));
+                                root.flash("Принято по P2P: " + ev.files.length, false);
+                            } else {
+                                root.flash(wasRecv ? "P2P приём завершён" : "P2P отправка завершена", false);
+                            }
+                            root.crocCode = "";
+                        } else if (!ev.cancelled) {
+                            root.flash(String(ev.error || "Ошибка croc"), true);
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+        onExited: {
+            if (root.crocActive) {
+                root.crocActive = false;
+                root.crocDirection = "";
+                root.busy = (root._inFlight || root._queue.length > 0);
+            }
+        }
+    }
+
+    Component.onDestruction: {
+        cancelCroc();
     }
 
     Process {
@@ -1392,6 +1510,190 @@ PanelWindow {
                     BatchBtn {
                         label: "В заметки"
                         onTriggered: root.sendToNotes()
+                    }
+                }
+            }
+
+            // P2P Croc панель (отправка + приём по коду, доступна даже на пустой полке)
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    BatchBtn {
+                        label: root.crocActive && root.crocDirection === "send" ? "Отменить P2P" : "P2P Send (croc)"
+                        enabledBtn: root.crocActive || root.fileCount > 0
+                        onTriggered: {
+                            if (root.crocActive) root.cancelCroc();
+                            else root.startCrocSend();
+                        }
+                    }
+
+                    BatchBtn {
+                        label: root.crocRecvOpen ? "Скрыть код" : "Receive by code"
+                        enabledBtn: !root.crocActive
+                        onTriggered: root.crocRecvOpen = !root.crocRecvOpen
+                    }
+                }
+
+                // Активный код отправки + прогресс
+                Rectangle {
+                    visible: root.crocActive
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: crocCol.implicitHeight + 14
+                    radius: root.rad9
+                    color: root.cAccent10
+                    border.width: 1
+                    border.color: Theme.uiAccent
+
+                    ColumnLayout {
+                        id: crocCol
+                        anchors.fill: parent
+                        anchors.margins: 7
+                        spacing: 5
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Text {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                text: root.crocCode !== ""
+                                      ? root.crocCode
+                                      : (root.crocDirection === "recv" ? "Подключение к отправителю…" : "Генерация P2P кода…")
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                color: Theme.uiAccent
+                                font.family: Theme.uiFontMono
+                                font.pixelSize: root.crocCode !== "" ? 13 : 10
+                                font.bold: true
+                            }
+
+                            Rectangle {
+                                visible: root.crocCode !== ""
+                                Layout.preferredHeight: 22
+                                Layout.preferredWidth: Math.ceil(cpCodeTxt.implicitWidth) + 12
+                                radius: root.rad6
+                                color: Theme.uiAccent
+                                Text {
+                                    id: cpCodeTxt
+                                    anchors.centerIn: parent
+                                    text: "Copy"
+                                    textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
+                                    color: Theme.uiOnAccent
+                                    font.family: Theme.uiFontMono
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        Quickshell.execDetached(["wl-copy", "--", root.crocCode]);
+                                        root.flash("Код скопирован: " + root.crocCode, false);
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.preferredHeight: 22
+                                Layout.preferredWidth: 22
+                                radius: root.rad6
+                                color: root.cDanger16
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "✕"
+                                    textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
+                                    color: Theme.uiDanger
+                                    font.family: Theme.uiFontMono
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.cancelCroc()
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 5
+                            radius: 2.5
+                            color: Theme.uiElevated
+                            clip: true
+                            Rectangle {
+                                height: parent.height
+                                width: Math.round(parent.width * (root.crocPct / 100.0))
+                                radius: 2.5
+                                color: Theme.uiAccent
+                            }
+                        }
+                    }
+                }
+
+                // Мини-поле Receive by code
+                RowLayout {
+                    visible: root.crocRecvOpen && !root.crocActive
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    TextField {
+                        id: crocCodeInput
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 28
+                        placeholderText: "croc code (e.g. 1234-word-word)"
+                        font.family: Theme.uiFontMono
+                        font.pixelSize: 10
+                        color: Theme.uiText
+                        placeholderTextColor: Theme.uiTextDim
+                        selectByMouse: true
+                        clip: true
+                        background: Rectangle {
+                            radius: root.rad7
+                            color: Theme.uiElevated
+                            border.width: 1
+                            border.color: crocCodeInput.activeFocus ? Theme.uiAccent : Theme.uiBorder
+                        }
+                        onAccepted: {
+                            const c = text;
+                            text = "";
+                            root.startCrocRecv(c);
+                        }
+                        Keys.onEscapePressed: root.crocRecvOpen = false
+                    }
+
+                    Rectangle {
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 58
+                        radius: root.rad7
+                        color: Theme.uiAccent
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Recv"
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            color: Theme.uiOnAccent
+                            font.family: Theme.uiFontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const c = crocCodeInput.text;
+                                crocCodeInput.text = "";
+                                root.startCrocRecv(c);
+                            }
+                        }
                     }
                 }
             }

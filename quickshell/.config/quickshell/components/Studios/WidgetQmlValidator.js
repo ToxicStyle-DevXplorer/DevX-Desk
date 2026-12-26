@@ -22,16 +22,14 @@ var _ALLOWED_MODULES = {
     "QtQuick.Shapes": true,
     "QtQuick.Effects": true
 };
-var _ALLOWED_REL_IMPORTS = {
-    "../../../theme": true,
-    "../../../services": true
-};
 var _DENY_CHECKS = [
+    { re: /\bimport\s+Quickshell(?:\.[A-Za-z0-9_]+)*/i, label: "Запрещённый import Quickshell" },
     { re: /\b(Process|FileView|Socket|IpcHandler|ShellRoot|PanelWindow|FloatingWindow|Quickshell|XMLHttpRequest|WebSocket|WorkerScript|Loader)\b/, label: "Запрещённый тип/объект QML" },
     { re: /\bexecDetached\b/, label: "Запрещён вызов execDetached" },
+    { re: /\bopenUrlExternally\b/, label: "Запрещён вызов openUrlExternally" },
     { re: /\bfetch\s*\(/, label: "Запрещён вызов fetch()" },
     { re: /\bQt\.(createQmlObject|createComponent|openUrlExternally|quit|exit)\b/, label: "Запрещён опасный вызов Qt.*" },
-    { re: /\beval\s*\(/, label: "Запрещён вызов eval()" },
+    { re: /\beval\b/, label: "Запрещён вызов eval" },
     { re: /\bFunction\s*\(/, label: "Запрещён конструктор Function()" }
 ];
 var _TOKEN_MAP = {
@@ -127,17 +125,19 @@ function validateQmlSource(src) {
     }
     if (!hasBrace) errors.push("Отсутствует корневой QML-блок { ... }");
 
-    // 2. Strict import allowlist (parsed from comment-stripped code)
+    // 2. Strict import allowlist (parsed from comment-stripped code; forbids ../ and Quickshell.Io)
     _RE_IMP.lastIndex = 0;
     var impM;
     while ((impM = _RE_IMP.exec(noComments)) !== null) {
         var spec = impM[1].trim();
         var withoutAs = spec.replace(_RE_AS, "").trim();
+        if (withoutAs.indexOf("../") !== -1 || withoutAs.indexOf("..\\") !== -1) {
+            errors.push("Запрещён относительный path-traversal '../' в import: " + spec);
+            continue;
+        }
         var qm = _RE_QUOTED.exec(withoutAs);
         if (qm) {
-            if (!_ALLOWED_REL_IMPORTS[qm[2]]) {
-                errors.push("Запрещённый import пути: " + spec);
-            }
+            errors.push("Запрещённый import пути: " + spec);
         } else {
             var mm = _RE_MOD.exec(withoutAs);
             if (!mm || !_ALLOWED_MODULES[mm[1]]) {

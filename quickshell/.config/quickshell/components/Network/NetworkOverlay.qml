@@ -15,11 +15,12 @@ PanelWindow {
     //      quickshell ipc call blueteeth toggle | open | close
     property bool overlayVisible: false
     property bool animShown: false
-    property int mainTab: 0             // 0 = Network, 1 = Bluetooth
+    property int mainTab: 0             // 0 = Network, 1 = Bluetooth, 2 = VPN Hub
     property int currentTab: 0          // 0 = Wi-Fi, 1 = VPN & USB, 2 = QR Share
     property int selectedIdx: 0
     property bool _netTabLoaded: false
     property bool _btTabLoaded: false
+    property bool _vpnTabLoaded: false
 
     signal sparkUpdated()
     signal scrollWifiRequested(int idx)
@@ -32,7 +33,8 @@ PanelWindow {
     readonly property var emptyList: []
     readonly property var mainTabMeta: [
         { idx: 0, icon: "󰤨", title: "Network" },
-        { idx: 1, icon: "󰂯", title: "Bluetooth" }
+        { idx: 1, icon: "󰂯", title: "Bluetooth" },
+        { idx: 2, icon: "󰦝", title: "VPN Hub" }
     ]
     readonly property var tabMeta: [
         { idx: 0, title: "Wi-Fi" },
@@ -177,11 +179,12 @@ PanelWindow {
     }
 
     function openTab(idx: int): void {
-        const target = (idx === 1) ? 1 : 0;
+        const target = (idx === 1 || idx === 2) ? idx : 0;
         const alreadyOpen = overlayVisible;
         mainTab = target;
         if (target === 0) _netTabLoaded = true;
-        else _btTabLoaded = true;
+        else if (target === 1) _btTabLoaded = true;
+        else _vpnTabLoaded = true;
 
         if (!alreadyOpen) {
             overlayVisible = true;
@@ -219,7 +222,7 @@ PanelWindow {
     }
 
     function toggleTab(idx: int): void {
-        const target = (idx === 1) ? 1 : 0;
+        const target = (idx === 1 || idx === 2) ? idx : 0;
         if (overlayVisible && mainTab === target) close();
         else openTab(target);
     }
@@ -232,8 +235,10 @@ PanelWindow {
         if (mainTab === 0) {
             _netTabLoaded = true;
             if (overlayVisible && networks.length === 0) openRefreshTimer.restart();
-        } else {
+        } else if (mainTab === 1) {
             _btTabLoaded = true;
+        } else {
+            _vpnTabLoaded = true;
         }
     }
 
@@ -698,7 +703,7 @@ PanelWindow {
                                   ? (root.activeWifi
                                      ? (root.activeWifi.ssid + (root.activeWifi.band ? " · " + root.activeWifi.band : "") + (root.activeWifi.ip ? " · " + root.activeWifi.ip : ""))
                                      : (root.flightMode ? "Airplane Mode" : (root.wifiEnabled ? "Disconnected" : "Wi-Fi Off")))
-                                  : "Bluetooth Devices & Audio Output"
+                                  : (root.mainTab === 1 ? "Bluetooth Devices & Audio Output" : "Tailscale · Cloudflare WARP · WireGuard · Panic Kill-Switch")
                             textFormat: Text.PlainText
                             renderType: Text.QtRendering
                             font.family: root.fMono
@@ -793,7 +798,7 @@ PanelWindow {
                     }
                 }
 
-                // 2. Top-level Network | Bluetooth segmented switcher (GPU Translate iOS capsule, NO blur/glass)
+                // 2. Top-level Network | Bluetooth | VPN Hub segmented switcher (GPU Translate iOS capsule, NO blur/glass)
                 Rectangle {
                     id: mainTabTrack
                     Layout.fillWidth: true
@@ -803,8 +808,8 @@ PanelWindow {
                     border.width: 1
                     border.color: root.cBorder
 
-                    readonly property real innerW: Math.max(2, width - 8)
-                    readonly property real slotW: innerW / 2.0
+                    readonly property real innerW: Math.max(3, width - 8)
+                    readonly property real slotW: innerW / 3.0
 
                     // Sliding active capsule
                     Rectangle {
@@ -1732,6 +1737,20 @@ PanelWindow {
                             BluetoothTab_UX {
                                 host: root
                                 tabActive: root.overlayVisible && root.mainTab === 1
+                            }
+                        }
+                    }
+
+                    // TAB 2: VPN Hub & Panic Kill-Switch (strictly lazy-loaded)
+                    Loader {
+                        id: vpnTabLoader
+                        anchors.fill: parent
+                        active: root.overlayVisible && (root.mainTab === 2 || root._vpnTabLoaded)
+                        visible: root.mainTab === 2
+                        sourceComponent: Component {
+                            VpnHubTab_UI {
+                                host: root
+                                tabActive: root.overlayVisible && root.mainTab === 2
                             }
                         }
                     }

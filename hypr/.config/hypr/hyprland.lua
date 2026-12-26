@@ -159,6 +159,7 @@ hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("quickshell ipc call devx tog
 hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("quickshell ipc call audiomixer toggle"))                -- AudioMixer (PipeWire)
 hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(settingsOverlay))                                        -- Settings
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("sh -c '$HOME/.config/scripts/devx-screenshot.sh'"))      -- Скриншот области
+hl.bind(mainMod .. " + ALT + R",   hl.dsp.exec_cmd(home .. "/.config/quickshell/scripts/screenshot_helper --replay-save")) -- Сохранить клип Replay Buffer 60s
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd("quickshell ipc call student toggle"))                   -- Student Menu
 hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd(terminal .. " -e " .. editor))                           -- nvim в kitty
 hl.bind(mainMod .. " + F",         hl.dsp.exec_cmd("hyprctl dispatch fullscreen 1"))                        -- Развернуть / вернуть (с сохранением бара)
@@ -167,7 +168,8 @@ hl.bind(mainMod .. " + G",         hl.dsp.exec_cmd("quickshell ipc call island t
 
 -- Нижний ряд (Z X C V B)
 hl.bind(mainMod .. " + Z",         hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized")) -- Свернуть окно
-hl.bind(mainMod .. " + X",         hl.dsp.exec_cmd("quickshell ipc call network toggle"))                   -- Сеть: Wi-Fi, QR, VPN, USB
+hl.bind(mainMod .. " + X",         hl.dsp.exec_cmd("quickshell ipc call medialab toggle"))                  -- MediaLab (Video/Audio, Images, PDF/Docs, Downloader)
+hl.bind(mainMod .. " + SHIFT + X", hl.dsp.exec_cmd("quickshell ipc call network toggle"))                   -- Сеть: Wi-Fi, QR, VPN, USB (также через Super + B)
 hl.bind(mainMod .. " + C",         hl.dsp.window.close())                                                   -- Закрыть окно
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("quickshell ipc call screentools toggle"))               -- ScreenTools (пипетка, линейка, OCR)
 hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("quickshell -p " .. home .. "/.config/quickshell/components/Clipboard/ClipboardHistory.qml")) -- Буфер обмена
@@ -310,7 +312,7 @@ hl.window_rule({
 -- Блюр для оверлеев Quickshell
 hl.layer_rule({
     name  = "quickshell-blur",
-    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-component-style|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge|devx-dropshelf|devx-musicplayer|devx-overview|devx-shortcuts-dock)$" },
+    match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-component-style|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge|devx-dropshelf|devx-medialab|devx-musicplayer|devx-overview|devx-shortcuts-dock)$" },
     blur  = true,
     ignore_alpha = 0.25,
 })

@@ -1010,7 +1010,17 @@ PanelWindow {
     }
 
     onOpenChanged: {
-        if (!root.open) {
+        if (root.open) {
+            if (root.rcloneRemotes.length === 0) root.refreshRclone()
+        } else {
+            root.closeContextMenu()
+            root.duplicatesMode = false
+            if (root.pickerMode) {
+                root.pickerMode = false
+                root.pickerFilters = []
+                root.pickerCallbackId = ""
+            }
+            dupProc.running = false
             previewTimer.stop()
             previewProc.running = false
             studioPeekProc.running = false
@@ -1118,6 +1128,164 @@ PanelWindow {
         listProc.running = true
     }
 
+    // --- Cloud (rclone), Duplicate Finder, and File Picker Mode ---
+    property bool rcloneInstalled: true
+    property var rcloneRemotes: []
+    property bool rcloneBusy: false
+    property bool duplicatesMode: false
+    property bool dupScanning: false
+    property var dupGroups: []
+    property real dupReclaimBytes: 0
+    property string dupEngine: "native"
+
+    property bool pickerMode: false
+    property var pickerFilters: []
+    property string pickerCallbackId: ""
+    signal filePicked(string callbackId, string path)
+
+    function openPicker(filters, callbackId) {
+        let norm = []
+        if (Array.isArray(filters)) {
+            for (let i = 0; i < filters.length; i++) {
+                let f = String(filters[i] || "").trim().toLowerCase()
+                if (f !== "") norm.push(f.startsWith(".") ? f : ("." + f))
+            }
+        } else if (typeof filters === "string" && filters.trim() !== "") {
+            const parts = filters.split(/[\s,;]+/)
+            for (let i = 0; i < parts.length; i++) {
+                let f = parts[i].trim().toLowerCase()
+                if (f !== "") norm.push(f.startsWith(".") ? f : ("." + f))
+            }
+        }
+        pickerFilters = norm
+        pickerCallbackId = String(callbackId || "default")
+        pickerMode = true
+        duplicatesMode = false
+        closeContextMenu()
+        if (!open) open = true
+        applyFilter()
+    }
+
+    function cancelPicker() {
+        pickerMode = false
+        pickerFilters = []
+        pickerCallbackId = ""
+        open = false
+    }
+
+    function matchesPickerFilter(item) {
+        if (!pickerMode || pickerFilters.length === 0) return true
+        if (!item || item.isDir) return true
+        const low = String(item.name || "").toLowerCase()
+        for (let i = 0; i < pickerFilters.length; i++) {
+            if (low.endsWith(pickerFilters[i])) return true
+        }
+        return false
+    }
+
+    function refreshRclone() {
+        if (rcloneListProc.running) return
+        rcloneBusy = true
+        rcloneListProc.command = [root.helperBin, "--rclone-list"]
+        rcloneListProc.running = true
+    }
+
+    function mountAndOpenRclone(remoteName) {
+        if (!remoteName || rcloneOpProc.running) return
+        rcloneBusy = true
+        rcloneOpProc.openOnSuccess = true
+        rcloneOpProc.command = [root.helperBin, "--rclone-mount", remoteName]
+        rcloneOpProc.running = true
+    }
+
+    function unmountRclone(remoteName) {
+        if (!remoteName || rcloneOpProc.running) return
+        rcloneBusy = true
+        rcloneOpProc.openOnSuccess = false
+        rcloneOpProc.command = [root.helperBin, "--rclone-unmount", remoteName]
+        rcloneOpProc.running = true
+    }
+
+    function openDuplicates() {
+        duplicatesMode = !duplicatesMode
+        if (duplicatesMode) scanDuplicates()
+    }
+
+    function scanDuplicates() {
+        if (dupProc.running) dupProc.running = false
+        dupScanning = true
+        dupGroups = []
+        dupReclaimBytes = 0
+        dupProc.command = [root.helperBin, "--find-dups", root.currentPath || root.homeDir]
+        dupProc.running = true
+    }
+
+    function trashDuplicateFiles(paths) {
+        if (!Array.isArray(paths) || paths.length === 0) return
+        dupTrashProc.command = [root.helperBin, "--trash"].concat(paths)
+        dupTrashProc.running = true
+    }
+
+    Process {
+        id: rcloneListProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.rcloneBusy = false
+                try {
+                    const d = JSON.parse((text || "").trim() || "{}")
+                    root.rcloneInstalled = d.installed !== undefined ? !!d.installed : true
+                    root.rcloneRemotes = Array.isArray(d.remotes) ? d.remotes : []
+                } catch (e) {}
+            }
+        }
+        onExited: { root.rcloneBusy = false }
+    }
+
+    Process {
+        id: rcloneOpProc
+        property bool openOnSuccess: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.rcloneBusy = false
+                try {
+                    const d = JSON.parse((text || "").trim() || "{}")
+                    if (d.ok && rcloneOpProc.openOnSuccess && d.mountPath) {
+                        root.duplicatesMode = false
+                        root.loadDirectory(d.mountPath, true, 1, "push")
+                    }
+                } catch (e) {}
+                root.refreshRclone()
+            }
+        }
+        onExited: { root.rcloneBusy = false }
+    }
+
+    Process {
+        id: dupProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.dupScanning = false
+                try {
+                    const d = JSON.parse((text || "").trim() || "{}")
+                    if (d.ok) {
+                        root.dupGroups = Array.isArray(d.groups) ? d.groups : []
+                        root.dupReclaimBytes = Number(d.reclaimBytes) || 0
+                        root.dupEngine = String(d.engine || "native")
+                    }
+                } catch (e) {}
+            }
+        }
+        onExited: { root.dupScanning = false }
+    }
+
+    Process {
+        id: dupTrashProc
+        onExited: {
+            if (root.duplicatesMode) root.scanDuplicates()
+            root.loadDirectory(root.currentPath, false, 1, "none")
+        }
+    }
+
     function applyFilter() {
         const shouldRestoreScroll = _pendingScrollRestore
         if (shouldRestoreScroll) {
@@ -1125,14 +1293,19 @@ PanelWindow {
             _restoringScroll = true
         }
         const q = searchQuery.trim().toLowerCase()
-        if (q === "") {
+        const hasPickFilter = pickerMode && pickerFilters.length > 0
+        if (q === "" && !hasPickFilter) {
             filteredItems = allItems
         } else {
             let out = []
             for (let i = 0; i < allItems.length; i++) {
                 const it = allItems[i]
-                const low = it._lowName !== undefined ? it._lowName : it.name.toLowerCase()
-                if (low.indexOf(q) !== -1) out.push(it)
+                if (hasPickFilter && !matchesPickerFilter(it)) continue
+                if (q !== "") {
+                    const low = it._lowName !== undefined ? it._lowName : it.name.toLowerCase()
+                    if (low.indexOf(q) === -1) continue
+                }
+                out.push(it)
             }
             filteredItems = out
         }
@@ -1277,11 +1450,73 @@ PanelWindow {
         }
     }
 
+    property bool ctxMenuOpen: false
+    property var ctxMenuItem: null
+    property real ctxMenuX: 0
+    property real ctxMenuY: 0
+    readonly property alias containerItem: container
+
+    function isVideoPath(path) {
+        if (!path) return false
+        const low = String(path).toLowerCase()
+        return low.endsWith(".mp4") || low.endsWith(".mkv") || low.endsWith(".webm")
+            || low.endsWith(".mov") || low.endsWith(".avi") || low.endsWith(".m4v")
+    }
+
+    function isMediaLabPath(path) {
+        if (!path) return false
+        if (isVideoPath(path)) return true
+        const low = String(path).toLowerCase()
+        return low.endsWith(".mp3") || low.endsWith(".wav") || low.endsWith(".flac")
+            || low.endsWith(".ogg") || low.endsWith(".opus") || low.endsWith(".m4a") || low.endsWith(".aac")
+            || low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg")
+            || low.endsWith(".webp") || low.endsWith(".avif") || low.endsWith(".bmp") || low.endsWith(".tiff") || low.endsWith(".tif")
+            || low.endsWith(".pdf") || low.endsWith(".md") || low.endsWith(".typ")
+    }
+
+    function openContextMenu(item, xPos, yPos) {
+        if (!item) return
+        ctxMenuItem = item
+        ctxMenuX = Math.max(12, Math.min(container.width - 232, xPos))
+        ctxMenuY = Math.max(12, Math.min(container.height - 230, yPos))
+        ctxMenuOpen = true
+    }
+
+    function closeContextMenu() {
+        ctxMenuOpen = false
+        ctxMenuItem = null
+    }
+
+    function openInMediaLab(item) {
+        if (!item || !item.path) return
+        closeContextMenu()
+        triggerShuchusenImpact("ドン!!", false)
+        Quickshell.execDetached(["quickshell", "ipc", "call", "medialab", "openFile", item.path])
+        open = false
+    }
+
     function activateItem(item) {
         if (!item) return
+        closeContextMenu()
         if (item.isDir) {
+            duplicatesMode = false
             searchQuery = ""
             loadDirectory(item.path, true, 1, "push")
+            return
+        }
+        if (pickerMode) {
+            const cb = pickerCallbackId
+            const picked = item.path
+            pickerMode = false
+            pickerFilters = []
+            pickerCallbackId = ""
+            open = false
+            filePicked(cb, picked)
+            return
+        }
+        if (isVideoPath(item.path)) {
+            triggerShuchusenImpact("ドン!!", false)
+            Quickshell.execDetached(["mpv", item.path])
             return
         }
         if (StudioRouter.openSmartFromFileManager(item.path, item.category, item.size || 0, currentWindowRect(), currentPath)) {
@@ -1610,6 +1845,7 @@ PanelWindow {
             const alt = Boolean(event.modifiers & Qt.AltModifier)
 
             if (event.key === Qt.Key_Escape) {
+                if (root.ctxMenuOpen) { root.closeContextMenu(); event.accepted = true; return }
                 if (root.actionMode !== "") { root.actionMode = ""; event.accepted = true; return }
                 if (root.selectedPaths.length > 0) { root.selectedPaths = []; event.accepted = true; return }
                 if (root.searchQuery !== "") { root.searchQuery = ""; root.applyFilter(); event.accepted = true; return }
@@ -1950,14 +2186,89 @@ PanelWindow {
                                 y: root.tabKind === "slideUp" ? Math.round((1.0 - root.listReveal) * 10) : 0
                             }
 
+                            // Picker mode banner (visible only in openPicker mode)
+                            Rectangle {
+                                visible: root.pickerMode && !root.duplicatesMode
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.margins: 8
+                                height: 36
+                                z: 20
+                                radius: root.r10
+                                color: root.cAccent18
+                                border.width: 1
+                                border.color: root.accent
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10; anchors.rightMargin: 8; spacing: 8
+                                    Text {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: "\uf07c Select file" + (root.pickerFilters.length > 0 ? (" (" + root.pickerFilters.join(", ") + ")") : "") + " — double-click or Choose"
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        color: root.cText
+                                        font.family: root.fontMono
+                                        font.pixelSize: root.fs10
+                                        font.bold: true
+                                    }
+                                    Rectangle {
+                                        Layout.preferredHeight: 24
+                                        Layout.preferredWidth: 64
+                                        radius: root.r8
+                                        color: (root.selectedItem && !root.selectedItem.isDir) ? root.accent : root.cText08
+                                        opacity: (root.selectedItem && !root.selectedItem.isDir) ? 1.0 : 0.45
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Choose"
+                                            textFormat: Text.PlainText
+                                            renderType: Text.QtRendering
+                                            color: (root.selectedItem && !root.selectedItem.isDir) ? root.cOnAccent : root.cTextDim
+                                            font.family: root.fontMono
+                                            font.pixelSize: root.fs10
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: root.selectedItem !== null && !root.selectedItem.isDir
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: root.activateItem(root.selectedItem)
+                                        }
+                                    }
+                                    Rectangle {
+                                        Layout.preferredHeight: 24
+                                        Layout.preferredWidth: 58
+                                        radius: root.r8
+                                        color: root.cText08
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Cancel"
+                                            textFormat: Text.PlainText
+                                            renderType: Text.QtRendering
+                                            color: root.cText
+                                            font.family: root.fontMono
+                                            font.pixelSize: root.fs10
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.cancelPicker()
+                                        }
+                                    }
+                                }
+                            }
+
                             Column {
-                                visible: root.filteredItems.length === 0
+                                visible: !root.duplicatesMode && root.filteredItems.length === 0
                                 anchors.centerIn: parent
                                 spacing: 8
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: "\uf115"
                                     textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
                                     color: root.cTextDim
                                     font.family: root.fontMono
                                     font.pixelSize: 34
@@ -1967,6 +2278,7 @@ PanelWindow {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: root.searchQuery !== "" ? "No matches found" : "Folder is empty"
                                     textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
                                     color: root.cTextDim
                                     font.family: root.fontUi
                                     font.pixelSize: root.fs13
@@ -1977,7 +2289,8 @@ PanelWindow {
                                 id: listLoader
                                 anchors.fill: parent
                                 anchors.margins: 8
-                                active: !root.gridView && root.filteredItems.length > 0
+                                anchors.topMargin: root.pickerMode ? 52 : 8
+                                active: !root.duplicatesMode && !root.gridView && root.filteredItems.length > 0
                                 sourceComponent: listViewComp
                             }
 
@@ -1985,8 +2298,21 @@ PanelWindow {
                                 id: gridLoader
                                 anchors.fill: parent
                                 anchors.margins: 10
-                                active: root.gridView && root.filteredItems.length > 0
+                                anchors.topMargin: root.pickerMode ? 52 : 10
+                                active: !root.duplicatesMode && root.gridView && root.filteredItems.length > 0
                                 sourceComponent: gridViewComp
+                            }
+
+                            // Ленивый режим поиска дубликатов (0 узлов, пока не открыт)
+                            Loader {
+                                id: dupLoader
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                active: root.open && root.duplicatesMode
+                                visible: active
+                                sourceComponent: Component {
+                                    FileManagerDuplicates_UI { host: root }
+                                }
                             }
                         }
 
@@ -2132,6 +2458,130 @@ PanelWindow {
                     id: bottomBar
                     host: root
                     keyFocusTarget: keyScope
+                }
+            }
+
+            // Ленивое контекстное меню ПКМ (0 узлов в покое)
+            Loader {
+                anchors.fill: parent
+                z: 120
+                active: root.open && root.ctxMenuOpen && root.ctxMenuItem !== null
+                sourceComponent: Component {
+                    Item {
+                        anchors.fill: parent
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: root.closeContextMenu()
+                        }
+
+                        Rectangle {
+                            id: ctxBox
+                            x: root.ctxMenuX
+                            y: root.ctxMenuY
+                            width: 220
+                            height: ctxCol.implicitHeight + 12
+                            radius: root.r12
+                            color: root.cPanelBg
+                            border.width: 1
+                            border.color: root.cAccent55
+
+                            readonly property var it: root.ctxMenuItem
+                            readonly property bool isVid: it && !it.isDir && root.isVideoPath(it.path)
+                            readonly property bool isMedia: it && !it.isDir && root.isMediaLabPath(it.path)
+
+                            ColumnLayout {
+                                id: ctxCol
+                                anchors.fill: parent
+                                anchors.margins: 6
+                                spacing: 3
+
+                                Repeater {
+                                    model: {
+                                        let items = [];
+                                        if (ctxBox.isVid) {
+                                            items.push({ id: "mpv", icon: "\uf04b", label: "Play in MPV", accent: true });
+                                        }
+                                        if (ctxBox.isMedia) {
+                                            items.push({ id: "medialab", icon: "\uf03d", label: "Open in MediaLab", accent: true });
+                                        }
+                                        items.push({ id: "open", icon: "\uf07c", label: "Open", accent: false });
+                                        items.push({ id: "mark", icon: "\uf046", label: "Mark / Unmark", accent: false });
+                                        items.push({ id: "copy", icon: "\uf0c5", label: "Copy", accent: false });
+                                        items.push({ id: "rename", icon: "\uf040", label: "Rename (F2)", accent: false });
+                                        items.push({ id: "trash", icon: "\uf1f8", label: "Move to Trash", danger: true });
+                                        return items;
+                                    }
+                                    delegate: Rectangle {
+                                        id: ctxRow
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 28
+                                        radius: root.r8
+                                        color: ctxRowMa.containsMouse
+                                               ? (modelData.danger ? root.cDanger22 : root.cAccent18)
+                                               : "transparent"
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 10
+                                            spacing: 8
+                                            Text {
+                                                text: ctxRow.modelData.icon
+                                                textFormat: Text.PlainText
+                                                renderType: Text.QtRendering
+                                                font.family: root.fontMono
+                                                font.pixelSize: root.fs11
+                                                color: ctxRow.modelData.danger ? root.cDanger
+                                                     : (ctxRow.modelData.accent ? root.accent : root.cTextDim)
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                elide: Text.ElideRight
+                                                text: ctxRow.modelData.label
+                                                textFormat: Text.PlainText
+                                                renderType: Text.QtRendering
+                                                font.family: root.fontUi
+                                                font.pixelSize: root.fs11
+                                                font.weight: ctxRow.modelData.accent ? Font.DemiBold : Font.Normal
+                                                color: ctxRow.modelData.danger ? root.cDanger : root.cText
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: ctxRowMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                const item = ctxBox.it;
+                                                const act = ctxRow.modelData.id;
+                                                root.closeContextMenu();
+                                                if (!item) return;
+                                                if (act === "mpv") {
+                                                    Quickshell.execDetached(["mpv", item.path]);
+                                                } else if (act === "medialab") {
+                                                    root.openInMediaLab(item);
+                                                } else if (act === "open") {
+                                                    root.activateItem(item);
+                                                } else if (act === "mark") {
+                                                    root.toggleMarkItem(item);
+                                                } else if (act === "copy") {
+                                                    root.copyOrCutTargets("copy");
+                                                } else if (act === "rename") {
+                                                    root.startAction("rename");
+                                                } else if (act === "trash") {
+                                                    root.startAction("trash");
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

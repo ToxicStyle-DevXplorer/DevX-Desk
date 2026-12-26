@@ -28,8 +28,11 @@ Singleton {
     property int socksProxyPort: 1080
     property string fallbackCountry: "US"
     property string portalCheckUrl: "http://nmcheck.gnome.org/check_network_status.txt"
+    readonly property string secretHelperPath: Quickshell.env("HOME") + "/.config/quickshell/scripts/secret_helper"
     property string hotspotSsid: "DevX-Hotspot"
-    property string hotspotDefaultPass: "devx2026"
+    property string hotspotDefaultPass: ""
+    property bool hotspotKeyringLocked: false
+    property string _pendingHotspotPass: ""
     property var enterpriseSsidKeywords: ["eduroam", "enterprise"]
 
     // --- 4. SYSTEM (пороги батареи и утилит) ---
@@ -61,7 +64,7 @@ Singleton {
                 fallbackCountry: "US",
                 portalCheckUrl: "http://nmcheck.gnome.org/check_network_status.txt",
                 hotspotSsid: "DevX-Hotspot",
-                hotspotDefaultPass: "devx2026",
+                hotspotDefaultPass: "",
                 enterpriseSsidKeywords: ["eduroam", "enterprise"]
             },
             system: {
@@ -124,6 +127,59 @@ Singleton {
         }
     }
 
+    function loadHotspotPassFromKeyring() {
+        if (!hotspotKeyringGetProc.running) {
+            hotspotKeyringGetProc.command = [config.secretHelperPath, "--get", "devx-network", "hotspot-pass"];
+            hotspotKeyringGetProc.running = true;
+        }
+    }
+
+    function saveHotspotPassToKeyring(pass) {
+        const clean = String(pass || "").trim();
+        if (clean === "") return;
+        config.hotspotDefaultPass = clean;
+        config._pendingHotspotPass = clean + "\n";
+        if (hotspotKeyringSetProc.running) hotspotKeyringSetProc.running = false;
+        hotspotKeyringSetProc.command = [config.secretHelperPath, "--set-stdin", "devx-network", "hotspot-pass"];
+        hotspotKeyringSetProc.stdinEnabled = true;
+        hotspotKeyringSetProc.running = true;
+    }
+
+    Process {
+        id: hotspotKeyringGetProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (text || "").trim();
+                if (!raw || raw.startsWith("{")) {
+                    config.hotspotKeyringLocked = true;
+                    return;
+                }
+                config.hotspotDefaultPass = raw;
+                config.hotspotKeyringLocked = false;
+            }
+        }
+    }
+
+    Process {
+        id: hotspotKeyringSetProc
+        stdinEnabled: true
+        onStarted: {
+            if (config._pendingHotspotPass !== "") {
+                write(config._pendingHotspotPass);
+                config._pendingHotspotPass = "";
+            }
+            stdinEnabled = false;
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const r = JSON.parse((text || "").trim() || "{}");
+                    config.hotspotKeyringLocked = !r.ok;
+                } catch (e) {}
+            }
+        }
+    }
+
     function writeDefaultConfig() {
         configFile.setText(JSON.stringify(defaultPayload(), null, 2) + "\n");
     }
@@ -139,11 +195,16 @@ Singleton {
         onLoaded: {
             config.applyJson(text());
             config.loaded = true;
+            if (config.hotspotDefaultPass === "" || config.hotspotDefaultPass === "devx2026") {
+                config.hotspotDefaultPass = "";
+                config.loadHotspotPassFromKeyring();
+            }
         }
 
         onLoadFailed: {
             config.writeDefaultConfig();
             config.loaded = true;
+            config.loadHotspotPassFromKeyring();
         }
     }
 }

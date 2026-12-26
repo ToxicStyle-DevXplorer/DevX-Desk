@@ -195,8 +195,13 @@ def extract_archive_safe(
             if bad:
                 _cleanup_if_created()
                 return {"ok": False, "error": f"Заблокирован небезопасный путь: {bad}"}
-            # Check symlinks in verbose listing (`l... name -> target`)
+            # Check symlinks, hardlinks, and special device/fifo nodes in verbose listing
             for vline in chk.stdout.splitlines():
+                if not vline:
+                    continue
+                if vline[0] in ("b", "c", "p"):
+                    _cleanup_if_created()
+                    return {"ok": False, "error": "Заблокирован спецфайл в tar.zst"}
                 if vline.startswith("l") and " -> " in vline:
                     arrow_idx = vline.rfind(" -> ")
                     link_target = vline[arrow_idx + 4:].strip()
@@ -207,6 +212,16 @@ def extract_archive_safe(
                         if not is_safe_link(dest_real, mname, link_target, is_hardlink=False):
                             _cleanup_if_created()
                             return {"ok": False, "error": f"Заблокирован небезопасный симлинк: {mname}"}
+                elif vline.startswith("h") and " link to " in vline:
+                    link_idx = vline.rfind(" link to ")
+                    link_target = vline[link_idx + 9:].strip()
+                    left = vline[:link_idx].strip()
+                    parts = left.split(None, 5)
+                    mname = parts[5] if len(parts) >= 6 else ""
+                    if mname and _matches_selected(mname, sel_set):
+                        if not is_safe_link(dest_real, mname, link_target, is_hardlink=True):
+                            _cleanup_if_created()
+                            return {"ok": False, "error": f"Заблокирована небезопасная жёсткая ссылка: {mname}"}
             cmd = ["tar", "--force-local", "--zstd", "-xf", archive_path, "-C", dest_real]
             if sel_set is not None:
                 if not chosen:
@@ -279,6 +294,37 @@ def extract_archive_safe(
             if password:
                 _cleanup_if_created()
                 return {"ok": False, "error": "Для зашифрованных RAR установите 7zip (7z), чтобы пароль не передавался через аргументы процесса"}
+            # Technical listing to inspect entry types (symlink/hardlink) & paths BEFORE extraction
+            vt_cmd = ["unrar", "vt", "-p-", "--", archive_path]
+            vt = subprocess.run(vt_cmd, capture_output=True, text=True, timeout=30)
+            vt_combined = (vt.stdout or "") + "\n" + (vt.stderr or "")
+            if vt.returncode != 0 and _is_password_error_text(vt_combined):
+                _cleanup_if_created()
+                return {"ok": False, "needsPassword": True, "error": "Требуется пароль для RAR"}
+            if vt.returncode != 0:
+                _cleanup_if_created()
+                return {"ok": False, "error": f"Не удалось проверить содержимое RAR: {vt_combined.strip()[:200]}"}
+            cur_name = ""
+            for vline in vt.stdout.splitlines():
+                stripped = vline.strip()
+                if stripped.startswith("Name:"):
+                    cur_name = stripped[5:].strip()
+                    if cur_name and not is_safe_relpath(dest_real, cur_name):
+                        _cleanup_if_created()
+                        return {"ok": False, "error": f"Заблокирован небезопасный путь в RAR: {cur_name}"}
+                elif stripped.startswith("Type:"):
+                    entry_type = stripped[5:].strip().lower()
+                    if "symlink" in entry_type or "symbolic" in entry_type or "link" in entry_type:
+                        _cleanup_if_created()
+                        return {"ok": False, "error": f"Заблокирован симлинк/ссылка в RAR: {cur_name or '(entry)'}"}
+                elif stripped.startswith("Target:"):
+                    _cleanup_if_created()
+                    return {"ok": False, "error": f"Заблокирована ссылка с Target в RAR: {cur_name or '(entry)'}"}
+                elif stripped.startswith("Attributes:"):
+                    attrs = stripped[11:].strip()
+                    if attrs.startswith("l"):
+                        _cleanup_if_created()
+                        return {"ok": False, "error": f"Заблокирован Unix-симлинк в RAR: {cur_name or '(entry)'}"}
             lcmd = ["unrar", "lb", "-p-", "--", archive_path]
             chk = subprocess.run(lcmd, capture_output=True, text=True, timeout=30)
             if chk.returncode != 0 and _is_password_error_text(chk.stdout + chk.stderr):

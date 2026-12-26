@@ -37,5 +37,11 @@ quickshell/.config/quickshell/denpa-state.json
 quickshell/.config/quickshell/github_user.txt
 quickshell/.config/quickshell/reminders.json
 quickshell/.config/quickshell/denpa-jellyfin.json
+quickshell/.config/quickshell/denpa-anime.json
+quickshell/.config/quickshell/config/student_state.json
+quickshell/.config/quickshell/config/editor_state.json
+quickshell/.config/quickshell/config/studio_state.json
+quickshell/.config/quickshell/widgets.json
+wallpapers/Pictures/LiveWallpapers/*.mp4
 hypr/.config/hypr/colors.lua
 fuzzel/.config/fuzzel/fuzzel.ini

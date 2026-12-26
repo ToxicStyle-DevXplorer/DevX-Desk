@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -13,7 +14,8 @@ PanelWindow {
     // IPC: quickshell ipc call audiomixer toggle | open | close
     property bool overlayVisible: false
     property bool animShown: false
-    property int currentTab: 0      // 0 = Streams & Mic, 1 = Devices & Profiles
+    property int currentTab: 0      // 0 = Mixer & Mic, 1 = Devices & Profiles, 2 = DSP / Mic FX
+    readonly property bool animOn: !Theme.uiPerfMode && !Theme.uiReduceMotion && d(100) > 0
 
     readonly property string helperPath: decodeURIComponent(
         Qt.resolvedUrl("../../scripts/audio_cards_helper").toString().replace(/^file:\/\//, "")
@@ -371,11 +373,18 @@ PanelWindow {
             } else if (event.key === Qt.Key_2) {
                 root.selectTab(1);
                 event.accepted = true;
+            } else if (event.key === Qt.Key_3) {
+                root.selectTab(2);
+                event.accepted = true;
             } else if (event.key === Qt.Key_Tab) {
-                root.selectTab(root.currentTab === 0 ? 1 : 0);
+                root.selectTab((root.currentTab + 1) % 3);
                 event.accepted = true;
             } else if (event.key === Qt.Key_R) {
-                root.refreshCards(true);
+                if (root.currentTab === 2 && tab2Loader.item) {
+                    (tab2Loader.item as AudioDspTab_UI).refreshDsp();
+                } else {
+                    root.refreshCards(true);
+                }
                 event.accepted = true;
             } else if (event.key === Qt.Key_M) {
                 if (event.modifiers & Qt.ShiftModifier) {
@@ -497,62 +506,146 @@ PanelWindow {
                     }
                 }
 
-                // Static Tabs (never recreated when root.cards updates)
-                RowLayout {
+                // 3-Tab Segmented Switcher (GPU-accelerated sliding iOS capsule, NO Liquid Glass)
+                Rectangle {
+                    id: tabBarBox
                     Layout.fillWidth: true
-                    spacing: 6
+                    Layout.preferredHeight: 36
+                    radius: root.rad10
+                    color: root.cCard
+                    border.width: 1
+                    border.color: root.cBorder
 
+                    readonly property real segW: Math.max(0, (width - 8) / 3)
+
+                    // GPU sliding capsule
                     Rectangle {
-                        readonly property bool sel: root.currentTab === 0
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 32
-                        radius: root.rad10
-                        color: sel ? root.cAccent : root.cCard
-                        border.width: 1
-                        border.color: sel ? root.cAccent : root.cBorder
-                        Text {
-                            anchors.fill: parent
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            text: "Mixer & Mic"
-                            textFormat: Text.PlainText
-                            font.family: root.fMono
-                            font.pixelSize: root.fs10
-                            font.bold: parent.sel
-                            color: parent.sel ? root.cOnAccent : root.cTextDim
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: false
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.selectTab(0)
+                        id: tabCapsule
+                        x: 4
+                        y: 4
+                        width: Math.round(tabBarBox.segW)
+                        height: tabBarBox.height - 8
+                        radius: Math.max(6, root.rad10 - 2)
+                        color: root.cAccent
+
+                        transform: Translate {
+                            x: Math.round(root.currentTab * tabBarBox.segW)
+                            Behavior on x {
+                                enabled: root.animOn
+                                NumberAnimation {
+                                    duration: root.d(240)
+                                    easing.type: Easing.OutBack
+                                    easing.overshoot: 0.85
+                                }
+                            }
                         }
                     }
 
-                    Rectangle {
-                        readonly property bool sel: root.currentTab === 1
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 32
-                        radius: root.rad10
-                        color: sel ? root.cAccent : root.cCard
-                        border.width: 1
-                        border.color: sel ? root.cAccent : root.cBorder
-                        Text {
-                            anchors.fill: parent
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            text: "Devices & Profiles (" + root.cards.length + ")"
-                            textFormat: Text.PlainText
-                            font.family: root.fMono
-                            font.pixelSize: root.fs10
-                            font.bold: parent.sel
-                            color: parent.sel ? root.cOnAccent : root.cTextDim
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        spacing: 0
+
+                        Item {
+                            readonly property bool sel: root.currentTab === 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            scale: (root.animOn && tab0Ma.pressed) ? 0.94 : 1.0
+                            Behavior on scale {
+                                enabled: root.animOn
+                                NumberAnimation {
+                                    duration: tab0Ma.pressed ? 70 : root.d(170)
+                                    easing.type: tab0Ma.pressed ? Easing.OutQuad : Easing.OutBack
+                                    easing.overshoot: 1.3
+                                }
+                            }
+                            Text {
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: "Mixer & Mic"
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                font.family: root.fMono
+                                font.pixelSize: root.fs10
+                                font.bold: parent.sel
+                                color: parent.sel ? root.cOnAccent : root.cTextDim
+                            }
+                            MouseArea {
+                                id: tab0Ma
+                                anchors.fill: parent
+                                hoverEnabled: false
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.selectTab(0)
+                            }
                         }
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: false
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.selectTab(1)
+
+                        Item {
+                            readonly property bool sel: root.currentTab === 1
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            scale: (root.animOn && tab1Ma.pressed) ? 0.94 : 1.0
+                            Behavior on scale {
+                                enabled: root.animOn
+                                NumberAnimation {
+                                    duration: tab1Ma.pressed ? 70 : root.d(170)
+                                    easing.type: tab1Ma.pressed ? Easing.OutQuad : Easing.OutBack
+                                    easing.overshoot: 1.3
+                                }
+                            }
+                            Text {
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: "Devices (" + root.cards.length + ")"
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                font.family: root.fMono
+                                font.pixelSize: root.fs10
+                                font.bold: parent.sel
+                                color: parent.sel ? root.cOnAccent : root.cTextDim
+                            }
+                            MouseArea {
+                                id: tab1Ma
+                                anchors.fill: parent
+                                hoverEnabled: false
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.selectTab(1)
+                            }
+                        }
+
+                        Item {
+                            readonly property bool sel: root.currentTab === 2
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            scale: (root.animOn && tab2Ma.pressed) ? 0.94 : 1.0
+                            Behavior on scale {
+                                enabled: root.animOn
+                                NumberAnimation {
+                                    duration: tab2Ma.pressed ? 70 : root.d(170)
+                                    easing.type: tab2Ma.pressed ? Easing.OutQuad : Easing.OutBack
+                                    easing.overshoot: 1.3
+                                }
+                            }
+                            Text {
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: "DSP / Mic FX"
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                font.family: root.fMono
+                                font.pixelSize: root.fs10
+                                font.bold: parent.sel
+                                color: parent.sel ? root.cOnAccent : root.cTextDim
+                            }
+                            MouseArea {
+                                id: tab2Ma
+                                anchors.fill: parent
+                                hoverEnabled: false
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.selectTab(2)
+                            }
                         }
                     }
                 }
@@ -1156,6 +1249,17 @@ PanelWindow {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // TAB 2: Lazy-loaded DSP / Mic FX (RNNoise + EasyEffects, 0% CPU when inactive)
+                    Loader {
+                        id: tab2Loader
+                        anchors.fill: parent
+                        active: root.overlayVisible && root.currentTab === 2
+                        visible: active
+                        sourceComponent: AudioDspTab_UI {
+                            host: root
                         }
                     }
                 }

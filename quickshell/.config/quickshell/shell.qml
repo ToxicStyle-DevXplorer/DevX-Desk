@@ -27,6 +27,7 @@ import "components/HardwareLab"
 import "components/AgentDrawer"
 import "components/DeviceBridge"
 import "components/DropShelf"
+import "components/MediaLab"
 
 ShellRoot {
     DesktopWidgets { id: desktopWidgets }
@@ -109,12 +110,48 @@ ShellRoot {
     // --- Ленивые оверлеи с выгрузкой из RAM после закрытия ---
     IpcHandler {
         target: "filemanager"
-        function toggle(): void {
+        function _ensure(): var {
             if (!fileManagerLoader.active) {
                 fmUnloadTimer.stop();
                 fileManagerLoader.active = true;
             }
-            if (fileManagerLoader.item) fileManagerLoader.item.toggle();
+            return fileManagerLoader.item;
+        }
+        function toggle(): void {
+            let it = _ensure();
+            if (it) it.toggle();
+        }
+        function openPicker(filters: string, callbackId: string): void {
+            fmUnloadTimer.stop();
+            fileManagerLoader.pendingPickerFilters = filters || "";
+            fileManagerLoader.pendingPickerCallbackId = callbackId || "ipc";
+            if (!fileManagerLoader.active) {
+                fileManagerLoader.active = true;
+            } else if (fileManagerLoader.item) {
+                let fl = fileManagerLoader.pendingPickerFilters;
+                let cb = fileManagerLoader.pendingPickerCallbackId;
+                fileManagerLoader.pendingPickerFilters = "";
+                fileManagerLoader.pendingPickerCallbackId = "";
+                fileManagerLoader.item.openPicker(fl, cb);
+            }
+        }
+    }
+
+    Connections {
+        target: StudentService
+        function onFilePickerRequested(filters, callbackId) {
+            fmUnloadTimer.stop();
+            fileManagerLoader.pendingPickerFilters = filters || [];
+            fileManagerLoader.pendingPickerCallbackId = callbackId || "student-flashcards";
+            if (!fileManagerLoader.active) {
+                fileManagerLoader.active = true;
+            } else if (fileManagerLoader.item) {
+                let fl = fileManagerLoader.pendingPickerFilters;
+                let cb = fileManagerLoader.pendingPickerCallbackId;
+                fileManagerLoader.pendingPickerFilters = "";
+                fileManagerLoader.pendingPickerCallbackId = "";
+                fileManagerLoader.item.openPicker(fl, cb);
+            }
         }
     }
 
@@ -123,9 +160,17 @@ ShellRoot {
         active: false
         property string pendingRestoreDir: ""
         property string pendingRestoreFile: ""
+        property var pendingPickerFilters: ""
+        property string pendingPickerCallbackId: ""
         sourceComponent: FileManager {}
         onLoaded: {
-            if (pendingRestoreDir !== "" || pendingRestoreFile !== "") {
+            if (pendingPickerCallbackId !== "") {
+                let fl = pendingPickerFilters;
+                let cb = pendingPickerCallbackId;
+                pendingPickerFilters = "";
+                pendingPickerCallbackId = "";
+                if (item) item.openPicker(fl, cb);
+            } else if (pendingRestoreDir !== "" || pendingRestoreFile !== "") {
                 let d = pendingRestoreDir;
                 let f = pendingRestoreFile;
                 pendingRestoreDir = "";
@@ -136,6 +181,11 @@ ShellRoot {
         Connections {
             target: fileManagerLoader.item
             ignoreUnknownSignals: true
+            function onFilePicked(callbackId, path) {
+                if (callbackId === "student-flashcards") {
+                    StudentService.deliverPickedFile(callbackId, path);
+                }
+            }
             function onOpenChanged() {
                 if (fileManagerLoader.item && fileManagerLoader.item.open) {
                     fmUnloadTimer.stop();
@@ -691,6 +741,45 @@ ShellRoot {
         id: dropShelfUnloadTimer
         interval: 550
         onTriggered: if (!dropShelfLoader.item || (!dropShelfLoader.item.overlayVisible && !dropShelfLoader.item.busy)) dropShelfLoader.active = false
+    }
+
+    // --- 8b. MediaLab (Super + X): FFmpeg VA-API Compress / Trim / GIF / Audio ---
+    IpcHandler {
+        target: "medialab"
+        function _ensure(): var {
+            if (!medialabLoader.active) {
+                medialabUnloadTimer.stop();
+                medialabLoader.active = true;
+            }
+            return medialabLoader.item;
+        }
+        function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
+        function open(): void { let it = _ensure(); if (it) it.open(); }
+        function openFile(path: string): void { let it = _ensure(); if (it) it.openFile(path); }
+        function openUrl(url: string): void { let it = _ensure(); if (it) it.openUrl(url); }
+        function close(): void { if (medialabLoader.item) medialabLoader.item.close(); }
+    }
+    LazyLoader {
+        id: medialabLoader
+        active: false
+        component: Component { MediaLabOverlay {} }
+    }
+    Connections {
+        target: medialabLoader.item
+        ignoreUnknownSignals: true
+        function onOverlayVisibleChanged() {
+            if (medialabLoader.item && (medialabLoader.item.overlayVisible || medialabLoader.item.hasBackgroundJob)) medialabUnloadTimer.stop();
+            else medialabUnloadTimer.restart();
+        }
+        function onRunningJobChanged() {
+            if (medialabLoader.item && (medialabLoader.item.overlayVisible || medialabLoader.item.hasBackgroundJob)) medialabUnloadTimer.stop();
+            else medialabUnloadTimer.restart();
+        }
+    }
+    Timer {
+        id: medialabUnloadTimer
+        interval: 550
+        onTriggered: if (!medialabLoader.item || (!medialabLoader.item.overlayVisible && !medialabLoader.item.hasBackgroundJob)) medialabLoader.active = false
     }
 
     // --- 9. Per-Component Visual Style Overlay (ленивая загрузка, 0% CPU/VRAM в покое) ---

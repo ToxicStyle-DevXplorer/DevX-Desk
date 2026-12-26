@@ -61,13 +61,13 @@ Singleton {
                 root._savedAcProfile = root.powerProfile;
                 root.setPowerProfile("power-saver");
             }
-            Quickshell.execDetached(["sh", "-c", "echo 1 > \"$HOME/.cache/devx-on-battery\"; hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1"]);
+            Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.cache\" && echo 1 > \"$HOME/.cache/devx-on-battery\"; hyprctl keyword decoration:blur:enabled false >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled false >/dev/null 2>&1"]);
         } else {
             let restore = root._savedAcProfile || "balanced";
             if (root.powerProfile === "power-saver" && restore !== "power-saver") {
                 root.setPowerProfile(restore);
             }
-            Quickshell.execDetached(["sh", "-c", "echo 0 > \"$HOME/.cache/devx-on-battery\"; hyprctl keyword decoration:blur:enabled true >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled true >/dev/null 2>&1"]);
+            Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.cache\" && echo 0 > \"$HOME/.cache/devx-on-battery\"; hyprctl keyword decoration:blur:enabled true >/dev/null 2>&1; hyprctl keyword decoration:shadow:enabled true >/dev/null 2>&1"]);
         }
     }
 
@@ -80,13 +80,19 @@ Singleton {
         let nextLimit = (root.chargeThreshold === 75) ? 100 : 75;
         let limVal = nextLimit === 75 ? "75" : "100";
         let consVal = nextLimit === 75 ? "1" : "0";
-        let cmd = "BAT_F=$(ls /sys/class/power_supply/*/charge_control_end_threshold /sys/class/power_supply/*/charge_stop_threshold 2>/dev/null | head -n1); " +
-                  "CONS_F=$(ls /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/bus/wmi/drivers/acer-wmi-battery/*/health_mode 2>/dev/null | head -n1); " +
-                  "if [ -n \"$BAT_F\" ] && [ -w \"$BAT_F\" ]; then echo " + limVal + " > \"$BAT_F\"; " +
-                  "elif [ -n \"$CONS_F\" ] && [ -w \"$CONS_F\" ]; then echo " + consVal + " > \"$CONS_F\"; " +
-                  "elif [ -n \"$BAT_F\" ]; then pkexec sh -c 'echo " + limVal + " > \"'$BAT_F'\"'; " +
-                  "elif [ -n \"$CONS_F\" ]; then pkexec sh -c 'echo " + consVal + " > \"'$CONS_F'\"'; fi";
-        Quickshell.execDetached(["sh", "-c", cmd]);
+        let script =
+            "BAT_F=''; CONS_F=''; " +
+            "for f in /sys/class/power_supply/*/charge_control_end_threshold /sys/class/power_supply/*/charge_stop_threshold; do [ -f \"$f\" ] && BAT_F=\"$f\" && break; done; " +
+            "for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode /sys/bus/wmi/drivers/acer-wmi-battery/*/health_mode; do [ -f \"$f\" ] && CONS_F=\"$f\" && break; done; " +
+            "TARGET=''; VAL=''; " +
+            "if [ -n \"$BAT_F\" ]; then TARGET=\"$BAT_F\"; VAL=\"$1\"; " +
+            "elif [ -n \"$CONS_F\" ]; then TARGET=\"$CONS_F\"; VAL=\"$2\"; " +
+            "else exit 0; fi; " +
+            "case \"$TARGET\" in *..* ) exit 1 ;; /sys/class/power_supply/*/charge_control_end_threshold|/sys/class/power_supply/*/charge_stop_threshold|/sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode|/sys/bus/wmi/drivers/acer-wmi-battery/*/health_mode) ;; *) exit 1 ;; esac; " +
+            "case \"$VAL\" in 75|100|0|1) ;; *) exit 1 ;; esac; " +
+            "if [ -w \"$TARGET\" ]; then printf '%s\\n' \"$VAL\" > \"$TARGET\"; " +
+            "else pkexec sh -c 'case \"$2\" in *..* ) exit 1 ;; /sys/class/power_supply/*/charge_control_end_threshold|/sys/class/power_supply/*/charge_stop_threshold|/sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode|/sys/bus/wmi/drivers/acer-wmi-battery/*/health_mode) ;; *) exit 1 ;; esac; case \"$1\" in 75|100|0|1) ;; *) exit 1 ;; esac; printf \"%s\\n\" \"$1\" > \"$2\"' _ \"$VAL\" \"$TARGET\"; fi";
+        Quickshell.execDetached(["sh", "-c", script, "_", limVal, consVal]);
         scheduleRefresh();
     }
 

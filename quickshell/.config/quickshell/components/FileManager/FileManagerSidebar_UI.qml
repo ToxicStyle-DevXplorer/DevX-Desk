@@ -119,7 +119,180 @@ Rectangle {
             }
         }
 
+        Item { Layout.preferredHeight: 6 }
+
+        // CLOUD (rclone) секция
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 4
+            spacing: 4
+            Text {
+                Layout.fillWidth: true
+                text: "CLOUD (RCLONE)"
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: sidebarRoot.host.cTextDim
+                font.family: sidebarRoot.host.fontUi
+                font.pixelSize: sidebarRoot.host.fs9
+                font.bold: true
+                font.letterSpacing: 1.2
+            }
+            Text {
+                text: sidebarRoot.host.rcloneBusy ? "…" : "\uf021"
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: rcRefM.containsMouse ? sidebarRoot.host.accent : sidebarRoot.host.cTextDim
+                font.family: sidebarRoot.host.fontMono
+                font.pixelSize: sidebarRoot.host.fs9
+                MouseArea {
+                    id: rcRefM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: sidebarRoot.host.refreshRclone()
+                }
+            }
+        }
+
+        Text {
+            visible: sidebarRoot.host.rcloneRemotes.length === 0
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            text: sidebarRoot.host.rcloneInstalled ? "No remotes configured" : "rclone not installed"
+            textFormat: Text.PlainText
+            renderType: Text.QtRendering
+            color: sidebarRoot.host.cTextDim
+            opacity: 0.72
+            font.family: sidebarRoot.host.fontMono
+            font.pixelSize: sidebarRoot.host.fs9
+            elide: Text.ElideRight
+        }
+
+        Repeater {
+            model: sidebarRoot.host.rcloneRemotes
+            delegate: Rectangle {
+                id: rcRow
+                required property var modelData
+                readonly property bool isMnt: Boolean(modelData && modelData.mounted)
+                readonly property bool isCur: Boolean(modelData && sidebarRoot.host.currentPath === modelData.mountPath)
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.round(30 * sidebarRoot.host.densK)
+                radius: sidebarRoot.host.r10
+                color: isCur ? sidebarRoot.host.accent : (rcM.containsMouse ? sidebarRoot.host.cText08 : "transparent")
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 6
+                    spacing: 7
+
+                    Rectangle {
+                        Layout.preferredWidth: 7
+                        Layout.preferredHeight: 7
+                        radius: 3.5
+                        color: rcRow.isMnt ? "#22C55E" : sidebarRoot.host.cTextDim
+                        opacity: rcRow.isMnt ? 1.0 : 0.45
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: rcRow.modelData ? rcRow.modelData.name : ""
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        color: rcRow.isCur ? sidebarRoot.host.cOnAccent : sidebarRoot.host.cText
+                        font.family: sidebarRoot.host.fontUi
+                        font.pixelSize: sidebarRoot.host.fs11
+                        font.weight: rcRow.isMnt ? Font.DemiBold : Font.Normal
+                    }
+
+                    Rectangle {
+                        visible: rcRow.isMnt
+                        Layout.preferredWidth: 18
+                        Layout.preferredHeight: 18
+                        radius: 5
+                        color: unmM.containsMouse ? sidebarRoot.host.cDanger22 : "transparent"
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uf052"
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            color: unmM.containsMouse ? sidebarRoot.host.cDanger : (rcRow.isCur ? sidebarRoot.host.cOnAccent : sidebarRoot.host.cTextDim)
+                            font.family: sidebarRoot.host.fontMono
+                            font.pixelSize: sidebarRoot.host.fs9
+                        }
+                        MouseArea {
+                            id: unmM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (mouse) => {
+                                mouse.accepted = true
+                                sidebarRoot.host.unmountRclone(rcRow.modelData.name)
+                            }
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: rcM
+                    anchors.fill: parent
+                    z: -1
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (rcRow.isMnt) {
+                            sidebarRoot.host.duplicatesMode = false
+                            sidebarRoot.host.loadDirectory(rcRow.modelData.mountPath, true, 1, "push")
+                        } else {
+                            sidebarRoot.host.mountAndOpenRclone(rcRow.modelData.name)
+                        }
+                    }
+                }
+            }
+        }
+
         Item { Layout.fillHeight: true }
+
+        // Кнопка режима поиска дубликатов (ленивый Loader в FileManager)
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 30
+            radius: sidebarRoot.host.r10
+            color: sidebarRoot.host.duplicatesMode ? sidebarRoot.host.accent : (dupBtnM.containsMouse ? sidebarRoot.host.cAccent18 : sidebarRoot.host.cText06)
+            border.width: 1
+            border.color: (sidebarRoot.host.duplicatesMode || dupBtnM.containsMouse) ? sidebarRoot.host.accent : sidebarRoot.host.cText08
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 6
+                Text {
+                    text: "\uf24d"
+                    textFormat: Text.PlainText
+                    renderType: Text.QtRendering
+                    color: sidebarRoot.host.duplicatesMode ? sidebarRoot.host.cOnAccent : sidebarRoot.host.accent
+                    font.family: sidebarRoot.host.fontMono
+                    font.pixelSize: sidebarRoot.host.fs10
+                }
+                Text {
+                    text: "Duplicates"
+                    textFormat: Text.PlainText
+                    renderType: Text.QtRendering
+                    color: sidebarRoot.host.duplicatesMode ? sidebarRoot.host.cOnAccent : sidebarRoot.host.cText
+                    font.family: sidebarRoot.host.fontUi
+                    font.pixelSize: sidebarRoot.host.fs11
+                    font.weight: Font.Medium
+                }
+            }
+            MouseArea {
+                id: dupBtnM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: sidebarRoot.host.openDuplicates()
+            }
+        }
 
         // Ленивый Док буфера обмена (загружается только когда clipboardPaths не пуст)
         Loader {

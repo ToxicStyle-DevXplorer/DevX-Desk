@@ -30,7 +30,7 @@
     "fallbackCountry": "US",
     "portalCheckUrl": "http://nmcheck.gnome.org/check_network_status.txt",
     "hotspotSsid": "DevX-Hotspot",
-    "hotspotDefaultPass": "devx2026",
+    "hotspotDefaultPass": "",
     "enterpriseSsidKeywords": [
       "eduroam",
       "enterprise"
