@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import "./theme"
+import "./components/Shared"
 import "./components/Screenshot"
 
 ShellRoot {
@@ -19,9 +21,24 @@ ShellRoot {
             right: true
         }
 
-        ScreenshotOverlay {
+        StyleSlot_UX {
+            id: shotSlot
             anchors.fill: parent
-            onRequestQuit: Qt.quit()
+            slotName: "Screenshot"
+            allowDisable: false
+            when: Theme.stylePacksLoaded
+            defaultComponent: Component {
+                ScreenshotOverlay {
+                    anchors.fill: parent
+                    onRequestQuit: Qt.quit()
+                }
+            }
+        }
+
+        Connections {
+            target: shotSlot.item
+            ignoreUnknownSignals: true
+            function onRequestQuit(): void { Qt.quit(); }
         }
     }
 }

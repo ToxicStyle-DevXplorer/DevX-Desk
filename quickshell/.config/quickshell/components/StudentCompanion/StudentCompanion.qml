@@ -78,60 +78,13 @@ PanelWindow {
     property string tabAnimOverride: "auto"
     property bool perfMode: false
 
-    readonly property var stylePresets: [
-        { id: "system",   name: "DevX System",  sub: "Soft Editorial Manga",        accent: "",        r: 0.48, op: 0.96, card: 1.0,  font: "sans-serif",
-          icon: "manga",    sel: "manga",     sw: "manga",  anim: "manga",   border: 1, title: 24, dyn: false,
-          dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
-          light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
-        { id: "oneui",    name: "One UI 8",     sub: "Samsung Galaxy",              accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",
-          icon: "circle",   sel: "tint",      sw: "oneui",  anim: "oneui",   border: 0, title: 26, dyn: false,
-          dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
-          light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
-        { id: "material", name: "Material You", sub: "Android 16 · M3 Expressive",  accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",
-          icon: "plain",    sel: "fill",      sw: "m3",     anim: "m3",      border: 0, title: 26, dyn: true,
-          dark:  { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" },
-          light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
-        { id: "coloros",  name: "ColorOS 17",   sub: "OPPO · Aqua Dynamics",        accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",
-          icon: "squircle", sel: "tint",      sw: "oneui",  anim: "coloros", border: 0, title: 26, dyn: false,
-          dark:  { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" },
-          light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
-        { id: "hyperos",  name: "HyperOS 3",    sub: "Xiaomi",                      accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",
-          icon: "squircle", sel: "fill",      sw: "ios",    anim: "hyperos", border: 0, title: 26, dyn: false,
-          dark:  { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" },
-          light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        { id: "ios",      name: "iOS 26",       sub: "Liquid Glass",                accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",
-          icon: "squircle", sel: "fill",      sw: "ios",    anim: "ios",     border: 1, title: 28, dyn: false,
-          dark:  { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" },
-          light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
-        { id: "nothing",  name: "Nothing OS 3", sub: "Monochrome · Dot",            accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",
-          icon: "plain",    sel: "outline",   sw: "m3",     anim: "minimal", border: 1, title: 26, dyn: false,
-          dark:  { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" },
-          light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
-        { id: "fluent",   name: "Windows 11",   sub: "Fluent · Mica",               accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text",
-          icon: "plain",    sel: "indicator", sw: "fluent", anim: "fluent",  border: 1, title: 22, dyn: false,
-          dark:  { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" },
-          light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        { id: "macos",    name: "macOS Tahoe",  sub: "Apple · Glass",               accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",
-          icon: "squircle", sel: "fill",      sw: "ios",    anim: "macos",   border: 1, title: 22, dyn: false,
-          dark:  { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" },
-          light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
-        { id: "gnome",    name: "GNOME 49",     sub: "libadwaita",                  accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",
-          icon: "plain",    sel: "tint",      sw: "ios",    anim: "gnome",   border: 0, title: 22, dyn: false,
-          dark:  { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" },
-          light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
-        { id: "kde",      name: "KDE Plasma 6", sub: "Breeze",                      accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",
-          icon: "plain",    sel: "fill",      sw: "fluent", anim: "kde",     border: 1, title: 21, dyn: false,
-          dark:  { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" },
-          light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
-        { id: "lite",     name: "Lite",         sub: "Max FPS · any PC",            accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",
-          icon: "square",   sel: "tint",      sw: "fluent", anim: "off",     border: 1, title: 22, dyn: false,
-          dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
-          light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } },
-        { id: "tui",      name: "Neovim TUI",   sub: "Arch · Catppuccin Mocha",     accent: "#89b4fa", r: 0.22, op: 0.96, card: 1.0,  font: "JetBrainsMono Nerd Font",
-          icon: "square",   sel: "indicator", sw: "fluent", anim: "minimal", border: 1, title: 22, dyn: false,
-          dark:  { bg: "#11111b", surface: "#1e1e2e", text: "#cdd6f4", dim: "#7f849c" },
-          light: { bg: "#eff1f5", surface: "#e6e9ef", text: "#4c4f69", dim: "#7c7f93" } }
-    ]
+    readonly property var _localTuiPreset: ({
+        id: "tui", name: "Neovim TUI", sub: "Arch · Catppuccin Mocha", accent: "#89b4fa", r: 0.22, op: 0.96, card: 1.0, font: "JetBrainsMono Nerd Font",
+        icon: "square", sel: "indicator", sw: "fluent", anim: "minimal", border: 1, title: 22, dyn: false,
+        dark:  { bg: "#11111b", surface: "#1e1e2e", text: "#cdd6f4", dim: "#7f849c" },
+        light: { bg: "#eff1f5", surface: "#e6e9ef", text: "#4c4f69", dim: "#7c7f93" }
+    })
+    readonly property var stylePresets: Theme.allStylePresets.concat([_localTuiPreset])
 
     readonly property var tuiPaletteDark:  ["#89b4fa", "#a6e3a1", "#f9e2af", "#cba6f7", "#f38ba8", "#94e2d5", "#fab387"]
     readonly property var tuiPaletteLight: ["#1e66f5", "#40a02b", "#df8e1d", "#8839ef", "#d20f39", "#179299", "#fe640b"]
@@ -168,7 +121,7 @@ PanelWindow {
 
     // Computed design tokens (exact match with Settings.qml + SettingsKit_UI + Neovim TUI)
     readonly property string effectiveStylePreset: tuiQuickToggle ? "tui" : stylePreset
-    readonly property var sty: stylePresetMap[effectiveStylePreset] || stylePresets[1]
+    readonly property var sty: stylePresetMap[effectiveStylePreset] || Theme.allStylePresets[0]
     readonly property bool isManga: effectiveStylePreset === "system"
     readonly property bool isTui: effectiveStylePreset === "tui"
     function subjectColor(idx: int): color {

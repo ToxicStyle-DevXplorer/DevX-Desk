@@ -1,8 +1,9 @@
 // =========================================================================
-// [UX] DEVX STYLE SLOT — Safe Drop-in QML Override Wrapper
+// [UX] DEVX STYLE SLOT — Safe Drop-in QML Override & Disable Wrapper
 // Switches between Theme.styleOverrideUrl(slotName) and defaultComponent/Source.
-// Automatically falls back to default on Loader.Error so broken packs never
-// break the desktop. Zero timers, 0% idle CPU.
+// Supports lazy slots (`when: false`), Concept Pack `disabled[]` unmounting
+// (with Settings protection), and automatic fallback + error reporting on
+// Loader.Error so broken packs never break the desktop. Zero timers, 0% idle CPU.
 // =========================================================================
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -15,12 +16,17 @@ Loader {
     property Component defaultComponent: null
     property url defaultSource: ""
     property var slotProps: ({})
+    property bool when: true
+    property bool allowDisable: true
 
     property bool _overrideFailed: false
     property string _activeTarget: ""
 
+    readonly property bool slotDisabled: allowDisable && slotName !== "" && Theme.isSlotDisabled(slotName)
     readonly property string overrideUrl: slotName !== "" ? Theme.styleOverrideUrl(slotName) : ""
     readonly property bool usingOverride: overrideUrl !== "" && !_overrideFailed
+
+    active: when && !slotDisabled
 
     function _applySlotProps(): void {
         if (!item || !slotProps || typeof slotProps !== "object") return;
@@ -54,7 +60,18 @@ Loader {
 
     onOverrideUrlChanged: {
         _overrideFailed = false;
+        if (slotName !== "") Theme.clearStyleError(slotName);
+        _activeTarget = "";
         _syncSource();
+    }
+
+    onSlotDisabledChanged: {
+        if (slotDisabled) {
+            _activeTarget = "";
+            if (slotName !== "") Theme.clearStyleError(slotName);
+        } else if (active) {
+            _syncSource();
+        }
     }
 
     onActiveChanged: {
@@ -67,11 +84,15 @@ Loader {
 
     onStatusChanged: {
         if (status === Loader.Error && usingOverride) {
-            console.warn("[StyleSlot_UX] Failed to load override for slot '" + slotName + "' (" + overrideUrl + ") — falling back to default.");
+            const shortFile = overrideUrl.split("/").slice(-2).join("/");
+            const errMsg = "Failed to load " + shortFile + " (fallback active)";
+            console.warn("[StyleSlot_UX] " + slotName + ": " + errMsg);
+            if (slotName !== "") Theme.reportStyleError(slotName, errMsg);
             _overrideFailed = true;
             _activeTarget = "";
             _syncSource();
         } else if (status === Loader.Ready) {
+            if (usingOverride && slotName !== "") Theme.clearStyleError(slotName);
             _applySlotProps();
         }
     }

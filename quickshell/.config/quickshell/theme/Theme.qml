@@ -81,7 +81,7 @@ QtObject {
     // Минимальный аварийный fallback на случай пустой/недоступной папки ~/.config/quickshell/styles/
     // Единый источник правды для всех 13 стилей (12 базовых + pixel + кастомные) — папка styles/<id>/style.json
     readonly property var _stylePresets: [
-        { id: "system", order: 1, name: "DevX System", sub: "Soft Editorial Manga", accent: "", r: 0.48, op: 0.95, card: 1.0, title: 24, font: "sans-serif", icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, dyn: false, isPack: false, layout: ({}), overrides: ({}), lockscreen: ({}),
+        { id: "system", order: 1, name: "DevX System", sub: "Soft Editorial Manga", accent: "", r: 0.48, op: 0.95, card: 1.0, title: 24, font: "sans-serif", icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, dyn: false, isPack: false, layout: ({}), overrides: ({}), disabled: [], addons: [], assetsUrl: "", lockscreen: ({}),
           dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
           light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } }
     ]
@@ -100,12 +100,25 @@ QtObject {
     ]
 
     // =========================================================================
-    // 2.1. DEVX STYLE PACKS (styles/<id>/style.json + overrides + lockscreen)
+    // 2.1. DEVX STYLE / CONCEPT PACKS (styles/<id>/style.json + overrides + disabled + addons + lockscreen + assets)
     // =========================================================================
     property var _rawStylePacks: []
-    property bool stylePacksLoaded: false
+    property bool _stylePacksLoaded: false
+    readonly property bool stylePacksLoaded: _stylePacksLoaded
     property int stylePacksRev: 0
+    property var styleSlotErrors: ({})
+    property int styleSlotErrorsRev: 0
+    property var activeAddonStates: ({})
+    property int activeAddonStatesRev: 0
+
     signal stylePacksUpdated()
+    signal stylePackChanged()
+    signal addonCommandRequested(string action, string addonId, string method, string arg)
+
+    onUiStylePresetChanged: {
+        root.clearAllStyleErrors();
+        root.stylePackChanged();
+    }
 
     function _mergePalette(basePal, packPal) {
         const b = basePal || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" };
@@ -116,6 +129,35 @@ QtObject {
             text: (typeof packPal.text === "string" && packPal.text !== "") ? packPal.text : b.text,
             dim: (typeof packPal.dim === "string" && packPal.dim !== "") ? packPal.dim : b.dim
         };
+    }
+
+    function _mergeLayout(baseLayout, packLayout) {
+        const out = {};
+        if (baseLayout && typeof baseLayout === "object") {
+            const bk = Object.keys(baseLayout);
+            for (let i = 0; i < bk.length; i++) {
+                const k = bk[i];
+                const v = baseLayout[k];
+                if (v && typeof v === "object" && !Array.isArray(v)) out[k] = root._cloneObj(v);
+                else out[k] = v;
+            }
+        }
+        if (packLayout && typeof packLayout === "object") {
+            const pk = Object.keys(packLayout);
+            for (let j = 0; j < pk.length; j++) {
+                const k = pk[j];
+                const v = packLayout[k];
+                if (v && typeof v === "object" && !Array.isArray(v)) {
+                    const prev = (out[k] && typeof out[k] === "object" && !Array.isArray(out[k])) ? root._cloneObj(out[k]) : {};
+                    const sk = Object.keys(v);
+                    for (let m = 0; m < sk.length; m++) prev[sk[m]] = v[sk[m]];
+                    out[k] = prev;
+                } else {
+                    out[k] = v;
+                }
+            }
+        }
+        return out;
     }
 
     function _mergePackOverBase(pack, base) {
@@ -140,23 +182,31 @@ QtObject {
             dyn: (typeof pack.dyn === "boolean") ? pack.dyn : b.dyn,
             dark: _mergePalette(b.dark, pack.dark),
             light: _mergePalette(b.light, pack.light),
-            layout: (pack.layout && typeof pack.layout === "object") ? pack.layout : (b.layout || ({})),
+            layout: _mergeLayout(b.layout, pack.layout),
             overrides: (pack.overrides && typeof pack.overrides === "object") ? pack.overrides : ({}),
+            disabled: Array.isArray(pack.disabled) ? pack.disabled : [],
+            addons: Array.isArray(pack.addons) ? pack.addons : [],
+            assetsUrl: (typeof pack.assetsUrl === "string") ? pack.assetsUrl : "",
             lockscreen: (pack.lockscreen && typeof pack.lockscreen === "object") ? pack.lockscreen : ({}),
             packDir: (typeof pack.packDir === "string") ? pack.packDir : "",
             isPack: true
         };
     }
 
-    function _resolvePackChain(id, rawMap, resolvedMap, visiting) {
+    function _resolvePackChain(id, rawMap, resolvedMap, visiting, depth) {
         if (resolvedMap[id]) return resolvedMap[id];
         const rawP = rawMap[id];
         if (!rawP) return _stylePresets[0];
-        if (visiting[id]) return _stylePresets[0];
+        if (depth > 8 || visiting[id]) {
+            console.warn("[Theme] Circular or too-deep extends chain detected for style pack:", id);
+            return _mergePackOverBase(rawP, _stylePresets[0]);
+        }
         visiting[id] = true;
         let base = _stylePresets[0];
-        if (typeof rawP.extends === "string" && rawP.extends !== "" && rawP.extends !== id && rawMap[rawP.extends]) {
-            base = _resolvePackChain(rawP.extends, rawMap, resolvedMap, visiting);
+        if (typeof rawP.extends === "string" && rawP.extends !== "" && rawP.extends !== id) {
+            if (rawMap[rawP.extends]) {
+                base = _resolvePackChain(rawP.extends, rawMap, resolvedMap, visiting, depth + 1);
+            }
         }
         const merged = _mergePackOverBase(rawP, base);
         delete visiting[id];
@@ -187,7 +237,7 @@ QtObject {
         const packIds = Object.keys(rawMap);
         for (let j = 0; j < packIds.length; j++) {
             const pid = packIds[j];
-            byId[pid] = _resolvePackChain(pid, rawMap, resolvedMap, visiting);
+            byId[pid] = _resolvePackChain(pid, rawMap, resolvedMap, visiting, 0);
         }
 
         const out = [];
@@ -197,9 +247,138 @@ QtObject {
             const oa = (typeof a.order === "number") ? a.order : 999999;
             const ob = (typeof b.order === "number") ? b.order : 999999;
             if (oa !== ob) return oa - ob;
-            return String(a.name || a.id).toLowerCase().localeCompare(String(b.name || b.id).toLowerCase());
+            return String(a.id || a.name).toLowerCase().localeCompare(String(b.id || b.name).toLowerCase());
         });
         return out;
+    }
+
+    readonly property var activeStyleOverrides: {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        return (root._uiSty && root._uiSty.overrides && typeof root._uiSty.overrides === "object") ? root._uiSty.overrides : ({});
+    }
+
+    readonly property var activeStyleDisabled: {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        return (root._uiSty && Array.isArray(root._uiSty.disabled)) ? root._uiSty.disabled : [];
+    }
+
+    readonly property var activeStyleAddons: {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        return (root._uiSty && Array.isArray(root._uiSty.addons)) ? root._uiSty.addons : [];
+    }
+
+    readonly property string activeStyleAssetsUrl: {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        return (root._uiSty && typeof root._uiSty.assetsUrl === "string") ? root._uiSty.assetsUrl : "";
+    }
+
+    function isSlotDisabled(slotName: string): bool {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        if (!slotName || slotName === "") return false;
+        // Safety invariant: "Settings" can NEVER be disabled so the user cannot lock themselves out
+        if (String(slotName).toLowerCase() === "settings") return false;
+        const dis = root.activeStyleDisabled;
+        for (let i = 0; i < dis.length; i++) {
+            if (dis[i] === slotName) return true;
+        }
+        return false;
+    }
+
+    function reportStyleError(key: string, msg: string): void {
+        if (!key) return;
+        const next = root._cloneObj(root.styleSlotErrors);
+        const txt = String(msg || "Failed to load QML component");
+        if (next[key] === txt) return;
+        next[key] = txt;
+        root.styleSlotErrors = next;
+        root.styleSlotErrorsRev = root.styleSlotErrorsRev + 1;
+    }
+
+    function clearStyleError(key: string): void {
+        if (!key || !root.styleSlotErrors || root.styleSlotErrors[key] === undefined) return;
+        const next = root._cloneObj(root.styleSlotErrors);
+        delete next[key];
+        root.styleSlotErrors = next;
+        root.styleSlotErrorsRev = root.styleSlotErrorsRev + 1;
+    }
+
+    function clearAllStyleErrors(): void {
+        if (!root.styleSlotErrors || Object.keys(root.styleSlotErrors).length === 0) return;
+        root.styleSlotErrors = ({});
+        root.styleSlotErrorsRev = root.styleSlotErrorsRev + 1;
+    }
+
+    function setAddonRuntimeState(addonId: string, stateObj: var): void {
+        if (!addonId) return;
+        const next = root._cloneObj(root.activeAddonStates);
+        if (stateObj === null || stateObj === undefined) delete next[addonId];
+        else next[addonId] = stateObj;
+        root.activeAddonStates = next;
+        root.activeAddonStatesRev = root.activeAddonStatesRev + 1;
+    }
+
+    function requestAddonAction(action: string, addonId: string, method: string, arg: string): void {
+        root.addonCommandRequested(action || "toggle", addonId || "", method || "", arg || "");
+    }
+
+    function isBuiltinLockStyle(lockId: string): bool {
+        for (let i = 0; i < _builtinLockStyles.length; i++) {
+            if (_builtinLockStyles[i].id === lockId) return true;
+        }
+        return false;
+    }
+
+    function applyStylePresetDirect(styleId: string): bool {
+        const target = root._presetMap[styleId];
+        if (!target) return false;
+        const wasLite = root.uiStylePreset === "lite";
+        const merged = root._cloneObj(root._rawUiCfg);
+        merged.stylePreset = target.id;
+        merged.radiusOverride = -1;
+        merged.opacityOverride = -1;
+        merged.iconStyle = "preset";
+        merged.selStyle = "preset";
+        merged.switchStyle = "preset";
+        merged.fontOverride = "";
+        merged.dynamicColor = Boolean(target.dyn);
+        if (merged.accentMode === "system" && target.id !== "system") merged.accentMode = "preset";
+        merged.animProfile = "auto";
+        merged.tabAnimOverride = "auto";
+        if (target.id === "lite") { merged.solidSurfaces = true; merged.perfMode = true; }
+        else if (wasLite) { merged.solidSurfaces = false; merged.perfMode = false; }
+
+        const defLock = root.defaultLockStyleFor(target.id);
+        if (defLock !== "" && root.isLockStyleAvailable(defLock, target.id)) {
+            merged.lockStyle = defLock;
+            root.uiLockStyle = defLock;
+        } else if (!root.isLockStyleAvailable(root.uiLockStyle, target.id)) {
+            merged.lockStyle = "editorial";
+            root.uiLockStyle = "editorial";
+        }
+
+        root._rawUiCfg = merged;
+        root.uiStylePreset = target.id;
+        root.uiRadiusOverride = -1;
+        root.uiOpacityOverride = -1;
+        root.uiIconStyleCfg = "preset";
+        root.uiSelStyleCfg = "preset";
+        root.uiSwitchStyleCfg = "preset";
+        root.uiFontOverride = "";
+        root.uiDynamicColor = Boolean(target.dyn);
+        root.uiAnimProfile = "auto";
+        root.uiTabAnimOverride = "auto";
+        if (target.id === "lite") { root.uiSolidSurfaces = true; root.uiPerfMode = true; }
+        else if (wasLite) { root.uiSolidSurfaces = false; root.uiPerfMode = false; }
+
+        root._invalidateAllStyles();
+        root._hasPendingOverrideSave = true;
+        root._writeOverridesToDiskNow();
+        return true;
     }
 
     function _getNestedProp(obj, path, fallback) {
@@ -323,10 +502,12 @@ QtObject {
                     console.warn("[Theme] Failed to parse --scan-styles JSON:", e);
                     root._rawStylePacks = [];
                 }
-                root.stylePacksLoaded = true;
+                root._stylePacksLoaded = true;
                 root.stylePacksRev = root.stylePacksRev + 1;
+                root.clearAllStyleErrors();
                 root._invalidateAllStyles();
                 root.stylePacksUpdated();
+                root.stylePackChanged();
             }
         }
     }

@@ -148,8 +148,12 @@ WlSessionLockSurface {
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
 
     // LockScreen style resolver (10 built-in + Style Pack exclusives via Theme)
+    // Для не-встроенных локскринов ждём Theme.stylePacksLoaded (~3-5 мс), чтобы не было гонки холодного старта!
+    readonly property bool waitingForPackLock: !Theme.stylePacksLoaded && !Theme.isBuiltinLockStyle(root.lockStyle)
     readonly property string activeStyleUrl: {
         const _rev = Theme.stylePacksRev;
+        const _loaded = Theme.stylePacksLoaded;
+        if (root.waitingForPackLock) return "";
         return Theme.resolveLockScreenUrl(root.lockStyle, root.stylePreset);
     }
 
@@ -655,12 +659,13 @@ WlSessionLockSurface {
             onClicked: stage.forceActiveFocus()
         }
 
-        // Динамически загружаемый стиль LockScreen (встроенный или из Style Pack, с безопасным fallback)
+        // Динамически загружаемый стиль LockScreen (встроенный или из Style Pack, с безопасным fallback и защитой от гонки)
         Loader {
             id: styleLoader
             anchors.fill: parent
             property bool _fallbackUsed: false
             function loadActiveStyle() {
+                if (root.waitingForPackLock || root.activeStyleUrl === "") return;
                 _fallbackUsed = false;
                 setSource(root.activeStyleUrl, { "lock": root });
             }

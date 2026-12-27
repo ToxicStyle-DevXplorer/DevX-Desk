@@ -1,7 +1,8 @@
 {
-  "id": "my_style",
-  "name": "My Style Pack",
-  "sub": "Custom DevX Style Pack",
+  "id": "my_concept",
+  "order": 100,
+  "name": "My Concept Pack",
+  "sub": "Custom DevX Concept Pack",
   "extends": "system",
   "accent": "#22c55e",
   "r": 0.45,
@@ -48,5 +49,7 @@
     "defaultLockStyle": "",
     "exclusive": []
   },
+  "disabled": [],
+  "addons": [],
   "overrides": {}
 }

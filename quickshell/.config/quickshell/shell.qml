@@ -32,7 +32,12 @@ import "components/VaultLab"
 import "components/ActivityPulse"
 
 ShellRoot {
-    DesktopWidgets { id: desktopWidgets }
+    // --- Eager Style Slots (поддерживают overrides/<Slot>.qml и disabled[] в style.json) ---
+    StyleSlot_UX {
+        id: desktopWidgetsSlot
+        slotName: "DesktopWidgets"
+        defaultComponent: Component { DesktopWidgets {} }
+    }
     StyleSlot_UX {
         id: barSlot
         slotName: "Bar"
@@ -47,28 +52,89 @@ ShellRoot {
             }
         }
     }
-    MainIsland {}
-    ShortcutsDock {}
+
+    // --- Универсальный хост кастомных аддонов активного Concept Pack + IPC `style` ---
+    StyleAddonsHost_UX {
+        id: styleAddonsHost
+    }
+    IpcHandler {
+        target: "style"
+        function rescan(): void {
+            Theme.reloadStylePacks();
+        }
+        function use(styleId: string): void {
+            if (!styleId || styleId === "") return;
+            if (settingsSlot.item && typeof settingsSlot.item.applyPreset === "function") {
+                settingsSlot.item.applyPreset(styleId);
+            } else {
+                Theme.applyStylePresetDirect(styleId);
+            }
+        }
+        function list(): string {
+            const packs = [];
+            const all = Theme.allStylePresets;
+            for (let i = 0; i < all.length; i++) {
+                const p = all[i];
+                packs.push({
+                    id: p.id,
+                    name: p.name,
+                    sub: p.sub,
+                    order: p.order,
+                    isPack: Boolean(p.isPack),
+                    overrides: Object.keys(p.overrides || {}),
+                    disabled: p.disabled || [],
+                    addons: (p.addons || []).map(function(a) { return a.id; })
+                });
+            }
+            return JSON.stringify({
+                activeStyle: Theme.uiStyleId,
+                stylePacksLoaded: Theme.stylePacksLoaded,
+                packs: packs,
+                addons: styleAddonsHost.addonList(),
+                disabled: Theme.activeStyleDisabled,
+                overrides: Object.keys(Theme.activeStyleOverrides || {}),
+                errors: Theme.styleSlotErrors
+            });
+        }
+        function toggle(addonId: string): void { styleAddonsHost.toggleAddon(addonId); }
+        function open(addonId: string): void { styleAddonsHost.openAddon(addonId); }
+        function close(addonId: string): void { styleAddonsHost.closeAddon(addonId); }
+        function call(addonId: string, method: string, arg: string): void { styleAddonsHost.callAddon(addonId, method, arg || ""); }
+    }
+
+    StyleSlot_UX {
+        id: mainIslandSlot
+        slotName: "MainIsland"
+        defaultComponent: Component { MainIsland {} }
+    }
+    StyleSlot_UX {
+        id: shortcutsDockSlot
+        slotName: "ShortcutsDock"
+        defaultComponent: Component { ShortcutsDock {} }
+    }
     // ControlCenter держим предзагруженным (в закрытом состоянии visible=false, 0% CPU),
     // чтобы открывался из BarDown_UI моментально за 1 кадр без фриза на компиляции 9 QML-файлов
-    ControlCenter {}
+    StyleSlot_UX {
+        id: controlCenterSlot
+        slotName: "ControlCenter"
+        defaultComponent: Component { ControlCenter {} }
+    }
     // Встроенный микро-редактор кода (visible=false в покое, 0% CPU — 0мс для морф-перехода из FileManager)
-    // Загружается через Qt.resolvedUrl для безопасного hot-reload без перезапуска Quickshell
-    Loader {
+    StyleSlot_UX {
         id: codeEditorLoader
-        active: true
-        source: Qt.resolvedUrl("components/CodeEditor/CodeEditorOverlay.qml")
+        slotName: "CodeEditor"
+        defaultSource: Qt.resolvedUrl("components/CodeEditor/CodeEditorOverlay.qml")
     }
     // Встроенные студии DevX Studio Suite (StudioShell + правый StudioDock; hot-reload safe)
-    Loader {
+    StyleSlot_UX {
         id: studioShellLoader
-        active: true
-        source: Qt.resolvedUrl("components/Studios/StudioShell.qml")
+        slotName: "StudioShell"
+        defaultSource: Qt.resolvedUrl("components/Studios/StudioShell.qml")
     }
-    Loader {
+    StyleSlot_UX {
         id: studioDockLoader
-        active: true
-        source: Qt.resolvedUrl("components/Studios/StudioDock.qml")
+        slotName: "StudioDock"
+        defaultSource: Qt.resolvedUrl("components/Studios/StudioDock.qml")
     }
 
     Connections {
@@ -77,8 +143,8 @@ ShellRoot {
             fmUnloadTimer.stop();
             fileManagerLoader.pendingRestoreDir = dirPath || "";
             fileManagerLoader.pendingRestoreFile = filePath || "";
-            if (!fileManagerLoader.active) {
-                fileManagerLoader.active = true;
+            if (!fileManagerLoader.when) {
+                fileManagerLoader.when = true;
             }
             if (fileManagerLoader.item) {
                 let d = fileManagerLoader.pendingRestoreDir;
@@ -89,8 +155,9 @@ ShellRoot {
             }
         }
         function onToggleWidgetsEditModeRequested() {
-            desktopWidgets.editMode = !desktopWidgets.editMode;
-            desktopWidgets.persistWidgets();
+            if (!desktopWidgetsSlot.item) return;
+            desktopWidgetsSlot.item.editMode = !desktopWidgetsSlot.item.editMode;
+            desktopWidgetsSlot.item.persistWidgets();
         }
     }
 
@@ -109,8 +176,8 @@ ShellRoot {
             fmUnloadTimer.stop();
             fileManagerLoader.pendingRestoreDir = dirPath || "";
             fileManagerLoader.pendingRestoreFile = filePath || "";
-            if (!fileManagerLoader.active) {
-                fileManagerLoader.active = true;
+            if (!fileManagerLoader.when) {
+                fileManagerLoader.when = true;
             }
             if (fileManagerLoader.item) {
                 let d = fileManagerLoader.pendingRestoreDir;
@@ -122,13 +189,13 @@ ShellRoot {
         }
     }
 
-    // --- Ленивые оверлеи с выгрузкой из RAM после закрытия ---
+    // --- Ленивые оверлеи с выгрузкой из RAM после закрытия (StyleSlot_UX: when=false -> 0% RAM) ---
     IpcHandler {
         target: "filemanager"
         function _ensure(): var {
-            if (!fileManagerLoader.active) {
+            if (!fileManagerLoader.when) {
                 fmUnloadTimer.stop();
-                fileManagerLoader.active = true;
+                fileManagerLoader.when = true;
             }
             return fileManagerLoader.item;
         }
@@ -140,8 +207,8 @@ ShellRoot {
             fmUnloadTimer.stop();
             fileManagerLoader.pendingPickerFilters = filters || "";
             fileManagerLoader.pendingPickerCallbackId = callbackId || "ipc";
-            if (!fileManagerLoader.active) {
-                fileManagerLoader.active = true;
+            if (!fileManagerLoader.when) {
+                fileManagerLoader.when = true;
             } else if (fileManagerLoader.item) {
                 let fl = fileManagerLoader.pendingPickerFilters;
                 let cb = fileManagerLoader.pendingPickerCallbackId;
@@ -158,8 +225,8 @@ ShellRoot {
             fmUnloadTimer.stop();
             fileManagerLoader.pendingPickerFilters = filters || [];
             fileManagerLoader.pendingPickerCallbackId = callbackId || "student-flashcards";
-            if (!fileManagerLoader.active) {
-                fileManagerLoader.active = true;
+            if (!fileManagerLoader.when) {
+                fileManagerLoader.when = true;
             } else if (fileManagerLoader.item) {
                 let fl = fileManagerLoader.pendingPickerFilters;
                 let cb = fileManagerLoader.pendingPickerCallbackId;
@@ -170,14 +237,15 @@ ShellRoot {
         }
     }
 
-    Loader {
+    StyleSlot_UX {
         id: fileManagerLoader
-        active: false
+        slotName: "FileManager"
+        when: false
         property string pendingRestoreDir: ""
         property string pendingRestoreFile: ""
         property var pendingPickerFilters: ""
         property string pendingPickerCallbackId: ""
-        sourceComponent: FileManager {}
+        defaultComponent: Component { FileManager {} }
         onLoaded: {
             if (pendingPickerCallbackId !== "") {
                 let fl = pendingPickerFilters;
@@ -212,7 +280,7 @@ ShellRoot {
         Timer {
             id: fmUnloadTimer
             interval: 550
-            onTriggered: if ((!fileManagerLoader.item || !fileManagerLoader.item.open) && !(EditorService.openedFromFileManager && EditorService.visible) && !(StudioRouter.visible && StudioRouter.navStack.length > 0)) fileManagerLoader.active = false
+            onTriggered: if ((!fileManagerLoader.item || !fileManagerLoader.item.open) && !(EditorService.openedFromFileManager && EditorService.visible) && !(StudioRouter.visible && StudioRouter.navStack.length > 0)) fileManagerLoader.when = false
         }
     }
 
@@ -220,9 +288,9 @@ ShellRoot {
     IpcHandler {
         target: "player"
         function _ensure(): var {
-            if (!playerLoader.active) {
+            if (!playerLoader.when) {
                 playerUnloadTimer.stop();
-                playerLoader.active = true;
+                playerLoader.when = true;
             }
             return playerLoader.item;
         }
@@ -234,10 +302,11 @@ ShellRoot {
         function playFile(path: string): void { let it = _ensure(); if (it) { it.openPlayer(); it.playFile(path); } }
     }
 
-    Loader {
+    StyleSlot_UX {
         id: playerLoader
-        active: false
-        sourceComponent: MusicPlayer {}
+        slotName: "Player"
+        when: false
+        defaultComponent: Component { MusicPlayer {} }
         readonly property bool hasActiveAudio: item !== null && item.hasActiveAudio
         Connections {
             target: playerLoader.item
@@ -258,30 +327,38 @@ ShellRoot {
         Timer {
             id: playerUnloadTimer
             interval: 600
-            onTriggered: if (!playerLoader.item || (!playerLoader.item.open && !playerLoader.hasActiveAudio)) playerLoader.active = false
+            onTriggered: if (!playerLoader.item || (!playerLoader.item.open && !playerLoader.hasActiveAudio)) playerLoader.when = false
         }
     }
 
-    // Предзагруженный Settings (в закрытом состоянии visible=false, 0% CPU),
-    // чтобы открывался по Super+S моментально за 1 кадр без фриза на компиляции 8900 строк QML
-    Settings { id: settingsWin }
+    // Предзагруженный Settings (в закрытом состоянии visible=false, 0% CPU).
+    // allowDisable: false — защитный инвариант, Settings нельзя выключить через style.json disabled[].
+    StyleSlot_UX {
+        id: settingsSlot
+        slotName: "Settings"
+        allowDisable: false
+        defaultComponent: Component { Settings {} }
+    }
 
     IpcHandler {
         target: "settings"
-        function toggle(): void { settingsWin.toggle(); }
-        function power(): void { settingsWin.openPowerMenu(); }
-        function powerAction(action: string): void { settingsWin.requestPower(action); }
-        function setStyle(id: string): void { settingsWin.applyPreset(id); }
-        function tab(name: string): void { settingsWin.openTab(name); }
-        function perf(on: bool): void { settingsWin.perfMode = on; }
+        function toggle(): void { if (settingsSlot.item) settingsSlot.item.toggle(); }
+        function power(): void { if (settingsSlot.item) settingsSlot.item.openPowerMenu(); }
+        function powerAction(action: string): void { if (settingsSlot.item) settingsSlot.item.requestPower(action); }
+        function setStyle(id: string): void {
+            if (settingsSlot.item) settingsSlot.item.applyPreset(id);
+            else Theme.applyStylePresetDirect(id);
+        }
+        function tab(name: string): void { if (settingsSlot.item) settingsSlot.item.openTab(name); }
+        function perf(on: bool): void { if (settingsSlot.item) settingsSlot.item.perfMode = on; }
     }
 
     IpcHandler {
         target: "youtube"
         function _ensure(): var {
-            if (!youtubeLoader.active) {
+            if (!youtubeLoader.when) {
                 ytUnloadTimer.stop();
-                youtubeLoader.active = true;
+                youtubeLoader.when = true;
             }
             return youtubeLoader.item;
         }
@@ -290,10 +367,11 @@ ShellRoot {
         function close(): void { if (youtubeLoader.item) youtubeLoader.item.close(); }
     }
 
-    Loader {
+    StyleSlot_UX {
         id: youtubeLoader
-        active: false
-        sourceComponent: YouTubeOverlay {}
+        slotName: "YouTube"
+        when: false
+        defaultComponent: Component { YouTubeOverlay {} }
         readonly property bool hasBackgroundJob: item !== null && (item.inlineHasMedia || item.isDownloading || Boolean(item.mpvState && item.mpvState.running))
         onHasBackgroundJobChanged: {
             if (!hasBackgroundJob && (!item || !item.overlayVisible))
@@ -313,7 +391,7 @@ ShellRoot {
         Timer {
             id: ytUnloadTimer
             interval: 550
-            onTriggered: if (!youtubeLoader.item || (!youtubeLoader.item.overlayVisible && !youtubeLoader.hasBackgroundJob)) youtubeLoader.active = false
+            onTriggered: if (!youtubeLoader.item || (!youtubeLoader.item.overlayVisible && !youtubeLoader.hasBackgroundJob)) youtubeLoader.when = false
         }
     }
 
@@ -321,9 +399,9 @@ ShellRoot {
     IpcHandler {
         target: "blueteeth"
         function _ensure(): var {
-            if (!networkLoader.active) {
+            if (!networkLoader.when) {
                 networkUnloadTimer.stop();
-                networkLoader.active = true;
+                networkLoader.when = true;
             }
             return networkLoader.item;
         }
@@ -332,17 +410,18 @@ ShellRoot {
         function close(): void { if (networkLoader.item) networkLoader.item.close(); }
     }
 
-    Loader {
+    StyleSlot_UX {
         id: overviewLoader
-        active: false
-        sourceComponent: WorkspaceOverview {}
-        Component.onCompleted: if (SystemState.overviewOpen) active = true
+        slotName: "Overview"
+        when: false
+        defaultComponent: Component { WorkspaceOverview {} }
+        Component.onCompleted: if (SystemState.overviewOpen) when = true
         Connections {
             target: SystemState
             function onOverviewOpenChanged() {
                 if (SystemState.overviewOpen) {
                     ovUnloadTimer.stop();
-                    overviewLoader.active = true;
+                    overviewLoader.when = true;
                 } else {
                     ovUnloadTimer.start();
                 }
@@ -351,16 +430,17 @@ ShellRoot {
         Timer {
             id: ovUnloadTimer
             interval: 450
-            onTriggered: if (!SystemState.overviewOpen) overviewLoader.active = false
+            onTriggered: if (!SystemState.overviewOpen) overviewLoader.when = false
         }
     }
 
-    Loader {
+    StyleSlot_UX {
         id: wallpaperLoader
-        active: false
-        sourceComponent: WallpaperPicker {}
+        slotName: "Wallpaper"
+        when: false
+        defaultComponent: Component { WallpaperPicker {} }
         readonly property bool hasWsBindings: item !== null && item.wsWallpaperMap !== undefined && Object.keys(item.wsWallpaperMap || {}).length > 0
-        Component.onCompleted: if (SystemState.wallpaperPickerOpen) active = true
+        Component.onCompleted: if (SystemState.wallpaperPickerOpen) when = true
         onHasWsBindingsChanged: {
             if (!hasWsBindings && !SystemState.wallpaperPickerOpen)
                 wallUnloadTimer.start();
@@ -370,7 +450,7 @@ ShellRoot {
             function onWallpaperPickerOpenChanged() {
                 if (SystemState.wallpaperPickerOpen) {
                     wallUnloadTimer.stop();
-                    wallpaperLoader.active = true;
+                    wallpaperLoader.when = true;
                 } else if (!wallpaperLoader.hasWsBindings) {
                     wallUnloadTimer.start();
                 }
@@ -379,16 +459,17 @@ ShellRoot {
         Timer {
             id: wallUnloadTimer
             interval: 450
-            onTriggered: if (!SystemState.wallpaperPickerOpen && !wallpaperLoader.hasWsBindings) wallpaperLoader.active = false
+            onTriggered: if (!SystemState.wallpaperPickerOpen && !wallpaperLoader.hasWsBindings) wallpaperLoader.when = false
         }
     }
 
-    Loader {
+    StyleSlot_UX {
         id: dashLoader
-        active: false
-        sourceComponent: Dashboard {}
+        slotName: "Dashboard"
+        when: false
+        defaultComponent: Component { Dashboard {} }
         readonly property bool hasBackgroundJob: item !== null && Boolean(item.fanBoostActive)
-        Component.onCompleted: if (SystemState.dashboardOpen) active = true
+        Component.onCompleted: if (SystemState.dashboardOpen) when = true
         onHasBackgroundJobChanged: {
             if (!hasBackgroundJob && !SystemState.dashboardOpen)
                 dashUnloadTimer.start();
@@ -398,7 +479,7 @@ ShellRoot {
             function onDashboardOpenChanged() {
                 if (SystemState.dashboardOpen) {
                     dashUnloadTimer.stop();
-                    dashLoader.active = true;
+                    dashLoader.when = true;
                 } else if (!dashLoader.hasBackgroundJob) {
                     dashUnloadTimer.start();
                 }
@@ -407,16 +488,17 @@ ShellRoot {
         Timer {
             id: dashUnloadTimer
             interval: 450
-            onTriggered: if (!SystemState.dashboardOpen && !dashLoader.hasBackgroundJob) dashLoader.active = false
+            onTriggered: if (!SystemState.dashboardOpen && !dashLoader.hasBackgroundJob) dashLoader.when = false
         }
     }
 
-    Loader {
+    StyleSlot_UX {
         id: powerLoader
-        active: false
-        sourceComponent: PowerMenu {}
+        slotName: "Power"
+        when: false
+        defaultComponent: Component { PowerMenu {} }
         readonly property bool hasBackgroundJob: item !== null && (item.timerRunning || item.watcherArmed || item.isGraceActive || item.keepAwake)
-        Component.onCompleted: if (SystemState.powerMenuOpen) active = true
+        Component.onCompleted: if (SystemState.powerMenuOpen) when = true
         onHasBackgroundJobChanged: {
             if (!hasBackgroundJob && !SystemState.powerMenuOpen) {
                 powerUnloadTimer.start();
@@ -427,7 +509,7 @@ ShellRoot {
             function onPowerMenuOpenChanged() {
                 if (SystemState.powerMenuOpen) {
                     powerUnloadTimer.stop();
-                    powerLoader.active = true;
+                    powerLoader.when = true;
                 } else if (!powerLoader.hasBackgroundJob) {
                     powerUnloadTimer.start();
                 }
@@ -436,25 +518,24 @@ ShellRoot {
         Timer {
             id: powerUnloadTimer
             interval: 450
-            onTriggered: if (!SystemState.powerMenuOpen && !powerLoader.hasBackgroundJob) powerLoader.active = false
+            onTriggered: if (!SystemState.powerMenuOpen && !powerLoader.hasBackgroundJob) powerLoader.when = false
         }
     }
 
     // --- Помощник студента (Super + D): StudentService живёт постоянно в фоне (таймер, алерты, авто-DND),
     //     а тяжёлый UI грузится лениво и выгружается через 550ms после закрытия ---
-    Loader {
+    StyleSlot_UX {
         id: studentLoader
-        active: false
-        sourceComponent: Component {
-            StudentCompanion {}
-        }
-        Component.onCompleted: if (StudentService.visible) active = true
+        slotName: "StudentCompanion"
+        when: false
+        defaultComponent: Component { StudentCompanion {} }
+        Component.onCompleted: if (StudentService.visible) when = true
         Connections {
             target: StudentService
             function onVisibleChanged() {
                 if (StudentService.visible) {
                     studentUnloadTimer.stop();
-                    studentLoader.active = true;
+                    studentLoader.when = true;
                 } else {
                     studentUnloadTimer.restart();
                 }
@@ -463,7 +544,7 @@ ShellRoot {
         Timer {
             id: studentUnloadTimer
             interval: 550
-            onTriggered: if (!StudentService.visible) studentLoader.active = false
+            onTriggered: if (!StudentService.visible) studentLoader.when = false
         }
     }
 
@@ -471,9 +552,9 @@ ShellRoot {
     IpcHandler {
         target: "network"
         function _ensure(): var {
-            if (!networkLoader.active) {
+            if (!networkLoader.when) {
                 networkUnloadTimer.stop();
-                networkLoader.active = true;
+                networkLoader.when = true;
             }
             return networkLoader.item;
         }
@@ -481,10 +562,11 @@ ShellRoot {
         function open(): void { let it = _ensure(); if (it) it.openTab(0); }
         function close(): void { if (networkLoader.item) networkLoader.item.close(); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: networkLoader
-        active: false
-        component: Component { NetworkOverlay {} }
+        slotName: "Network"
+        when: false
+        defaultComponent: Component { NetworkOverlay {} }
     }
     Connections {
         target: networkLoader.item
@@ -497,16 +579,16 @@ ShellRoot {
     Timer {
         id: networkUnloadTimer
         interval: 550
-        onTriggered: if (!networkLoader.item || !networkLoader.item.overlayVisible) networkLoader.active = false
+        onTriggered: if (!networkLoader.item || !networkLoader.item.overlayVisible) networkLoader.when = false
     }
 
     // --- 2. AudioMixer (Super + Shift + A): PipeWire per-app mixer, mic peak, card profiles ---
     IpcHandler {
         target: "audiomixer"
         function _ensure(): var {
-            if (!audioMixerLoader.active) {
+            if (!audioMixerLoader.when) {
                 audioMixerUnloadTimer.stop();
-                audioMixerLoader.active = true;
+                audioMixerLoader.when = true;
             }
             return audioMixerLoader.item;
         }
@@ -514,10 +596,11 @@ ShellRoot {
         function open(): void { let it = _ensure(); if (it) it.open(); }
         function close(): void { if (audioMixerLoader.item) audioMixerLoader.item.close(); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: audioMixerLoader
-        active: false
-        component: Component { AudioMixerOverlay {} }
+        slotName: "AudioMixer"
+        when: false
+        defaultComponent: Component { AudioMixerOverlay {} }
     }
     Connections {
         target: audioMixerLoader.item
@@ -530,16 +613,16 @@ ShellRoot {
     Timer {
         id: audioMixerUnloadTimer
         interval: 550
-        onTriggered: if (!audioMixerLoader.item || !audioMixerLoader.item.overlayVisible) audioMixerLoader.active = false
+        onTriggered: if (!audioMixerLoader.item || !audioMixerLoader.item.overlayVisible) audioMixerLoader.when = false
     }
 
     // --- 3. ScreenTools (Super + Shift + C): color picker, pixel ruler, OCR & translate ---
     IpcHandler {
         target: "screentools"
         function _ensure(): var {
-            if (!screenToolsLoader.active) {
+            if (!screenToolsLoader.when) {
                 screenToolsUnloadTimer.stop();
-                screenToolsLoader.active = true;
+                screenToolsLoader.when = true;
             }
             return screenToolsLoader.item;
         }
@@ -550,10 +633,11 @@ ShellRoot {
         function ruler(): void { let it = _ensure(); if (it) it.openRuler(); }
         function ocr(): void { let it = _ensure(); if (it) it.runOcr(); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: screenToolsLoader
-        active: false
-        component: Component { ScreenToolsOverlay {} }
+        slotName: "ScreenTools"
+        when: false
+        defaultComponent: Component { ScreenToolsOverlay {} }
     }
     Connections {
         target: screenToolsLoader.item
@@ -574,16 +658,16 @@ ShellRoot {
     Timer {
         id: screenToolsUnloadTimer
         interval: 750
-        onTriggered: if (!screenToolsLoader.item || (!screenToolsLoader.item.overlayVisible && !screenToolsLoader.item.rulerOpen && !screenToolsLoader.item.busy)) screenToolsLoader.active = false
+        onTriggered: if (!screenToolsLoader.item || (!screenToolsLoader.item.overlayVisible && !screenToolsLoader.item.rulerOpen && !screenToolsLoader.item.busy)) screenToolsLoader.when = false
     }
 
     // --- 4. DevPorts (Super + Shift + T): local ports, docker, systemd, logs, safe stop ---
     IpcHandler {
         target: "devports"
         function _ensure(): var {
-            if (!devPortsLoader.active) {
+            if (!devPortsLoader.when) {
                 devPortsUnloadTimer.stop();
-                devPortsLoader.active = true;
+                devPortsLoader.when = true;
             }
             return devPortsLoader.item;
         }
@@ -591,10 +675,11 @@ ShellRoot {
         function open(): void { let it = _ensure(); if (it) it.open(); }
         function close(): void { if (devPortsLoader.item) devPortsLoader.item.close(); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: devPortsLoader
-        active: false
-        component: Component { DevPortsOverlay {} }
+        slotName: "DevPorts"
+        when: false
+        defaultComponent: Component { DevPortsOverlay {} }
     }
     Connections {
         target: devPortsLoader.item
@@ -607,16 +692,16 @@ ShellRoot {
     Timer {
         id: devPortsUnloadTimer
         interval: 550
-        onTriggered: if (!devPortsLoader.item || !devPortsLoader.item.overlayVisible) devPortsLoader.active = false
+        onTriggered: if (!devPortsLoader.item || !devPortsLoader.item.overlayVisible) devPortsLoader.when = false
     }
 
     // --- 5. HardwareLab (Super + Shift + H): serial monitor, peripheral batteries, kb layer ---
     IpcHandler {
         target: "hardwarelab"
         function _ensure(): var {
-            if (!hardwareLabLoader.active) {
+            if (!hardwareLabLoader.when) {
                 hardwareLabUnloadTimer.stop();
-                hardwareLabLoader.active = true;
+                hardwareLabLoader.when = true;
             }
             return hardwareLabLoader.item;
         }
@@ -624,10 +709,11 @@ ShellRoot {
         function open(): void { let it = _ensure(); if (it) it.open(); }
         function close(): void { if (hardwareLabLoader.item) hardwareLabLoader.item.close(); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: hardwareLabLoader
-        active: false
-        component: Component { HardwareLabOverlay {} }
+        slotName: "HardwareLab"
+        when: false
+        defaultComponent: Component { HardwareLabOverlay {} }
     }
     Connections {
         target: hardwareLabLoader.item
@@ -640,33 +726,34 @@ ShellRoot {
     Timer {
         id: hardwareLabUnloadTimer
         interval: 550
-        onTriggered: if (!hardwareLabLoader.item || !hardwareLabLoader.item.overlayVisible) hardwareLabLoader.active = false
+        onTriggered: if (!hardwareLabLoader.item || !hardwareLabLoader.item.overlayVisible) hardwareLabLoader.when = false
     }
 
     // --- 6. AgentDrawer (Super + grave): Quake top console (stays loaded after 1st open for session history) ---
     IpcHandler {
         target: "agentdrawer"
         function _ensure(): var {
-            if (!agentDrawerLoader.active) agentDrawerLoader.active = true;
+            if (!agentDrawerLoader.when) agentDrawerLoader.when = true;
             return agentDrawerLoader.item;
         }
         function toggle(): void { let it = _ensure(); if (it) it.toggle(); }
         function open(): void { let it = _ensure(); if (it) it.open(); }
         function close(): void { if (agentDrawerLoader.item) agentDrawerLoader.item.close(); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: agentDrawerLoader
-        active: false
-        component: Component { AgentDrawerOverlay {} }
+        slotName: "AgentDrawer"
+        when: false
+        defaultComponent: Component { AgentDrawerOverlay {} }
     }
 
     // --- 7. DeviceBridge (Super + Shift + P): KDE Connect, LocalSend, scrcpy, ADB ---
     IpcHandler {
         target: "devicebridge"
         function _ensure(): var {
-            if (!deviceBridgeLoader.active) {
+            if (!deviceBridgeLoader.when) {
                 deviceBridgeUnloadTimer.stop();
-                deviceBridgeLoader.active = true;
+                deviceBridgeLoader.when = true;
             }
             return deviceBridgeLoader.item;
         }
@@ -674,10 +761,11 @@ ShellRoot {
         function open(): void { let it = _ensure(); if (it) it.open(); }
         function close(): void { if (deviceBridgeLoader.item) deviceBridgeLoader.item.close(); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: deviceBridgeLoader
-        active: false
-        component: Component { DeviceBridgeOverlay {} }
+        slotName: "DeviceBridge"
+        when: false
+        defaultComponent: Component { DeviceBridgeOverlay {} }
     }
     Connections {
         target: deviceBridgeLoader.item
@@ -690,7 +778,7 @@ ShellRoot {
     Timer {
         id: deviceBridgeUnloadTimer
         interval: 550
-        onTriggered: if (!deviceBridgeLoader.item || !deviceBridgeLoader.item.overlayVisible) deviceBridgeLoader.active = false
+        onTriggered: if (!deviceBridgeLoader.item || !deviceBridgeLoader.item.overlayVisible) deviceBridgeLoader.when = false
     }
 
     // --- 8. DropShelf (Super + Alt + I): floating shelf for files, images, text, URLs ---
@@ -703,7 +791,7 @@ ShellRoot {
             } else {
                 dropShelfLoader.pendingAction = action;
                 dropShelfLoader.pendingPath = argPath || "";
-                dropShelfLoader.active = true;
+                dropShelfLoader.when = true;
                 if (dropShelfLoader.item) dropShelfLoader.flushPending();
             }
         }
@@ -717,9 +805,10 @@ ShellRoot {
         function addClipboard(): void { _dispatch("addClipboard", ""); }
         function addPath(path: string): void { _dispatch("addPath", path); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: dropShelfLoader
-        active: false
+        slotName: "DropShelf"
+        when: false
         property string pendingAction: ""
         property string pendingPath: ""
         function runAction(action, argPath) {
@@ -738,7 +827,7 @@ ShellRoot {
             runAction(act, p);
         }
         onItemChanged: if (item) flushPending()
-        component: Component { DropShelfOverlay {} }
+        defaultComponent: Component { DropShelfOverlay {} }
     }
     Connections {
         target: dropShelfLoader.item
@@ -755,16 +844,16 @@ ShellRoot {
     Timer {
         id: dropShelfUnloadTimer
         interval: 550
-        onTriggered: if (!dropShelfLoader.item || (!dropShelfLoader.item.overlayVisible && !dropShelfLoader.item.busy)) dropShelfLoader.active = false
+        onTriggered: if (!dropShelfLoader.item || (!dropShelfLoader.item.overlayVisible && !dropShelfLoader.item.busy)) dropShelfLoader.when = false
     }
 
     // --- 8b. MediaLab (Super + X): FFmpeg VA-API Compress / Trim / GIF / Audio ---
     IpcHandler {
         target: "medialab"
         function _ensure(): var {
-            if (!medialabLoader.active) {
+            if (!medialabLoader.when) {
                 medialabUnloadTimer.stop();
-                medialabLoader.active = true;
+                medialabLoader.when = true;
             }
             return medialabLoader.item;
         }
@@ -774,10 +863,11 @@ ShellRoot {
         function openUrl(url: string): void { let it = _ensure(); if (it) it.openUrl(url); }
         function close(): void { if (medialabLoader.item) medialabLoader.item.close(); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: medialabLoader
-        active: false
-        component: Component { MediaLabOverlay {} }
+        slotName: "MediaLab"
+        when: false
+        defaultComponent: Component { MediaLabOverlay {} }
     }
     Connections {
         target: medialabLoader.item
@@ -794,7 +884,7 @@ ShellRoot {
     Timer {
         id: medialabUnloadTimer
         interval: 550
-        onTriggered: if (!medialabLoader.item || (!medialabLoader.item.overlayVisible && !medialabLoader.item.hasBackgroundJob)) medialabLoader.active = false
+        onTriggered: if (!medialabLoader.item || (!medialabLoader.item.overlayVisible && !medialabLoader.item.hasBackgroundJob)) medialabLoader.when = false
     }
 
     // --- 8c. VaultLab (Super + I): Crypto Key Forge, KeePassXC, TOTP & Audit ---
@@ -807,7 +897,7 @@ ShellRoot {
                 return;
             }
             vaultlabLoader.pendingAction = action;
-            vaultlabLoader.active = true;
+            vaultlabLoader.when = true;
             if (vaultlabLoader.item) vaultlabLoader.flushPending();
         }
         function toggle(): void { _dispatch("toggle"); }
@@ -822,9 +912,10 @@ ShellRoot {
             else _dispatch("lock");
         }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: vaultlabLoader
-        active: false
+        slotName: "VaultLab"
+        when: false
         property string pendingAction: ""
         function runAction(action: string): void {
             if (!item) return;
@@ -840,7 +931,7 @@ ShellRoot {
             runAction(act);
         }
         onItemChanged: if (item) flushPending()
-        component: Component { VaultLabOverlay {} }
+        defaultComponent: Component { VaultLabOverlay {} }
     }
     Connections {
         target: vaultlabLoader.item
@@ -857,7 +948,7 @@ ShellRoot {
     Timer {
         id: vaultlabUnloadTimer
         interval: 550
-        onTriggered: if (!vaultlabLoader.item || (!vaultlabLoader.item.overlayVisible && !vaultlabLoader.item.hasBackgroundJob)) vaultlabLoader.active = false
+        onTriggered: if (!vaultlabLoader.item || (!vaultlabLoader.item.overlayVisible && !vaultlabLoader.item.hasBackgroundJob)) vaultlabLoader.when = false
     }
 
     // --- 8d. ActivityPulse (Super + N): Activity, Battery Impact & Wellbeing ---
@@ -871,7 +962,7 @@ ShellRoot {
             }
             activityPulseLoader.pendingAction = action;
             activityPulseLoader.pendingArg = argInt;
-            activityPulseLoader.active = true;
+            activityPulseLoader.when = true;
             if (activityPulseLoader.item) activityPulseLoader.flushPending();
         }
         function toggle(): void { _dispatch("toggle", 0); }
@@ -883,9 +974,10 @@ ShellRoot {
         }
         function togglePrivacy(): void { _dispatch("togglePrivacy", 0); }
     }
-    LazyLoader {
+    StyleSlot_UX {
         id: activityPulseLoader
-        active: false
+        slotName: "ActivityPulse"
+        when: false
         property string pendingAction: ""
         property int pendingArg: 0
         function runAction(action: string, argInt: int): void {
@@ -903,7 +995,7 @@ ShellRoot {
             runAction(act, arg);
         }
         onItemChanged: if (item) flushPending()
-        component: Component { ActivityPulseOverlay {} }
+        defaultComponent: Component { ActivityPulseOverlay {} }
     }
     Connections {
         target: activityPulseLoader.item
@@ -916,7 +1008,7 @@ ShellRoot {
     Timer {
         id: activityPulseUnloadTimer
         interval: 550
-        onTriggered: if (!activityPulseLoader.item || (!activityPulseLoader.item.overlayVisible && !activityPulseLoader.item.hasBackgroundJob)) activityPulseLoader.active = false
+        onTriggered: if (!activityPulseLoader.item || (!activityPulseLoader.item.overlayVisible && !activityPulseLoader.item.hasBackgroundJob)) activityPulseLoader.when = false
     }
 
     // --- 9. Per-Component Visual Style Overlay (ленивая загрузка, 0% CPU/VRAM в покое) ---

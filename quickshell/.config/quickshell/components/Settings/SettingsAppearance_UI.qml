@@ -632,6 +632,269 @@ Flickable {
 
                                 }
 
+                                // --- Панель инспекции активного Concept Pack ---
+                                SettingsKit_UI.SCard {
+                                    id: activeConceptCard
+                                    ui: host
+                                    title: "Active Concept: " + host.sty.name
+                                    subtitle: {
+                                        const ext = (host.sty && host.sty.extendsId) ? ("extends " + host.sty.extendsId) : "standalone";
+                                        const assetsTag = Theme.activeStyleAssetsUrl !== "" ? " · assets/" : "";
+                                        return "id: " + host.sty.id + " · " + ext + assetsTag + " · IPC: quickshell ipc call style <cmd>";
+                                    }
+                                    icon: "\uf1b2"
+                                    stamp: "[ SANDBOX // CONCEPT ]"
+
+                                    readonly property var ovKeys: {
+                                        const _r = Theme.stylePacksRev;
+                                        return Object.keys(Theme.activeStyleOverrides || {});
+                                    }
+                                    readonly property var disList: Theme.activeStyleDisabled
+                                    readonly property var addonList: Theme.activeStyleAddons
+                                    readonly property var errEntries: {
+                                        const _er = Theme.styleSlotErrorsRev;
+                                        const m = Theme.styleSlotErrors || {};
+                                        const ks = Object.keys(m);
+                                        const out = [];
+                                        for (let i = 0; i < ks.length; i++) out.push({ "key": ks[i], "msg": m[ks[i]] });
+                                        return out;
+                                    }
+
+                                    // Ошибки загрузки QML (fallback active) — видны прямо в Settings
+                                    Rectangle {
+                                        visible: activeConceptCard.errEntries.length > 0
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: errCol.implicitHeight + 16
+                                        radius: host.r(10)
+                                        color: Qt.alpha(host.cDanger, host.isDark ? 0.16 : 0.12)
+                                        border.width: 1
+                                        border.color: host.cDanger
+
+                                        ColumnLayout {
+                                            id: errCol
+                                            anchors.fill: parent
+                                            anchors.margins: 8
+                                            spacing: 4
+
+                                            Text {
+                                                text: "STYLE LOAD ERRORS (FALLBACK ACTIVE)"
+                                                textFormat: Text.PlainText
+                                                color: host.cDanger
+                                                font.family: Theme.uiFontMono
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                            }
+
+                                            Repeater {
+                                                model: activeConceptCard.errEntries
+                                                delegate: Text {
+                                                    required property var modelData
+                                                    Layout.fillWidth: true
+                                                    text: "• [" + modelData.key + "] " + modelData.msg
+                                                    textFormat: Text.PlainText
+                                                    color: host.cText
+                                                    font.family: Theme.uiFontMono
+                                                    font.pixelSize: 10
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Overrides & Disabled сводка
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 10
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Math.max(54, ovCol.implicitHeight + 14)
+                                            radius: host.r(10)
+                                            color: host.glass(host.cBg, 0.50)
+                                            border.width: 1
+                                            border.color: host.glass(host.cText, 0.10)
+
+                                            ColumnLayout {
+                                                id: ovCol
+                                                anchors.fill: parent
+                                                anchors.margins: 7
+                                                spacing: 4
+
+                                                Text {
+                                                    text: "OVERRIDES (" + activeConceptCard.ovKeys.length + ")"
+                                                    textFormat: Text.PlainText
+                                                    color: host.cTextDim
+                                                    font.family: Theme.uiFontMono
+                                                    font.pixelSize: 9
+                                                    font.bold: true
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: activeConceptCard.ovKeys.length > 0
+                                                          ? activeConceptCard.ovKeys.join(", ")
+                                                          : "None (all built-in components)"
+                                                    textFormat: Text.PlainText
+                                                    color: activeConceptCard.ovKeys.length > 0 ? host.accent : host.cTextDim
+                                                    font.family: Theme.uiFontMono
+                                                    font.pixelSize: 10
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Math.max(54, disCol.implicitHeight + 14)
+                                            radius: host.r(10)
+                                            color: host.glass(host.cBg, 0.50)
+                                            border.width: 1
+                                            border.color: host.glass(host.cText, 0.10)
+
+                                            ColumnLayout {
+                                                id: disCol
+                                                anchors.fill: parent
+                                                anchors.margins: 7
+                                                spacing: 4
+
+                                                Text {
+                                                    text: "DISABLED SLOTS (" + activeConceptCard.disList.length + ")"
+                                                    textFormat: Text.PlainText
+                                                    color: host.cTextDim
+                                                    font.family: Theme.uiFontMono
+                                                    font.pixelSize: 9
+                                                    font.bold: true
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: activeConceptCard.disList.length > 0
+                                                          ? activeConceptCard.disList.join(", ")
+                                                          : "None (all slots active)"
+                                                    textFormat: Text.PlainText
+                                                    color: activeConceptCard.disList.length > 0 ? host.cDanger : host.cTextDim
+                                                    font.family: Theme.uiFontMono
+                                                    font.pixelSize: 10
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Addons список с кнопками Toggle / Open
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Text {
+                                            text: "CONCEPT ADDONS (" + activeConceptCard.addonList.length + ")"
+                                            textFormat: Text.PlainText
+                                            color: host.cTextDim
+                                            font.family: Theme.uiFontMono
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                        }
+
+                                        Text {
+                                            visible: activeConceptCard.addonList.length === 0
+                                            text: "No custom addons in this Concept Pack — add QML files in styles/" + host.sty.id + "/addons/"
+                                            textFormat: Text.PlainText
+                                            color: host.cTextDim
+                                            font.family: host.fontUi
+                                            font.pixelSize: host.fs(11)
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Repeater {
+                                            model: activeConceptCard.addonList
+                                            delegate: Rectangle {
+                                                id: addonRow
+                                                required property var modelData
+                                                readonly property var rtState: {
+                                                    const _ar = Theme.activeAddonStatesRev;
+                                                    return (Theme.activeAddonStates && Theme.activeAddonStates[modelData.id]) ? Theme.activeAddonStates[modelData.id] : null;
+                                                }
+                                                readonly property bool hasErr: {
+                                                    const _er = Theme.styleSlotErrorsRev;
+                                                    return Boolean(Theme.styleSlotErrors && Theme.styleSlotErrors["addon:" + modelData.id]);
+                                                }
+                                                readonly property bool isLive: Boolean(rtState && rtState.active && rtState.open)
+                                                readonly property string statusText: hasErr ? "ERROR"
+                                                                                 : (modelData.enabled === false ? "DISABLED"
+                                                                                    : (isLive ? "ACTIVE" : (modelData.mode === "onDemand" ? "ON-DEMAND" : "HIDDEN")))
+                                                readonly property color statusCol: hasErr ? host.cDanger : (isLive ? host.accent : host.cTextDim)
+
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 46
+                                                radius: host.r(10)
+                                                color: host.glass(host.cBg, 0.55)
+                                                border.width: 1
+                                                border.color: hasErr ? host.cDanger : (isLive ? Qt.alpha(host.accent, 0.45) : host.glass(host.cText, 0.10))
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 10
+                                                    anchors.rightMargin: 10
+                                                    spacing: 10
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 1
+                                                        Text {
+                                                            text: addonRow.modelData.name + "  (" + addonRow.modelData.id + ")"
+                                                            textFormat: Text.PlainText
+                                                            color: host.cText
+                                                            font.family: host.fontUi
+                                                            font.pixelSize: host.fs(12)
+                                                            font.bold: true
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                        Text {
+                                                            text: (addonRow.modelData.sub ? (addonRow.modelData.sub + " · ") : "") + addonRow.modelData.file + " · " + addonRow.modelData.mode
+                                                            textFormat: Text.PlainText
+                                                            color: host.cTextDim
+                                                            font.family: Theme.uiFontMono
+                                                            font.pixelSize: 9
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        Layout.preferredHeight: 20
+                                                        Layout.preferredWidth: stBadgeTxt.implicitWidth + 12
+                                                        radius: host.r(6)
+                                                        color: Qt.alpha(addonRow.statusCol, 0.16)
+                                                        border.width: 1
+                                                        border.color: Qt.alpha(addonRow.statusCol, 0.55)
+
+                                                        Text {
+                                                            id: stBadgeTxt
+                                                            anchors.centerIn: parent
+                                                            text: addonRow.statusText
+                                                            textFormat: Text.PlainText
+                                                            color: addonRow.statusCol
+                                                            font.family: Theme.uiFontMono
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                        }
+                                                    }
+
+                                                    SettingsKit_UI.SButton {
+                                                        ui: host
+                                                        primary: false
+                                                        enabled: addonRow.modelData.enabled !== false
+                                                        text: addonRow.modelData.mode === "onDemand" && !addonRow.isLive ? "Open" : "Toggle"
+                                                        onClicked: Theme.requestAddonAction("toggle", addonRow.modelData.id, "", "")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
 
 
                                 // --- Ярлыки приложений (Нижнее меню / Dock) ---

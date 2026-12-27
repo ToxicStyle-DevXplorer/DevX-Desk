@@ -58,5 +58,20 @@
       }
     ]
   },
-  "overrides": {}
+  "disabled": [],
+  "addons": [
+    {
+      "id": "pixel-hud",
+      "name": "Pixel CRT HUD",
+      "sub": "8-bit corner WS & Clock ribbon",
+      "file": "addons/PixelStatusRibbon.qml",
+      "mode": "persistent",
+      "defaultOpen": true,
+      "enabled": true
+    }
+  ],
+  "overrides": {
+  "Bar": "overrides/Bar/Bar.qml"
+  }
 }
+
