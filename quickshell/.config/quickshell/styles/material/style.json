@@ -1,0 +1,52 @@
+{
+  "id": "material",
+  "order": 3,
+  "name": "Material You",
+  "sub": "Android 16 · M3 Expressive",
+  "accent": "#6750a4",
+  "r": 1.2,
+  "op": 0.97,
+  "card": 1.25,
+  "title": 26,
+  "font": "Google Sans",
+  "icon": "plain",
+  "sel": "fill",
+  "sw": "m3",
+  "anim": "m3",
+  "border": 0,
+  "dyn": true,
+  "dark": {
+    "bg": "#141218",
+    "surface": "#211f26",
+    "text": "#e6e0e9",
+    "dim": "#cac4d0"
+  },
+  "light": {
+    "bg": "#fef7ff",
+    "surface": "#f3edf7",
+    "text": "#1d1b20",
+    "dim": "#49454f"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

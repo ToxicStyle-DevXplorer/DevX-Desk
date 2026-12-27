@@ -52,56 +52,7 @@ WlSessionLockSurface {
     property bool animHover: true
     property bool perfMode: false
 
-    readonly property var stylePresets: [
-        { id: "system",   name: "DevX System",  accent: "",        r: 1.0,  op: 0.92, card: 1.0,  font: "sans-serif",
-          icon: "circle",   sel: "tint",      anim: "oneui",   border: 1, dyn: false,
-          dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
-          light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
-        { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",
-          icon: "circle",   sel: "tint",      anim: "oneui",   border: 0, dyn: false,
-          dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
-          light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
-        { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",
-          icon: "plain",    sel: "fill",      anim: "m3",      border: 0, dyn: true,
-          dark:  { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" },
-          light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
-        { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",
-          icon: "squircle", sel: "tint",      anim: "coloros", border: 0, dyn: false,
-          dark:  { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" },
-          light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
-        { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",
-          icon: "squircle", sel: "fill",      anim: "hyperos", border: 0, dyn: false,
-          dark:  { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" },
-          light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",
-          icon: "squircle", sel: "fill",      anim: "ios",     border: 1, dyn: false,
-          dark:  { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" },
-          light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
-        { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",
-          icon: "plain",    sel: "outline",   anim: "minimal", border: 1, dyn: false,
-          dark:  { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" },
-          light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
-        { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text",
-          icon: "plain",    sel: "indicator", anim: "fluent",  border: 1, dyn: false,
-          dark:  { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" },
-          light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",
-          icon: "squircle", sel: "fill",      anim: "macos",   border: 1, dyn: false,
-          dark:  { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" },
-          light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
-        { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",
-          icon: "plain",    sel: "tint",      anim: "gnome",   border: 0, dyn: false,
-          dark:  { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" },
-          light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
-        { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",
-          icon: "plain",    sel: "fill",      anim: "kde",     border: 1, dyn: false,
-          dark:  { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" },
-          light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
-        { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",
-          icon: "square",   sel: "tint",      anim: "off",     border: 1, dyn: false,
-          dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
-          light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
-    ]
+    readonly property var stylePresets: Theme.allStylePresets
 
     readonly property var animProfiles: [
         { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15 },
@@ -196,20 +147,10 @@ WlSessionLockSurface {
     readonly property real overshoot: mot.ov * overshootMul
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
 
-    // LockScreen style resolver (10 independent concepts in components/LockScreen/)
+    // LockScreen style resolver (10 built-in + Style Pack exclusives via Theme)
     readonly property string activeStyleUrl: {
-        switch (root.lockStyle) {
-            case "aether":    return Qt.resolvedUrl("LockAetherLotus_UI.qml");
-            case "chrono":    return Qt.resolvedUrl("LockChronosAstrolabe_UI.qml");
-            case "vinyl":     return Qt.resolvedUrl("LockVinylDeck_UI.qml");
-            case "editorial": return Qt.resolvedUrl("LockEditorialPoster_UI.qml");
-            case "prism":     return Qt.resolvedUrl("LockPrismHud_UI.qml");
-            case "bios":      return Qt.resolvedUrl("LockBiosMatrix_UI.qml");
-            case "fighter":   return Qt.resolvedUrl("LockFighterHud_UI.qml");
-            case "synth":     return Qt.resolvedUrl("LockSynthHorizon_UI.qml");
-            case "vault":     return Qt.resolvedUrl("LockCyberVault_UI.qml");
-            default:          return Qt.resolvedUrl("LockPhonkTunnel_UI.qml");
-        }
+        const _rev = Theme.stylePacksRev;
+        return Theme.resolveLockScreenUrl(root.lockStyle, root.stylePreset);
     }
 
     color: cBg
@@ -419,9 +360,12 @@ WlSessionLockSurface {
         PropertyAction { target: root; property: "dropNegative"; value: false }
     }
 
-    // Pauses automatically on styles with their own internal 60 FPS loop (`aether`, `chrono`) or static styles (`bios`)
-    readonly property bool styleUsesTunnel: root.lockStyle !== "aether" && root.lockStyle !== "chrono"
-                                            && (root.lockStyle !== "bios" || (root.mediaActive && !root.cavaHasAudio))
+    // Pauses automatically on 3D styles (`aether`, `chrono`), static styles (`bios`), and custom Style Pack lockscreens
+    readonly property bool styleUsesTunnel: root.lockStyle === "phonk" || root.lockStyle === "vinyl"
+                                            || root.lockStyle === "editorial" || root.lockStyle === "prism"
+                                            || root.lockStyle === "fighter" || root.lockStyle === "synth"
+                                            || root.lockStyle === "vault"
+                                            || (root.lockStyle === "bios" && root.mediaActive && !root.cavaHasAudio)
     Timer {
         running: !root.auth.leaving && !root.reduceMotion && !root.perfMode && root.styleUsesTunnel
         repeat: true
@@ -711,12 +655,21 @@ WlSessionLockSurface {
             onClicked: stage.forceActiveFocus()
         }
 
-        // Динамически загружаемый стиль LockScreen (отдельный QML-файл на каждый концепт)
+        // Динамически загружаемый стиль LockScreen (встроенный или из Style Pack, с безопасным fallback)
         Loader {
             id: styleLoader
             anchors.fill: parent
+            property bool _fallbackUsed: false
             function loadActiveStyle() {
+                _fallbackUsed = false;
                 setSource(root.activeStyleUrl, { "lock": root });
+            }
+            onStatusChanged: {
+                if (status === Loader.Error && !_fallbackUsed) {
+                    console.warn("[LockSurface] Failed to load lockscreen:", root.activeStyleUrl, "— falling back to LockPhonkTunnel_UI.qml");
+                    _fallbackUsed = true;
+                    setSource(Qt.resolvedUrl("LockPhonkTunnel_UI.qml"), { "lock": root });
+                }
             }
             Component.onCompleted: loadActiveStyle()
             Connections {

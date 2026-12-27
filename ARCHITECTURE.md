@@ -173,16 +173,125 @@ flowchart TD
 
 - Заглушка `matugen/.config/matugen/templates/hyprlock.conf` — **0 байт**, в `config.toml` не подключена.
 
-### Синглтон `quickshell/.config/quickshell/theme/Theme.qml` (755L + `theme/qmldir`)
+### Синглтон `quickshell/.config/quickshell/theme/Theme.qml` (~980L + `theme/qmldir`)
 
 - **Слой 1 (Matugen, `config/colors.json`):** 9 цветовых свойств (`bgBase`, `bgCard`, `bgElevated`, `borderDefault`, `borderActive`, `textPrimary`, `textSecondary`, `accentPrimary`, `matrixOff`) с `ColorAnimation { duration: 260 }` (отключены до `_colorsLoaded` и в `uiPerfMode`) + неанимируемые целевые `_raw*` свойства для мгновенного точного вычисления `resolveStyle()` без «заморозки» стартового `#E11D48` в кэше; `FileView` (`watchChanges: true`, `reloadDebounce` `60ms`).
 - **Слой 2 (`devx-ui.json`):** 26 `ui*` свойств настройки стиля и анимаций (`watchChanges: true`, `uiCfgDebounce` `45ms`, атомарная запись `componentOverrides` через `overrideSaveProc.onStarted` + `_uiCfgLoaded` guard) + полное покрытие per-component `componentOverrides` (`Theme.resolveStyle(moduleId)`, `StyleTriggerBtn_UI`, ленивое окно `ComponentStyleOverlay_UI` / `devx-component-style`) во всех основных компонентах (`Telemetry`, `Wallpaper`, `YouTube`, `StudentCompanion`, `Screenshot`, `Studios`, `ScreenTools`, `Power`, `Player`, `Launcher`, `CodeEditor`, `FileManager`, `Clipboard`, `AgentDrawer`, `DevPorts`, `DropShelf`, `HardwareLab`, `Overview`, `ControlCenter`, `AudioMixer`, `Blueteeth`, `Network`, `DeviceBridge`, `MediaLab`, `VaultLab`, `ActivityPulse`, `shortcuts`, `Bar`, `island`, `LockScreen`).
-- **12 пресетов `_stylePresets` (`:71-108`):** `system`, `oneui`, `material`, `coloros`, `hyperos`, `ios`, `nothing`, `fluent`, `macos`, `gnome`, `kde`, `lite`. *(13-й пресет `tui` существует только локально в `StudentCompanion.qml:117-120`.)*
+- **Слой 3 (`styles/<id>/`):** модульные **DevX Style Packs** (`extends`, `layout`, `overrides`, `lockscreen`), сканируемые нативно через `settings_helper --scan-styles` (~3 мс) — подробная архитектура и гайд добавления стилей в **§3.1**.
+- **13 Style Packs в `styles/<id>/` (`order: 1..13`):** `system`, `oneui`, `material`, `coloros`, `hyperos`, `ios`, `nothing`, `fluent`, `macos`, `gnome`, `kde`, `lite`, `pixel`. Встроенный `_stylePresets` в `Theme.qml` оставлен только как минимальный аварийный fallback (`system`) на случай пустой папки `styles/`. *(13-й локальный пресет `tui` живёт отдельно в `StudentCompanion.qml`.)*
 - **13 профилей анимации `_animProfiles` (`:110-124`):** `manga`, `oneui`, `m3`, `coloros`, `hyperos`, `ios`, `fluent`, `macos`, `gnome`, `kde`, `playful`, `minimal`, `off`.
 - **Light/Dark/Auto и контраст:** `hourSyncTimer` (`60000ms`, активен только при `uiColorMode === "auto"`). Светлота `uiAccent` (`:160-170`) зажимается в Light Mode (`l > 0.68 → 0.50` для `system`, `l > 0.62 → 0.46` для остальных) и Dark Mode (`l < 0.35 → 0.58`); при `uiDynamicColor` строятся HSL-поверхности от `_uiBaseAccent`.
 - **Семантика и хелперы:** `uiDanger`, `uiDangerSolid`, `uiSuccess`, `uiSuccessSolid`, `uiWarning`, `uiWarningSolid`, `uiInfo`, `uiRad(base)`, `uiDur(ms)`, `isWindowControlsHidden(winClass, winTitle)`.
-- **Шрифты и общие примитивы:** `JetBrainsMono Nerd Font` (основной/моно), бандл `Doto` / `SpaceGrotesk` / `SpaceMono` (`font/`), `Shared/` (`MangaEditChrome_UI.qml`, `WindowControls_UI.qml`, `LiquidPillTrack_UX.qml`), `Settings/SettingsKit_UI.qml`, `Settings/HalftonePattern.qml`, `Settings/SScrollBar.qml`.
-- **Архитектурный долг темизации:** поверх `Theme.qml` обнаружено **16 локальных дубликатов** движка `devx-ui.json` (разошлись пороги Light Mode, отсутствуют `manga`/`tui`, нет debounce на `FileView`). Без дубля живут: `CodeEditor`, `Studios`, `Widgets`, `Shared`, `shortcuts` и все 7 новых утилит.
+- **Шрифты и общие примитивы:** `JetBrainsMono Nerd Font` (основной/моно), бандл `Doto` / `SpaceGrotesk` / `SpaceMono` (`font/`), `Shared/` (`MangaEditChrome_UI.qml`, `WindowControls_UI.qml`, `LiquidPillTrack_UX.qml`, `StyleSlot_UX.qml`), `Settings/SettingsKit_UI.qml`, `Settings/HalftonePattern.qml`, `Settings/SScrollBar.qml`.
+- **Архитектурный долг темизации:** поверх `Theme.qml` ранее было **16 локальных дубликатов** движка `devx-ui.json`; `Bar.qml`, `Settings.qml` и массив пресетов в `LockSurface.qml` уже переведены на единый источник правды `Theme.qml`. Без дубля также живут `CodeEditor`, `Studios`, `Widgets`, `Shared`, `shortcuts` и все 7 новых утилит.
+
+### 3.1. Модульная система «DevX Style Packs» (`styles/<id>/`): как всё работает и как добавлять новые стили
+
+Файловая система **Style Packs** позволяет создавать полноценные темы с собственной геометрией, положением панелей, эксклюзивным `LockScreen` и полной drop-in заменой QML-модулей — **без правки ядра оболочки и без дублирования пресетов**.
+
+#### Поток данных и архитектура
+
+```mermaid
+flowchart LR
+    DIR["styles/{id}/ (style.json, overrides/, lockscreen/)"] --> SCAN["settings_helper --scan-styles (C++20, ~3 мс)"]
+    SCAN -->|"валидация путей + file:///..."| THEME["Theme.qml (allStylePresets, availableLockStyles)"]
+    THEME -->|"layout.*"| BAR["Bar / BarUp_UI / BarDown_UI (left/right, width, margin)"]
+    THEME -->|"styleOverrideUrl(slot)"| SLOT["StyleSlot_UX.qml (fallback при Loader.Error)"]
+    SLOT --> SHELL["shell.qml (IpcHandler снаружи)"]
+    THEME -->|"resolveLockScreenUrl()"| LOCK["LockSurface.qml (exclusive + fallback)"]
+    THEME --> SETTINGS["SettingsAppearance / LockScreen / ComponentStyleOverlay"]
+```
+
+#### Структура директории `quickshell/.config/quickshell/styles/`
+
+```text
+quickshell/.config/quickshell/styles/
+├── _template/                       # Шаблон (префикс '_' игнорируется сканером)
+│   ├── style.json
+│   └── README.md
+└── pixel/                           # Эталонный Style Pack: Pixel OS
+    ├── style.json                   # extends="nothing", layout.bar.edge="right", lockscreen
+    └── lockscreen/
+        └── PixelLock_UI.qml         # Эксклюзивный 8-bit CRT LockScreen (onlyForStyle: true)
+```
+
+#### Как работает каждый слой
+
+1. **Нативный C++20 сканер (`settings_helper --scan-styles`):**
+   - Сканирует `~/.config/quickshell/styles/*/style.json` за **~3 мс** без спавна Python.
+   - Игнорирует папки, начинающиеся с `_` (например `_template`) и `.`.
+   - Проверяет валидность `id` (`^[a-z0-9][a-z0-9_-]{0,47}$`) и безопасность всех относительных путей `.qml` (**жёстко запрещены `..`, `\`, абсолютные пути и выход за пределы папки пака** через `fs::canonical`).
+   - Автоматически обнаруживает файлы в `overrides/<Slot>.qml` (и объединяет с явным блоком `overrides` в `style.json`), а также валидирует записи `lockscreen.exclusive[]`.
+   - Возвращает абсолютные `file:///...` URL, чтобы standalone `lock.qml` не попадал в `qrc:/qs-blackhole`.
+2. **Единый источник правды (`theme/Theme.qml`):**
+   - При старте (и по кнопке **`↻ Rescan styles`** в `Settings → Appearance` или IPC `bar reloadStyle`) вызывает `Theme.reloadStylePacks()`.
+   - Объединяет 12 встроенных пресетов с найденными паками в **`Theme.allStylePresets`**, резолвя наследование `"extends": "<base_id>"` (в `style.json` указываются только переопределённые поля).
+   - Кэширует блок `layout` внутри `Theme.resolveStyle(moduleId)` (O(1)-доступ):
+     - `Theme.styleProp(path, fallback)` — чтение из активного глобального стиля (например, `Theme.styleProp("bar.edge", "left")`).
+     - `Theme.stylePropFor(moduleId, path, fallback)` — чтение с учётом per-component override.
+     - `Theme.styleOverrideUrl(slotName)` — возвращает `file:///.../overrides/<Slot>.qml` либо `""`.
+     - `Theme.availableLockStyles` — 10 встроенных локскринов + кастомные из паков (`onlyForStyle: true` виден и доступен **только** при выбранном стиле-владельце).
+     - `Theme.resolveLockScreenUrl(lockId, styleId)` и `Theme.defaultLockStyleFor(styleId)`.
+3. **Безопасная подмена компонентов (`components/Shared/StyleSlot_UX.qml`):**
+   - Лёгкая обёртка-`Loader` (`pragma ComponentBehavior: Bound`, 0 фоновых таймеров).
+   - Если у активного стиля есть `overrides/<Slot>.qml`, грузит его; при смене стиля — мгновенно выгружает (`0%` CPU/RAM).
+   - При ошибке загрузки (`Loader.Error`) пишет предупреждение в `console.warn` и **автоматически откатывается на `defaultComponent`**, не роняя рабочий стол.
+   - **Инвариант IPC:** все `IpcHandler` (например, `bar` в `shell.qml`) объявляются снаружи `StyleSlot_UX` и не зависят от того, загружен ли базовый компонент или оверрайд.
+4. **Пилотная интеграция (`Bar`, `LockScreen`, `Settings`, `WindowControls`):**
+   - **`Bar` (`shell.qml`, `Bar.qml`, `BarUp_UI.qml`, `BarDown_UI.qml`):** обёрнут в `StyleSlot_UX { slotName: "Bar" }`; читает `layout.bar.{edge,width,margin,autoHide}` напрямую из `Theme.resolveStyle("bar")`. При `edge: "right"` зеркалит якоря `PanelWindow`, `islandVisibleX`/`islandHiddenX`, `mask: Region`, 4px fullscreen-триггер, `transformOrigin` и сторону открытия `wsPreviewPopup`.
+   - **`LockScreen` (`LockSurface.qml`, `SettingsLockScreen_UI.qml`):** грузит внешний локскрин по `Theme.resolveLockScreenUrl(...)` с автоматическим fallback на `LockPhonkTunnel_UI.qml`. Эксклюзивные темы помечаются бейджем **`STYLE EXCLUSIVE`**.
+   - **`Settings` (`Settings.qml`, `SettingsAppearance_UI.qml`, `ComponentStyleOverlay_UI.qml`):** дубль массива `stylePresets` удалён; карточки файловых паков получают бейдж **`PACK`**. При переключении на стиль с `defaultLockStyle` он применяется автоматически, а при уходе со стиля с эксклюзивным локскрином `Settings` откатывает `lockStyle` на сохранённый базовый (`baseLockStyle`).
+   - **`WindowControls_UI.qml`:** выставляет хук `preferredSide` через `Theme.stylePropFor(styleModuleId, "windowControls.side", "left")`.
+
+#### Как добавить новый стиль (пошаговая инструкция)
+
+1. **Скопируй шаблон:**
+   ```bash
+   cp -r quickshell/.config/quickshell/styles/_template quickshell/.config/quickshell/styles/mytheme
+   ```
+   *(Папка не должна начинаться с `_` или `.` — иначе сканер её пропустит.)*
+2. **Отредактируй `styles/mytheme/style.json`:**
+   - Задай уникальный `"id": "mytheme"`, `"name"`, `"sub"`.
+   - Укажи `"extends"` (любой из 12 встроенных пресетов: `system`, `oneui`, `material`, `coloros`, `hyperos`, `ios`, `nothing`, `fluent`, `macos`, `gnome`, `kde`, `lite`) и переопредели только нужные поля (`accent`, `r`, `op`, `font`, `icon`, `sel`, `sw`, `anim`, `border`, `dark`, `light`).
+   - При необходимости добавь блок `layout`:
+     ```json
+     "layout": {
+       "bar": { "edge": "right", "width": 28, "margin": 10, "autoHide": false },
+       "dock": { "edge": "bottom" },
+       "controlCenter": { "anchor": "right" },
+       "windowControls": { "side": "right" }
+     }
+     ```
+3. *(Опционально)* **Добавь эксклюзивный `LockScreen`:**
+   - Положи QML-файл в `styles/mytheme/lockscreen/MyLock_UI.qml` (требования: `pragma ComponentBehavior: Bound`, `required property var lock`, целые `font.pixelSize`, `Text.QtRendering`, адаптация к `lock.isDark` и `lock.c*`).
+   - Пропиши в `style.json`:
+     ```json
+     "lockscreen": {
+       "defaultLockStyle": "my_lock",
+       "exclusive": [
+         {
+           "id": "my_lock",
+           "name": "My Lock",
+           "sub": "Custom Lock Screen",
+           "file": "lockscreen/MyLock_UI.qml",
+           "onlyForStyle": true,
+           "badge": "ML"
+         }
+       ]
+     }
+     ```
+4. *(Опционально)* **Подмени целый QML-модуль:**
+   - Положи файл в `styles/mytheme/overrides/Bar.qml` (автообнаружение по имени слота) или укажи явное соответствие в `"overrides": { "Bar": "overrides/CustomBar.qml" }`.
+   - Не добавляй `IpcHandler` внутрь оверрайда. При синтаксической ошибке `StyleSlot_UX` безопасно вернёт стандартный компонент.
+5. **Проверь и примени без перезапуска Quickshell:**
+   ```bash
+   ~/.config/quickshell/scripts/settings_helper --scan-styles
+   /usr/lib/qt6/bin/qmllint quickshell/.config/quickshell/styles/mytheme/**/*.qml
+   ```
+   Затем открой **Settings → Appearance**, нажми **`↻ Rescan styles`** и выбери карточку с бейджем **`PACK`**.
+   *(Удаление файла из `overrides/` или строки из `layout` мгновенно возвращает поведение по умолчанию после повторного скана.)*
+
+> **Скилл для агента:** при создании или правке Style Packs используется проектный скилл `.agent/skills/devx-style-pack/SKILL.md`.
 
 ### Покрытие Hyprland `quickshell-blur` (`hypr/.config/hypr/hyprland.lua:295-300`)
 
@@ -1007,6 +1116,8 @@ Eager-окно `Settings.qml` (3 221L, ~300L мёртвого кода удал�
 8. **Проверка в рантайме:** перезагрузи Quickshell, проверь `qs ipc show` (новый target зарегистрирован) и `qs log` (0 ошибок загрузки/`ReferenceError`), убедись, что при закрытом окне все `Timer`/`Process`/`Canvas`/`PwNodePeakMonitor` остановлены (`0%` CPU).
 9. **Git-гигиена:** проверь `git status` и `git diff` — нет ли `/home/noname`, секретов, `.bak` или мусорных runtime-JSON.
 10. **Обновление `ARCHITECTURE.md`:** допиши модуль в §3 (если задет блюр), §6 (таблица 30+ компонентов), §7 (IPC + бинды), §8 (скрипты/JSON) и §9 (зависимости).
+
+> **Новый стиль (Style Pack):** для добавления темы со своей палитрой, раскладкой (`layout.bar.edge`), оверрайдами (`overrides/`) или эксклюзивным `LockScreen` код ядра менять не нужно — см. пошаговую инструкцию в **§3.1 «DevX Style Packs»**.
 
 ---
 

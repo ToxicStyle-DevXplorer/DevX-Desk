@@ -15,18 +15,7 @@ Flickable {
     required property var host
 
     readonly property bool animOn: !host.perfMode && host.durMul > 0
-    readonly property var lockStyles: [
-        { "id": "aether",    "name": "Aether Lotus (3D)",      "sub": "360° HiDPI Glass Flower · Faceted Petals · 10 FX",      "file": "LockAetherLotus_UI.qml",      "badge": "09", "tag3d": true  },
-        { "id": "chrono",    "name": "Chronos Astrolabe (3D)", "sub": "360° 3-Axis Crystal Armillary · 3D Clock · Satellites", "file": "LockChronosAstrolabe_UI.qml", "badge": "10", "tag3d": true  },
-        { "id": "phonk",     "name": "Phonk Tunnel",           "sub": "3D Beat Tilt · Tunnel · Cava + Lyrics",                 "file": "LockPhonkTunnel_UI.qml",      "badge": "01", "tag3d": false },
-        { "id": "vinyl",     "name": "Vinyl Lyric Deck",       "sub": "Spinning Platter · Radial Cava · Studio Lyrics",        "file": "LockVinylDeck_UI.qml",        "badge": "02", "tag3d": false },
-        { "id": "editorial", "name": "Editorial Poster",       "sub": "Manga Cover · Mirrored Cava · Dialogue Lyrics",         "file": "LockEditorialPoster_UI.qml",  "badge": "03", "tag3d": false },
-        { "id": "prism",     "name": "Prism HUD",              "sub": "Dual-Ring Radar · Telemetry Wings · Console",           "file": "LockPrismHud_UI.qml",         "badge": "04", "tag3d": false },
-        { "id": "bios",      "name": "Minimal BIOS Matrix",    "sub": "Clean btop TUI · POST Cascade · Block Cava",            "file": "LockBiosMatrix_UI.qml",       "badge": "05", "tag3d": false },
-        { "id": "fighter",   "name": "Ace Combat HUD",         "sub": "Collimator Pitch Ladder · Target Lock · Comms",         "file": "LockFighterHud_UI.qml",       "badge": "06", "tag3d": false },
-        { "id": "synth",     "name": "Synthwave Horizon",      "sub": "55/45 Sun & 3D Grid · Hyperjump · VHS OSD",             "file": "LockSynthHorizon_UI.qml",     "badge": "07", "tag3d": false },
-        { "id": "vault",     "name": "Biometric Vault",        "sub": "3-Ring Bolt Lock · +15° Dial · Blast Doors",            "file": "LockCyberVault_UI.qml",       "badge": "08", "tag3d": false }
-    ]
+    readonly property var lockStyles: Theme.availableLockStyles
 
     readonly property var simStates: [
         { "id": "idle",     "lbl": "Idle"     },
@@ -65,7 +54,8 @@ Flickable {
         case "bios":      return embBios;
         case "fighter":   return embFighter;
         case "synth":     return embSynth;
-        default:          return embVault;
+        case "vault":     return embVault;
+        default:          return embPack;
         }
     }
 
@@ -310,6 +300,24 @@ Flickable {
                     ctx.beginPath(); ctx.arc(cx, cy, 32, 0, twoPi); ctx.stroke();
                     ctx.fillStyle = colFg95; ctx.font = "bold 16px 'JetBrainsMono Nerd Font'"; ctx.textAlign = "center";
                     ctx.fillText("20:07", cx, cy + 5);
+                } else {
+                    // Style Pack exclusive / custom lockscreen preview (Pixel CRT Terminal aesthetic)
+                    ctx.strokeStyle = colAc90; ctx.lineWidth = 2;
+                    ctx.strokeRect(14 + shake, 14, W - 28, H - 28);
+                    ctx.fillStyle = colAc22;
+                    ctx.fillRect(14 + shake, 14, W - 28, 22);
+                    ctx.fillStyle = colFg95; ctx.font = "bold 10px 'JetBrainsMono Nerd Font'"; ctx.textAlign = "left";
+                    ctx.fillText("PIXEL OS // " + String(sid).toUpperCase(), 22 + shake, 29);
+                    ctx.fillStyle = colFg95; ctx.font = "bold 38px 'JetBrainsMono Nerd Font'"; ctx.textAlign = "center";
+                    ctx.fillText("20:07", W * 0.5 + shake, H * 0.52);
+                    ctx.strokeStyle = colAc85; ctx.lineWidth = 1.5;
+                    ctx.strokeRect(W * 0.5 - 86 + shake, H * 0.64, 172, 24);
+                    ctx.fillStyle = colAc95;
+                    for (let k = 0; k < Math.min(14, n); k++) {
+                        ctx.fillRect(W * 0.5 - 78 + k * 11 + shake, H * 0.64 + 6, 7, 12);
+                    }
+                    ctx.fillStyle = colDm55; ctx.font = "9px 'JetBrainsMono Nerd Font'";
+                    ctx.fillText(st.toUpperCase() + " · STYLE PACK", W * 0.5 + shake, H - 22);
                 }
             }
         }
@@ -404,6 +412,15 @@ Flickable {
             Rectangle { anchors.centerIn: parent; width: 46; height: 46; radius: 23; color: "transparent"; border.width: 2; border.color: lockFlick.host.accent }
             Rectangle { anchors.centerIn: parent; width: 28; height: 28; radius: 14; color: "transparent"; border.width: 1.5; border.color: lockFlick.host.cText }
             Rectangle { anchors.centerIn: parent; width: 1; height: parent.height; color: Qt.alpha(lockFlick.host.cTextDim, 0.4) }
+        }
+    }
+    Component {
+        id: embPack
+        Item {
+            anchors.fill: parent
+            Rectangle { anchors.fill: parent; anchors.margins: 8; color: "transparent"; border.width: 2; border.color: lockFlick.host.accent }
+            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 8; height: 10; color: Qt.alpha(lockFlick.host.accent, 0.28) }
+            Text { anchors.centerIn: parent; anchors.verticalCenterOffset: 4; text: "20:07\n[███_]"; textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; color: lockFlick.host.cText; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9; font.bold: true }
         }
     }
 
@@ -536,13 +553,13 @@ Flickable {
             }
         }
 
-        // 2. FULL 10-STYLE LOCK SCREEN GALLERY
+        // 2. FULL LOCK SCREEN GALLERY (10 BUILT-IN + STYLE PACK EXCLUSIVES)
         SettingsKit_UI.SCard {
             ui: lockFlick.host
-            title: "Lock Screen Concepts (10 Styles)"
+            title: "Lock Screen Concepts (" + lockFlick.lockStyles.length + " Styles)"
             subtitle: "Every style adapts automatically to your active OS theme, Light/Dark mode, dynamic colors, and motion profile"
             icon: "\uf009"
-            stamp: "[ GALLERY // 01–10 ]"
+            stamp: "[ GALLERY // 01–" + (lockFlick.lockStyles.length < 10 ? "0" : "") + lockFlick.lockStyles.length + " ]"
 
             GridLayout {
                 Layout.fillWidth: true
@@ -596,6 +613,19 @@ Flickable {
                                     Layout.fillWidth: true; spacing: 6
                                     SettingsKit_UI.SText { ui: lockFlick.host; text: lsTile.modelData.name; size: 13; font.bold: true; Layout.fillWidth: true }
                                     Rectangle {
+                                        visible: Boolean(lsTile.modelData.onlyForStyle)
+                                        Layout.preferredHeight: 18; Layout.preferredWidth: exclT.implicitWidth + 10; radius: 4
+                                        color: Qt.alpha(lockFlick.host.accent, 0.18)
+                                        border.width: 1; border.color: lockFlick.host.accent
+                                        Text {
+                                            id: exclT; anchors.centerIn: parent
+                                            text: "STYLE EXCLUSIVE"
+                                            textFormat: Text.PlainText
+                                            color: lockFlick.host.accent
+                                            font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 8; font.bold: true
+                                        }
+                                    }
+                                    Rectangle {
                                         visible: lsTile.modelData.tag3d || lsTile.isSel
                                         Layout.preferredHeight: 18; Layout.preferredWidth: bdgT.implicitWidth + 10; radius: 9
                                         color: lsTile.isSel ? lockFlick.host.accent : Qt.alpha(lockFlick.host.accent, 0.18)
@@ -632,6 +662,7 @@ Flickable {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 lockFlick.host.lockStyle = lsTile.modelData.id;
+                                if (!lsTile.modelData.onlyForStyle) lockFlick.host.baseLockStyle = lsTile.modelData.id;
                                 lockFlick.host.notify("Lock Screen: " + lsTile.modelData.name);
                             }
                         }

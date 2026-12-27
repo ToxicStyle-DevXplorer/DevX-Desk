@@ -35,6 +35,7 @@ Item {
     }
 
     readonly property bool controlsVisible: showWindowControls && !Theme.isWindowControlsHidden(windowClass, windowTitle)
+    readonly property string preferredSide: Theme.stylePropFor(styleModuleId, "windowControls.side", "left")
     readonly property bool styleTriggerVisible: showStyleTrigger && styleModuleId !== "" && styleModuleId !== "devx-settings"
     readonly property bool anyVisible: controlsVisible || styleTriggerVisible
     readonly property bool groupHovered: groupHover.hovered

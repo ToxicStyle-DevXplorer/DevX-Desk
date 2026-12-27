@@ -983,6 +983,162 @@ int cmd_scan_apps() {
     return 0;
 }
 
+bool is_valid_style_id(std::string_view s) {
+    if (s.empty() || s.size() > 48) return false;
+    auto is_alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+    if (!is_alnum(s.front())) return false;
+    for (char c : s) {
+        if (!is_alnum(c) && c != '_' && c != '-') return false;
+    }
+    return true;
+}
+
+bool is_valid_slot_name(std::string_view s) {
+    if (s.empty() || s.size() > 64) return false;
+    for (char c : s) {
+        bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+std::string safe_resolve_qml_url(const fs::path& pack_can, std::string_view rel_raw) {
+    std::string rel = trim(rel_raw);
+    if (rel.empty() || rel.front() == '/' || rel.find("..") != std::string::npos || rel.find('\\') != std::string::npos) {
+        return {};
+    }
+    fs::path rel_p(rel);
+    if (rel_p.is_absolute() || rel_p.extension() != ".qml") return {};
+    for (const auto& part : rel_p) {
+        if (part == "..") return {};
+    }
+    std::error_code ec;
+    fs::path candidate = pack_can / rel_p;
+    if (!fs::is_regular_file(candidate, ec)) return {};
+    fs::path can = fs::canonical(candidate, ec);
+    if (ec) return {};
+    std::string pack_str = pack_can.string();
+    std::string can_str = can.string();
+    if (pack_str.empty() || pack_str.back() != '/') pack_str.push_back('/');
+    if (can_str.rfind(pack_str, 0) != 0) return {};
+    return "file://" + can_str;
+}
+
+int cmd_scan_styles() {
+    std::error_code ec;
+    fs::path styles_root = fs::path(get_home()) / ".config/quickshell/styles";
+    fs::path root_can = fs::canonical(styles_root, ec);
+    if (ec || !fs::is_directory(root_can, ec)) {
+        std::cout << "[]\n";
+        return 0;
+    }
+
+    std::vector<json> packs;
+    for (const auto& entry : fs::directory_iterator(root_can, fs::directory_options::skip_permission_denied, ec)) {
+        if (!entry.is_directory(ec)) continue;
+        std::string dir_name = entry.path().filename().string();
+        if (dir_name.empty() || dir_name.front() == '_' || dir_name.front() == '.') continue;
+
+        fs::path pack_can = fs::canonical(entry.path(), ec);
+        if (ec) continue;
+        fs::path manifest = pack_can / "style.json";
+        if (!fs::is_regular_file(manifest, ec)) continue;
+
+        std::string raw = read_file_raw(manifest);
+        if (raw.empty()) continue;
+        auto j = json::parse(raw, nullptr, false);
+        if (!j.is_object()) continue;
+
+        std::string id = j.value("id", dir_name);
+        if (!is_valid_style_id(id)) {
+            if (!is_valid_style_id(dir_name)) continue;
+            id = dir_name;
+        }
+
+        json pack = j;
+        pack["id"] = id;
+        pack["isPack"] = true;
+        pack["packDir"] = pack_can.string();
+        if (!pack.contains("name") || !pack["name"].is_string() || pack["name"].get<std::string>().empty()) {
+            pack["name"] = capitalize_first(id);
+        }
+        if (!pack.contains("sub") || !pack["sub"].is_string()) {
+            pack["sub"] = "Custom Style Pack";
+        }
+        if (!pack.contains("extends") || !pack["extends"].is_string()) {
+            pack["extends"] = "system";
+        }
+
+        // Resolve overrides: auto-discover overrides/*.qml + explicit style.json overrides map
+        json resolved_overrides = json::object();
+        fs::path ov_dir = pack_can / "overrides";
+        if (fs::is_directory(ov_dir, ec)) {
+            for (const auto& ov_e : fs::directory_iterator(ov_dir, fs::directory_options::skip_permission_denied, ec)) {
+                if (!ov_e.is_regular_file(ec) || ov_e.path().extension() != ".qml") continue;
+                std::string slot = ov_e.path().stem().string();
+                if (!is_valid_slot_name(slot)) continue;
+                std::string url = safe_resolve_qml_url(pack_can, "overrides/" + ov_e.path().filename().string());
+                if (!url.empty()) resolved_overrides[slot] = url;
+            }
+        }
+        if (j.contains("overrides") && j["overrides"].is_object()) {
+            for (auto it = j["overrides"].begin(); it != j["overrides"].end(); ++it) {
+                if (!is_valid_slot_name(it.key()) || !it.value().is_string()) continue;
+                std::string url = safe_resolve_qml_url(pack_can, it.value().get<std::string>());
+                if (!url.empty()) resolved_overrides[it.key()] = url;
+            }
+        }
+        pack["overrides"] = std::move(resolved_overrides);
+
+        // Resolve lockscreen block
+        json resolved_lock = json::object();
+        if (j.contains("lockscreen") && j["lockscreen"].is_object()) {
+            const auto& ls = j["lockscreen"];
+            if (ls.contains("defaultLockStyle") && ls["defaultLockStyle"].is_string()) {
+                resolved_lock["defaultLockStyle"] = ls["defaultLockStyle"].get<std::string>();
+            }
+            json excl = json::array();
+            if (ls.contains("exclusive") && ls["exclusive"].is_array()) {
+                for (const auto& item : ls["exclusive"]) {
+                    if (!item.is_object()) continue;
+                    std::string lid = item.value("id", "");
+                    std::string lfile = item.value("file", "");
+                    if (!is_valid_style_id(lid) || lfile.empty()) continue;
+                    std::string url = safe_resolve_qml_url(pack_can, lfile);
+                    if (url.empty()) continue;
+                    excl.push_back({
+                        {"id", lid},
+                        {"name", item.value("name", capitalize_first(lid))},
+                        {"sub", item.value("sub", "Style Pack Lock Screen")},
+                        {"file", lfile},
+                        {"url", url},
+                        {"onlyForStyle", item.value("onlyForStyle", true)},
+                        {"ownerStyle", id},
+                        {"badge", item.value("badge", "PK")},
+                        {"tag3d", item.value("tag3d", false)},
+                        {"isPack", true}
+                    });
+                }
+            }
+            resolved_lock["exclusive"] = std::move(excl);
+        }
+        pack["lockscreen"] = std::move(resolved_lock);
+
+        if (!pack.contains("layout") || !pack["layout"].is_object()) {
+            pack["layout"] = json::object();
+        }
+
+        packs.push_back(std::move(pack));
+    }
+
+    std::sort(packs.begin(), packs.end(), [](const json& a, const json& b) {
+        return to_lower(a["name"].get<std::string>()) < to_lower(b["name"].get<std::string>());
+    });
+
+    std::cout << json(packs).dump() << '\n';
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -991,7 +1147,7 @@ int main(int argc, char** argv) {
     std::signal(SIGPIPE, SIG_IGN);
 
     bool do_set_display = false, do_set_cursor = false, do_set_keybind = false;
-    bool do_hw = false, do_scan_apps = false;
+    bool do_hw = false, do_scan_apps = false, do_scan_styles = false;
     std::string monitor, mode, theme, combo, save_file_path, save_gh_user;
     bool has_save_gh = false;
     double scale = 1.0;
@@ -1012,6 +1168,7 @@ int main(int argc, char** argv) {
         else if (a == "--save-file-stdin" && i + 1 < argc) save_file_path = argv[++i];
         else if (a == "--hw") do_hw = true;
         else if (a == "--scan-apps") do_scan_apps = true;
+        else if (a == "--scan-styles") do_scan_styles = true;
         else if (a == "--save-gh") {
             has_save_gh = true;
             if (i + 1 < argc) save_gh_user = argv[++i];
@@ -1025,6 +1182,7 @@ int main(int argc, char** argv) {
     if (do_hw) return cmd_hw();
     if (has_save_gh) return cmd_save_gh(save_gh_user);
     if (do_scan_apps) return cmd_scan_apps();
+    if (do_scan_styles) return cmd_scan_styles();
 
     if (do_set_display) {
         auto res = cmd_set_display(monitor, mode, scale);

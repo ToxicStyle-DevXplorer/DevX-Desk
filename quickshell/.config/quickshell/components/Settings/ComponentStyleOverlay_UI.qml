@@ -85,7 +85,7 @@ PanelWindow {
     // Адаптер токенов для SettingsKit_UI и SScrollBar
     QtObject {
         id: uiKit
-        readonly property var sty: Theme._presetMap[win.st.styleId] || Theme._stylePresets[0]
+        readonly property var sty: Theme._presetMap[win.st.styleId] || Theme.allStylePresets[0]
         readonly property var mot: Theme._animMap[Theme.uiReduceMotion ? "minimal" : (win.curAnimProfile === "auto" ? sty.anim : win.curAnimProfile)] || Theme._animProfiles[0]
         readonly property bool isDark: win.st.isDark
         readonly property bool isManga: win.st.isManga
@@ -569,7 +569,7 @@ PanelWindow {
                     rowSpacing: 10
 
                     Repeater {
-                        model: Theme._stylePresets
+                        model: Theme.allStylePresets
                         delegate: Rectangle {
                             id: stTile
                             required property var modelData
@@ -665,6 +665,28 @@ PanelWindow {
                                     font.family: stTile.modelData.font
                                     font.pixelSize: 10
                                     elide: Text.ElideRight
+                                }
+                            }
+
+                            Rectangle {
+                                visible: Boolean(stTile.modelData.isPack)
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 6
+                                height: 15
+                                width: ovPackTxt.implicitWidth + 8
+                                radius: Math.max(3, Math.round(5 * stTile.modelData.r))
+                                color: stTile.tAccent
+
+                                Text {
+                                    id: ovPackTxt
+                                    anchors.centerIn: parent
+                                    text: "PACK"
+                                    textFormat: Text.PlainText
+                                    color: Theme._onColor(stTile.tAccent)
+                                    font.family: Theme.uiFontMono
+                                    font.pixelSize: 8
+                                    font.bold: true
                                 }
                             }
 

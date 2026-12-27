@@ -1,0 +1,52 @@
+{
+  "id": "coloros",
+  "order": 4,
+  "name": "ColorOS 17",
+  "sub": "OPPO · Aqua Dynamics",
+  "accent": "#1cb36b",
+  "r": 1.1,
+  "op": 0.95,
+  "card": 1.25,
+  "title": 26,
+  "font": "OPPO Sans",
+  "icon": "squircle",
+  "sel": "tint",
+  "sw": "oneui",
+  "anim": "coloros",
+  "border": 0,
+  "dyn": false,
+  "dark": {
+    "bg": "#0d0f10",
+    "surface": "#1d2022",
+    "text": "#f2f4f5",
+    "dim": "#949a9e"
+  },
+  "light": {
+    "bg": "#f3f5f6",
+    "surface": "#ffffff",
+    "text": "#121416",
+    "dim": "#6b7176"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

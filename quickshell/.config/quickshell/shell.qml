@@ -33,7 +33,20 @@ import "components/ActivityPulse"
 
 ShellRoot {
     DesktopWidgets { id: desktopWidgets }
-    Bar {}
+    StyleSlot_UX {
+        id: barSlot
+        slotName: "Bar"
+        defaultComponent: Component { Bar {} }
+    }
+    IpcHandler {
+        target: "bar"
+        function reloadStyle(): void {
+            Theme.reloadStylePacks();
+            if (barSlot.item && typeof barSlot.item.reloadStyleConfig === "function") {
+                barSlot.item.reloadStyleConfig();
+            }
+        }
+    }
     MainIsland {}
     ShortcutsDock {}
     // ControlCenter держим предзагруженным (в закрытом состоянии visible=false, 0% CPU),

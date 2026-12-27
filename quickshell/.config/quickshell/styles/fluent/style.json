@@ -1,0 +1,52 @@
+{
+  "id": "fluent",
+  "order": 8,
+  "name": "Windows 11",
+  "sub": "Fluent · Mica",
+  "accent": "#4cc2ff",
+  "r": 0.32,
+  "op": 0.93,
+  "card": 1.1,
+  "title": 22,
+  "font": "Segoe UI Variable Text",
+  "icon": "plain",
+  "sel": "indicator",
+  "sw": "fluent",
+  "anim": "fluent",
+  "border": 1,
+  "dyn": false,
+  "dark": {
+    "bg": "#202020",
+    "surface": "#2d2d2d",
+    "text": "#ffffff",
+    "dim": "#c5c5c5"
+  },
+  "light": {
+    "bg": "#f3f3f3",
+    "surface": "#fbfbfb",
+    "text": "#1b1b1b",
+    "dim": "#5d5d5d"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

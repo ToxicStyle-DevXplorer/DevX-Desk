@@ -1,0 +1,62 @@
+{
+  "id": "pixel",
+  "order": 13,
+  "name": "Pixel OS",
+  "sub": "8-bit CRT · Sharp Grid",
+  "extends": "nothing",
+  "accent": "#22c55e",
+  "r": 0.12,
+  "op": 0.98,
+  "card": 1.1,
+  "title": 22,
+  "font": "JetBrainsMono Nerd Font",
+  "icon": "square",
+  "sel": "outline",
+  "sw": "fluent",
+  "anim": "minimal",
+  "border": 2,
+  "dyn": false,
+  "dark": {
+    "bg": "#080b09",
+    "surface": "#101712",
+    "text": "#ecfdf3",
+    "dim": "#7da38a"
+  },
+  "light": {
+    "bg": "#eff5f0",
+    "surface": "#fbfdfb",
+    "text": "#0d1a12",
+    "dim": "#44634e"
+  },
+  "layout": {
+    "bar": {
+      "edge": "right",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "right"
+    },
+    "windowControls": {
+      "side": "right"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "pixel_lock",
+    "exclusive": [
+      {
+        "id": "pixel_lock",
+        "name": "Pixel Terminal Lock",
+        "sub": "8-bit CRT · Pixel OS Exclusive",
+        "file": "lockscreen/PixelLock_UI.qml",
+        "onlyForStyle": true,
+        "badge": "PX"
+      }
+    ]
+  },
+  "overrides": {}
+}

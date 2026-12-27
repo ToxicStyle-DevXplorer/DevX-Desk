@@ -10,149 +10,39 @@ Scope {
     id: barRoot
 
     // =========================================================================
-    // СИНХРОНИЗАЦИЯ С ДВИЖКОМ СТИЛЕЙ (~/.config/quickshell/devx-ui.json)
+    // СИНХРОНИЗАЦИЯ С ЖИВЫМ СИНГЛТОНОМ THEME (поддерживает Style Packs + overrides)
     // =========================================================================
-    readonly property string uiCfgPath: (Quickshell.env("HOME") || "") + "/.config/quickshell/devx-ui.json"
     readonly property string clipHelperPath: (Quickshell.env("HOME") || "") + "/.config/quickshell/scripts/bar_clip_helper"
-    readonly property var cfgKeys: [
-        "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode",
-        "customAccent", "dynamicColor", "radiusOverride", "opacityOverride",
-        "fontScale", "density", "iconStyle", "selStyle", "switchStyle",
-        "fontOverride", "solidSurfaces", "animProfile", "animSpeed",
-        "overshootMul", "reduceMotion", "animHover", "perfMode"
-    ]
+    property var barSt: Theme.resolveStyle("bar")
 
-    property string stylePreset: "system"
-    property string colorMode: "dark"
-    property int autoDarkFrom: 19
-    property int autoDarkTo: 7
-    property string accentMode: "preset"
-    property color customAccent: "#3e91ff"
-    property bool dynamicColor: false
-    property real radiusOverride: -1
-    property real opacityOverride: -1
-    property real fontScale: 1.0
-    property string density: "normal"
-    property string iconStyle: "preset"
-    property string selStyle: "preset"
-    property string switchStyle: "preset"
-    property string fontOverride: ""
-    property bool solidSurfaces: false
-
-    property string animProfile: "auto"
-    property real animSpeed: 1.0
-    property real overshootMul: 1.0
-    property bool reduceMotion: false
-    property bool animHover: true
-    property bool perfMode: false
-
-    property int nowHour: new Date().getHours()
-
-    // O(1) lookup maps for style & animation presets
-    readonly property var stylePresetMap: ({
-        "system":   { id: "system",   name: "DevX System",  accent: "",        r: 0.48, op: 0.96, card: 1.0,  font: "sans-serif",             icon: "manga",    sel: "manga",     sw: "manga",  anim: "manga",   border: 1, dyn: false,
-                      dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
-                      light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
-        "oneui":    { id: "oneui",    name: "One UI 8",     accent: "#3e91ff", r: 1.0,  op: 0.96, card: 1.3,  font: "SamsungOne",             icon: "circle",   sel: "tint",      sw: "oneui",  anim: "oneui",   border: 0, dyn: false,
-                      dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
-                      light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
-        "material": { id: "material", name: "Material You", accent: "#6750a4", r: 1.2,  op: 0.97, card: 1.25, font: "Google Sans",            icon: "plain",    sel: "fill",      sw: "m3",     anim: "m3",      border: 0, dyn: true,
-                      dark:  { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" },
-                      light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
-        "coloros":  { id: "coloros",  name: "ColorOS 17",   accent: "#1cb36b", r: 1.1,  op: 0.95, card: 1.25, font: "OPPO Sans",              icon: "squircle", sel: "tint",      sw: "oneui",  anim: "coloros", border: 0, dyn: false,
-                      dark:  { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" },
-                      light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
-        "hyperos":  { id: "hyperos",  name: "HyperOS 3",    accent: "#3482ff", r: 1.05, op: 0.95, card: 1.25, font: "MiSans",                 icon: "squircle", sel: "fill",      sw: "ios",    anim: "hyperos", border: 0, dyn: false,
-                      dark:  { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" },
-                      light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        "ios":      { id: "ios",      name: "iOS 26",       accent: "#0a84ff", r: 1.1,  op: 0.78, card: 0.85, font: "SF Pro Display",         icon: "squircle", sel: "fill",      sw: "ios",    anim: "ios",     border: 1, dyn: false,
-                      dark:  { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" },
-                      light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
-        "nothing":  { id: "nothing",  name: "Nothing OS 3", accent: "#d71921", r: 0.7,  op: 1.0,  card: 1.4,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   sw: "m3",     anim: "minimal", border: 1, dyn: false,
-                      dark:  { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" },
-                      light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
-        "fluent":   { id: "fluent",   name: "Windows 11",   accent: "#4cc2ff", r: 0.32, op: 0.93, card: 1.1,  font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", sw: "fluent", anim: "fluent",  border: 1, dyn: false,
-                      dark:  { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" },
-                      light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        "macos":    { id: "macos",    name: "macOS Tahoe",  accent: "#0a84ff", r: 0.55, op: 0.85, card: 0.95, font: "SF Pro Text",            icon: "squircle", sel: "fill",      sw: "ios",    anim: "macos",   border: 1, dyn: false,
-                      dark:  { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" },
-                      light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
-        "gnome":    { id: "gnome",    name: "GNOME 49",     accent: "#3584e4", r: 0.55, op: 1.0,  card: 1.15, font: "Adwaita Sans",           icon: "plain",    sel: "tint",      sw: "ios",    anim: "gnome",   border: 0, dyn: false,
-                      dark:  { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" },
-                      light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
-        "kde":      { id: "kde",      name: "KDE Plasma 6", accent: "#3daee9", r: 0.25, op: 0.96, card: 1.1,  font: "Noto Sans",              icon: "plain",    sel: "fill",      sw: "fluent", anim: "kde",     border: 1, dyn: false,
-                      dark:  { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" },
-                      light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
-        "lite":     { id: "lite",     name: "Lite",         accent: "#22c55e", r: 0.35, op: 1.0,  card: 1.2,  font: "sans-serif",             icon: "square",   sel: "tint",      sw: "fluent", anim: "off",     border: 1, dyn: false,
-                      dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
-                      light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
-    })
-
-    readonly property var animProfileMap: ({
-        "manga":   { id: "manga",   mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.12 },
-        "oneui":   { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15 },
-        "m3":      { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.70 },
-        "coloros": { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.90 },
-        "hyperos": { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.00 },
-        "ios":     { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.30 },
-        "fluent":  { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.00 },
-        "macos":   { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.60 },
-        "gnome":   { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.00 },
-        "kde":     { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00 },
-        "playful": { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.20 },
-        "minimal": { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.00 },
-        "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.00 }
-    })
-
-    function inRange(h: int, from: int, to: int): bool {
-        if (from === to) return false;
-        return from < to ? (h >= from && h < to) : (h >= from || h < to);
-    }
-
-    function onColor(c: color): color {
-        return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#08080a" : "#f5f5f7";
-    }
-
-    readonly property var sty: stylePresetMap[stylePreset] || stylePresetMap["system"]
-    readonly property string _motKey: reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
-    readonly property var mot: animProfileMap[_motKey] || animProfileMap["manga"]
-    readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
-    readonly property bool isManga: stylePreset === "system" || iconStyle === "manga" || selStyle === "manga"
-    readonly property bool useThemeBase: stylePreset === "system" && isDark && !dynamicColor
-
-    readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system"))
-                                       ? Theme.accentPrimary
-                                       : (accentMode === "custom" ? customAccent : sty.accent)
-
-    readonly property color uiAccent: {
-        if (useThemeBase && accentMode !== "custom") return Theme.accentPrimary;
-        const c = baseAccent;
-        const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
-        if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1);
-        if (!isDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0);
-        if (sty.id === "system" && accentMode !== "custom") return c;
-        if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1);
-        return c;
-    }
-
-    readonly property var pal: {
-        if (dynamicColor) {
-            const h = Math.max(0, baseAccent.hslHue);
-            return isDark
-                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
-                : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
+    Connections {
+        target: Theme
+        function onComponentOverrideChanged(id: string): void {
+            if (id === "" || id === "bar") {
+                barRoot.barSt = Theme.resolveStyle("bar");
+            }
         }
-        return isDark ? sty.dark : sty.light;
     }
 
-    readonly property color uiBg: useThemeBase ? Theme.bgBase : pal.bg
-    readonly property color uiSurface: useThemeBase ? Theme.bgElevated : pal.surface
-    readonly property color uiCard: useThemeBase ? Theme.bgCard : (isDark ? Qt.lighter(pal.surface, 1.08) : pal.surface)
-    readonly property color uiText: useThemeBase ? Theme.textPrimary : pal.text
-    readonly property color uiTextDim: useThemeBase ? Theme.textSecondary : pal.dim
-    readonly property color uiOnAccent: useThemeBase ? Theme.bgBase : onColor(uiAccent)
-    readonly property color uiBorderActive: useThemeBase ? Theme.borderActive : Qt.alpha(uiAccent, isDark ? 0.55 : 0.65)
-    readonly property color uiBorderDefault: useThemeBase ? Theme.borderDefault : Qt.alpha(uiText, isDark ? 0.16 : 0.18)
+    function reloadStyleConfig(): void {
+        Theme.reloadStylePacks();
+        barRoot.barSt = Theme.resolveStyle("bar");
+    }
+
+    readonly property bool isDark: barSt.isDark
+    readonly property bool isManga: barSt.isManga
+    readonly property bool perfMode: Theme.uiPerfMode
+    readonly property real fontScale: barSt.fontScale
+
+    readonly property color uiBg: barSt.bg
+    readonly property color uiSurface: barSt.elevated
+    readonly property color uiCard: barSt.card
+    readonly property color uiText: barSt.text
+    readonly property color uiTextDim: barSt.textDim
+    readonly property color uiAccent: barSt.accent
+    readonly property color uiOnAccent: barSt.onAccent
+    readonly property color uiBorderActive: barSt.borderActive
+    readonly property color uiBorderDefault: barSt.border
 
     // Cached alpha colors shared by BarUp_UI & BarDown_UI
     readonly property color cChromaCyan: Qt.alpha("#05d9e8", 0.88)
@@ -166,16 +56,23 @@ Scope {
     readonly property color cPopupMangaShadow: Qt.alpha(uiAccent, 0.25)
     readonly property color cAccentHoverTint: Qt.alpha(uiAccent, 0.20)
 
-    readonly property real uiRMul: radiusOverride >= 0 ? radiusOverride : sty.r
-    readonly property bool uiSolid: solidSurfaces || perfMode
-    readonly property real uiPanelAlpha: uiSolid ? 1.0 : (opacityOverride >= 0 ? opacityOverride : sty.op)
-    readonly property string uiFontDisplay: fontOverride !== "" ? fontOverride : (stylePreset === "system" ? Theme.fontDisplay : sty.font)
-    readonly property string uiFontMono: Theme.fontMono
-    readonly property real uiDurMul: mot.mul * animSpeed * (perfMode ? 0.6 : 1.0)
-    readonly property int uiEaseStd: mot.std
-    readonly property int uiEaseEmph: perfMode ? mot.std : mot.emph
-    readonly property real uiOvershoot: Math.max(0.0, mot.ov * overshootMul)
-    readonly property bool uiKatanaFx: !perfMode && !reduceMotion && uiDurMul > 0
+    readonly property real uiRMul: barSt.rMul
+    readonly property bool uiSolid: barSt.solid
+    readonly property real uiPanelAlpha: barSt.alpha
+    readonly property string uiFontDisplay: barSt.fontDisplay
+    readonly property string uiFontMono: barSt.fontMono
+    readonly property real uiDurMul: barSt.durMul
+    readonly property int uiEaseStd: barSt.easeStd
+    readonly property int uiEaseEmph: barSt.easeEmph
+    readonly property real uiOvershoot: barSt.overshoot
+    readonly property bool uiKatanaFx: barSt.fxEnabled
+
+    // Директивы layout из активного Style Pack (O(1) чтение из barSt.layout)
+    readonly property string barEdge: String(barSt.styleProp("bar.edge", "left")).toLowerCase() === "right" ? "right" : "left"
+    readonly property bool isRightEdge: barEdge === "right"
+    readonly property int cfgIslandWidth: Math.max(20, Math.min(64, Math.round(Number(barSt.styleProp("bar.width", 28)) || 28)))
+    readonly property int cfgIslandMargin: Math.max(0, Math.min(48, Math.round(Number(barSt.styleProp("bar.margin", 10)) || 10)))
+    readonly property bool cfgAutoHide: Boolean(barSt.styleProp("bar.autoHide", false))
 
     // Cached font sizes (avoid repeated uiFs() calls in BarUp_UI & BarDown_UI)
     readonly property int fs6: Math.max(6, Math.round(6 * Math.max(0.85, Math.min(1.25, fontScale))))
@@ -197,68 +94,6 @@ Scope {
 
     function uiRad(px: real): int {
         return Math.max(2, Math.round(px * Math.max(0.25, Math.min(1.4, uiRMul))));
-    }
-
-    function applyCfg(d: var): void {
-        if (!d) return;
-        const ov = (d.componentOverrides && d.componentOverrides["bar"] && d.componentOverrides["bar"].enabled === true)
-            ? d.componentOverrides["bar"] : null;
-        for (let i = 0; i < cfgKeys.length; i++) {
-            const k = cfgKeys[i];
-            const v = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
-            if (v !== undefined && v !== null && barRoot[k] !== v) {
-                barRoot[k] = v;
-            }
-        }
-    }
-
-    Connections {
-        target: Theme
-        function onComponentOverrideChanged(id: string): void {
-            if ((id === "" || id === "bar") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
-                barRoot.applyCfg(Theme._rawUiCfg);
-            }
-        }
-    }
-
-    function reloadStyleConfig(): void {
-        cfgFileView.reload();
-    }
-
-    IpcHandler {
-        target: "bar"
-        function reloadStyle(): void { barRoot.reloadStyleConfig(); }
-    }
-
-    Timer {
-        id: cfgReloadDebounce
-        interval: 45
-        onTriggered: cfgFileView.reload()
-    }
-
-    FileView {
-        id: cfgFileView
-        path: barRoot.uiCfgPath
-        blockLoading: false
-        watchChanges: true
-        property string _lastUiCfgRaw: ""
-        onFileChanged: cfgReloadDebounce.restart()
-        onLoaded: {
-            const raw = (text() || "").trim();
-            if (!raw || raw === _lastUiCfgRaw) return;
-            _lastUiCfgRaw = raw;
-            try {
-                barRoot.applyCfg(JSON.parse(raw));
-            } catch (e) {}
-        }
-    }
-
-    Timer {
-        id: hourTimer
-        interval: 60000
-        running: barRoot.colorMode === "auto"
-        repeat: true
-        onTriggered: barRoot.nowHour = new Date().getHours()
     }
 
     // =========================================================================
@@ -395,7 +230,6 @@ Scope {
     signal clipboardFx(string target, string label, bool heavyImpact)
 
     Component.onDestruction: {
-        hourTimer.stop();
         clipRefreshDelay.stop();
         clipPollTimer.stop();
         if (clipProbeProc.running) clipProbeProc.running = false;
@@ -552,20 +386,24 @@ Scope {
             required property var modelData
             screen: modelData
 
-            // === ЕДИНЫЙ ИСТОЧНИК ИСТИНЫ ГЕОМЕТРИИ ===
-            readonly property int islandWidth: 28
-            readonly property int islandMargin: 10
-            readonly property int islandHiddenX: -(islandWidth + 16) // -44
-            readonly property real islandRadius: (barRoot.radiusOverride >= 0)
-                                                 ? Math.min(islandWidth / 2, Math.max(3, Math.round((islandWidth / 2) * Math.min(1.0, barRoot.radiusOverride))))
-                                                 : (barRoot.sty.r < 0.40 ? Math.max(4, Math.round((islandWidth / 2) * (barRoot.sty.r / 0.45))) : (islandWidth / 2))
+            // === ЕДИНЫЙ ИСТОЧНИК ИСТИНЫ ГЕОМЕТРИИ (Style Pack layout.bar.*) ===
+            readonly property bool isRightEdge: barRoot.isRightEdge
+            readonly property int islandWidth: barRoot.cfgIslandWidth
+            readonly property int islandMargin: barRoot.cfgIslandMargin
+            readonly property bool forceAutoHide: barRoot.cfgAutoHide
+            readonly property int islandVisibleX: isRightEdge ? Math.max(0, width - islandMargin - islandWidth) : islandMargin
+            readonly property int islandHiddenX: isRightEdge ? (width + 16) : -(islandWidth + 16)
+            readonly property real islandRadius: barRoot.uiRMul < 0.40
+                                                 ? Math.max(2, Math.round((islandWidth / 2) * (barRoot.uiRMul / 0.45)))
+                                                 : (islandWidth / 2)
 
             // Прокси стиля и буфера для BarUp_UI / BarDown_UI
             readonly property var ui: barRoot
             readonly property string clipType: barRoot.clipType
 
             anchors {
-                left: true
+                left: !barWindow.isRightEdge
+                right: barWindow.isRightEdge
                 top: true
                 bottom: true
             }
@@ -576,14 +414,14 @@ Scope {
                            : 0
             color: "transparent"
 
-            // Ноль фантомных зон: Wayland пропускает клики везде, кроме 2 капсул (+4px край в fullscreen)
+            // Ноль фантомных зон: Wayland пропускает клики везде, кроме 2 капсул (+4px край в fullscreen/autoHide)
             mask: Region {
                 Region { item: topIsland }
                 Region { item: bottomIsland }
                 Region {
-                    x: 0
+                    x: barWindow.isRightEdge ? Math.max(0, barWindow.width - 4) : 0
                     y: 0
-                    width: barWindow.hasFullscreen ? 4 : 0
+                    width: (barWindow.hasFullscreen || barWindow.forceAutoHide) ? 4 : 0
                     height: barWindow.height
                 }
             }
@@ -662,7 +500,7 @@ Scope {
             readonly property int maxVisibleWs: Math.min(9, Math.max(wsSnapshot.maxOccupiedWs, activeWsId))
 
             readonly property bool edgeRevealed: edgeHoverHandler.hovered || topIsland.containsPointer || bottomIsland.containsPointer
-            readonly property bool effectiveAutoHide: hasFullscreen && !edgeRevealed && !SystemState.osdVisible
+            readonly property bool effectiveAutoHide: (hasFullscreen || forceAutoHide) && !edgeRevealed && !SystemState.osdVisible
             readonly property bool shown: barWindow.appeared && SystemState.barVisible && !effectiveAutoHide
 
             onShownChanged: {
@@ -762,17 +600,18 @@ Scope {
                 }
             }
 
-            // 4px полоска-триггер у левого края (активна строго при hasFullscreen)
+            // 4px полоска-триггер у активного края (активна строго при hasFullscreen или autoHide)
             Item {
-                anchors.left: parent.left
+                anchors.left: barWindow.isRightEdge ? undefined : parent.left
+                anchors.right: barWindow.isRightEdge ? parent.right : undefined
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 width: 4
-                visible: barWindow.hasFullscreen
+                visible: barWindow.hasFullscreen || barWindow.forceAutoHide
 
                 HoverHandler {
                     id: edgeHoverHandler
-                    enabled: barWindow.hasFullscreen
+                    enabled: barWindow.hasFullscreen || barWindow.forceAutoHide
                 }
             }
 
@@ -793,14 +632,14 @@ Scope {
                     id: topIsland
                     barWindow: barContent.winRef
                     scale: barContent.barFitScale
-                    transformOrigin: Item.TopLeft
+                    transformOrigin: barWindow.isRightEdge ? Item.TopRight : Item.TopLeft
                 }
 
                 BarDown_UI {
                     id: bottomIsland
                     barWindow: barContent.winRef
                     scale: barContent.barFitScale
-                    transformOrigin: Item.BottomLeft
+                    transformOrigin: barWindow.isRightEdge ? Item.BottomRight : Item.BottomLeft
                 }
             }
         }

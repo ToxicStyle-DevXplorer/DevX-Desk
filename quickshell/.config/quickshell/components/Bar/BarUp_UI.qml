@@ -291,7 +291,7 @@ Rectangle {
     }
 
     // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarDown_UI (x сохранен для Wayland Region mask) ===
-    x: barWindow.shown ? barWindow.islandMargin : barWindow.islandHiddenX
+    x: barWindow.shown ? barWindow.islandVisibleX : barWindow.islandHiddenX
     y: 10
     width: barWindow.islandWidth
     height: (barWindow.maxVisibleWs * slotStep) + 66
@@ -932,7 +932,9 @@ Rectangle {
     PopupWindow {
         id: wsPreviewPopup
         anchor.window: topIsland.barWindow
-        anchor.rect.x: topIsland.barWindow.islandMargin + topIsland.barWindow.islandWidth - 1
+        anchor.rect.x: topIsland.barWindow.isRightEdge
+                       ? (topIsland.barWindow.islandVisibleX - wsPreviewPopup.implicitWidth + 1)
+                       : (topIsland.barWindow.islandMargin + topIsland.barWindow.islandWidth - 1)
         anchor.rect.y: Math.max(8, 18 + (Math.max(1, topIsland.hoveredWsId) - 1) * topIsland.slotStep - 6)
 
         implicitWidth: popupLoader.active ? (popupLoader.implicitWidth + 4) : 222

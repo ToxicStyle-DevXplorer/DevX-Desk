@@ -1,0 +1,52 @@
+{
+  "id": "gnome",
+  "order": 10,
+  "name": "GNOME 49",
+  "sub": "libadwaita",
+  "accent": "#3584e4",
+  "r": 0.55,
+  "op": 1.0,
+  "card": 1.15,
+  "title": 22,
+  "font": "Adwaita Sans",
+  "icon": "plain",
+  "sel": "tint",
+  "sw": "ios",
+  "anim": "gnome",
+  "border": 0,
+  "dyn": false,
+  "dark": {
+    "bg": "#222226",
+    "surface": "#2e2e32",
+    "text": "#ffffff",
+    "dim": "#b4b4b8"
+  },
+  "light": {
+    "bg": "#fafafb",
+    "surface": "#ebebed",
+    "text": "#1e1e22",
+    "dim": "#5e5c64"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

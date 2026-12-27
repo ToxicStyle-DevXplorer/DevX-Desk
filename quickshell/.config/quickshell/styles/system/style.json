@@ -1,0 +1,52 @@
+{
+  "id": "system",
+  "order": 1,
+  "name": "DevX System",
+  "sub": "Soft Editorial Manga",
+  "accent": "",
+  "r": 0.48,
+  "op": 0.95,
+  "card": 1.0,
+  "title": 24,
+  "font": "sans-serif",
+  "icon": "manga",
+  "sel": "manga",
+  "sw": "manga",
+  "anim": "manga",
+  "border": 1,
+  "dyn": false,
+  "dark": {
+    "bg": "#0f1014",
+    "surface": "#17181e",
+    "text": "#f2f2f5",
+    "dim": "#8e8e9a"
+  },
+  "light": {
+    "bg": "#f6f4ef",
+    "surface": "#fcfbf9",
+    "text": "#18181b",
+    "dim": "#686873"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

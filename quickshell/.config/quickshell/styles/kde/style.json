@@ -1,0 +1,52 @@
+{
+  "id": "kde",
+  "order": 11,
+  "name": "KDE Plasma 6",
+  "sub": "Breeze",
+  "accent": "#3daee9",
+  "r": 0.25,
+  "op": 0.96,
+  "card": 1.1,
+  "title": 21,
+  "font": "Noto Sans",
+  "icon": "plain",
+  "sel": "fill",
+  "sw": "fluent",
+  "anim": "kde",
+  "border": 1,
+  "dyn": false,
+  "dark": {
+    "bg": "#1b1e20",
+    "surface": "#292c30",
+    "text": "#fcfcfc",
+    "dim": "#a1a9b1"
+  },
+  "light": {
+    "bg": "#eff0f1",
+    "surface": "#fcfcfc",
+    "text": "#232629",
+    "dim": "#707d8a"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

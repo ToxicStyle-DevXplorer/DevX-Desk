@@ -421,7 +421,30 @@ Flickable {
 
                                     stamp: "[ FRAME // PRESETS ]"
 
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
 
+                                        SettingsKit_UI.SText {
+                                            ui: host
+                                            dim: true
+                                            size: 11
+                                            text: Theme._rawStylePacks.length > 0
+                                                  ? (Theme.allStylePresets.length + " Style Pack" + (Theme.allStylePresets.length === 1 ? "" : "s") + " in ~/.config/quickshell/styles/")
+                                                  : "Fallback mode (DevX System) — drop Style Packs into ~/.config/quickshell/styles/<id>/"
+                                            Layout.fillWidth: true
+                                        }
+
+                                        SettingsKit_UI.SButton {
+                                            ui: host
+                                            primary: false
+                                            text: "↻ Rescan styles"
+                                            onClicked: {
+                                                Theme.reloadStylePacks()
+                                                host.notify("Style packs rescanned")
+                                            }
+                                        }
+                                    }
 
                                     GridLayout {
 
@@ -550,6 +573,40 @@ Flickable {
                                                     Text { width: parent.width; text: stTile.modelData.name; color: stTile.tp.text; font.family: stTile.modelData.font; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight }
 
                                                     Text { width: parent.width; text: stTile.modelData.sub; color: stTile.tp.dim; font.family: stTile.modelData.font; font.pixelSize: 10; elide: Text.ElideRight }
+
+                                                }
+
+                                                Rectangle {
+
+                                                    visible: Boolean(stTile.modelData.isPack)
+
+                                                    anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8
+
+                                                    height: 16; width: packBdgTxt.implicitWidth + 10
+
+                                                    radius: Math.max(3, Math.round(6 * stTile.modelData.r))
+
+                                                    color: stTile.tAccent
+
+                                                    Text {
+
+                                                        id: packBdgTxt
+
+                                                        anchors.centerIn: parent
+
+                                                        text: "PACK"
+
+                                                        textFormat: Text.PlainText
+
+                                                        color: Theme._onColor(stTile.tAccent)
+
+                                                        font.family: "JetBrainsMono Nerd Font"
+
+                                                        font.pixelSize: 8
+
+                                                        font.bold: true
+
+                                                    }
 
                                                 }
 

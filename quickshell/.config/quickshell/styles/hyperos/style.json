@@ -1,0 +1,52 @@
+{
+  "id": "hyperos",
+  "order": 5,
+  "name": "HyperOS 3",
+  "sub": "Xiaomi",
+  "accent": "#3482ff",
+  "r": 1.05,
+  "op": 0.95,
+  "card": 1.25,
+  "title": 26,
+  "font": "MiSans",
+  "icon": "squircle",
+  "sel": "fill",
+  "sw": "ios",
+  "anim": "hyperos",
+  "border": 0,
+  "dyn": false,
+  "dark": {
+    "bg": "#000000",
+    "surface": "#1a1a1a",
+    "text": "#ffffff",
+    "dim": "#8c8c8c"
+  },
+  "light": {
+    "bg": "#f7f7f7",
+    "surface": "#ffffff",
+    "text": "#000000",
+    "dim": "#7a7a7a"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

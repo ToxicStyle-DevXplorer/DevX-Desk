@@ -161,7 +161,7 @@ Rectangle {
     }
 
     // === ИДЕНТИЧНАЯ ГЕОМЕТРИЯ С BarUp_UI (x сохранен для Wayland Region mask) ===
-    x: isVisibleOnScreen ? barWindow.islandMargin : barWindow.islandHiddenX
+    x: isVisibleOnScreen ? barWindow.islandVisibleX : barWindow.islandHiddenX
     anchors.bottom: parent.bottom
     anchors.bottomMargin: 10
 

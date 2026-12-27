@@ -78,44 +78,260 @@ QtObject {
 
     property int _nowHour: new Date().getHours()
 
+    // Минимальный аварийный fallback на случай пустой/недоступной папки ~/.config/quickshell/styles/
+    // Единый источник правды для всех 13 стилей (12 базовых + pixel + кастомные) — папка styles/<id>/style.json
     readonly property var _stylePresets: [
-        { id: "system",   name: "DevX System",  sub: "Soft Editorial Manga",      accent: "",        r: 0.48, op: 0.95, font: "sans-serif",             icon: "manga",    sel: "manga",     sw: "manga",  anim: "manga",   border: 1, dyn: false,
+        { id: "system", order: 1, name: "DevX System", sub: "Soft Editorial Manga", accent: "", r: 0.48, op: 0.95, card: 1.0, title: 24, font: "sans-serif", icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, dyn: false, isPack: false, layout: ({}), overrides: ({}), lockscreen: ({}),
           dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
-          light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } },
-        { id: "oneui",    name: "One UI 8",     sub: "Samsung Galaxy",            accent: "#3e91ff", r: 1.0,  op: 0.96, font: "SamsungOne",             icon: "circle",   sel: "tint",      sw: "oneui",  anim: "oneui",   border: 0, dyn: false,
-          dark:  { bg: "#0a0a0c", surface: "#1c1c1f", text: "#f5f5f7", dim: "#9b9ba1" },
-          light: { bg: "#f2f2f4", surface: "#ffffff", text: "#111113", dim: "#6c6c72" } },
-        { id: "material", name: "Material You", sub: "Android 16 · M3 Expressive", accent: "#6750a4", r: 1.2,  op: 0.97, font: "Google Sans",            icon: "plain",    sel: "fill",      sw: "m3",     anim: "m3",      border: 0, dyn: true,
-          dark:  { bg: "#141218", surface: "#211f26", text: "#e6e0e9", dim: "#cac4d0" },
-          light: { bg: "#fef7ff", surface: "#f3edf7", text: "#1d1b20", dim: "#49454f" } },
-        { id: "coloros",  name: "ColorOS 17",   sub: "OPPO · Aqua Dynamics",      accent: "#1cb36b", r: 1.1,  op: 0.95, font: "OPPO Sans",              icon: "squircle", sel: "tint",      sw: "oneui",  anim: "coloros", border: 0, dyn: false,
-          dark:  { bg: "#0d0f10", surface: "#1d2022", text: "#f2f4f5", dim: "#949a9e" },
-          light: { bg: "#f3f5f6", surface: "#ffffff", text: "#121416", dim: "#6b7176" } },
-        { id: "hyperos",  name: "HyperOS 3",    sub: "Xiaomi",                    accent: "#3482ff", r: 1.05, op: 0.95, font: "MiSans",                 icon: "squircle", sel: "fill",      sw: "ios",    anim: "hyperos", border: 0, dyn: false,
-          dark:  { bg: "#000000", surface: "#1a1a1a", text: "#ffffff", dim: "#8c8c8c" },
-          light: { bg: "#f7f7f7", surface: "#ffffff", text: "#000000", dim: "#7a7a7a" } },
-        { id: "ios",      name: "iOS 26",       sub: "Liquid Glass",              accent: "#0a84ff", r: 1.1,  op: 0.80, font: "SF Pro Display",         icon: "squircle", sel: "fill",      sw: "ios",    anim: "ios",     border: 1, dyn: false,
-          dark:  { bg: "#0b0b0f", surface: "#2c2c2e", text: "#ffffff", dim: "#98989f" },
-          light: { bg: "#f2f2f7", surface: "#ffffff", text: "#000000", dim: "#6e6e73" } },
-        { id: "nothing",  name: "Nothing OS 3", sub: "Monochrome · Dot",          accent: "#d71921", r: 0.7,  op: 1.0,  font: "Space Grotesk",          icon: "plain",    sel: "outline",   sw: "m3",     anim: "minimal", border: 1, dyn: false,
-          dark:  { bg: "#000000", surface: "#141414", text: "#ffffff", dim: "#8a8a8a" },
-          light: { bg: "#f4f4f4", surface: "#ffffff", text: "#000000", dim: "#666666" } },
-        { id: "fluent",   name: "Windows 11",   sub: "Fluent · Mica",             accent: "#4cc2ff", r: 0.32, op: 0.93, font: "Segoe UI Variable Text", icon: "plain",    sel: "indicator", sw: "fluent", anim: "fluent",  border: 1, dyn: false,
-          dark:  { bg: "#202020", surface: "#2d2d2d", text: "#ffffff", dim: "#c5c5c5" },
-          light: { bg: "#f3f3f3", surface: "#fbfbfb", text: "#1b1b1b", dim: "#5d5d5d" } },
-        { id: "macos",    name: "macOS Tahoe",  sub: "Apple · Glass",             accent: "#0a84ff", r: 0.55, op: 0.86, font: "SF Pro Text",            icon: "squircle", sel: "fill",      sw: "ios",    anim: "macos",   border: 1, dyn: false,
-          dark:  { bg: "#1e1e20", surface: "#2c2c2f", text: "#f5f5f7", dim: "#a1a1a6" },
-          light: { bg: "#ececee", surface: "#ffffff", text: "#1d1d1f", dim: "#6e6e73" } },
-        { id: "gnome",    name: "GNOME 49",     sub: "libadwaita",                accent: "#3584e4", r: 0.55, op: 1.0,  font: "Adwaita Sans",           icon: "plain",    sel: "tint",      sw: "ios",    anim: "gnome",   border: 0, dyn: false,
-          dark:  { bg: "#222226", surface: "#2e2e32", text: "#ffffff", dim: "#b4b4b8" },
-          light: { bg: "#fafafb", surface: "#ebebed", text: "#1e1e22", dim: "#5e5c64" } },
-        { id: "kde",      name: "KDE Plasma 6", sub: "Breeze",                    accent: "#3daee9", r: 0.25, op: 0.96, font: "Noto Sans",              icon: "plain",    sel: "fill",      sw: "fluent", anim: "kde",     border: 1, dyn: false,
-          dark:  { bg: "#1b1e20", surface: "#292c30", text: "#fcfcfc", dim: "#a1a9b1" },
-          light: { bg: "#eff0f1", surface: "#fcfcfc", text: "#232629", dim: "#707d8a" } },
-        { id: "lite",     name: "Lite",         sub: "Max FPS · any PC",          accent: "#22c55e", r: 0.35, op: 1.0,  font: "sans-serif",             icon: "square",   sel: "tint",      sw: "fluent", anim: "off",     border: 1, dyn: false,
-          dark:  { bg: "#121212", surface: "#1e1e1e", text: "#eeeeee", dim: "#9e9e9e" },
-          light: { bg: "#f5f5f5", surface: "#ffffff", text: "#111111", dim: "#666666" } }
+          light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } }
     ]
+
+    readonly property var _builtinLockStyles: [
+        { id: "aether",    name: "Aether Lotus (3D)",      sub: "360° HiDPI Glass Flower · Faceted Petals · 10 FX",      file: "LockAetherLotus_UI.qml",      badge: "09", tag3d: true,  isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "chrono",    name: "Chronos Astrolabe (3D)", sub: "360° 3-Axis Crystal Armillary · 3D Clock · Satellites", file: "LockChronosAstrolabe_UI.qml", badge: "10", tag3d: true,  isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "phonk",     name: "Phonk Tunnel",           sub: "3D Beat Tilt · Tunnel · Cava + Lyrics",                 file: "LockPhonkTunnel_UI.qml",      badge: "01", tag3d: false, isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "vinyl",     name: "Vinyl Lyric Deck",       sub: "Spinning Platter · Radial Cava · Studio Lyrics",        file: "LockVinylDeck_UI.qml",        badge: "02", tag3d: false, isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "editorial", name: "Editorial Poster",       sub: "Manga Cover · Mirrored Cava · Dialogue Lyrics",         file: "LockEditorialPoster_UI.qml",  badge: "03", tag3d: false, isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "prism",     name: "Prism HUD",              sub: "Dual-Ring Radar · Telemetry Wings · Console",           file: "LockPrismHud_UI.qml",         badge: "04", tag3d: false, isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "bios",      name: "Minimal BIOS Matrix",    sub: "Clean btop TUI · POST Cascade · Block Cava",            file: "LockBiosMatrix_UI.qml",       badge: "05", tag3d: false, isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "fighter",   name: "Ace Combat HUD",         sub: "Collimator Pitch Ladder · Target Lock · Comms",         file: "LockFighterHud_UI.qml",       badge: "06", tag3d: false, isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "synth",     name: "Synthwave Horizon",      sub: "55/45 Sun & 3D Grid · Hyperjump · VHS OSD",             file: "LockSynthHorizon_UI.qml",     badge: "07", tag3d: false, isPack: false, onlyForStyle: false, ownerStyle: "" },
+        { id: "vault",     name: "Biometric Vault",        sub: "3-Ring Bolt Lock · +15° Dial · Blast Doors",            file: "LockCyberVault_UI.qml",       badge: "08", tag3d: false, isPack: false, onlyForStyle: false, ownerStyle: "" }
+    ]
+
+    // =========================================================================
+    // 2.1. DEVX STYLE PACKS (styles/<id>/style.json + overrides + lockscreen)
+    // =========================================================================
+    property var _rawStylePacks: []
+    property bool stylePacksLoaded: false
+    property int stylePacksRev: 0
+    signal stylePacksUpdated()
+
+    function _mergePalette(basePal, packPal) {
+        const b = basePal || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" };
+        if (!packPal || typeof packPal !== "object") return b;
+        return {
+            bg: (typeof packPal.bg === "string" && packPal.bg !== "") ? packPal.bg : b.bg,
+            surface: (typeof packPal.surface === "string" && packPal.surface !== "") ? packPal.surface : b.surface,
+            text: (typeof packPal.text === "string" && packPal.text !== "") ? packPal.text : b.text,
+            dim: (typeof packPal.dim === "string" && packPal.dim !== "") ? packPal.dim : b.dim
+        };
+    }
+
+    function _mergePackOverBase(pack, base) {
+        const b = base || _stylePresets[0];
+        return {
+            id: String(pack.id),
+            order: (typeof pack.order === "number") ? pack.order : 999999,
+            name: (typeof pack.name === "string" && pack.name !== "") ? pack.name : b.name,
+            sub: (typeof pack.sub === "string") ? pack.sub : b.sub,
+            extendsId: (typeof pack.extends === "string") ? pack.extends : "",
+            accent: (typeof pack.accent === "string") ? pack.accent : b.accent,
+            r: (typeof pack.r === "number") ? pack.r : b.r,
+            op: (typeof pack.op === "number") ? pack.op : b.op,
+            card: (typeof pack.card === "number") ? pack.card : b.card,
+            title: (typeof pack.title === "number") ? pack.title : b.title,
+            font: (typeof pack.font === "string" && pack.font !== "") ? pack.font : b.font,
+            icon: (typeof pack.icon === "string" && pack.icon !== "") ? pack.icon : b.icon,
+            sel: (typeof pack.sel === "string" && pack.sel !== "") ? pack.sel : b.sel,
+            sw: (typeof pack.sw === "string" && pack.sw !== "") ? pack.sw : b.sw,
+            anim: (typeof pack.anim === "string" && pack.anim !== "") ? pack.anim : b.anim,
+            border: (typeof pack.border === "number") ? pack.border : b.border,
+            dyn: (typeof pack.dyn === "boolean") ? pack.dyn : b.dyn,
+            dark: _mergePalette(b.dark, pack.dark),
+            light: _mergePalette(b.light, pack.light),
+            layout: (pack.layout && typeof pack.layout === "object") ? pack.layout : (b.layout || ({})),
+            overrides: (pack.overrides && typeof pack.overrides === "object") ? pack.overrides : ({}),
+            lockscreen: (pack.lockscreen && typeof pack.lockscreen === "object") ? pack.lockscreen : ({}),
+            packDir: (typeof pack.packDir === "string") ? pack.packDir : "",
+            isPack: true
+        };
+    }
+
+    function _resolvePackChain(id, rawMap, resolvedMap, visiting) {
+        if (resolvedMap[id]) return resolvedMap[id];
+        const rawP = rawMap[id];
+        if (!rawP) return _stylePresets[0];
+        if (visiting[id]) return _stylePresets[0];
+        visiting[id] = true;
+        let base = _stylePresets[0];
+        if (typeof rawP.extends === "string" && rawP.extends !== "" && rawP.extends !== id && rawMap[rawP.extends]) {
+            base = _resolvePackChain(rawP.extends, rawMap, resolvedMap, visiting);
+        }
+        const merged = _mergePackOverBase(rawP, base);
+        delete visiting[id];
+        resolvedMap[id] = merged;
+        return merged;
+    }
+
+    readonly property var allStylePresets: {
+        const _rev = root.stylePacksRev;
+        const rawMap = Object.create(null);
+        const packs = root._rawStylePacks;
+        if (Array.isArray(packs)) {
+            for (let i = 0; i < packs.length; i++) {
+                const rawP = packs[i];
+                if (rawP && typeof rawP === "object" && typeof rawP.id === "string" && rawP.id !== "") {
+                    rawMap[rawP.id] = rawP;
+                }
+            }
+        }
+
+        const byId = Object.create(null);
+        for (let b = 0; b < _stylePresets.length; b++) {
+            byId[_stylePresets[b].id] = _stylePresets[b];
+        }
+
+        const resolvedMap = Object.create(null);
+        const visiting = Object.create(null);
+        const packIds = Object.keys(rawMap);
+        for (let j = 0; j < packIds.length; j++) {
+            const pid = packIds[j];
+            byId[pid] = _resolvePackChain(pid, rawMap, resolvedMap, visiting);
+        }
+
+        const out = [];
+        const allIds = Object.keys(byId);
+        for (let k = 0; k < allIds.length; k++) out.push(byId[allIds[k]]);
+        out.sort(function(a, b) {
+            const oa = (typeof a.order === "number") ? a.order : 999999;
+            const ob = (typeof b.order === "number") ? b.order : 999999;
+            if (oa !== ob) return oa - ob;
+            return String(a.name || a.id).toLowerCase().localeCompare(String(b.name || b.id).toLowerCase());
+        });
+        return out;
+    }
+
+    function _getNestedProp(obj, path, fallback) {
+        if (!obj || typeof obj !== "object" || !path || path === "") return fallback;
+        const parts = String(path).split(".");
+        let cur = obj;
+        for (let i = 0; i < parts.length; i++) {
+            if (cur === null || cur === undefined || typeof cur !== "object") return fallback;
+            cur = cur[parts[i]];
+        }
+        return (cur !== undefined && cur !== null) ? cur : fallback;
+    }
+
+    function styleProp(path: string, fallback: var): var {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        return root._getNestedProp(root._uiSty ? root._uiSty.layout : null, path, fallback);
+    }
+
+    function stylePropFor(moduleId: string, path: string, fallback: var): var {
+        const st = root.resolveStyle(moduleId);
+        return root._getNestedProp(st ? st.layout : null, path, fallback);
+    }
+
+    function styleOverrideUrl(slotName: string): string {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        if (!slotName || !root._uiSty || !root._uiSty.overrides) return "";
+        const u = root._uiSty.overrides[slotName];
+        return (typeof u === "string" && u.startsWith("file://")) ? u : "";
+    }
+
+    function defaultLockStyleFor(styleId: string): string {
+        const _r = root.stylePacksRev;
+        const sty = root._presetMap[styleId];
+        if (sty && sty.lockscreen && typeof sty.lockscreen.defaultLockStyle === "string") {
+            return sty.lockscreen.defaultLockStyle;
+        }
+        return "";
+    }
+
+    readonly property var _allPackLockStyles: {
+        const _r = root.stylePacksRev;
+        const list = [];
+        const presets = root.allStylePresets;
+        for (let i = 0; i < presets.length; i++) {
+            const ls = presets[i].lockscreen;
+            if (!ls || !Array.isArray(ls.exclusive)) continue;
+            for (let j = 0; j < ls.exclusive.length; j++) {
+                const entry = ls.exclusive[j];
+                if (entry && typeof entry.id === "string" && typeof entry.url === "string" && entry.url.startsWith("file://")) {
+                    list.push(entry);
+                }
+            }
+        }
+        return list;
+    }
+
+    readonly property var availableLockStyles: {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        const activeId = root.uiStyleId;
+        const out = [];
+        const packLocks = root._allPackLockStyles;
+        for (let i = 0; i < packLocks.length; i++) {
+            const e = packLocks[i];
+            if (!e.onlyForStyle || e.ownerStyle === activeId) out.push(e);
+        }
+        for (let j = 0; j < _builtinLockStyles.length; j++) {
+            out.push(_builtinLockStyles[j]);
+        }
+        return out;
+    }
+
+    function isLockStyleAvailable(lockId: string, styleId: string): bool {
+        const _r = root.stylePacksRev;
+        const sid = (styleId && styleId !== "") ? styleId : root.uiStyleId;
+        for (let i = 0; i < _builtinLockStyles.length; i++) {
+            if (_builtinLockStyles[i].id === lockId) return true;
+        }
+        const packLocks = root._allPackLockStyles;
+        for (let j = 0; j < packLocks.length; j++) {
+            const e = packLocks[j];
+            if (e.id === lockId) return (!e.onlyForStyle || e.ownerStyle === sid);
+        }
+        return false;
+    }
+
+    function resolveLockScreenUrl(lockId: string, styleId: string): string {
+        const _r = root.stylePacksRev;
+        const sid = (styleId && styleId !== "") ? styleId : root.uiStyleId;
+        const packLocks = root._allPackLockStyles;
+        for (let i = 0; i < packLocks.length; i++) {
+            const e = packLocks[i];
+            if (e.id === lockId && (!e.onlyForStyle || e.ownerStyle === sid)) {
+                return e.url;
+            }
+        }
+        for (let j = 0; j < _builtinLockStyles.length; j++) {
+            if (_builtinLockStyles[j].id === lockId) {
+                return String(Qt.resolvedUrl("../components/LockScreen/" + _builtinLockStyles[j].file));
+            }
+        }
+        return String(Qt.resolvedUrl("../components/LockScreen/LockPhonkTunnel_UI.qml"));
+    }
+
+    function reloadStylePacks(): void {
+        if (root.styleScanProc.running) return;
+        root.styleScanProc.command = [root.settingsHelperPath, "--scan-styles"];
+        root.styleScanProc.running = true;
+    }
+
+    property Process styleScanProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = (text || "").trim();
+                try {
+                    const parsed = raw !== "" ? JSON.parse(raw) : [];
+                    root._rawStylePacks = Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    console.warn("[Theme] Failed to parse --scan-styles JSON:", e);
+                    root._rawStylePacks = [];
+                }
+                root.stylePacksLoaded = true;
+                root.stylePacksRev = root.stylePacksRev + 1;
+                root._invalidateAllStyles();
+                root.stylePacksUpdated();
+            }
+        }
+    }
+
+    Component.onCompleted: root.reloadStylePacks()
 
     readonly property var _animProfiles: [
         { id: "manga",   name: "Soft Velocity", sub: "Airy editorial snap",  mul: 0.95, std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.08, tab: "slideX",  openScale: 0.96, openY: 0 },
@@ -140,7 +356,8 @@ QtObject {
 
     readonly property var _presetMap: {
         const m = Object.create(null);
-        for (let i = 0; i < _stylePresets.length; i++) m[_stylePresets[i].id] = _stylePresets[i];
+        const list = root.allStylePresets;
+        for (let i = 0; i < list.length; i++) m[list[i].id] = list[i];
         return m;
     }
 
@@ -151,7 +368,7 @@ QtObject {
     }
 
     function _findById(list, id, fallbackIdx) {
-        if (list === _stylePresets) return _presetMap[id] || _stylePresets[fallbackIdx];
+        if (list === _stylePresets || list === allStylePresets) return _presetMap[id] || allStylePresets[fallbackIdx];
         if (list === _animProfiles) return _animMap[id] || _animProfiles[fallbackIdx];
         for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
         return list[fallbackIdx];
@@ -167,7 +384,7 @@ QtObject {
         return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) > 0.56 ? "#111216" : "#FAFAFC";
     }
 
-    readonly property var _uiSty: _findById(_stylePresets, uiStylePreset, 0)
+    readonly property var _uiSty: _presetMap[uiStylePreset] || allStylePresets[0]
     readonly property var _uiMot: _findById(_animProfiles, uiReduceMotion ? "minimal" : (uiAnimProfile === "auto" ? _uiSty.anim : uiAnimProfile), 0)
 
     readonly property string uiStyleId: _uiSty.id
@@ -434,6 +651,8 @@ QtObject {
         const resolved = {
             hasOverride: ov !== null,
             styleId: sty.id,
+            isPack: Boolean(sty.isPack),
+            layout: sty.layout || ({}),
             isDark: isDark,
             isManga: isManga,
             isGlass: isGlass,
@@ -480,7 +699,8 @@ QtObject {
             radInner: Math.max(2, Math.round(8 * radFactor)),
             rad: function(base) { return Math.max(2, Math.round(base * radFactor)); },
             dur: function(ms) { return (root.uiReduceMotion || durMul <= 0.01) ? 0 : Math.max(16, Math.round(ms * durMul)); },
-            fs: function(px) { return Math.max(8, Math.round(px * fScale)); }
+            fs: function(px) { return Math.max(8, Math.round(px * fScale)); },
+            styleProp: function(path, fb) { return root._getNestedProp(sty.layout, path, fb); }
         };
         root._resolvedStyleCache[key] = resolved;
         return resolved;

@@ -1,0 +1,52 @@
+{
+  "id": "macos",
+  "order": 9,
+  "name": "macOS Tahoe",
+  "sub": "Apple · Glass",
+  "accent": "#0a84ff",
+  "r": 0.55,
+  "op": 0.86,
+  "card": 0.95,
+  "title": 22,
+  "font": "SF Pro Text",
+  "icon": "squircle",
+  "sel": "fill",
+  "sw": "ios",
+  "anim": "macos",
+  "border": 1,
+  "dyn": false,
+  "dark": {
+    "bg": "#1e1e20",
+    "surface": "#2c2c2f",
+    "text": "#f5f5f7",
+    "dim": "#a1a1a6"
+  },
+  "light": {
+    "bg": "#ececee",
+    "surface": "#ffffff",
+    "text": "#1d1d1f",
+    "dim": "#6e6e73"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

@@ -1,0 +1,52 @@
+{
+  "id": "nothing",
+  "order": 7,
+  "name": "Nothing OS 3",
+  "sub": "Monochrome · Dot",
+  "accent": "#d71921",
+  "r": 0.7,
+  "op": 1.0,
+  "card": 1.4,
+  "title": 26,
+  "font": "Space Grotesk",
+  "icon": "plain",
+  "sel": "outline",
+  "sw": "m3",
+  "anim": "minimal",
+  "border": 1,
+  "dyn": false,
+  "dark": {
+    "bg": "#000000",
+    "surface": "#141414",
+    "text": "#ffffff",
+    "dim": "#8a8a8a"
+  },
+  "light": {
+    "bg": "#f4f4f4",
+    "surface": "#ffffff",
+    "text": "#000000",
+    "dim": "#666666"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}

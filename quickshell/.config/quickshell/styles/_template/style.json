@@ -1,0 +1,52 @@
+{
+  "id": "my_style",
+  "name": "My Style Pack",
+  "sub": "Custom DevX Style Pack",
+  "extends": "system",
+  "accent": "#22c55e",
+  "r": 0.45,
+  "op": 0.96,
+  "card": 1.0,
+  "title": 24,
+  "font": "JetBrainsMono Nerd Font",
+  "icon": "square",
+  "sel": "outline",
+  "sw": "fluent",
+  "anim": "minimal",
+  "border": 1,
+  "dyn": false,
+  "dark": {
+    "bg": "#0b0d10",
+    "surface": "#14181e",
+    "text": "#f2f4f8",
+    "dim": "#8b93a1"
+  },
+  "light": {
+    "bg": "#f4f6f8",
+    "surface": "#ffffff",
+    "text": "#12151a",
+    "dim": "#5f6876"
+  },
+  "layout": {
+    "bar": {
+      "edge": "left",
+      "width": 28,
+      "margin": 10,
+      "autoHide": false
+    },
+    "dock": {
+      "edge": "bottom"
+    },
+    "controlCenter": {
+      "anchor": "left"
+    },
+    "windowControls": {
+      "side": "left"
+    }
+  },
+  "lockscreen": {
+    "defaultLockStyle": "",
+    "exclusive": []
+  },
+  "overrides": {}
+}
