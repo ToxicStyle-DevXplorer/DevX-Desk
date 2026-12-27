@@ -34,7 +34,8 @@
       "height": 46,
       "margin": 10,
       "autoHide": false,
-      "parchmentAlways": true
+      "parchmentAlways": true,
+      "vines": true
     },
     "dock": {
       "edge": "bottom"
@@ -74,7 +75,6 @@
     }
   ],
   "overrides": {
-  "Bar": "overrides/Bar/Bar.qml"
+    "Bar": "overrides/Bar/Bar.qml"
   }
 }
-

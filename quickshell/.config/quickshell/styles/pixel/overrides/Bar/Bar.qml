@@ -31,36 +31,77 @@ Scope {
     readonly property bool perfMode: Theme.uiPerfMode
     readonly property real fontScale: barSt.fontScale
 
-    // --- Палитра 16-bit Autumn Parchment / Night Tavern ---
-    readonly property color pxOutline:        isDark ? "#120b09" : "#3b2012"
-    readonly property color pxBorderOuter:    isDark ? "#6b4226" : "#96582a"
-    readonly property color pxBorderGold:     isDark ? "#b8823c" : "#dca048"
-    readonly property color pxParchment:      isDark ? "#241c18" : "#f5ead2"
-    readonly property color pxParchmentShade: isDark ? "#1a1310" : "#e5d1aa"
-    readonly property color pxParchmentLight: isDark ? "#352923" : "#fff9ec"
-    readonly property color pxInk:            isDark ? "#f2e6cf" : "#2e1b10"
-    readonly property color pxInkDim:         isDark ? "#9e8a73" : "#876e54"
+    // =========================================================================
+    // РАСШИРЕННАЯ ПАЛИТРА: 16/32-bit Autumn Parchment / Night Tavern
+    // =========================================================================
+    // Контуры и чернила
+    readonly property color pxOutline:        isDark ? "#120a08" : "#2e170e"
+    readonly property color pxOutlineSoft:    isDark ? "#241510" : "#4f2a17"
+    readonly property color pxInk:            isDark ? "#f2e5cb" : "#2c1910"
+    readonly property color pxInkDim:         isDark ? "#9e8971" : "#80664d"
 
+    // Деревянная/бронзовая резная рама
+    readonly property color pxFrameDeep:      isDark ? "#2b180e" : "#542a14"
+    readonly property color pxBorderOuter:    isDark ? "#663e22" : "#8f4e22"
+    readonly property color pxFrameWoodLit:   isDark ? "#87532d" : "#b56c35"
+    readonly property color pxFrameBronze:    isDark ? "#966530" : "#bd7d36"
+
+    // Античное золото и филигрань
+    readonly property color pxBorderGold:     isDark ? "#bd873c" : "#dda248"
+    readonly property color pxGoldRim:        isDark ? "#f2cf7e" : "#fce092"
+    readonly property color pxGoldMid:        isDark ? "#c4842b" : "#cf8e2d"
+    readonly property color pxGoldShadow:     isDark ? "#6e4210" : "#8c5613"
     readonly property color pxGoldBg:         isDark ? "#d99526" : "#efb036"
-    readonly property color pxGoldLight:      isDark ? "#f5c45e" : "#fcd878"
-    readonly property color pxGoldDark:       isDark ? "#8f5911" : "#b8741c"
-    readonly property color pxOrangeBadge:    isDark ? "#cc5f24" : "#d06a29"
-    readonly property color pxRedBadge:       isDark ? "#b8322e" : "#a92b28"
-    readonly property color pxRedLight:       isDark ? "#e05850" : "#d9574e"
-    readonly property color pxBlueBt:         isDark ? "#5ea0db" : "#356996"
-    readonly property color pxLeafGreen:      isDark ? "#7ca845" : "#5e7f34"
-    readonly property color pxLeafLight:      isDark ? "#a6cf65" : "#8eb448"
-    readonly property color pxAmber:          isDark ? "#e0913d" : "#c97b2c"
+    readonly property color pxGoldLight:      isDark ? "#f7cb68" : "#fde086"
+    readonly property color pxGoldDark:       isDark ? "#8a540f" : "#a86614"
 
-    readonly property color pxStone:          isDark ? "#504841" : "#c6b79f"
-    readonly property color pxStoneLight:     isDark ? "#70665c" : "#e3d8c3"
-    readonly property color pxStoneDark:      isDark ? "#332d28" : "#8f7e67"
-    readonly property color pxStoneDeep:      isDark ? "#1e1a17" : "#5a4b3a"
-    readonly property color pxMoss:           isDark ? "#597a36" : "#6a873b"
-    readonly property color pxAutumn1:        isDark ? "#cf541d" : "#dc5f20"
-    readonly property color pxAutumn2:        isDark ? "#9e2d18" : "#b2361a"
-    readonly property color pxAutumn3:        isDark ? "#e09428" : "#f2a42e"
-    readonly property color pxLanternGlow:    "#ffcf5c"
+    // Состаренный пергамент и зерно
+    readonly property color pxParchment:      isDark ? "#251d18" : "#f6ebd4"
+    readonly property color pxParchmentLight: isDark ? "#382b23" : "#fffaf0"
+    readonly property color pxParchmentShade: isDark ? "#1c1511" : "#e6d2ab"
+    readonly property color pxParchmentEdge:  isDark ? "#140e0c" : "#d4b885"
+    readonly property color pxParchmentSpeck: isDark ? "#30241c" : "#c9ad7c"
+
+    // Акценты и иконки
+    readonly property color pxOrangeBadge:    isDark ? "#cc5f24" : "#d16828"
+    readonly property color pxRedBadge:       isDark ? "#b32f2b" : "#a62825"
+    readonly property color pxRedLight:       isDark ? "#e35c54" : "#db564d"
+    readonly property color pxRedDark:        isDark ? "#691816" : "#6b1715"
+    readonly property color pxBlueBt:         isDark ? "#63a6e0" : "#326896"
+    readonly property color pxBlueSky:        isDark ? "#3c6991" : "#7cb4d9"
+    readonly property color pxLeafGreen:      isDark ? "#7aa843" : "#567a2f"
+    readonly property color pxLeafLight:      isDark ? "#a7d164" : "#8db547"
+    readonly property color pxLeafDark:       isDark ? "#3f5e1e" : "#334d1b"
+    readonly property color pxEmerald:        isDark ? "#64ab3a" : "#5c9c38"
+    readonly property color pxEmeraldLight:   isDark ? "#a2de68" : "#9bd45d"
+    readonly property color pxEmeraldDark:    isDark ? "#2e541a" : "#35631e"
+    readonly property color pxAmber:          isDark ? "#e39440" : "#c97a26"
+
+    // Каменная арка, мох, листва, ветки, ягоды, роса, фонари
+    readonly property color pxStone:          isDark ? "#544b43" : "#c7b79e"
+    readonly property color pxStoneLight:     isDark ? "#756a5f" : "#e8dcc6"
+    readonly property color pxStoneMid:       isDark ? "#453d37" : "#ad9d83"
+    readonly property color pxStoneDark:      isDark ? "#332c27" : "#85745d"
+    readonly property color pxStoneDeep:      isDark ? "#1f1b18" : "#544535"
+    readonly property color pxMoss:           isDark ? "#587833" : "#6a8a36"
+    readonly property color pxMossLight:      isDark ? "#83a84a" : "#96ba4e"
+    readonly property color pxMossDark:       isDark ? "#32471b" : "#3c541f"
+    readonly property color pxBranch:         isDark ? "#382115" : "#59331f"
+    readonly property color pxBranchLight:    isDark ? "#593622" : "#804d30"
+    readonly property color pxBranchDark:     isDark ? "#1f110b" : "#30190e"
+    readonly property color pxAutumnDeep:     isDark ? "#6b1f12" : "#822312"
+    readonly property color pxAutumn2:        isDark ? "#9e2f19" : "#b33519"
+    readonly property color pxAutumn1:        isDark ? "#d1561d" : "#de6222"
+    readonly property color pxAutumn3:        isDark ? "#e8982c" : "#f5ac33"
+    readonly property color pxBerryRed:       isDark ? "#bd3524" : "#c43825"
+    readonly property color pxBerryLit:       isDark ? "#f07a46" : "#f58953"
+    readonly property color pxDew:            isDark ? "#78cae8" : "#99dff5"
+    readonly property color pxDewLight:       isDark ? "#d8f4ff" : "#ebfaff"
+    readonly property color pxIron:           isDark ? "#2e2723" : "#3d322c"
+    readonly property color pxIronLight:      isDark ? "#5c4f47" : "#6e5f54"
+    readonly property color pxLanternGlow:    "#ffce54"
+    readonly property color pxLanternCore:    "#fff8d1"
+    readonly property color pxLanternAmber:   "#f08d24"
 
     readonly property string uiFontDisplay: barSt.fontDisplay
     readonly property string uiFontMono: barSt.fontMono
@@ -176,87 +217,345 @@ Scope {
     }
 
     // =========================================================================
-    // ОБЩИЙ ПИКСЕЛЬ-АРТ ОТРИСОВЩИК ПЕРГАМЕНТНОЙ ТАБЛИЧКИ (2px grid)
+    // СПРАЙТОВЫЙ 1px ПИКСЕЛЬ-АРТ ДВИЖОК (общий для BarUp, BarCenter, BarDown, BarVines)
     // =========================================================================
+    readonly property var _bayer4: [
+        0,  8,  2, 10,
+       12,  4, 14,  6,
+        3, 11,  1,  9,
+       15,  7, 13,  5
+    ]
+
+    // Барочный латунный завиток для угла таблички (18×10, top-left ориентация)
+    readonly property var _sprScrollCorner: [
+        ".........OO.......",
+        ".....OOOOGRGOOO...",
+        "...OOGRRGDOGRGGOO.",
+        "..OGRDO.OOOO.OORGO",
+        ".OGRGO...O......OO",
+        ".ODRO.............",
+        "..OGO.............",
+        "..ORGO............",
+        "...ODO............",
+        "...OO............."
+    ]
+
+    // Осенний кленовый лист (11×9)
+    readonly property var _sprMapleLeaf: [
+        "..O.....O..",
+        ".OGO...OGO.",
+        ".OMGO.OGMO.",
+        "OOMMDODMMOO",
+        "OMLLDMDLLMO",
+        ".ODMMVMMDO.",
+        "..OODVDOO..",
+        "...OOVOO...",
+        ".....O....."
+    ]
+
+    // Заострённый лист плюща / росток (8×6)
+    readonly property var _sprSmallLeaf: [
+        "....OOOO",
+        "..OOMLMO",
+        ".OMLLVDO",
+        "OOMDVDO.",
+        ".OODDO..",
+        "OO......"
+    ]
+
+    // Свисающая веточка с парой ягод (9×10)
+    readonly property var _sprBerryDrop: [
+        "...OO....",
+        "...VO....",
+        "..OVVO...",
+        ".OO..OO..",
+        ".OBLBO...",
+        ".OBMBOOO.",
+        ".ODDOBLBO",
+        "..OOOBMBO",
+        "....OODDO",
+        ".....OOO."
+    ]
+
+    // Кочка мха (10×5)
+    readonly property var _sprMossTuft: [
+        "OOOOOOOOOO",
+        "OLMMLMMMLO",
+        "ODMLDMDMLO",
+        ".ODDO.ODO.",
+        "..OO...O.."
+    ]
+
+    function drawSprite(ctx: var, rows: var, ox: int, oy: int, palette: var, flipX: bool, flipY: bool, scale: int): void {
+        const s = Math.max(1, scale || 1);
+        const h = rows.length;
+        if (h === 0) return;
+        const w = rows[0].length;
+        for (let r = 0; r < h; r++) {
+            const line = rows[r];
+            for (let c = 0; c < line.length; c++) {
+                const ch = line.charAt(c);
+                if (ch === "." || ch === " ") continue;
+                const col = palette[ch];
+                if (!col) continue;
+                const px = ox + (flipX ? (w - 1 - c) : c) * s;
+                const py = oy + (flipY ? (h - 1 - r) : r) * s;
+                ctx.fillStyle = col;
+                ctx.fillRect(px, py, s, s);
+            }
+        }
+    }
+
+    function drawCornerFiligree(ctx: var, ox: int, oy: int, flipX: bool, flipY: bool): void {
+        drawSprite(ctx, _sprScrollCorner, ox, oy, {
+            "O": pxOutline,
+            "G": pxBorderGold,
+            "R": pxGoldRim,
+            "D": pxGoldShadow
+        }, flipX, flipY, 1);
+    }
+
+    function drawAutumnLeaf(ctx: var, ox: int, oy: int, tone: string, flipX: bool, flipY: bool): void {
+        let mid = pxAutumn1;
+        let lit = pxAutumn3;
+        let deep = pxAutumnDeep;
+        let g = pxAutumn2;
+        if (tone === "red") {
+            mid = pxAutumn2; lit = pxAutumn1; deep = pxRedDark; g = pxAutumnDeep;
+        } else if (tone === "gold") {
+            mid = pxAutumn3; lit = pxGoldRim; deep = pxGoldDark; g = pxAutumn1;
+        } else if (tone === "green") {
+            mid = pxLeafGreen; lit = pxLeafLight; deep = pxLeafDark; g = pxMoss;
+        }
+        drawSprite(ctx, _sprMapleLeaf, ox, oy, {
+            "O": pxOutline,
+            "M": mid,
+            "L": lit,
+            "D": deep,
+            "G": g,
+            "V": pxBranch
+        }, flipX, flipY, 1);
+    }
+
+    function drawSmallLeaf(ctx: var, ox: int, oy: int, tone: string, flipX: bool, flipY: bool): void {
+        let mid = pxLeafGreen;
+        let lit = pxLeafLight;
+        let deep = pxLeafDark;
+        if (tone === "orange") { mid = pxAutumn1; lit = pxAutumn3; deep = pxAutumnDeep; }
+        else if (tone === "gold") { mid = pxAutumn3; lit = pxGoldRim; deep = pxGoldDark; }
+        else if (tone === "red") { mid = pxAutumn2; lit = pxAutumn1; deep = pxRedDark; }
+        drawSprite(ctx, _sprSmallLeaf, ox, oy, {
+            "O": pxOutline,
+            "M": mid,
+            "L": lit,
+            "D": deep,
+            "V": pxOutlineSoft
+        }, flipX, flipY, 1);
+    }
+
+    function drawBerryDrop(ctx: var, ox: int, oy: int, flipX: bool): void {
+        drawSprite(ctx, _sprBerryDrop, ox, oy, {
+            "O": pxOutline,
+            "V": pxBranch,
+            "B": pxBerryRed,
+            "M": pxAutumn2,
+            "L": pxBerryLit,
+            "D": pxRedDark
+        }, flipX, false, 1);
+    }
+
+    function drawMossTuft(ctx: var, ox: int, oy: int, flipX: bool): void {
+        drawSprite(ctx, _sprMossTuft, ox, oy, {
+            "O": pxOutline,
+            "L": pxMossLight,
+            "M": pxMoss,
+            "D": pxMossDark
+        }, flipX, false, 1);
+    }
+
+    // Совместимость со старыми BarUp_UI / BarDown_UI (3 аргумента)
     function paintParchmentPlaque(ctx: var, w: real, h: real): void {
+        paintOrnatePlaque(ctx, w, h, "left");
+    }
+
+    // Основной 1px рендер орнаментальной пергаментной таблички
+    function paintOrnatePlaque(ctx: var, w: real, h: real, variant: string): void {
         ctx.reset();
         ctx.imageSmoothingEnabled = false;
-        const p = 2;
-        const W = Math.floor(w / p);
-        const H = Math.floor(h / p);
-        if (W < 14 || H < 12) return;
+        const W = Math.floor(w);
+        const H = Math.floor(h);
+        if (W < 36 || H < 28) return;
 
-        function px(x, y, rw, rh, col) {
+        // Автоподстройка отступов: компактный режим для старых 44px табличек, полный — для 72px
+        const fullMode = H >= 58;
+        const x0 = fullMode ? 14 : 3;
+        const y0 = fullMode ? 10 : 3;
+        const bw = W - x0 * 2;
+        const bh = fullMode ? 44 : (H - y0 * 2);
+        const x1 = x0 + bw - 1;
+        const y1 = y0 + bh - 1;
+
+        function f(x, y, rw, rh, col) {
+            if (rw <= 0 || rh <= 0) return;
             ctx.fillStyle = col;
-            ctx.fillRect(x * p, y * p, rw * p, rh * p);
+            ctx.fillRect(x, y, rw, rh);
         }
 
-        // Поле таблички с отступом 2 клетки (4px) под декоративные уголки/листья
-        const bx = 2;
-        const by = 2;
-        const bw = W - 4;
-        const bh = H - 4;
+        // 1. Пиксельная мягкая тень под табличкой
+        ctx.fillStyle = "rgba(18, 8, 4, 0.34)";
+        ctx.fillRect(x0 + 4, y1 + 1, bw - 8, 2);
+        ctx.fillStyle = "rgba(18, 8, 4, 0.16)";
+        ctx.fillRect(x0 + 6, y1 + 3, bw - 12, 1);
 
-        // 1. Тёмная внешняя обводка со скошенными углами
-        px(bx + 2, by,          bw - 4, 1,      pxOutline);
-        px(bx + 2, by + bh - 1, bw - 4, 1,      pxOutline);
-        px(bx,     by + 2,      1,      bh - 4, pxOutline);
-        px(bx + bw - 1, by + 2, 1,      bh - 4, pxOutline);
-        // Скосы
-        px(bx + 1, by + 1, 1, 1, pxOutline);
-        px(bx + bw - 2, by + 1, 1, 1, pxOutline);
-        px(bx + 1, by + bh - 2, 1, 1, pxOutline);
-        px(bx + bw - 2, by + bh - 2, 1, 1, pxOutline);
+        // 2. Тёмная внешняя обводка со ступенчатой фаской (4px срез по углам)
+        f(x0 + 4, y0,     bw - 8, 1,      pxOutline);
+        f(x0 + 4, y1,     bw - 8, 1,      pxOutline);
+        f(x0,     y0 + 4, 1,      bh - 8, pxOutline);
+        f(x1,     y0 + 4, 1,      bh - 8, pxOutline);
+        // Ступеньки углов (TL, TR, BL, BR)
+        f(x0 + 2, y0 + 1, 2, 1, pxOutline); f(x0 + 1, y0 + 2, 1, 2, pxOutline);
+        f(x1 - 3, y0 + 1, 2, 1, pxOutline); f(x1 - 1, y0 + 2, 1, 2, pxOutline);
+        f(x0 + 2, y1 - 1, 2, 1, pxOutline); f(x0 + 1, y1 - 3, 1, 2, pxOutline);
+        f(x1 - 3, y1 - 1, 2, 1, pxOutline); f(x1 - 1, y1 - 3, 1, 2, pxOutline);
 
-        // 2. Бронзовая/деревянная рамка (2px толщина)
-        px(bx + 2, by + 1,      bw - 4, 1,      pxBorderGold);
-        px(bx + 1, by + 2,      1,      bh - 4, pxBorderGold);
-        px(bx + 2, by + bh - 2, bw - 4, 1,      pxBorderOuter);
-        px(bx + bw - 2, by + 2, 1,      bh - 4, pxBorderOuter);
+        // 3. Резная золотая/бронзовая внешняя рама (3 слоя: блик, дерево, тень)
+        // Верх и низ
+        f(x0 + 4, y0 + 1, bw - 8, 1, pxGoldRim);
+        f(x0 + 3, y0 + 2, bw - 6, 1, pxBorderGold);
+        f(x0 + 3, y0 + 3, bw - 6, 1, pxFrameWoodLit);
+        f(x0 + 4, y0 + 4, bw - 8, 1, pxFrameDeep);
 
-        // 3. Внутренняя тонкая линия окантовки
-        px(bx + 3, by + 2,      bw - 6, 1,      pxBorderOuter);
-        px(bx + 3, by + bh - 3, bw - 6, 1,      pxBorderGold);
-        px(bx + 2, by + 3,      1,      bh - 6, pxBorderOuter);
-        px(bx + bw - 3, by + 3, 1,      bh - 6, pxBorderOuter);
+        f(x0 + 4, y1 - 1, bw - 8, 1, pxFrameDeep);
+        f(x0 + 3, y1 - 2, bw - 6, 1, pxBorderOuter);
+        f(x0 + 3, y1 - 3, bw - 6, 1, pxFrameBronze);
+        f(x0 + 4, y1 - 4, bw - 8, 1, pxBorderGold);
 
-        // 4. Основной пергаментный фон
-        px(bx + 3, by + 3, bw - 6, bh - 6, pxParchment);
-        // Внутренний блик сверху и мягкая тень снизу
-        px(bx + 4, by + 3, bw - 8, 1, pxParchmentLight);
-        px(bx + 4, by + bh - 4, bw - 8, 1, pxParchmentShade);
+        // Левый и правый борта
+        f(x0 + 1, y0 + 4, 1, bh - 8, pxBorderGold);
+        f(x0 + 2, y0 + 3, 1, bh - 6, pxFrameWoodLit);
+        f(x0 + 3, y0 + 3, 1, bh - 6, pxBorderOuter);
+        f(x0 + 4, y0 + 4, 1, bh - 8, pxFrameDeep);
 
-        // Внутренние золотые пиксельные уголки-насечки
-        px(bx + 3, by + 3, 1, 1, pxBorderGold);
-        px(bx + bw - 4, by + 3, 1, 1, pxBorderGold);
-        px(bx + 3, by + bh - 4, 1, 1, pxBorderGold);
-        px(bx + bw - 4, by + bh - 4, 1, 1, pxBorderGold);
+        f(x1 - 1, y0 + 4, 1, bh - 8, pxFrameDeep);
+        f(x1 - 2, y0 + 3, 1, bh - 6, pxBorderOuter);
+        f(x1 - 3, y0 + 3, 1, bh - 6, pxFrameBronze);
+        f(x1 - 4, y0 + 4, 1, bh - 8, pxBorderGold);
 
-        // 5. Золотые завитки и осенние пиксельные листики по 4 углам
-        // Верхний левый завиток + лист
-        px(bx - 1, by,     2, 2, pxOutline);
-        px(bx,     by,     1, 1, pxBorderGold);
-        px(bx + 3, by - 1, 3, 1, pxOutline);
-        px(bx + 4, by - 1, 2, 1, pxAutumn3);
-        px(bx - 1, by + 2, 1, 2, pxMoss);
+        // Закрываем внутренние углы фаски
+        f(x0 + 2, y0 + 2, 2, 2, pxGoldRim);      f(x0 + 3, y0 + 3, 2, 2, pxFrameWoodLit);
+        f(x1 - 3, y0 + 2, 2, 2, pxBorderGold);   f(x1 - 4, y0 + 3, 2, 2, pxBorderOuter);
+        f(x0 + 2, y1 - 3, 2, 2, pxBorderOuter);  f(x0 + 3, y1 - 4, 2, 2, pxFrameBronze);
+        f(x1 - 3, y1 - 3, 2, 2, pxFrameDeep);    f(x1 - 4, y1 - 4, 2, 2, pxBorderOuter);
 
-        // Верхний правый завиток + осенние листья
-        px(bx + bw - 1, by,     2, 2, pxOutline);
-        px(bx + bw - 1, by,     1, 1, pxBorderGold);
-        px(bx + bw - 7, by - 1, 4, 2, pxOutline);
-        px(bx + bw - 6, by - 1, 2, 1, pxAutumn1);
-        px(bx + bw - 4, by,     1, 1, pxAutumn3);
+        // 4. Состаренный пергаментный центр + внутренние мягкие края
+        const px0 = x0 + 5;
+        const py0 = y0 + 5;
+        const pw = bw - 10;
+        const ph = bh - 10;
+        f(px0, py0, pw, ph, pxParchment);
 
-        // Нижний левый завиток
-        px(bx - 1, by + bh - 2, 2, 2, pxOutline);
-        px(bx,     by + bh - 1, 1, 1, pxBorderGold);
-        px(bx + 2, by + bh,     3, 1, pxAutumn1);
+        // Световой край сверху и тёплая тень снизу/по бокам
+        f(px0, py0,          pw, 1, pxParchmentLight);
+        f(px0, py0 + 1,      pw, 1, pxParchmentLight);
+        f(px0, py0 + ph - 1, pw, 1, pxParchmentEdge);
+        f(px0, py0 + ph - 2, pw, 1, pxParchmentShade);
+        f(px0,          py0 + 2, 1, ph - 4, pxParchmentShade);
+        f(px0 + pw - 1, py0 + 2, 1, ph - 4, pxParchmentShade);
 
-        // Нижний правый завиток + листик
-        px(bx + bw - 1, by + bh - 2, 2, 2, pxOutline);
-        px(bx + bw - 1, by + bh - 1, 1, 1, pxBorderGold);
-        px(bx + bw - 5, by + bh,     3, 1, pxBorderGold);
-        px(bx + bw - 2, by + bh,     2, 1, pxAutumn2);
+        // Детерминированный Bayer 4×4 дизеринг текстуры бумаги вдоль краёв
+        ctx.fillStyle = pxParchmentSpeck;
+        ctx.globalAlpha = isDark ? 0.22 : 0.28;
+        for (let py = 0; py < ph; py++) {
+            const distEdge = Math.min(py, ph - 1 - py);
+            if (distEdge > 6) continue;
+            const thresh = 6 - distEdge;
+            for (let px = 0; px < pw; px += 2) {
+                const bx = (px + (py & 1)) & 3;
+                const by = py & 3;
+                if (_bayer4[by * 4 + bx] < thresh * 2) {
+                    ctx.fillRect(px0 + px, py0 + py, 1, 1);
+                }
+            }
+        }
+        // Тонкая редкая крапинка бумаги по центру
+        ctx.globalAlpha = isDark ? 0.12 : 0.14;
+        for (let py = 5; py < ph - 5; py += 6) {
+            for (let px = 7; px < pw - 7; px += 19) {
+                const sx = px + ((py * 7) % 11);
+                if (sx < pw - 3) ctx.fillRect(px0 + sx, py0 + py, 1, 1);
+            }
+        }
+        ctx.globalAlpha = 1.0;
+
+        // 5. Внутренняя золотая тонкая рамка с вогнутыми уголками и заклёпками
+        const ix0 = x0 + 8;
+        const iy0 = y0 + 8;
+        const ix1 = x1 - 8;
+        const iy1 = y1 - 8;
+        if (ix1 - ix0 > 12 && iy1 - iy0 > 10) {
+            f(ix0 + 3, iy0,     ix1 - ix0 - 5, 1, pxGoldMid);
+            f(ix0 + 3, iy1,     ix1 - ix0 - 5, 1, pxBorderGold);
+            f(ix0,     iy0 + 3, 1, iy1 - iy0 - 5, pxGoldMid);
+            f(ix1,     iy0 + 3, 1, iy1 - iy0 - 5, pxBorderGold);
+
+            // Вогнутые квадратные вырезы + золотые заклёпки в 4 углах
+            f(ix0 + 2, iy0 + 1, 1, 2, pxBorderGold); f(ix0 + 1, iy0 + 2, 2, 1, pxBorderGold);
+            f(ix1 - 2, iy0 + 1, 1, 2, pxBorderGold); f(ix1 - 2, iy0 + 2, 2, 1, pxBorderGold);
+            f(ix0 + 2, iy1 - 2, 1, 2, pxBorderGold); f(ix0 + 1, iy1 - 2, 2, 1, pxBorderGold);
+            f(ix1 - 2, iy1 - 2, 1, 2, pxBorderGold); f(ix1 - 2, iy1 - 2, 2, 1, pxBorderGold);
+
+            // 1px заклёпки-гвоздики по углам (как на референсе)
+            f(ix0, iy0, 2, 2, pxGoldShadow); f(ix0, iy0, 1, 1, pxGoldRim);
+            f(ix1 - 1, iy0, 2, 2, pxGoldShadow); f(ix1 - 1, iy0, 1, 1, pxGoldRim);
+            f(ix0, iy1 - 1, 2, 2, pxGoldShadow); f(ix0, iy1 - 1, 1, 1, pxGoldRim);
+            f(ix1 - 1, iy1 - 1, 2, 2, pxGoldShadow); f(ix1 - 1, iy1 - 1, 1, 1, pxGoldRim);
+        }
+
+        // 6. Если полный размер Canvas (72px) — добавляем барочную филигрань, листья и ягоды
+        if (!fullMode) return;
+
+        // 4 угловых латунных завитка, обнимающих фаску таблички
+        drawCornerFiligree(ctx, x0 - 4, y0 - 3, false, false);          // TL
+        drawCornerFiligree(ctx, x1 - 13, y0 - 3, true, false);          // TR
+        drawCornerFiligree(ctx, x0 - 4, y1 - 6, false, true);           // BL
+        drawCornerFiligree(ctx, x1 - 13, y1 - 6, true, true);           // BR
+
+        // Маленькие золотые бусинки-гвоздики в середине верхней и нижней рамки
+        const midX = Math.floor(W / 2);
+        f(midX - 1, y0 + 2, 2, 2, pxGoldShadow);
+        f(midX - 1, y0 + 2, 1, 1, pxGoldRim);
+        f(midX - 1, y1 - 3, 2, 2, pxGoldShadow);
+        f(midX - 1, y1 - 3, 1, 1, pxGoldRim);
+
+        if (variant === "right") {
+            // Правая табличка: мох и листики слева сверху, осенний гребень справа сверху, ягоды по низу
+            drawMossTuft(ctx, x0 + 6, y0 - 2, false);
+            drawSmallLeaf(ctx, x0 + 18, y0 - 4, "gold", false, false);
+            drawSmallLeaf(ctx, x0 - 9, y0 + 11, "green", true, false);
+            drawAutumnLeaf(ctx, x1 - 24, y0 - 6, "orange", false, false);
+            drawSmallLeaf(ctx, x1 - 11, y0 - 4, "gold", false, false);
+            drawBerryDrop(ctx, x0 - 2, y1 - 1, false);
+            drawSmallLeaf(ctx, x0 + 9, y1 + 1, "red", false, true);
+            drawBerryDrop(ctx, x1 - 10, y1 - 1, true);
+            drawSmallLeaf(ctx, x1 - 21, y1 + 1, "orange", true, true);
+            // Тонкий завиток плюща по нижнему краю
+            f(x0 + 16, y1 + 1, 4, 1, pxBranch);
+            f(x0 + 20, y1 + 2, 3, 1, pxMoss);
+        } else {
+            // Левая табличка: росток и золотой лист слева, пара осенних листьев справа сверху, ягоды слева снизу
+            drawSmallLeaf(ctx, x0 + 5, y0 - 4, "green", false, false);
+            drawSmallLeaf(ctx, x0 + 15, y0 - 3, "gold", false, false);
+            drawAutumnLeaf(ctx, x1 - 20, y0 - 6, "orange", true, false);
+            drawSmallLeaf(ctx, x1 - 30, y0 - 3, "red", true, false);
+            drawMossTuft(ctx, x0 - 3, y0 + 14, false);
+            drawBerryDrop(ctx, x0 + 1, y1 - 1, false);
+            drawSmallLeaf(ctx, x0 + 12, y1 + 1, "orange", false, true);
+            drawSmallLeaf(ctx, x1 - 14, y1 + 1, "red", true, true);
+            drawBerryDrop(ctx, x1 - 6, y1 - 1, true);
+            // Миниатюрная веточка по верхнему правому краю
+            f(x1 - 32, y0 - 1, 6, 1, pxBranch);
+            f(x1 - 29, y0 - 2, 2, 1, pxMossLight);
+        }
     }
 
     // =========================================================================
@@ -421,10 +720,16 @@ Scope {
             required property var modelData
             screen: modelData
 
+            // Единый источник координат для всех модулей (BarUp, BarCenter, BarDown, BarVines)
             readonly property int barMargin: barRoot.cfgBarMargin
             readonly property int plaqueHeight: 44
+            readonly property int plaquePadX: 14
+            readonly property int plaqueBodyY: 10
+            readonly property int plaqueBodyH: 44
+            readonly property int plaqueCanvasH: 72
+            readonly property int archHeight: 90
             readonly property int visibleY: 4
-            readonly property int hiddenY: -84
+            readonly property int hiddenY: -100
             readonly property bool forceAutoHide: barRoot.cfgAutoHide
 
             readonly property var ui: barRoot
@@ -436,14 +741,14 @@ Scope {
                 right: true
             }
 
-            // Высота с запасом под каменную арку и свисающие фонарики
-            implicitHeight: 78
+            // Запас высоты под каменную арку, фонари на цепях, капли росы и ягоды
+            implicitHeight: 96
             exclusiveZone: (SystemState.barVisible && !barWindow.effectiveAutoHide)
                            ? barRoot.cfgExclusiveH
                            : 0
             color: "transparent"
 
-            // Клики проходят сквозь пустые области между 3 островами
+            // Клики проходят сквозь прозрачные промежутки и сквозь декоративные лозы
             mask: Region {
                 Region { item: topIsland }
                 Region { item: centerArch }
